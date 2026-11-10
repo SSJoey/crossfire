@@ -885,3 +885,11 @@ The open points from "Pause added as slice 1b.3", settled:
 
 - Nothing to play yet: combos have no visuals until 1c.2. The server side is covered by the tests above.
 - Still open: the per-player aura question (2026-11-10, above).
+
+## 2026-11-10: Hero rebalance, build notes
+
+- The approved numbers (2026-11-10, above) are in `shared/tuning.ts`. Nothing else changed: the reticle, aim assist, prediction and bolt range read these values.
+- **Changed existing tests (mechanical):**
+  - `unit/shared/abilities` "base stats" now checks the rebalanced values;
+  - `unit/server/heroes`: the Steadfast and Stone skin tests use the hero's `maxHp`; Mending wave's full Gale caps at 380; Tailwind's hits are 19/38; melee hits are 38; the pick test has Bastion at 480 HP and Gale at speed 6.8; the debug switch keeps the HP fraction (100/400 of Tide = 95/380 of Gale).
+- **Checks:** 627 tests and 10 Playwright tests pass; lint and typecheck are clean.

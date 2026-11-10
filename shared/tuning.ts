@@ -49,10 +49,12 @@ export const TUNING = {
       passive: { burnDps: 4, burnSec: 2 },
     },
     bastion: {
-      maxHp: 400,
+      /** 400 → 480 (rebalance, NOTES.md 2026-11-10). */
+      maxHp: 480,
       speed: 4.8,
       radius: 0.5,
-      melee: { damage: 34, intervalSec: 0.8, reach: 2.4 },
+      /** Damage 34 → 38 (rebalance, NOTES.md 2026-11-10). */
+      melee: { damage: 38, intervalSec: 0.8, reach: 2.4 },
       /** Stone skin: damage reduction and a taunt around him. */
       utility: { cooldownSec: 14, durationSec: 4, damageTakenMul: 0.4, tauntRadius: 6, tauntSec: 4 },
       /** Steadfast: always takes less damage. */
@@ -60,19 +62,24 @@ export const TUNING = {
     },
     tide: {
       maxHp: 400,
-      speed: 5.2,
+      /** 5.2 → 5.72 (rebalance, NOTES.md 2026-11-10). */
+      speed: 5.72,
       radius: 0.5,
-      bolt: { damage: 16, intervalSec: 0.6, range: 12, speed: 22, hitRadius: 0.15 },
+      /** Range 12 → 14.4, interval 0.6 → 0.545 s (rebalance, NOTES.md 2026-11-10). */
+      bolt: { damage: 16, intervalSec: 0.545, range: 14.4, speed: 22, hitRadius: 0.15 },
       /** Mending wave: heals self and standing allies around. */
       utility: { cooldownSec: 16, radius: 6, healFrac: 0.3 },
       /** Undertow: bolt hits slow. */
       passive: { slowFrac: 0.3, slowSec: 1.5 },
     },
     gale: {
-      maxHp: 400,
-      speed: 6.4,
+      /** 400 → 380 (rebalance, NOTES.md 2026-11-10). */
+      maxHp: 380,
+      /** 6.4 → 6.8 (rebalance, NOTES.md 2026-11-10). */
+      speed: 6.8,
       radius: 0.5,
-      melee: { damage: 22, intervalSec: 0.45, reach: 2.2 },
+      /** Damage 22 → 19 (rebalance, NOTES.md 2026-11-10). */
+      melee: { damage: 19, intervalSec: 0.45, reach: 2.2 },
       /**
        * Gust dash: `distance` toward the aim over `durationSec`. Enemies whose circle comes
        * within `pathWidth` of the hero during the dash are knocked `knockback` metres aside.

@@ -314,10 +314,10 @@ describe('E utilities do what their definition says', () => {
     const e = s.foe(10, 1.2);
     e.damage = 10;
     s.run(1); // one swing lands (wind-up 0.42 s)
-    expect(400 - s.hero('b').hp).toBeCloseTo(8.5, 5);
+    expect(s.hero('b').maxHp - s.hero('b').hp).toBeCloseTo(8.5, 5);
     s.tick('b', { cast: 'e' });
     s.run(2); // the next swing lands under Stone skin
-    expect(400 - s.hero('b').hp).toBeCloseTo(8.5 + 3.4, 5);
+    expect(s.hero('b').maxHp - s.hero('b').hp).toBeCloseTo(8.5 + 3.4, 5);
   });
 
   it('Mending wave: +30% max HP to self and standing allies within 6 m, capped; the downed are not healed', () => {
@@ -344,7 +344,7 @@ describe('E utilities do what their definition says', () => {
     expect(s.hero('t').hp).toBeCloseTo(220);
     expect(s.hero('near').hp).toBeCloseTo(220);
     expect(s.hero('far').hp).toBeCloseTo(100);
-    expect(s.hero('full').hp).toBe(400);
+    expect(s.hero('full').hp).toBe(380); // Gale's max HP
     expect(s.hero('down').hp).toBe(0);
     expect(s.hero('down').status).toBe('downed');
   });
@@ -453,7 +453,7 @@ describe('passives do what their definition says', () => {
       const e = s.foe(10, 1.2);
       e.damage = 10;
       s.run(1);
-      expect(400 - s.hero('a').hp, id).toBeCloseTo(taken, 5);
+      expect(s.hero('a').maxHp - s.hero('a').hp, id).toBeCloseTo(taken, 5);
     }
   });
 
@@ -472,7 +472,7 @@ describe('passives do what their definition says', () => {
       if (a.hp !== prev) log.push(prev - a.hp);
       prev = a.hp;
     }
-    expect(log.slice(0, 5)).toEqual([22, 22, 22, 44, 22]);
+    expect(log.slice(0, 5)).toEqual([19, 19, 19, 38, 19]);
     expect(10_000 - b.hp).toBe(10_000 - a.hp);
   });
 });
@@ -483,7 +483,7 @@ describe('melee basic attack', () => {
     const front = s.foe(10, 2);
     const behind = s.foe(10, -2);
     s.tick('b', { attack: true, aimX: 10, aimZ: 2 });
-    expect(10_000 - front.hp).toBe(34);
+    expect(10_000 - front.hp).toBe(38);
     expect(behind.hp).toBe(10_000);
   });
 
@@ -499,7 +499,7 @@ describe('melee basic attack', () => {
     const s = new Sim([['b', 'bastion']]);
     const e = s.foe(10.7, 1.8); // 0.37 rad off the aim line, inside the 0.45 rad cone
     s.tick('b', { attack: true, aimX: 10, aimZ: 5 });
-    expect(10_000 - e.hp).toBe(34);
+    expect(10_000 - e.hp).toBe(38);
     expect(s.hero('b').facing).toBeCloseTo(Math.atan2(0.7, 1.8), 5);
   });
 
@@ -618,8 +618,8 @@ describe('hero pick and the debug switch', () => {
       ['a', 'bastion'],
       ['b', 'gale'],
     ]);
-    expect(s.hero('a')).toMatchObject({ heroId: 'bastion', maxHp: 400, speed: 4.8 });
-    expect(s.hero('b')).toMatchObject({ heroId: 'gale', speed: 6.4 });
+    expect(s.hero('a')).toMatchObject({ heroId: 'bastion', maxHp: 480, speed: 4.8 });
+    expect(s.hero('b')).toMatchObject({ heroId: 'gale', speed: 6.8 });
   });
 
   it('switchHero keeps the HP fraction and the remaining cooldowns', () => {
@@ -632,7 +632,7 @@ describe('hero pick and the debug switch', () => {
     const e = a.eCd;
     s.run(1);
     expect(s.w.switchHero('a', 'gale')).toBe(true);
-    expect(a).toMatchObject({ heroId: 'gale', speed: 6.4, hp: 100 });
+    expect(a).toMatchObject({ heroId: 'gale', speed: 6.8, hp: 95 }); // 100/400 of Tide = 95/380 of Gale
     expect(a.qCd).toBeCloseTo(q - 1, 5);
     expect(a.eCd).toBeCloseTo(e - 1, 5);
     s.tick('a', { cast: 'e' });
