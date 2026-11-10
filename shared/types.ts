@@ -9,11 +9,22 @@ export const ROOM_CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export type HeroStatus = 'standing' | 'downed' | 'dead';
 export type Phase = 'lobby' | 'running' | 'ended';
-export type WaveState = 'spawning' | 'break';
+/** 'intermission': the passive pick after every 3rd cleared wave (stage 1d). */
+export type WaveState = 'spawning' | 'break' | 'intermission';
 
-/** Ability ids an input can carry: nothing, the Q zone or the E utility. */
-export const CAST_IDS = ['none', 'q', 'e'] as const;
+/** Ability ids an input can carry: nothing, the Q zone, the E utility, or R (use the Crate slot). */
+export const CAST_IDS = ['none', 'q', 'e', 'r'] as const;
 export type CastId = (typeof CAST_IDS)[number];
+
+/** The four power-ups a crate can hold (stage 1d). */
+export const PICKUP_IDS = ['gun', 'mortar', 'steroids', 'flak'] as const;
+export type PickupId = (typeof PICKUP_IDS)[number];
+/** What a hero has armed after R: the gun (clicks shoot it) or the mortar (the next click marks). */
+export type ArmedId = '' | 'gun' | 'mortar';
+
+/** The eight permanent passives picked at intermissions (stage 1d; names in shared/heroes.ts). */
+export const PASSIVE_IDS = ['vigor', 'swift', 'might', 'haste', 'mend', 'rescue', 'reach', 'grit'] as const;
+export type PassiveId = (typeof PASSIVE_IDS)[number];
 
 /** The only gameplay message a client sends: its current controls. */
 export interface InputMessage {
@@ -30,8 +41,8 @@ export interface InputMessage {
   /** F held (revive). */
   revive: boolean;
   /**
-   * A one-shot cast: 'q' in the input after Q is released, 'e' in the input after E is
-   * pressed, otherwise 'none'. The server drops a cast it refuses (it is never queued).
+   * A one-shot cast: 'q' in the input after Q is released, 'e' or 'r' in the input after E or
+   * R is pressed, otherwise 'none'. The server drops a cast it refuses (it is never queued).
    */
   cast: CastId;
   /** Q held (zone preview). */
@@ -77,7 +88,13 @@ export const MSG = {
   pause: 'pause',
   /** Host only, while paused. */
   resume: 'resume',
+  /** Player only, during an intermission, not paused: `{ index: 0 | 1 | 2 }` of their offers. */
+  choosePassive: 'choosePassive',
 } as const;
+
+export interface ChoosePassiveMessage {
+  index: number;
+}
 
 /** Bits of `EnemyState.fx`: status effects the client shows. */
 export const ENEMY_FX = {

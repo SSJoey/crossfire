@@ -14,6 +14,8 @@ export interface SimProjectile {
   ownerId: string;
   /** The owner's hero when it fired (decides Kindle or Undertow, even if the owner switches). */
   kit: HeroId;
+  /** A gun shot (stage 1d): no Kindle or Undertow. */
+  gun: boolean;
 }
 
 function blank(): SimProjectile {
@@ -30,6 +32,7 @@ function blank(): SimProjectile {
     hitRadius: 0,
     ownerId: '',
     kit: 'ember',
+    gun: false,
   };
 }
 
@@ -54,6 +57,7 @@ export class ProjectilePool {
     range: number,
     damage: number,
     hitRadius: number,
+    gun = false,
   ): SimProjectile | null {
     if (this.count >= this.capacity) return null;
     const p = this.items[this.count++]!;
@@ -69,6 +73,7 @@ export class ProjectilePool {
     p.range = range;
     p.damage = damage;
     p.travelled = 0;
+    p.gun = gun;
     return p;
   }
 

@@ -959,3 +959,118 @@ The open points from "Pause added as slice 1b.3", settled:
   - the popup position.
 - **fps with combos** on Low: worth a glance with `?fps=1`. The full fps check is booked for 1e.
 - **Then the game-night playtest** before 1d starts (brief).
+
+## 2026-11-10: Stage 1d planning (answers from JCCJ)
+
+### Process
+
+- **The 1c game-night playtest is deferred** (deviation from BRIEF.md, which has it before 1d starts). Stage 1d starts now; the playtest happens later, and any bug it finds becomes a regression test first.
+- Stage 1d is split into two slices, one per session:
+  - **1d.1:** `shared/` (tuning, pure pickup and passive rules, types, validation) and the server (crates, slot, the four effects, intermission and passive pick, synced state, match log). Headless.
+  - **1d.2:** client (crate visuals and tag, Crate HUD slot, R key, gun and mortar visuals, flak and steroids cues, intermission cards with a countdown, prediction reading the speed passive), Playwright, and `audits/audit-2.md` (prompt for the cold audit subagent, as with audit 1).
+
+### Answers
+
+1. **Intermission = after every 3rd cleared wave** (3, 6, 9, ...). The other breaks stay 5 s.
+2. **Pick:** 15 s. The next wave starts when every player has picked or the time runs out. No pick = a random one of the three offered.
+3. **Heroes are frozen during the intermission:** no moving, attacking, casting, reviving or R.
+4. **Passive pool (8, stackable; the same one can be offered and taken again):** +10% max HP, +8% move speed, +10% basic-attack damage, −10% Q/E cooldowns, +3 HP/s regen in the ring, revive 25% faster, +15% zone radius, −15% ring drain.
+5. **One Crate slot holds any crate; a full slot can't pick up another.** R uses the slot:
+   - steroids: +40% of max HP at once, capped at max;
+   - flak vest: ×0.4 damage taken for 8 s, multiplied with Bastion's ×0.85 and ×0.4;
+   - gun: arms; left click fires its 30 shots instead of the basic attack;
+   - mortar: arms; the next left click marks the point.
+   - The slot frees when the effect is used up.
+6. **Gun and mortar = look-test values.** Gun: 13 damage every 0.11 s, range 16 m, 46 m/s, aim assist; melee heroes get it too. Mortar: 3 shells land 1.1, 1.42 and 1.74 s after the mark, each 90 damage within 2.9 m, knockback 9 m/s, scattered ±1.6 m, no friendly fire.
+7. **Crates = look-test timing:** first at 4 s, then every 9–13 s, at most 2 on the ground, 1.8–4.2 m past the ring edge, picked up within 1.1 m. Each is one of the four at even odds. Crates stay until taken.
+8. **A hero going down loses everything:** the slot empties; an armed gun or mortar and a running flak vest end. Shells already marked still land.
+9. **Edge defaults (all OK'd):** two heroes on one crate in the same tick: the nearer wins, a tie goes to the earlier joiner. Downed or dead heroes can't pick up. A mortar marked outside the map is clamped to the 40 m edge. Bots ignore crates and get the random pick at the timeout. The dead stay dead through an intermission (the 2026-11-02 rule).
+
+### Interpretations approved with the 1d plan
+
+1. **The intermission freezes heroes like a pause:** bleed-out, revive, regen/drain, cooldowns, flak time and the crate spawn timer stand still. Zones and combos run out and shells in the air land (no enemies are alive). Only the 15 s pick timer runs.
+2. Downed and dead players still pick; the passive applies when they're back up.
+3. **Stacking:** speed ×1.08ⁿ, max HP ×1.10ⁿ, damage ×1.10ⁿ; cooldowns ×0.9ⁿ (floor ×0.5); ring drain ×0.85ⁿ (floor ×0.3); revive time ×(1/1.25)ⁿ (floor ×0.4); regen +3 per pick. Floors live in tuning.
+4. +10% max HP also adds that HP to current HP. "Revive faster" speeds up the reviver. "+15% zone radius" grows that player's zone effect area only; fuse distance and combo shapes stay fixed.
+5. The damage passive doesn't boost gun or mortar damage; gun shots don't trigger Kindle or Undertow.
+6. Offers: 3 different passives per player per intermission, from the run's seeded RNG.
+7. **R = new ability id `cast: 'r'`** (same latch as E). Refused with an empty slot, when not standing, during the intermission, or while a gun or mortar is armed. Gun and mortar react to the rising edge of `attack` after arming.
+
+### More answers (JCCJ, 2026-11-10, while designing 1d.1)
+
+1. **Flak vest frees the slot at once.** R starts the 8 s and empties the slot, so another crate can be picked up while the vest runs. Gun and mortar hold the slot until their ammo runs out or the mark is made.
+2. **Flak reduces enemy hits only**, not the ring drain (the same as Steadfast and Stone skin).
+3. **A passive pick sent while paused is refused.** The 15 s pick timer freezes with the pause.
+
+## 2026-11-10: Slice 1d.1 build notes (power-ups and passive picks, server side)
+
+### Versions
+
+- No new packages. `@colyseus/schema` 5.0.43 (installed): `t.array('string')` and `t.map('uint8')` were checked in its `builder.d.ts` (`ArrayFactory`, `MapFactory`, `RawPrimitiveType`).
+
+### How it works
+
+- **Shared rules (pure):**
+  - `shared/rules/pickups.ts`: `crateDistance`, `nextCrateDelay`, `crateKind`, `slotFull`, `resolveGrab`, `canUseSlot`, `shellImpactSec`, `clampMark`, `steroidsHp`, `flakMul`, `heroDamageTaken`;
+  - `shared/rules/passives.ts`: `emptyPassives`, `passiveStats`, `rollOffers`, `timeoutPick`, `isIntermissionAfter`;
+  - `sanitizeChoosePassive` (exactly `{ index }`, a whole number 0–2);
+  - `ringHealth` takes the drain multiplier and extra regen;
+  - `stepRevive` reads an optional `reviveRate` per hero (the fastest helper sets the pace).
+- **Names and text** of the four power-ups (`PICKUPS`) and eight passives (`PASSIVES`) are in `shared/heroes.ts`; their ids (`PICKUP_IDS`, `PASSIVE_IDS`) are in `shared/types.ts`; numbers are in `TUNING.pickups`, `TUNING.intermission` and `TUNING.passives`.
+- **Passive ids:** vigor (+10% max HP), swift (+8% speed), might (+10% basic damage), haste (−10% Q/E cooldowns), mend (+3 HP/s regen), rescue ("Rescuer", revive 25% faster), reach (+15% zone radius), grit (−15% ring drain).
+- **Server:**
+  - `server/src/sim/pickups.ts`: `CratePool` (cap 2) and `ShellPool` (cap 32), pooled.
+  - Each hero carries `crate`, `armed`, `ammo`, `gunCd`, `armWait`, `flakT`, its passive counts, the derived `stats`, `offers` and `picked`. `applyKit` puts the passives on top of the kit, so the debug switch keeps them; `resetHero` clears them for a new run.
+  - **Order in a tick:** shells, heroes (R is a cast id like Q and E; then movement; then the gun, the mortar mark or the basic attack), crates (spawn timer, then grabs), then the rest as before.
+  - **Intermission:** the wave director's new `intermission` state replaces the break after waves 3, 6, 9, …. While it lasts, `World.step` runs only shells, zones, combos and bolts plus the pick timer; heroes, the ring, revive and the crate timer don't step, and latched casts are dropped. When everyone has picked, or at the timeout (random picks), the next wave starts in the same tick.
+  - **Crates, mortar scatter, offers and timeout picks** use their own seeded generator (`lootRng`), so enemy spawns are unchanged for the same seed.
+- **Synced state:**
+  - `HoldState`: `crates` (`CrateState`: kind, x, z), `shells` (`ShellState`: x, z, remaining) and `intermissionT`;
+  - `HeroState`: `crate`, `armed`, `ammo`, `flakT`, `speedMul`, `passives` (map id → count), `offers` (array) and `picked`;
+  - `ZoneState.radius`, `BoltState.gun`;
+  - `HeroState.act` gains `r`, `gun` and `mortar` (the client skips acts it doesn't know until 1d.2).
+- **Messages:** `MSG.choosePassive` (players only; refused from the host page, outside an intermission, while paused, with a bad payload, or a second time). Every refusal is counted as rejected.
+- **Match log:**
+  - `crate` (kind), `pickup` and `used` (name, kind);
+  - `intermission` (wave), `passive` (name, passive, `random`), `intermissionEnded` (`allPicked` or `timeout`);
+  - a chosen pick is logged when its message is accepted; random picks, when the intermission ends.
+
+### Implementation choices (not in the brief; for review)
+
+1. **Gun rate at 20 Hz:** the gun carries its leftover time from tick to tick while the click is held, so it averages exactly one shot per 0.11 s (sometimes 2 ticks apart, sometimes 3). Basic attacks still round up to whole ticks, as before.
+2. **Crate grab = centre to centre ≤ 1.1 m**, as in the look test (the hero's radius isn't added).
+3. **A mortar shell hits enemy centres within 2.9 m** (look test), with knockback 9 m/s away from the shell. Shells keep falling through a down, an intermission and the end of a wave; they're cleared when the run ends.
+4. **An armed gun or mortar takes the click**: no basic attack while one is armed.
+5. **Test-only quick room** (`hold_quick`, `QuickHoldRoom`, registered only with `createApp({ testRooms: true })`): empty waves with 1 s breaks, a 3 s intermission, crates from 0.2 s. Used by `tests/integration/pickups.test.ts`.
+
+### Changed existing tests (mechanical)
+
+- `tests/unit/server/heroes.test.ts`: its quiet tuning turns intermissions off. The two 30 s cooldown-spam tests run past wave 3, and an intermission would freeze the cooldowns.
+- `tests/unit/shared/validation.test.ts`: `'r'` moved from the rejected casts to the accepted ones (`'R'` and `'use'` are rejected instead).
+
+### Test-first record
+
+- **Written first and seen failing:** 56 failed. Three files couldn't load: `unit/shared/pickups`, `unit/shared/passives` and `unit/server/intermission`, because their modules and tuning didn't exist yet.
+  - The new failures came from `unit/server/pickups`, `integration/pickups` and the validation additions.
+  - The match-log line test passed at once (`logLine` writes any object); only the typecheck enforces the new event shapes, as in 1b.3.
+- **Corrected before any code** (re-checking my own test setups):
+  - the "going down loses everything" test downed every hero, which would end the run. A third, standing hero was added;
+  - in the Might test, Ember's bolt would have hit Bastion's target. The target moved off the bolt's line;
+  - the gun-bolt test's target sat exactly at the hit distance. It moved 0.5 m.
+- **After the code**, 3 failures:
+  - the flak timer left a 2e-14 residue. It now snaps to 0 like the other timers;
+  - the two cooldown-spam tests reached the intermission (see the changed tests above).
+
+### Checks (2026-11-10)
+
+- **Tests:** 754 unit, integration and regression tests pass (656 before). Lint, Prettier and the typecheck are clean. Playwright wasn't run (no client change); it runs in 1d.2.
+- **Server smoke run** (port 2599): lobby → running → ended after 18.0 s.
+- **Load test,** 2 minutes, 8 bots, 120 enemies: PASSED.
+  - Tick 0.6 + patch 0.55 = **1.2 ms**; **42.8 kB/s** per client (1c.2: 2 ms, 43 kB/s).
+  - 799 kills (794 before). 2 crates spawned (bots ignore crates).
+
+### For JCCJ's review
+
+- **Nothing to play yet:** crates, the slot and the pick cards have no visuals until 1d.2. The server side is covered by the tests above.
+- **Security audit 2** comes after 1d.2; its prompt is written in that slice.
+- **Two processes left running that I didn't start:** a server on port 2567 (probably your `npm run dev`) and a `tsx src/index.ts` with `PORT=2690` from an earlier session. Left alone.

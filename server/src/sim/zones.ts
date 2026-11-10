@@ -14,6 +14,8 @@ export interface SimZone extends FuseZone {
   style: AttackStyle;
   x: number;
   z: number;
+  /** Effect radius (the caster's Reach passive grows it, stage 1d). */
+  radius: number;
   /** Seconds left. */
   remaining: number;
   /** Sim time of the cast (s). */
@@ -31,6 +33,7 @@ function blank(): SimZone {
     style: 'ranged',
     x: 0,
     z: 0,
+    radius: 0,
     remaining: 0,
     castAtSec: 0,
     fused: false,
@@ -44,6 +47,7 @@ export interface ZoneCast {
   style: AttackStyle;
   x: number;
   z: number;
+  radius: number;
   durationSec: number;
   castAtSec: number;
 }
@@ -68,6 +72,7 @@ export class ZonePool {
     zn.style = c.style;
     zn.x = c.x;
     zn.z = c.z;
+    zn.radius = c.radius;
     zn.remaining = c.durationSec;
     zn.castAtSec = c.castAtSec;
     zn.fused = false;

@@ -62,6 +62,19 @@ export function sanitizePick(raw: unknown): HeroId | null {
   return isHeroId(hero) ? hero : null;
 }
 
+/**
+ * Validates a passive pick `{ index }` (stage 1d): exactly that own key, a whole number from 0
+ * to offers − 1. Returns the index or null. Whether the pick is allowed now is the World's call.
+ */
+export function sanitizeChoosePassive(raw: unknown, offers = TUNING.intermission.offers): number | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length !== 1 || keys[0] !== 'index') return null;
+  const index = (raw as Record<string, unknown>).index;
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= offers) return null;
+  return index;
+}
+
 const PERF_KEYS = ['tier', 'fps', 'low1', 'w', 'h', 'dpr'] as const;
 
 function inRange(v: unknown, min: number, max: number): v is number {

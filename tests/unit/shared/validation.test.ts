@@ -5,6 +5,7 @@ import {
   isLoopbackAddress,
   isStale,
   RateLimiter,
+  sanitizeChoosePassive,
   sanitizeInput,
   sanitizeName,
   sanitizePerfReport,
@@ -84,12 +85,12 @@ describe('sanitizeInput', () => {
     expect(sanitizeInput({ ...good, aimX: [1] })).toBeNull();
   });
 
-  it('accepts the three cast ids (stage 1b)', () => {
-    for (const cast of ['none', 'q', 'e']) expect(sanitizeInput({ ...good, cast })!.cast).toBe(cast);
+  it('accepts the four cast ids (stage 1b; r = use the Crate slot, stage 1d)', () => {
+    for (const cast of ['none', 'q', 'e', 'r']) expect(sanitizeInput({ ...good, cast })!.cast).toBe(cast);
     expect(sanitizeInput({ ...good, qHeld: true })!.qHeld).toBe(true);
   });
 
-  it.each(['Q', 'E', 'r', '', 'zone', '__proto__', 'none ', 0, 1, true, null, ['q'], { q: 1 }])(
+  it.each(['Q', 'E', 'R', 'use', '', 'zone', '__proto__', 'none ', 0, 1, true, null, ['q'], { q: 1 }])(
     'rejects cast %s',
     (cast) => {
       expect(sanitizeInput({ ...good, cast })).toBeNull();
@@ -300,5 +301,28 @@ describe('sanitizePerfReport', () => {
     expect(sanitizePerfReport({ ...report, name: 'x' })).toBeNull();
     for (const v of [null, undefined, 'perf', 42, [], [report]]) expect(sanitizePerfReport(v)).toBeNull();
     expect(sanitizePerfReport(JSON.parse('{"__proto__":{"x":1},"tier":"low"}'))).toBeNull();
+  });
+});
+
+describe('sanitizeChoosePassive (stage 1d)', () => {
+  it('accepts index 0, 1 and 2', () => {
+    for (const index of [0, 1, 2]) expect(sanitizeChoosePassive({ index })).toBe(index);
+  });
+
+  it.each([3, -1, 1.5, '1', NaN, Infinity, -0.5, null, true, [1], { i: 1 }, 1e9])(
+    'rejects index %s',
+    (index) => {
+      expect(sanitizeChoosePassive({ index })).toBeNull();
+    },
+  );
+
+  it('rejects extra keys, a missing index and non-objects', () => {
+    expect(sanitizeChoosePassive({ index: 0, extra: 1 })).toBeNull();
+    expect(sanitizeChoosePassive({})).toBeNull();
+    expect(sanitizeChoosePassive(null)).toBeNull();
+    expect(sanitizeChoosePassive(0)).toBeNull();
+    expect(sanitizeChoosePassive('0')).toBeNull();
+    expect(sanitizeChoosePassive([0])).toBeNull();
+    expect(sanitizeChoosePassive(Object.create({ index: 0 }))).toBeNull();
   });
 });

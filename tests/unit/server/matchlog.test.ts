@@ -89,6 +89,18 @@ describe('log format', () => {
     });
   });
 
+  it('pickup and intermission lines (1d)', () => {
+    const evs = [
+      { ev: 'crate', kind: 'gun' },
+      { ev: 'pickup', name: 'Ann', kind: 'gun' },
+      { ev: 'used', name: 'Ann', kind: 'gun' },
+      { ev: 'intermission', wave: 3 },
+      { ev: 'passive', name: 'Ann', passive: 'swift', random: false },
+      { ev: 'intermissionEnded', reason: 'allPicked' },
+    ] as const;
+    for (const e of evs) expect(JSON.parse(logLine(100, e))).toEqual({ t: 100, ...e });
+  });
+
   it('file name: ISO start time without colons, then the room code', () => {
     const name = logFileName(new Date('2026-11-02T20:15:03.123Z'), 'ABCD');
     expect(name).toBe('2026-11-02T20-15-03.123Z_ABCD.jsonl');

@@ -184,6 +184,75 @@ export const TUNING = {
     rootHoldSec: 0.6,
   },
 
+  /**
+   * Power-ups in crates (stage 1d; NOTES.md 2026-11-10). Gun, mortar and crate timing are
+   * look-test values; steroids and flak vest were agreed with JCCJ. One Crate slot per hero.
+   */
+  pickups: {
+    /** The first crate lands this long into the run (s). */
+    firstCrateSec: 4,
+    /** Then one every 9–13 s (s), while fewer than `maxCrates` are on the ground. */
+    crateIntervalMinSec: 9,
+    crateIntervalMaxSec: 13,
+    maxCrates: 2,
+    /** Crates land this far past the ring edge (m). */
+    spawnPastEdgeMin: 1.8,
+    spawnPastEdgeMax: 4.2,
+    /** A standing hero with an empty slot takes a crate within this distance (centre to centre, m). */
+    grabRadius: 1.1,
+    /** Gun: replaces the basic attack for `shots` shots (aim-assisted, melee heroes too). */
+    gun: { shots: 30, damage: 13, intervalSec: 0.11, range: 16, speed: 46, hitRadius: 0.15 },
+    /** Mortar strike: a click marks a point; `shells` land `firstImpactSec` + k × `shellGapSec` later. */
+    mortar: {
+      shells: 3,
+      firstImpactSec: 1.1,
+      shellGapSec: 0.32,
+      damage: 90,
+      /** Enemy centres within this of a shell take the hit (m). */
+      radius: 2.9,
+      /** Knockback speed away from the shell (m/s), decaying like every knockback. */
+      knockback: 9,
+      /** Each shell lands up to this far from the mark on each axis (m). */
+      scatter: 1.6,
+      /** Client only: a shell is seen falling for this long before it lands (s). */
+      fallSec: 0.55,
+    },
+    /** Steroids: heals this share of max HP at once (capped at max). */
+    steroids: { healFrac: 0.4 },
+    /** Flak vest: enemy hits are multiplied by this while it lasts. */
+    flak: { durationSec: 8, damageTakenMul: 0.4 },
+    /** Most mortar shells in the air at once (8 heroes × 3). */
+    shellCap: 32,
+  },
+
+  /** Intermission with a passive pick (stage 1d): after every `everyWaves`-th cleared wave. */
+  intermission: {
+    everyWaves: 3,
+    /** Time to pick (s); then each player who hasn't picked gets a random one of their offers. */
+    pickSec: 15,
+    /** Passives offered to each player. */
+    offers: 3,
+  },
+
+  /**
+   * Permanent passives (stage 1d). Each pick is one step; the same passive can be taken again.
+   * Multipliers multiply per pick, regen adds; the floors and the cap keep endless runs sane.
+   */
+  passives: {
+    maxHpStep: 1.1,
+    speedStep: 1.08,
+    damageStep: 1.1,
+    cooldownStep: 0.9,
+    cooldownFloor: 0.5,
+    regenAdd: 3,
+    /** Revive speed of the reviver (revive time ×1/1.25 per pick, at most ×0.4). */
+    reviveRateStep: 1.25,
+    reviveRateCap: 2.5,
+    zoneRadiusStep: 1.15,
+    drainStep: 0.85,
+    drainFloor: 0.3,
+  },
+
   /** Debug hero switch (1–4, only with ?debug=1 and CROSSFIRE_DEBUG=1): at most once per this. */
   heroSwitchSec: 1,
 

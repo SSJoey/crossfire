@@ -32,6 +32,13 @@ export type LogEvent =
   | { ev: 'paused'; host: true }
   /** The host resumed; how long this pause lasted. */
   | { ev: 'resumed'; pausedSec: number }
+  /** Stage 1d: crates, the Crate slot, the intermission and passive picks. */
+  | { ev: 'crate'; kind: string }
+  | { ev: 'pickup'; name: string; kind: string }
+  | { ev: 'used'; name: string; kind: string }
+  | { ev: 'intermission'; wave: number }
+  | { ev: 'passive'; name: string; passive: string; random: boolean }
+  | { ev: 'intermissionEnded'; reason: 'allPicked' | 'timeout' }
   | {
       ev: 'perf';
       tickP95Ms: number;

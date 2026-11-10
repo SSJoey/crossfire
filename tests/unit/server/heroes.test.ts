@@ -18,6 +18,8 @@ function quietTuning(): Tuning {
   t.minion.damage = 0;
   t.ring.regenPerSec = 0;
   t.ring.drainPerSec = 0;
+  // No intermission (stage 1d): it would freeze the cooldowns in the 30 s spam tests.
+  t.intermission.everyWaves = 1e9;
   return t;
 }
 

@@ -1,3 +1,4 @@
+import { isIntermissionAfter } from '@crossfire/shared/rules/passives';
 import { waveSize } from '@crossfire/shared/rules/scaling';
 import type { Tuning } from '@crossfire/shared/tuning';
 import type { WaveState } from '@crossfire/shared/types';
@@ -5,13 +6,16 @@ import type { WaveState } from '@crossfire/shared/types';
 /**
  * Endless count-based waves. Wave N spawns waveSize(N, players) minions of level N, one every
  * spawn interval while under the enemy cap. When all are spawned and none are left, a break
- * starts; after it the next wave begins.
+ * starts; after it the next wave begins. After every 3rd wave the break is an intermission
+ * instead (stage 1d): the World runs its pick timer and calls `next()` when it ends.
  */
 export class WaveDirector {
   wave = 1;
   state: WaveState = 'spawning';
   total = 0;
   spawned = 0;
+  /** Pick time left in an intermission (s); the World steps it. */
+  intermissionLeft = 0;
   private spawnTimer = 0;
   private breakTimer = 0;
 
@@ -19,6 +23,12 @@ export class WaveDirector {
 
   start(players: number): void {
     this.begin(1, players);
+  }
+
+  /** Ends the intermission: the next wave begins. */
+  next(players: number): void {
+    this.intermissionLeft = 0;
+    this.begin(this.wave + 1, players);
   }
 
   private begin(wave: number, players: number): void {
@@ -32,6 +42,7 @@ export class WaveDirector {
   /**
    * Advances the director. `alive` is the number of enemies alive now. Calls `spawn` for each
    * enemy to create (it returns false if the pool is full). Returns 'cleared', 'started' or null.
+   * In an intermission it does nothing (the World owns that timer).
    */
   step(
     dt: number,
@@ -39,6 +50,7 @@ export class WaveDirector {
     players: number,
     spawn: (level: number) => boolean,
   ): 'cleared' | 'started' | null {
+    if (this.state === 'intermission') return null;
     if (this.state === 'break') {
       this.breakTimer -= dt;
       if (this.breakTimer <= 1e-9) {
@@ -58,8 +70,13 @@ export class WaveDirector {
       return null;
     }
     if (alive === 0) {
-      this.state = 'break';
-      this.breakTimer = this.t.waves.breakSec;
+      if (isIntermissionAfter(this.wave, this.t)) {
+        this.state = 'intermission';
+        this.intermissionLeft = this.t.intermission.pickSec;
+      } else {
+        this.state = 'break';
+        this.breakTimer = this.t.waves.breakSec;
+      }
       return 'cleared';
     }
     return null;

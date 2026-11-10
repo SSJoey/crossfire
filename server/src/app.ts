@@ -7,7 +7,7 @@ import { LOAD_ROOM_NAME, ROOM_NAME } from '@crossfire/shared/types';
 import express from 'express';
 import { GuardedServer } from './http/guard';
 import { lanAddresses } from './lan';
-import { HoldRoom, LoadHoldRoom, RemoteOnlyHoldRoom } from './rooms/HoldRoom';
+import { HoldRoom, LoadHoldRoom, QUICK_ROOM, QuickHoldRoom, RemoteOnlyHoldRoom } from './rooms/HoldRoom';
 
 /** The production client build. */
 const DEFAULT_CLIENT_DIR = resolve(import.meta.dirname, '../../client/dist');
@@ -35,7 +35,9 @@ export function createApp(opts: AppOptions = {}) {
   return defineServer({
     rooms: {
       [ROOM_NAME]: defineRoom(HoldRoom),
-      ...(opts.testRooms ? { hold_remote: defineRoom(RemoteOnlyHoldRoom) } : {}),
+      ...(opts.testRooms
+        ? { hold_remote: defineRoom(RemoteOnlyHoldRoom), [QUICK_ROOM]: defineRoom(QuickHoldRoom) }
+        : {}),
       ...(opts.loadRooms ? { [LOAD_ROOM_NAME]: defineRoom(LoadHoldRoom) } : {}),
     },
     // Our own HTTP server guards the LAN boundary before Colyseus sees anything (audit 1).

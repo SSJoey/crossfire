@@ -1,4 +1,5 @@
 import { TUNING, type Tuning } from './tuning';
+import type { PassiveId, PickupId } from './types';
 
 /**
  * The four Phase 1 heroes (stage 1b; NOTES.md 2026-11-09). Names, element, attack style and
@@ -187,3 +188,31 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
     what: 'drags them in',
   },
 };
+
+/** Power-up names for the crate tag and the Crate slot (stage 1d; look test). Text, not tuning. */
+export const PICKUPS: Readonly<Record<PickupId, { name: string; text: string }>> = {
+  gun: { name: 'Gun', text: '30 shots replace your attack' },
+  mortar: { name: 'Mortar strike', text: 'click the ground to call it in' },
+  steroids: { name: 'Steroids', text: 'restores 40% health' },
+  flak: { name: 'Flak vest', text: 'takes far less damage for 8 s' },
+};
+
+/** The eight intermission passives (stage 1d; NOTES.md 2026-11-10). Numbers in TUNING.passives. */
+export const PASSIVES: Readonly<Record<PassiveId, { name: string; text: string }>> = {
+  vigor: { name: 'Vigor', text: '+10% max health' },
+  swift: { name: 'Swift', text: '+8% move speed' },
+  might: { name: 'Might', text: '+10% basic attack damage' },
+  haste: { name: 'Haste', text: '−10% Q and E cooldowns' },
+  mend: { name: 'Mend', text: '+3 health per second inside the ring' },
+  rescue: { name: 'Rescuer', text: 'revive teammates 25% faster' },
+  reach: { name: 'Reach', text: '+15% zone radius' },
+  grit: { name: 'Grit', text: '−15% health lost outside the ring' },
+};
+
+export function isPickupId(x: unknown): x is PickupId {
+  return typeof x === 'string' && Object.prototype.hasOwnProperty.call(PICKUPS, x);
+}
+
+export function isPassiveId(x: unknown): x is PassiveId {
+  return typeof x === 'string' && Object.prototype.hasOwnProperty.call(PASSIVES, x);
+}

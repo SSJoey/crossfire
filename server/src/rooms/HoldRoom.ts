@@ -16,6 +16,7 @@ import {
   KickCooldown,
   RateLimiter,
   seatsHeldBy,
+  sanitizeChoosePassive,
   sanitizeInput,
   sanitizeName,
   sanitizePerfReport,
@@ -28,6 +29,7 @@ import {
   ENEMY_FX,
   JOIN_ERRORS,
   MSG,
+  PASSIVE_IDS,
   ROOM_CODE_LETTERS,
   SERVER_MSG,
   type PerfReport,
@@ -42,7 +44,17 @@ import { logDir, MatchLog } from '../log/MatchLog';
 import { kBps, memoryMB, socketBytesWritten, TickStats } from '../log/perf';
 import { FixedTicker } from '../sim/tick';
 import { World, type WorldOptions } from '../sim/world';
-import { BoltState, ComboState, EnemyState, HeroState, HoldState, PlayerState, ZoneState } from './state';
+import {
+  BoltState,
+  ComboState,
+  CrateState,
+  EnemyState,
+  HeroState,
+  HoldState,
+  PlayerState,
+  ShellState,
+  ZoneState,
+} from './state';
 
 type Role = 'host' | 'player';
 interface AuthResult {
@@ -157,6 +169,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private readonly boltStates = new Map<number, BoltState>();
   private readonly zoneStates = new Map<number, ZoneState>();
   private readonly comboStates = new Map<number, ComboState>();
+  private readonly crateStates = new Map<number, CrateState>();
+  private readonly shellStates = new Map<number, ShellState>();
   private readonly seen = new Set<number>();
 
   // ---- match log and perf ----
@@ -324,6 +338,21 @@ export class HoldRoom extends Room<{ state: HoldState }> {
 
     this.onMessage(MSG.resume, (client) => {
       if (!this.resume(client)) this.reject(client);
+    });
+
+    // Stage 1d: a player's passive pick in an intermission. Refused while paused (the pick
+    // timer is frozen too), from the host page, with a bad payload, or a second time.
+    this.onMessage(MSG.choosePassive, (client, payload: unknown) => {
+      const id = client.sessionId;
+      if (!this.state.players.has(id) || this.state.phase !== 'running' || this.state.paused)
+        return this.reject(client);
+      const index = sanitizeChoosePassive(payload);
+      if (index === null || !this.world.choosePassive(id, index)) return this.reject(client);
+      this.accept(client);
+      const h = this.world.heroes.get(id);
+      if (h)
+        this.log?.write(now(), { ev: 'passive', name: h.name, passive: h.offers[index]!, random: false });
+      this.syncState();
     });
 
     this.onMessage('*', (client) => {
@@ -664,6 +693,11 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.bolts.clear();
     this.state.zones.clear();
     this.state.combos.clear();
+    this.state.crates.clear();
+    this.state.shells.clear();
+    this.crateStates.clear();
+    this.shellStates.clear();
+    this.state.intermissionT = 0;
     this.enemyStates.clear();
     this.boltStates.clear();
     this.zoneStates.clear();
@@ -698,6 +732,28 @@ export class HoldRoom extends Room<{ state: HoldState }> {
           break;
         case 'comboFired':
           this.log?.write(t0, { ev: 'combo', combo: ev.combo, shape: ev.shape, names: ev.names });
+          break;
+        case 'crateSpawned':
+          this.log?.write(t0, { ev: 'crate', kind: ev.kind });
+          break;
+        case 'pickedUp':
+        case 'used': {
+          const name = this.world.heroes.get(ev.id)?.name;
+          const kind = ev.type === 'pickedUp' ? 'pickup' : 'used';
+          if (name !== undefined) this.log?.write(t0, { ev: kind, name, kind: ev.kind });
+          break;
+        }
+        case 'intermissionStarted':
+          this.log?.write(t0, { ev: 'intermission', wave: ev.wave });
+          break;
+        case 'passiveChosen': {
+          const name = this.world.heroes.get(ev.id)?.name;
+          if (name !== undefined)
+            this.log?.write(t0, { ev: 'passive', name, passive: ev.passive, random: ev.random });
+          break;
+        }
+        case 'intermissionEnded':
+          this.log?.write(t0, { ev: 'intermissionEnded', reason: ev.reason });
           break;
         case 'heroDowned':
         case 'heroDied':
@@ -817,6 +873,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const w = this.world;
     this.state.wave = w.wave;
     this.state.waveState = w.waveState;
+    this.state.intermissionT = w.intermissionLeft;
 
     for (const h of w.heroes.values()) {
       const s = this.state.heroes.get(h.id);
@@ -837,6 +894,23 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.dashing = h.dashT > 0;
       s.act = h.act;
       s.actSeq = h.actSeq;
+      s.crate = h.crate;
+      s.armed = h.armed;
+      s.ammo = h.ammo;
+      s.flakT = h.flakT;
+      s.speedMul = h.stats.speedMul;
+      s.picked = h.picked;
+      for (const id of PASSIVE_IDS) {
+        const n = h.passives[id];
+        if (n > 0 && s.passives.get(id) !== n) s.passives.set(id, n);
+      }
+      // Offers change once per intermission: compare in place (no allocation per tick).
+      let same = s.offers.length === h.offers.length;
+      for (let i = 0; same && i < h.offers.length; i++) same = s.offers.at(i) === h.offers[i];
+      if (!same) {
+        s.offers.clear();
+        for (const o of h.offers) s.offers.push(o);
+      }
     }
 
     this.seen.clear();
@@ -881,6 +955,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         s.dirX = p.dirX;
         s.dirZ = p.dirZ;
         s.element = elementIndex(HEROES[p.kit].element);
+        s.gun = p.gun;
         this.boltStates.set(p.uid, s);
         this.state.bolts.set(String(p.uid), s);
       }
@@ -904,6 +979,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         s.x = zn.x;
         s.z = zn.z;
         s.element = zn.element;
+        s.radius = zn.radius;
         s.owner = zn.ownerId;
         this.zoneStates.set(zn.uid, s);
         this.state.zones.set(String(zn.uid), s);
@@ -945,6 +1021,46 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         this.state.combos.delete(String(uid));
       }
     }
+
+    this.seen.clear();
+    for (let i = 0; i < w.crates.count; i++) {
+      const c = w.crates.items[i]!;
+      this.seen.add(c.uid);
+      if (this.crateStates.has(c.uid)) continue; // crates never move
+      const s = new CrateState();
+      s.kind = c.kind;
+      s.x = c.x;
+      s.z = c.z;
+      this.crateStates.set(c.uid, s);
+      this.state.crates.set(String(c.uid), s);
+    }
+    for (const uid of this.crateStates.keys()) {
+      if (!this.seen.has(uid)) {
+        this.crateStates.delete(uid);
+        this.state.crates.delete(String(uid));
+      }
+    }
+
+    this.seen.clear();
+    for (let i = 0; i < w.shells.count; i++) {
+      const sh = w.shells.items[i]!;
+      this.seen.add(sh.uid);
+      let s = this.shellStates.get(sh.uid);
+      if (!s) {
+        s = new ShellState();
+        s.x = sh.x;
+        s.z = sh.z;
+        this.shellStates.set(sh.uid, s);
+        this.state.shells.set(String(sh.uid), s);
+      }
+      s.remaining = Math.max(0, sh.t);
+    }
+    for (const uid of this.shellStates.keys()) {
+      if (!this.seen.has(uid)) {
+        this.shellStates.delete(uid);
+        this.state.shells.delete(String(uid));
+      }
+    }
   }
 
   // ---- room code ----
@@ -981,5 +1097,28 @@ export class LoadHoldRoom extends HoldRoom {
         ? (options as Record<string, unknown>).enemyCap
         : undefined;
     return { tuning: loadTuning(TUNING, cap) };
+  }
+}
+
+/** Test-only room name (createApp({ testRooms })): see QuickHoldRoom. */
+export const QUICK_ROOM = 'hold_quick';
+
+/**
+ * Test-only quick room (stage 1d integration tests): empty waves with 1 s breaks, so the
+ * intermission comes after about 2 s and lasts 3 s; crates from 0.2 s, every 0.5 s; harmless
+ * minions. Registered only with createApp({ testRooms: true }), never in production.
+ */
+export class QuickHoldRoom extends HoldRoom {
+  protected override worldOptions(): WorldOptions {
+    const t = structuredClone(TUNING);
+    t.waves.base = 0;
+    t.waves.growth = 0;
+    t.waves.breakSec = 1;
+    t.intermission.pickSec = 3;
+    t.pickups.firstCrateSec = 0.2;
+    t.pickups.crateIntervalMinSec = 0.5;
+    t.pickups.crateIntervalMaxSec = 0.5;
+    t.minion.damage = 0;
+    return { tuning: t };
   }
 }
