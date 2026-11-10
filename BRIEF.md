@@ -285,6 +285,7 @@ One line each. Nothing here enters Phase 1 unless something of equal size leaves
 - Rocket launcher, bombing run and adrenaline power-ups.
 - The element orb power-up.
 - In-run XP that levels up Q, E and passive (2026-11-09; kit numbers already go through `heroKit(id, level)`).
+- Passive auras for all heroes, including what makes Bastion the heaviest tank (2026-11-10, JCCJ: discuss later).
 - Mobile and touch controls.
 - Internet play and accounts.
 - Meta progression between runs.

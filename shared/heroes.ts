@@ -114,3 +114,76 @@ export type HeroKit<H extends HeroId = HeroId> = Tuning['heroes'][H];
 export function heroKit<H extends HeroId>(id: H, _level = 1, t: Tuning = TUNING): HeroKit<H> {
   return t.heroes[id];
 }
+
+/**
+ * The six combos (stage 1c; look test). When two different players' zones of different elements
+ * overlap within the window, they fuse: the element pair picks the combo (its effect), the two
+ * heroes' attack styles pick the shape (shared/rules/combos.ts). Names and colours are art; every
+ * number lives in `TUNING.combos`.
+ */
+export const COMBO_IDS = ['steam', 'magma', 'firestorm', 'mud', 'squall', 'dustDevil'] as const;
+export type ComboId = (typeof COMBO_IDS)[number];
+/** blind: no walking, no swings. burn/storm: damage (storm's zone also drifts). root: no walking. */
+export type ComboEffect = 'blind' | 'burn' | 'storm' | 'root' | 'push' | 'pull';
+
+export interface ComboDef {
+  id: ComboId;
+  name: string;
+  effect: ComboEffect;
+  elements: readonly [Element, Element];
+  /** Two effect colours (look test). */
+  colors: readonly [number, number];
+  /** Popup line (look test). */
+  what: string;
+}
+
+export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
+  steam: {
+    id: 'steam',
+    name: 'Steam burst',
+    effect: 'blind',
+    elements: ['fire', 'water'],
+    colors: [0xffffff, 0xa8dcff],
+    what: 'enemies miss',
+  },
+  magma: {
+    id: 'magma',
+    name: 'Magma',
+    effect: 'burn',
+    elements: ['earth', 'fire'],
+    colors: [0xff4a10, 0xffb020],
+    what: 'burns the ground',
+  },
+  firestorm: {
+    id: 'firestorm',
+    name: 'Firestorm',
+    effect: 'storm',
+    elements: ['air', 'fire'],
+    colors: [0xff7a2b, 0xfff0b0],
+    what: 'hunts the horde',
+  },
+  mud: {
+    id: 'mud',
+    name: 'Mud',
+    effect: 'root',
+    elements: ['earth', 'water'],
+    colors: [0x8a6438, 0x5a86b0],
+    what: 'roots them',
+  },
+  squall: {
+    id: 'squall',
+    name: 'Squall',
+    effect: 'push',
+    elements: ['air', 'water'],
+    colors: [0x8fd8ff, 0xffffff],
+    what: 'blasts them back',
+  },
+  dustDevil: {
+    id: 'dustDevil',
+    name: 'Dust devil',
+    effect: 'pull',
+    elements: ['air', 'earth'],
+    colors: [0xd9b87a, 0xf5e6c0],
+    what: 'drags them in',
+  },
+};

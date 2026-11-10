@@ -1,19 +1,51 @@
-import type { Element } from '@crossfire/shared/heroes';
+import type { AttackStyle, Element } from '@crossfire/shared/heroes';
+import type { FuseZone } from '@crossfire/shared/rules/combos';
 
-/** A Q zone on the ground. Combos (stage 1c) will fuse these. */
-export interface SimZone {
+/**
+ * A Q zone on the ground. It carries what a combo needs from its cast (owner name, style, cast
+ * time), so a zone whose owner has left can still fuse (stage 1c, NOTES.md 2026-11-10).
+ */
+export interface SimZone extends FuseZone {
   /** Stable id for the client. */
   uid: number;
   ownerId: string;
+  ownerName: string;
   element: Element;
+  style: AttackStyle;
   x: number;
   z: number;
   /** Seconds left. */
   remaining: number;
+  /** Sim time of the cast (s). */
+  castAtSec: number;
+  /** Fused into a combo: fading out, cannot fuse again. */
+  fused: boolean;
 }
 
 function blank(): SimZone {
-  return { uid: 0, ownerId: '', element: 'fire', x: 0, z: 0, remaining: 0 };
+  return {
+    uid: 0,
+    ownerId: '',
+    ownerName: '',
+    element: 'fire',
+    style: 'ranged',
+    x: 0,
+    z: 0,
+    remaining: 0,
+    castAtSec: 0,
+    fused: false,
+  };
+}
+
+export interface ZoneCast {
+  ownerId: string;
+  ownerName: string;
+  element: Element;
+  style: AttackStyle;
+  x: number;
+  z: number;
+  durationSec: number;
+  castAtSec: number;
 }
 
 /** Fixed-size pool of zones. Active ones are items[0..count); release swaps with the last. */
@@ -26,15 +58,19 @@ export class ZonePool {
     this.items = Array.from({ length: capacity }, blank);
   }
 
-  spawn(ownerId: string, element: Element, x: number, z: number, durationSec: number): SimZone | null {
+  spawn(c: ZoneCast): SimZone | null {
     if (this.count >= this.capacity) return null;
     const zn = this.items[this.count++]!;
     zn.uid = this.nextUid++;
-    zn.ownerId = ownerId;
-    zn.element = element;
-    zn.x = x;
-    zn.z = z;
-    zn.remaining = durationSec;
+    zn.ownerId = c.ownerId;
+    zn.ownerName = c.ownerName;
+    zn.element = c.element;
+    zn.style = c.style;
+    zn.x = c.x;
+    zn.z = c.z;
+    zn.remaining = c.durationSec;
+    zn.castAtSec = c.castAtSec;
+    zn.fused = false;
     return zn;
   }
 

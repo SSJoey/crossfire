@@ -82,10 +82,36 @@ export const ZoneState = schema(
     element: t.string().default('fire'),
     /** Seconds left. */
     remaining: t.float32().default(0),
+    /** The caster's session id (stage 1c: the client's combo-ready cue skips my own zones). */
+    owner: t.string().default(''),
+    /** Fused into a combo: fading out, cannot fuse again. */
+    fused: t.boolean().default(false),
   },
   'ZoneState',
 );
 export type ZoneState = SchemaType<typeof ZoneState>;
+
+/** A fused combo (stage 1c). */
+export const ComboState = schema(
+  {
+    /** A ComboId from shared/heroes.ts. */
+    kind: t.string().default('steam'),
+    /** line, burst or zone. */
+    shape: t.string().default('zone'),
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    /** Unit direction of a line. */
+    dirX: t.float32().default(0),
+    dirZ: t.float32().default(1),
+    /** Seconds left. */
+    remaining: t.float32().default(0),
+    /** The older zone's owner, then the newer one's (names at cast time). */
+    nameA: t.string().default(''),
+    nameB: t.string().default(''),
+  },
+  'ComboState',
+);
+export type ComboState = SchemaType<typeof ComboState>;
 
 export const HoldState = schema(
   {
@@ -102,6 +128,7 @@ export const HoldState = schema(
     enemies: t.map(EnemyState),
     bolts: t.map(BoltState),
     zones: t.map(ZoneState),
+    combos: t.map(ComboState),
   },
   'HoldState',
 );

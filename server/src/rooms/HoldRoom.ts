@@ -42,7 +42,7 @@ import { logDir, MatchLog } from '../log/MatchLog';
 import { kBps, memoryMB, socketBytesWritten, TickStats } from '../log/perf';
 import { FixedTicker } from '../sim/tick';
 import { World, type WorldOptions } from '../sim/world';
-import { BoltState, EnemyState, HeroState, HoldState, PlayerState, ZoneState } from './state';
+import { BoltState, ComboState, EnemyState, HeroState, HoldState, PlayerState, ZoneState } from './state';
 
 type Role = 'host' | 'player';
 interface AuthResult {
@@ -156,6 +156,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private readonly enemyStates = new Map<number, EnemyState>();
   private readonly boltStates = new Map<number, BoltState>();
   private readonly zoneStates = new Map<number, ZoneState>();
+  private readonly comboStates = new Map<number, ComboState>();
   private readonly seen = new Set<number>();
 
   // ---- match log and perf ----
@@ -662,9 +663,11 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.enemies.clear();
     this.state.bolts.clear();
     this.state.zones.clear();
+    this.state.combos.clear();
     this.enemyStates.clear();
     this.boltStates.clear();
     this.zoneStates.clear();
+    this.comboStates.clear();
     for (const p of this.state.players.values()) p.ready = false;
     this.clearPause();
     this.pauseBlockedUntil.clear();
@@ -692,6 +695,9 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         case 'waveStarted':
         case 'waveCleared':
           this.log?.write(t0, { ev: ev.type, wave: ev.wave });
+          break;
+        case 'comboFired':
+          this.log?.write(t0, { ev: 'combo', combo: ev.combo, shape: ev.shape, names: ev.names });
           break;
         case 'heroDowned':
         case 'heroDied':
@@ -854,7 +860,9 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.fx =
         (strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT) > 0 ? ENEMY_FX.slowed : 0) |
         (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
-        (e.burnT > 0 ? ENEMY_FX.burning : 0);
+        (e.burnT > 0 ? ENEMY_FX.burning : 0) |
+        (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
+        (e.rootT > 0 ? ENEMY_FX.rooted : 0);
     }
     for (const uid of this.enemyStates.keys()) {
       if (!this.seen.has(uid)) {
@@ -896,15 +904,45 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         s.x = zn.x;
         s.z = zn.z;
         s.element = zn.element;
+        s.owner = zn.ownerId;
         this.zoneStates.set(zn.uid, s);
         this.state.zones.set(String(zn.uid), s);
       }
       s.remaining = zn.remaining;
+      s.fused = zn.fused;
     }
     for (const uid of this.zoneStates.keys()) {
       if (!this.seen.has(uid)) {
         this.zoneStates.delete(uid);
         this.state.zones.delete(String(uid));
+      }
+    }
+
+    this.seen.clear();
+    for (let i = 0; i < w.combos.count; i++) {
+      const c = w.combos.items[i]!;
+      this.seen.add(c.uid);
+      let s = this.comboStates.get(c.uid);
+      if (!s) {
+        s = new ComboState();
+        s.kind = c.kind;
+        s.shape = c.shape;
+        s.dirX = c.dirX;
+        s.dirZ = c.dirZ;
+        s.nameA = c.nameA;
+        s.nameB = c.nameB;
+        this.comboStates.set(c.uid, s);
+        this.state.combos.set(String(c.uid), s);
+      }
+      // Firestorm's zone drifts, so the centre is synced every tick.
+      s.x = c.x;
+      s.z = c.z;
+      s.remaining = Math.max(0, c.life - c.age);
+    }
+    for (const uid of this.comboStates.keys()) {
+      if (!this.seen.has(uid)) {
+        this.comboStates.delete(uid);
+        this.state.combos.delete(String(uid));
       }
     }
   }

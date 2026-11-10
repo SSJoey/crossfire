@@ -782,3 +782,106 @@ The open points from "Pause added as slice 1b.3", settled:
   - Resume from the host page; Esc again within 10 s (hint), then after it;
   - the host's own pause.
 - Esc in browser fullscreen also leaves fullscreen (accepted in the 1b.3 decisions).
+
+## 2026-11-10: Stage 1c planning (answers from JCCJ)
+
+### Process
+
+- Stage 1c is split into two slices, one per session:
+  - **1c.1:** `shared/` (combo table, tuning, pure combo rules) and the server (fusing, combo sim, synced state, match log). Headless.
+  - **1c.2:** client combo effects (placeholders; the real art is 1g), the combo popup, the combo-ready glow and "Q now: <name>" on the Q slot, Playwright.
+
+### Answers
+
+1. **Starting tuning = look-test values** (`TUNING.combos`):
+   - **Fusing:** centres ≤ 5.7 m apart (1.9 × zone radius), the older zone ≤ 1.6 s old, different elements, different owners, neither already fused.
+   - **Shapes:** ranged + ranged = line, melee + melee = burst, mixed = zone.
+     - Line: 13 m × 3.2 m, from 2 m behind the fuse centre, 3.6 s. It points from the hold point out through the centre (the second caster's facing if the centre is within 1 m of the hold point).
+     - Burst: a ring band 1.8 m deep, growing to 6.2 m in 0.45 s, 0.9 s life, hitting each enemy once: blind 4 s, root 3.2 s, push 16 m/s, pull 9 m/s, 40 damage (70 for Magma and Firestorm).
+     - Zone: a 5.2 m disc, 5 s.
+   - **Effects in a line or zone:** blind held 3 s, root held 0.6 s; push 26 m/s² along the line (30 radially in a zone); pull 16 m/s² toward the line's axis (18 radially in a zone); Magma 32 dps, Firestorm 28 dps, the others 10 dps. Firestorm's zone drifts toward the nearest enemy within 12 m at 2.6 m/s.
+   - **Blind** (Steam burst): no walking and no swings; a wind-up is cancelled. **Root** (Mud): no walking, swings allowed.
+   - With the four Phase 1 heroes: Steam burst = line (Ember + Tide), Dust devil = burst (Bastion + Gale), Magma, Firestorm, Mud and Squall = zone.
+2. **On a fuse, both source zones fade out in 0.3 s** (look test).
+3. **A disconnect changes nothing.** The leaver's zone can still fuse within its window, a running combo plays out, and the popup and log use the name stored at cast time.
+4. **No Combos counter on the HUD in 1c.** Counts come with the 1f end screen.
+
+### Defaults approved with the 1c plan
+
+1. Casts in one tick are fused one by one in hero order. A new zone fuses with the oldest eligible zone (ties: the lowest uid). So three zones in one tick make one combo; the third stays a normal zone and can still fuse later.
+2. A combo pool of 16. If it is full, zones don't fuse (can't happen in normal play).
+3. Combos skip enemies that are still rising; combo kills count in `kills`.
+4. Match log: `{ ev: 'combo', combo, shape, names: [older zone's owner, newer] }`.
+5. Bots still don't cast Q (1e), so combos need two humans until then.
+6. 1c.2: the combo-ready cue shows for a zone from another player, of a different element, not fused, under 1.6 s old and within my cast range. The popup shows the combo name, "<A> + <B>" ("You" for me) and the look test's effect text, for 1.7 s.
+
+## 2026-11-10: Hero rebalance (JCCJ, during 1c.1 planning)
+
+- **Numbers (approved), changed only in `shared/tuning.ts`, as their own commit after the 1c.1 commit:**
+  - Gale: HP 400 → 380 (−5%); speed 6.4 → 6.8 (+6%); hit 22 → 19 (−14%: 48.9 → 42.2 dps, about 53 with Tailwind).
+  - Bastion: hit 34 → 38 (+12%: 42.5 → 47.5 dps); HP 400 → 480 (+20%).
+  - Tide: bolt range 12 → 14.4 (+20%); shot interval 0.60 → 0.545 s (+10% shots per second); speed 5.2 → 5.72 (+10%).
+- **Why:** single-target dps at the old values was Ember 36.4, Bastion 42.5, Tide 26.7, Gale 48.9 (about 61 with Tailwind). Gale was 27% above the 38.6 average.
+- **Bastion as the heaviest tank:** no new effect now. JCCJ: "let's discuss passive auras for all heroes later". It goes on the parked list.
+- Tuning changes only, so nothing leaves Phase 1.
+
+## 2026-11-10: Name and health tags, per-player auras, booked for 1f and 1g (JCCJ, during 1c.1)
+
+- **Each player's name and health above their hero:** booked for **stage 1f** with the planned name tags (the look test's tag already has a small health bar). It joins the 2026-11-10 item "the name tag also shows the hero".
+- **Each player's aura with its own design, preferably dynamic (for example pulsing):** booked for **stage 1g** (art pass: auras and effects).
+- **Open, to settle with JCCJ:** CLAUDE.md's visual identity rule says the aura carries the element colour and players are told apart by the ground ring colour and the name tag. A per-player aura design changes that. Should the per-player design come on top of the element colour (a different pattern or pulse per player, same colour per element), or replace the ring as the player marker?
+
+## 2026-11-10: Slice 1c.1 build notes (combos, server side)
+
+### Versions
+
+- No new packages. `t.string()`, `t.boolean()`, `t.float32()` and `t.map()` were already in use with the installed `@colyseus/schema` 5.0.43.
+
+### How it works
+
+- **`shared/heroes.ts`:** `COMBO_IDS`, `COMBOS` (name, effect, element pair, two colours and the look test's popup line).
+- **`shared/rules/combos.ts` (pure):** `comboFor`, `comboShape`, `canFuse`, `pickPartner`, `lineDir`, `inLine`, `burstRadius`, `inBurstBand`, `inComboDisc`. All numbers come from `TUNING.combos`.
+- **Zones** (`server/src/sim/zones.ts`) now carry `ownerName`, `style`, `castAtSec` and `fused` from the cast. `ZonePool.spawn` takes one object.
+- **Fusing** happens in `World.castZone`, right after the zone spawns (`tryFuse`):
+  - the fuse centre is the midpoint of the two zones; the names are the older zone's owner, then the newer one's;
+  - both zones get `fused` and at most 0.3 s left;
+  - a `comboFired` world event is emitted.
+- **The sim clock:** `World.simSec` steps by dt, so it freezes with the pause and resets on `start`. The 1.6 s window is measured on it.
+- **`server/src/sim/combos.ts`:** a `ComboPool` (cap 16). Each combo has a preallocated `Int32Array` of enemy uids for the burst's hit-once rule.
+- **`World.stepCombos`** runs after `stepZones`, before the enemies move. Firestorm's zone drifts first, then each risen enemy inside the shape gets the effect.
+  - Push and pull add to the existing knockback velocity, which decays as before.
+  - Blind and root are new enemy timers, `blindT` and `rootT`.
+  - **In the enemy step:** blind counts as a stun (no walking, no swings, a wind-up is cancelled, facing frozen). Root zeroes only the walking velocity: swings, separation and knockback still apply.
+- **Synced state:**
+  - `ComboState` in `HoldState.combos`: `kind`, `shape`, x, z, `dirX`, `dirZ`, `remaining`, `nameA`, `nameB`. The centre is synced every tick because of Firestorm's drift.
+  - `ZoneState` gains `owner` (the caster's session id) and `fused`.
+  - `ENEMY_FX` gains `blinded` (8) and `rooted` (16).
+- **Match log:** `{ "ev": "combo", "combo": "steam", "shape": "line", "names": ["Ann", "Bo"] }`.
+
+### Implementation choices (not in the brief; for review)
+
+1. Fused zones keep acting (damage, slow, pull, as their element) during their 0.3 s fade, as in the look test.
+2. Quake slam's impact and stun still land when its zone fuses: the cast happened.
+3. Firestorm's drift only applies to its zone shape (look test). With Phase 1 heroes, Firestorm is always a zone.
+4. A line's direction uses the second caster's facing at cast time when the fuse centre is within 1 m of the hold point.
+5. A fuse only happens if the pool has room. If it doesn't, the zones stay normal and nothing is marked.
+
+### Test-first record
+
+- **Written first and seen failing:** `unit/shared/combos` (31, the file couldn't load), `unit/server/combos` (29 of 30 failed; one passed early: "two Embers never combo", which holds before any code) and `integration/combos` (4 of 4 failed).
+- **Corrected before any code** (I re-checked my own test arithmetic):
+  - the Steam test's walker was 2.3 m off the line's axis, outside the line. It now stands on the axis, 4 m out;
+  - "a new zone fuses with the oldest of two eligible zones" never had two eligible zones. It now uses two Embers (who can't fuse with each other) and a Tide;
+  - an assertion that checked nothing (a rising enemy's `rootT` under Magma, which never roots) was removed.
+- After the code, everything passed on the first run. The only lint error was an unused import.
+
+### Checks (2026-11-10)
+
+- **Tests:** 627 unit, integration and regression tests pass (562 before, 65 new). Lint, Prettier and the typecheck are clean. Playwright was not run (no client change; it runs in 1c.2).
+- **Server smoke run** (port 2599): lobby → running → ended after 18.0 s.
+- **Load test,** 2 minutes, 8 bots, 120 enemies: PASSED. Tick 0.95 ms + patch 0.9 ms = **1.9 ms**; **42.9 kB/s** per client (1b.3: the same). Bots don't cast Q, so no combos ran in it.
+
+### For JCCJ's review
+
+- Nothing to play yet: combos have no visuals until 1c.2. The server side is covered by the tests above.
+- Still open: the per-player aura question (2026-11-10, above).

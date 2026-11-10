@@ -21,6 +21,8 @@ export type LogEvent =
     }
   | { ev: 'waveStarted'; wave: number }
   | { ev: 'waveCleared'; wave: number }
+  /** Stage 1c: two zones fused. `names`: the older zone's owner, then the newer one's. */
+  | { ev: 'combo'; combo: string; shape: string; names: [string, string] }
   | { ev: 'downed'; name: string }
   | { ev: 'died'; name: string }
   | { ev: 'revived'; name: string }

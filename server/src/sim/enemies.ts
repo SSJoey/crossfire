@@ -25,6 +25,10 @@ export interface SimEnemy {
   targetable: boolean;
   /** Stun time left: no walking, no swings (s). */
   stunT: number;
+  /** Blind (Steam burst) time left: no walking, no swings (s). */
+  blindT: number;
+  /** Root (Mud) time left: no walking, swings allowed (s). */
+  rootT: number;
   /** Burn (Kindle): time left and damage per second. */
   burnT: number;
   burnDps: number;
@@ -62,6 +66,8 @@ function blank(): SimEnemy {
     targetId: null,
     targetable: false,
     stunT: 0,
+    blindT: 0,
+    rootT: 0,
     burnT: 0,
     burnDps: 0,
     zoneSlowFrac: 0,
@@ -107,6 +113,8 @@ export class EnemyPool {
     e.targetId = null;
     e.targetable = false;
     e.stunT = 0;
+    e.blindT = 0;
+    e.rootT = 0;
     e.burnT = 0;
     e.burnDps = 0;
     e.zoneSlowFrac = 0;

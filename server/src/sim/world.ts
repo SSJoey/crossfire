@@ -12,6 +12,16 @@ import {
   tailwindHit,
 } from '@crossfire/shared/rules/abilities';
 import { assistTarget } from '@crossfire/shared/rules/aim';
+import {
+  comboFor,
+  comboShape,
+  inBurstBand,
+  inComboDisc,
+  inLine,
+  lineDir,
+  pickPartner,
+  type ComboShape,
+} from '@crossfire/shared/rules/combos';
 import { applyDamage } from '@crossfire/shared/rules/health';
 import { stepHero, type Pos } from '@crossfire/shared/rules/movement';
 import { downIfDepleted, stepRevive } from '@crossfire/shared/rules/revive';
@@ -19,6 +29,8 @@ import { ringHealth } from '@crossfire/shared/rules/ring';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import type { InputMessage, WaveState } from '@crossfire/shared/types';
+import type { ComboId } from '@crossfire/shared/heroes';
+import { ComboPool, type SimCombo } from './combos';
 import { EnemyPool, type SimEnemy } from './enemies';
 import { applyKit, clearKitEffects, createHero, resetHero, type HeroAct, type SimHero } from './heroes';
 import { ProjectilePool } from './projectiles';
@@ -33,7 +45,9 @@ export type WorldEvent =
   | { type: 'heroDowned'; id: string }
   | { type: 'heroDied'; id: string }
   | { type: 'heroRevived'; id: string }
-  | { type: 'runEnded'; wave: number; durationSec: number };
+  | { type: 'runEnded'; wave: number; durationSec: number }
+  /** Stage 1c: two zones fused. `names`: the older zone's owner, then the newer one's. */
+  | { type: 'comboFired'; combo: ComboId; shape: ComboShape; names: [string, string] };
 
 export type WorldPhase = 'idle' | 'running' | 'ended';
 
@@ -57,6 +71,9 @@ export class World {
   readonly enemies: EnemyPool;
   readonly projectiles: ProjectilePool;
   readonly zones: ZonePool;
+  readonly combos: ComboPool;
+  /** Sim time since the run started (s): steps by dt, so it freezes with the pause. */
+  private simSec = 0;
   private readonly grid: SpatialGrid;
   private readonly waves: WaveDirector;
   private readonly rng: Rng;
@@ -83,6 +100,7 @@ export class World {
     this.enemies = new EnemyPool(this.t.waves.enemyCap);
     this.projectiles = new ProjectilePool(PROJECTILE_CAP);
     this.zones = new ZonePool(this.t.zones.cap);
+    this.combos = new ComboPool(this.t.combos.cap, this.t.waves.enemyCap);
     this.hitBuf = new Int32Array(this.t.waves.enemyCap);
     this.kvDecay = Math.exp(-this.t.knockbackDecayPerSec * this.dt);
     const h = this.t.heroes;
@@ -146,7 +164,9 @@ export class World {
     this.enemies.clear();
     this.projectiles.clear();
     this.zones.clear();
+    this.combos.clear();
     this.kills = 0;
+    this.simSec = 0;
     this.startMs = nowMs;
     this.nowMs = nowMs;
     const slots = Math.max(this.t.lobby.maxPlayers, this.heroes.size);
@@ -169,6 +189,7 @@ export class World {
     this.enemies.clear();
     this.projectiles.clear();
     this.zones.clear();
+    this.combos.clear();
   }
 
   /** Applies a validated input. Returns false if it is out of order or the hero is unknown. */
@@ -197,11 +218,13 @@ export class World {
     if (this.phase !== 'running') return;
     this.nowMs = nowMs;
     const dt = this.dt;
+    this.simSec += dt;
 
     this.downDepletedHeroes();
     this.stepHeroes(dt);
     this.rebuildGrid();
     this.stepZones(dt);
+    this.stepCombos(dt);
     this.stepEnemies(dt);
     this.stepBurns(dt);
     this.stepProjectiles(dt);
@@ -293,8 +316,18 @@ export class World {
     const zt = this.t.zones;
     const p = this.tmp;
     clampCast(h.x, h.z, h.input.aimX, h.input.aimZ, zt.castRange, p);
-    const element = HEROES[h.heroId].element;
-    const zn = this.zones.spawn(h.id, element, p.x, p.z, zt.durationSec);
+    const def = HEROES[h.heroId];
+    const element = def.element;
+    const zn = this.zones.spawn({
+      ownerId: h.id,
+      ownerName: h.name,
+      element,
+      style: def.style,
+      x: p.x,
+      z: p.z,
+      durationSec: zt.durationSec,
+      castAtSec: this.simSec,
+    });
     if (!zn) return; // pool full: refused, no cooldown
     if (element === 'earth') {
       const r2 = zt.radius * zt.radius;
@@ -309,6 +342,45 @@ export class World {
     }
     h.qCd = zt.cooldownSec;
     this.setAct(h, 'q');
+    this.tryFuse(this.zones.count - 1, h.facing);
+  }
+
+  /**
+   * Stage 1c: fuses the zone at index `ni` (just cast) with the oldest eligible zone. Casts in
+   * one tick run one by one in hero order, so three zones in one tick make one combo.
+   */
+  private tryFuse(ni: number, facing: number): void {
+    const zs = this.zones.items;
+    const newer = zs[ni]!;
+    if (this.combos.full) return; // can't happen in normal play: the zones stay normal
+    const pi = pickPartner(zs, this.zones.count, newer, this.simSec, this.t.combos);
+    if (pi < 0) return;
+    const older = zs[pi]!;
+    const kind = comboFor(older.element, newer.element);
+    if (kind === null) return;
+    const ct = this.t.combos;
+    const shape = comboShape(older.style, newer.style);
+    const cx = (older.x + newer.x) / 2;
+    const cz = (older.z + newer.z) / 2;
+    const dir = this.tmp;
+    lineDir(cx, cz, facing, dir, ct);
+    const life = shape === 'line' ? ct.line.lifeSec : shape === 'burst' ? ct.burst.lifeSec : ct.zone.lifeSec;
+    this.combos.spawn({
+      kind,
+      shape,
+      x: cx,
+      z: cz,
+      dirX: dir.x,
+      dirZ: dir.z,
+      life,
+      nameA: older.ownerName,
+      nameB: newer.ownerName,
+    });
+    for (const z of [older, newer]) {
+      z.fused = true;
+      z.remaining = Math.min(z.remaining, ct.fusedFadeSec);
+    }
+    this.events.push({ type: 'comboFired', combo: kind, shape, names: [older.ownerName, newer.ownerName] });
   }
 
   private castUtility(h: SimHero): void {
@@ -529,6 +601,114 @@ export class World {
     }
   }
 
+  /** Stage 1c: combo effects on the enemies they cover; then they age out. */
+  private stepCombos(dt: number): void {
+    const ct = this.t.combos;
+    const items = this.enemies.items;
+    for (let ci = this.combos.count - 1; ci >= 0; ci--) {
+      const c = this.combos.items[ci]!;
+      c.age += dt;
+      if (c.effect === 'storm' && c.shape === 'zone') this.driftStorm(c, dt);
+      for (let i = 0; i < this.enemies.count; i++) {
+        const e = items[i]!;
+        if (!e.targetable || e.hp <= 0) continue;
+        const dx = e.x - c.x;
+        const dz = e.z - c.z;
+        const d = Math.hypot(dx, dz);
+        const rx = d > 1e-6 ? dx / d : 0;
+        const rz = d > 1e-6 ? dz / d : 0;
+        if (c.shape === 'burst') {
+          if (!inBurstBand(d, c.age, ct)) continue;
+          if (this.combos.hitOnce(c, e.uid)) continue;
+          this.burstHit(c, e, rx, rz);
+          continue;
+        }
+        const line = c.shape === 'line';
+        if (line ? !inLine(e.x, e.z, c.x, c.z, c.dirX, c.dirZ, ct) : !inComboDisc(d, ct)) continue;
+        switch (c.effect) {
+          case 'blind':
+            e.blindT = Math.max(e.blindT, ct.blindHoldSec);
+            break;
+          case 'root':
+            e.rootT = Math.max(e.rootT, ct.rootHoldSec);
+            break;
+          case 'push':
+            if (line) {
+              e.kvx += c.dirX * ct.line.pushAccel * dt;
+              e.kvz += c.dirZ * ct.line.pushAccel * dt;
+            } else {
+              e.kvx += rx * ct.zone.pushAccel * dt;
+              e.kvz += rz * ct.zone.pushAccel * dt;
+            }
+            break;
+          case 'pull':
+            if (line) {
+              // Toward the line's axis.
+              const side = Math.sign(dx * c.dirZ - dz * c.dirX);
+              e.kvx -= c.dirZ * side * ct.line.pullAccel * dt;
+              e.kvz += c.dirX * side * ct.line.pullAccel * dt;
+            } else {
+              e.kvx -= rx * ct.zone.pullAccel * dt;
+              e.kvz -= rz * ct.zone.pullAccel * dt;
+            }
+            break;
+          default:
+            break;
+        }
+        const dps = c.effect === 'burn' ? ct.dps.burn : c.effect === 'storm' ? ct.dps.storm : ct.dps.other;
+        this.damageEnemy(e, dps * dt);
+      }
+      if (c.age >= c.life - 1e-9) this.combos.release(ci);
+    }
+  }
+
+  /** A burst's one hit on an enemy. */
+  private burstHit(c: SimCombo, e: SimEnemy, rx: number, rz: number): void {
+    const b = this.t.combos.burst;
+    switch (c.effect) {
+      case 'blind':
+        e.blindT = Math.max(e.blindT, b.blindSec);
+        break;
+      case 'root':
+        e.rootT = Math.max(e.rootT, b.rootSec);
+        break;
+      case 'push':
+        e.kvx += rx * b.pushSpeed;
+        e.kvz += rz * b.pushSpeed;
+        break;
+      case 'pull':
+        e.kvx -= rx * b.pullSpeed;
+        e.kvz -= rz * b.pullSpeed;
+        break;
+      default:
+        break;
+    }
+    this.damageEnemy(e, c.effect === 'burn' || c.effect === 'storm' ? b.burnDamage : b.damage);
+  }
+
+  /** Firestorm's zone drifts toward the nearest risen enemy within reach. */
+  private driftStorm(c: SimCombo, dt: number): void {
+    const zt = this.t.combos.zone;
+    const items = this.enemies.items;
+    let best = -1;
+    let bd = zt.stormSeek * zt.stormSeek;
+    for (let i = 0; i < this.enemies.count; i++) {
+      const e = items[i]!;
+      if (!e.targetable || e.hp <= 0) continue;
+      const d2 = (e.x - c.x) ** 2 + (e.z - c.z) ** 2;
+      if (d2 < bd) {
+        bd = d2;
+        best = i;
+      }
+    }
+    if (best < 0 || bd <= zt.stormStopSq) return;
+    const e = items[best]!;
+    const d = Math.sqrt(bd);
+    const step = Math.min(d, zt.stormSpeed * dt);
+    c.x += ((e.x - c.x) / d) * step;
+    c.z += ((e.z - c.z) / d) * step;
+  }
+
   private nearestStanding(x: number, z: number): SimHero | null {
     let best: SimHero | null = null;
     let bd = Infinity;
@@ -570,11 +750,15 @@ export class World {
         e.targetable = true;
       }
       e.stunT = Math.max(0, e.stunT - dt);
+      e.blindT = Math.max(0, e.blindT - dt);
+      e.rootT = Math.max(0, e.rootT - dt);
       e.zoneSlowT = Math.max(0, e.zoneSlowT - dt);
       e.boltSlowT = Math.max(0, e.boltSlowT - dt);
       e.tauntT = Math.max(0, e.tauntT - dt);
       if (e.tauntT <= 0) e.tauntId = null;
-      const stunned = e.stunT > 1e-9;
+      // Blind (Steam burst) works like a stun: no walking, no swings, a wind-up is cancelled.
+      const stunned = e.stunT > 1e-9 || e.blindT > 1e-9;
+      const rooted = e.rootT > 1e-9;
 
       const target = this.targetFor(e);
       e.targetId = target ? target.id : null;
@@ -616,8 +800,11 @@ export class World {
         } else {
           const speed =
             e.speed * (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT));
-          vx = dirX * speed;
-          vz = dirZ * speed;
+          // Rooted (Mud): no walking, but swings above still start.
+          if (!rooted) {
+            vx = dirX * speed;
+            vz = dirZ * speed;
+          }
         }
       }
 
@@ -754,6 +941,7 @@ export class World {
     this.phase = 'ended';
     this.projectiles.clear();
     this.zones.clear();
+    this.combos.clear();
     this.events.push({
       type: 'runEnded',
       wave: this.waves.wave,

@@ -116,6 +116,67 @@ export const TUNING = {
     air: { dps: 6, pullSpeed: 2 },
   },
 
+  /**
+   * Combos (stage 1c; look-test values, NOTES.md 2026-11-10). Two different players' zones of
+   * different elements fuse when their centres are within `fuseDistance` and the older one is at
+   * most `windowSec` old. The shape comes from the two heroes' styles.
+   */
+  combos: {
+    windowSec: 1.6,
+    /** 1.9 × the zone radius (look test). */
+    fuseDistance: 5.7,
+    /** Both source zones fade out within this after a fuse. */
+    fusedFadeSec: 0.3,
+    /** Most combos alive at once (8 zones fuse into at most 4 at a time). */
+    cap: 16,
+    /** Ranged + ranged: a strip from `backOffset` behind the centre, pointing away from the hold. */
+    line: {
+      length: 13,
+      width: 3.2,
+      backOffset: 2,
+      /** Extra half-width an enemy centre may stick out. */
+      sideSlack: 0.3,
+      lifeSec: 3.6,
+      /** Closer to the hold point than this, the line follows the second caster's facing. */
+      minCentreDist: 1,
+      pushAccel: 26,
+      pullAccel: 16,
+    },
+    /** Melee + melee: a ring that grows to `radius`; each enemy is hit once. */
+    burst: {
+      radius: 6.2,
+      growSec: 0.45,
+      lifeSec: 0.9,
+      /** The ring hits enemies from `bandDepth` behind its front to `bandSlack` in front of it. */
+      bandDepth: 1.8,
+      bandSlack: 0.3,
+      damage: 40,
+      /** Magma and Firestorm. */
+      burnDamage: 70,
+      blindSec: 4,
+      rootSec: 3.2,
+      pushSpeed: 16,
+      pullSpeed: 9,
+    },
+    /** Ranged + melee: a big disc. */
+    zone: {
+      radius: 5.2,
+      lifeSec: 5,
+      pushAccel: 30,
+      pullAccel: 18,
+      /** Firestorm drifts toward the nearest enemy within `stormSeek` m. */
+      stormSpeed: 2.6,
+      stormSeek: 12,
+      /** It stops when it is this close (squared distance, m²). */
+      stormStopSq: 0.2,
+    },
+    /** Damage per second inside a line or zone. */
+    dps: { burn: 32, storm: 28, other: 10 },
+    /** Blind and root inside a line or zone are held this long after each tick. */
+    blindHoldSec: 3,
+    rootHoldSec: 0.6,
+  },
+
   /** Debug hero switch (1–4, only with ?debug=1 and CROSSFIRE_DEBUG=1): at most once per this. */
   heroSwitchSec: 1,
 

@@ -84,6 +84,10 @@ export const ENEMY_FX = {
   slowed: 1,
   stunned: 2,
   burning: 4,
+  /** Steam burst (stage 1c). */
+  blinded: 8,
+  /** Mud (stage 1c). */
+  rooted: 16,
 } as const;
 
 /** Server → client message types. */
