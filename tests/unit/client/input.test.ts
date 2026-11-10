@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
 import { clampToMap, rayToGround } from '../../../client/src/input/aim';
-import { CastLatch, debugEnabled, debugHeroKey } from '../../../client/src/input/cast';
-import { InputSeq, isGameKey, KeyState } from '../../../client/src/input/keys';
+import {
+  CastLatch,
+  debugCrateKey,
+  debugEnabled,
+  debugHeroKey,
+  isDebugIntermissionKey,
+  passivePickKey,
+} from '../../../client/src/input/cast';
+import { AttackLatch, InputSeq, isGameKey, KeyState } from '../../../client/src/input/keys';
 
 const move = { x: 0, z: 0 };
 
@@ -192,5 +199,108 @@ describe('debug hero switch keys (1b.2)', () => {
     expect(debugEnabled('')).toBe(false);
     expect(debugEnabled('?debug=0')).toBe(false);
     expect(debugEnabled('?debug=true')).toBe(false);
+  });
+});
+
+describe('R uses the Crate slot (1d.2)', () => {
+  it('an R press gives one cast "r"; holding R does not repeat it', () => {
+    const c = new CastLatch();
+    c.keyDown('KeyR', false);
+    c.keyDown('KeyR', true);
+    c.keyDown('KeyR', false);
+    expect(c.take(true, true, true)).toBe('r');
+    expect(c.take(true, true, true)).toBe('none');
+    c.keyUp('KeyR');
+    c.keyDown('KeyR', false);
+    expect(c.take(true, true, true)).toBe('r');
+  });
+
+  it('Q, E and R in the same tick go out as q, e, then r', () => {
+    const c = new CastLatch();
+    c.keyDown('KeyR', false);
+    c.keyDown('KeyE', false);
+    c.keyDown('KeyQ', false);
+    c.keyUp('KeyQ');
+    expect(c.take(true, true, true)).toBe('q');
+    expect(c.take(true, true, true)).toBe('e');
+    expect(c.take(true, true, true)).toBe('r');
+    expect(c.take(true, true, true)).toBe('none');
+  });
+
+  it('an R press with an unusable slot (empty, armed, frozen) is dropped, not saved', () => {
+    const c = new CastLatch();
+    c.keyDown('KeyR', false);
+    expect(c.take(true, true, false)).toBe('none');
+    expect(c.take(true, true, true)).toBe('none');
+  });
+
+  it('an R press while not standing is dropped; a blur drops a latched R', () => {
+    const c = new CastLatch();
+    c.keyDown('KeyR', false);
+    expect(c.take(false, true, true)).toBe('none');
+    c.keyUp('KeyR');
+    c.keyDown('KeyR', false);
+    c.cancel();
+    expect(c.take(true, true, true)).toBe('none');
+  });
+
+  it('R counts as a game key', () => {
+    expect(isGameKey('KeyR')).toBe(true);
+  });
+});
+
+describe('debug crate and intermission keys (1d.2)', () => {
+  it('5 to 8 drop a gun, mortar, steroids and flak crate, only in debug mode', () => {
+    expect(debugCrateKey('Digit5', true)).toBe('gun');
+    expect(debugCrateKey('Digit6', true)).toBe('mortar');
+    expect(debugCrateKey('Digit7', true)).toBe('steroids');
+    expect(debugCrateKey('Digit8', true)).toBe('flak');
+    expect(debugCrateKey('Digit4', true)).toBeNull();
+    expect(debugCrateKey('Digit9', true)).toBeNull();
+    expect(debugCrateKey('Digit5', false)).toBeNull();
+  });
+
+  it('9 starts an intermission, only in debug mode', () => {
+    expect(isDebugIntermissionKey('Digit9', true)).toBe(true);
+    expect(isDebugIntermissionKey('Digit9', false)).toBe(false);
+    expect(isDebugIntermissionKey('Digit8', true)).toBe(false);
+  });
+});
+
+describe('passive pick keys (1d.2)', () => {
+  it('1 to 3 pick the first, second and third card, only during an intermission', () => {
+    expect(passivePickKey('Digit1', true)).toBe(0);
+    expect(passivePickKey('Digit2', true)).toBe(1);
+    expect(passivePickKey('Digit3', true)).toBe(2);
+    expect(passivePickKey('Digit4', true)).toBeNull();
+    expect(passivePickKey('Numpad1', true)).toBe(0);
+    expect(passivePickKey('Digit1', false)).toBeNull();
+    expect(passivePickKey('KeyQ', true)).toBeNull();
+  });
+});
+
+describe('the attack button (1d.2)', () => {
+  it('a click shorter than one frame still goes out in the next input, once', () => {
+    const a = new AttackLatch();
+    a.down();
+    a.up();
+    expect(a.take()).toBe(true);
+    expect(a.take()).toBe(false);
+  });
+
+  it('holding the button sends attack in every input until released', () => {
+    const a = new AttackLatch();
+    a.down();
+    expect(a.take()).toBe(true);
+    expect(a.take()).toBe(true);
+    a.up();
+    expect(a.take()).toBe(false);
+  });
+
+  it('a window blur drops a held or latched press', () => {
+    const a = new AttackLatch();
+    a.down();
+    a.release();
+    expect(a.take()).toBe(false);
   });
 });

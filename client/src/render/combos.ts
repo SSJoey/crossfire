@@ -124,11 +124,11 @@ function rand(rng: () => number, a: number, b: number): number {
 export function emitFuse(p: Particles, x: number, z: number, kind: ComboId, rng: () => number): void {
   const [a, b] = COMBOS[kind].colors;
   const [na, nb] = K.fuseBurst;
-  burst(p, x, z, a, na, 7, 1.0, 0.9, 0.7, 4, rng);
-  burst(p, x, z, b, nb, 5, 0.8, 1.1, 1.2, 2, rng);
+  particleBurst(p, x, z, a, na, 7, 1.0, 0.9, 0.7, 4, rng);
+  particleBurst(p, x, z, b, nb, 5, 0.8, 1.1, 1.2, 2, rng);
 }
 
-function burst(
+export function particleBurst(
   p: Particles,
   x: number,
   z: number,

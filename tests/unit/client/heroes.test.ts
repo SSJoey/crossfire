@@ -12,7 +12,7 @@ import { assistRange } from '@crossfire/shared/rules/abilities';
 import { TUNING } from '@crossfire/shared/tuning';
 import { ENEMY_FX } from '@crossfire/shared/types';
 import { cdFrac, heroText } from '../../../client/src/hud/abilities';
-import { HERO_ANIM, HERO_CLIPS, MODEL_FILES } from '../../../client/src/render/clips';
+import { CRATE_ANIM, HERO_ANIM, HERO_CLIPS, MODEL_FILES } from '../../../client/src/render/clips';
 import { statusGlow, zoneOpacity } from '../../../client/src/render/fx';
 import { applyTint } from '../../../client/src/render/tint';
 
@@ -136,5 +136,13 @@ describe('aim-assist range per hero (shared with the server)', () => {
     expect(assistRange('tide')).toBe(H.tide.bolt.range);
     expect(assistRange('bastion')).toBeCloseTo(H.bastion.melee.reach + TUNING.melee.assistExtra, 9);
     expect(assistRange('gale')).toBeCloseTo(H.gale.melee.reach + TUNING.melee.assistExtra, 9);
+  });
+});
+
+describe('power-up clips (1d.2, look test)', () => {
+  it('every hero fires the gun with 1H_Ranged_Shoot and calls the mortar with Throw', () => {
+    expect(CRATE_ANIM).toEqual({ gun: '1H_Ranged_Shoot', mortar: 'Throw', gunSpeed: 2.2, mortarSpeed: 1.5 });
+    expect(HERO_CLIPS).toContain('1H_Ranged_Shoot');
+    expect(HERO_CLIPS).toContain('Throw');
   });
 });

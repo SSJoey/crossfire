@@ -1074,3 +1074,93 @@ The open points from "Pause added as slice 1b.3", settled:
 - **Nothing to play yet:** crates, the slot and the pick cards have no visuals until 1d.2. The server side is covered by the tests above.
 - **Security audit 2** comes after 1d.2; its prompt is written in that slice.
 - **Two processes left running that I didn't start:** a server on port 2567 (probably your `npm run dev`) and a `tsx src/index.ts` with `PORT=2690` from an earlier session. Left alone.
+
+## 2026-11-10: Slice 1d.2 planning (answers from JCCJ)
+
+1. **Debug keys for crates and the intermission.** Same double gate as the 1–4 hero switch (`?debug=1` on the page, `CROSSFIRE_DEBUG=1` on the server). Keys 5–8 drop a gun / mortar / steroids / flak crate at my feet; 9 ends the current wave and starts an intermission. For Playwright and hand testing.
+   - **Deviation:** a small server addition (`MSG.debugCrate`, `MSG.debugIntermission`) in a client slice. Audit 2 checks that both are off without `CROSSFIRE_DEBUG`.
+2. **Picking a passive: click a card, or press 1–3.** During an intermission, 1–3 pick, also with `?debug=1` (where they'd otherwise switch hero).
+
+### Defaults approved with the 1d.2 plan
+
+1. **Crate** (look test): an olive 0.75 × 0.55 × 0.75 box with a hazard stripe and its label (GUN, MORTAR, STEROIDS, FLAK), a faint gold beam and a glow, bobbing and spinning. Pooled (cap 2). A gold tag over it shows the `PICKUPS` name (text only). A gold particle burst on pickup.
+2. **Crate slot** (look test; the key shown is **R**): "None" or the crate's name. Gun armed: "Gun, N left", highlighted, and the Click slot reads "Gun". Mortar armed: "Mortar: click", and the Click slot reads "Mark target". A running flak vest shows "Flak vest N s" under the HP line. A 2.4 s banner on pickup: "<name>: <text>. Press R."
+3. **Gun:** gun bolts are drawn small and yellow (0xffe08a). The `gun` act plays `1H_Ranged_Shoot` at 2.2× for every hero. The reticle range and the client's aim-assist ring use the gun's 16 m while it's armed.
+4. **Mortar:** while armed, the reticle is a red 2.9 m ring. Each shell has a pulsing red ground ring; in its last 0.55 s (`fallSec`) a glow falls from 24 m. A shell that leaves the state with under 2 ticks left explodes (particles, flash, shake). The `mortar` act plays a new `Throw` clip (added to the asset pipeline, as Cheer was).
+5. **Steroids:** the `r` act with HP going up shows a green ground pulse and green particles. **Flak:** while `flakT > 0`, a steel-grey translucent shell around the hero, seen by everyone.
+6. **Deviation:** the 1c.2 combo-only particle system also gets the crate, steroids and mortar emitters (particles are otherwise 1g).
+7. **Intermission overlay:** "Choose a passive", a whole-second countdown and three cards (name, text, "×N taken" if owned). After a pick: that card is highlighted, the others dim, "Waiting for the others (n / m)". Cards are disabled while paused. Downed and dead players pick too. The HUD shows my passives on one line ("Vigor ×2 · Swift").
+8. **Host page:** "Intermission: n / m picked, N s".
+9. **The intermission freezes my hero on the client like a pause:** no inputs, no prediction, casts dropped. When the next wave starts, snapshot buffers are rebased and prediction restarts from the server. (The server ignores movement during the intermission but still acks inputs, so predicting would drift, then snap.)
+10. **Prediction reads the passives:** speed from the synced `speedMul`; the E cooldown is the kit's × `passiveStats(passives).cooldownMul`. The Q preview radius is 3 m × `zoneRadiusMul`.
+11. **R** is latched like E (once per press) and sent only while standing with a usable slot (`canUseSlot`), because R isn't predicted. The help panel gains "R use crate".
+
+## 2026-11-10: Slice 1d.2 build notes (power-ups and passive picks, client side)
+
+### Versions (npm registry, 2026-11-10)
+
+- No new packages. three 0.187.0 is still the latest. `@colyseus/schema` 5.0.45 and `@playwright/test` 1.65.0 are out (installed: 5.0.43 and 1.64.1); not upgraded in this slice.
+- `ArraySchema` decoding on the client (`length`, `at()`, `forEach`) was checked in the installed `@colyseus/schema` source.
+
+### How it works
+
+- **Server (small, debug only):**
+  - `MSG.debugCrate { kind }` and `MSG.debugIntermission {}` share the hero switch's gate (`HoldRoom.debugAllowed`: `CROSSFIRE_DEBUG=1`, a player, a running unpaused run) and its once-per-`heroSwitchSec` limit.
+  - `World.debugCrate` drops a crate at a standing hero's feet.
+  - `World.debugIntermission` clears the enemies (not counted as kills), marks the wave cleared (`WaveDirector.forceIntermission`) and starts the intermission.
+  - The payload checks are `sanitizeDebugCrate` and `sanitizeEmpty`.
+  - The room's event logging moved into `handleEvents`, so the debug commands' events reach the match log too.
+- **Assets:** the `Throw` clip was added (`hero-anims.glb` 536 → 569 KB). `CRATE_ANIM` in `client/src/render/clips.ts` holds the gun clip (`1H_Ranged_Shoot` at 2.2×) and the mortar clip (`Throw` at 1.5×).
+- **Pure client logic** (unit-tested):
+  - `client/src/hud/crate.ts`: the slot view, the flak text, crate tags and box labels, the pickup banner, `canSendR`, `shellLanded`, `passivesLine`;
+  - `client/src/hud/intermission.ts`: the countdown, the cards, the overlay state, the host line.
+- **Rendering:**
+  - `client/src/render/pickups.ts`: `CrateArt` (one texture per kind), `CrateMesh`, `ShellMarker`, `Flashes`, and the particle emitters;
+  - `client/src/render/powerups.ts` (`PowerUps`): pools crates with their DOM tags and shells; detects pickups and landings from the patches;
+  - the flak shell is in `HeroUnit`; gun bolts use `BoltSprite.setGun`; the mortar ring is in `Reticle.setMortar`;
+  - zone discs and the Q preview scale with the Reach passive.
+- **Input:** R is latched in `CastLatch` (`take(standing, eReady, rReady)`). `debugCrateKey`, `isDebugIntermissionKey` and `passivePickKey` decide the number keys. `Controls.intermission` makes 1–3 pick.
+- **HUD:** a fourth slot, `#hud-slot-crate` (key R); `#hud-flak` and `#hud-passives` under the HP; the pickup banner uses `#hud-banner`; the intermission panel is `#hud-inter` with `#inter-card-0..2` buttons, `#inter-time` and `#inter-wait`. The Q/E cooldown shades use the Haste multiplier.
+- **Prediction:** `Predictor.setStats(speedMul, cooldownMul)`. Both come from `passiveStats(passives)` on the client, which is exact, instead of the float32 synced `speedMul` (both equal the server's `h.stats`). `prediction-parity` now also runs Swift ×2 + Haste ×3, and Haste ×7 (floor), for all four heroes.
+
+### Two bugs found while taking screenshots, both fixed with tests first
+
+1. **A short click could be lost (server).** When two inputs arrive in one server tick (a slow client frame, or network jitter), the server kept only the last one. A press followed by a release then never reached a tick. For the basic attack that loses one swing; for the mortar it loses the mark.
+   - **Fix:** `SimHero.attackTap`. An input with `attack: true` latches it until the next tick, like casts. It's dropped when the input goes stale, during an intermission, and on a new run.
+   - **Test:** `tests/unit/server/attack-latch.test.ts` (2 of 4 failed first; the other two guard against over-latching).
+   - **Deviation:** a gameplay fix in a client slice.
+2. **The same on the client side.** Inputs go out from the render loop, so a click shorter than one frame was never sent. Fix: `AttackLatch` (`client/src/input/keys.ts`) sends a press once even if it was released before the next input. Its 3 tests were written before the class and seen failing.
+
+### Implementation choices (not in the brief; for review)
+
+1. **Debug crates get 2 pool slots beyond the natural cap** (`DEBUG_CRATES_EXTRA`). Without them, the debug keys stopped working once two natural crates lay around (they stay until taken), which happens about 20 s into a run. Natural spawns still stop at 2.
+2. **Ctrl and Cmd shortcuts are left to the browser.** R became a game key, and the default-blocking would have broken Ctrl+R / Ctrl+Shift+R, the reload players need after an update. Side effect: Ctrl+W and the like are no longer blocked either (Chrome never let a page block Ctrl+W anyway).
+3. The help panel moves up below 1,280 px wide (was 1,180), because the bar has four slots now.
+4. The steroids cue shows only when the HP actually went up: a hero at full HP shows nothing.
+5. After a pick, the picked card shows "×1 taken" (my passives update at once).
+6. In the intermission, my hero is drawn at its server position. The reticle and Q preview are hidden. Esc still pauses.
+
+### Changed existing tests (mechanical)
+
+- None changed in meaning. The validation, input, prediction, parity and client hero tests gained new cases.
+
+### Test-first record
+
+- **Written first and seen failing:** 35 tests failed. The `pickups` and `intermission` client test files couldn't load (modules missing). The rest: debug crate and intermission (World and room), validation, the R latch and debug keys, prediction with passives, `CRATE_ANIM`.
+- **Passed before any code (expected):** the room test "refused from the host page, while paused, with a bad payload", because it only checks refusals.
+- **Later:** `attack-latch` and `AttackLatch` (see the bugs above), and the debug crate headroom test (written first and seen failing).
+- **Playwright** `tests/e2e/pickups.spec.ts` (5 tests: gun, mortar, flak, intermission with key 2, intermission timeout). They passed on the first run, then 3 runs in a row 5/5.
+
+### Checks (2026-11-10)
+
+- **Tests:** 817 unit, integration and regression tests pass (754 before). 18 Playwright tests pass (13 before + 5). Lint, Prettier and the typecheck are clean.
+- **Server smoke run** (port 2599): lobby → running → ended after 18.0 s.
+- **Load test,** 2 minutes, 8 bots, 120 enemies: PASSED. Tick 1.2 + patch 0.95 = **2.2 ms**; **43 kB/s** per client (1d.1: 1.2 ms, 42.8 kB/s). Higher than 1d.1's 1.2 ms, but in the range of the 1b and 1c runs (1.9–2 ms). I didn't measure what made the difference. Still far under the 10 ms budget.
+- **Screenshots** (headless Chrome on software WebGL, scripted, `?debug=1`, Tide + 1 bot): a crate with its tag and beam; the slot for gun, mortar and none; gun tracers; the red mortar ring; falling shells and their rings; the flak shell and timer; the pickup banners; the intermission cards before and after a pick ("Waiting for the others (1 / 2)"), and while paused; the host page's "Intermission: 0 / 2 picked, 9 s".
+
+### For JCCJ's review
+
+- Play it by hand (`npm run dev`, `?debug=1`): keys 5–8 for crates, 9 for an intermission, 1–3 or a click to pick. Natural crates appear past the ring from 4 s.
+- Judge the crate look and tag, the mortar rings, the shake on impact, the flak shell, and the card panel's size and position.
+- **Security audit 2:** the prompt and checklist are in `audits/audit-2.md`. Run it as a cold subagent (as with audit 1) before stage 1e; findings get regression tests first.
+- **Two processes I didn't start** were left alone: a server on port 2567 (probably your `npm run dev`) and something on 127.0.0.1:26769.

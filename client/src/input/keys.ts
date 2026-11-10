@@ -7,6 +7,7 @@ const USED = new Set([
   'KeyF',
   'KeyQ',
   'KeyE',
+  'KeyR',
   'ArrowUp',
   'ArrowDown',
   'ArrowLeft',
@@ -68,5 +69,35 @@ export class InputSeq {
   next(): number {
     this.n = (this.n + 1) % 2 ** 31;
     return this.n;
+  }
+}
+
+/**
+ * The attack button (stage 1d.2). Inputs go out from the render loop, so on a slow frame a
+ * short click could fall between two inputs; a press is latched and sent once even then.
+ */
+export class AttackLatch {
+  held = false;
+  private pressed = false;
+
+  down(): void {
+    this.held = true;
+    this.pressed = true;
+  }
+
+  up(): void {
+    this.held = false;
+  }
+
+  /** The attack flag for the next input. */
+  take(): boolean {
+    const a = this.held || this.pressed;
+    this.pressed = false;
+    return a;
+  }
+
+  release(): void {
+    this.held = false;
+    this.pressed = false;
   }
 }

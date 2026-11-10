@@ -442,6 +442,36 @@ export const TUNING = {
       /** Sparks per frame along a growing burst ring. */
       ringSparks: 6,
     },
+    /** Power-up visuals (stage 1d.2; look-test values). Art pacing, not game rules. */
+    pickups: {
+      /** Crates bob this high (m) at this rate (rad/s), and spin at this rate (rad/s). */
+      bob: 0.12,
+      bobRate: 3,
+      spin: 1.2,
+      /** The pickup banner shows this long (s). */
+      bannerSec: 2.4,
+      /** A falling shell starts this high (m). */
+      shellDropHeight: 24,
+      /** Camera shake when a shell lands (m). */
+      shellShake: 0.5,
+      /** The flash at a shell's impact lasts this long (s). */
+      flashSec: 0.09,
+      /** The mortar target ring pulses at this rate (rad/s). */
+      markPulse: 18,
+      /** Particles: pickup burst, steroids burst, and the three bursts of a shell impact. */
+      pickupBurst: 30,
+      steroidsBurst: 26,
+      shellBurst: [50, 30, 24] as [number, number, number],
+      /** Gun bolts: core colour, trail colour and core size (look test). */
+      gunCore: 0xffe08a,
+      gunTrail: 0xffc040,
+      gunSize: 0.32,
+      /** Steroids pulse and particles (green), flak shell (steel grey). */
+      steroidsColor: 0x7fdc5a,
+      flakColor: 0x9fb3c8,
+      /** The mortar's red target ring and reticle. */
+      markColor: 0xff3a2a,
+    },
   },
 };
 

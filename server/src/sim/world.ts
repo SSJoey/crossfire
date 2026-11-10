@@ -59,6 +59,12 @@ import { SpatialGrid } from './spatial';
 import { WaveDirector } from './waves';
 import { ZonePool } from './zones';
 
+/**
+ * Pool room for debug crates beyond the natural cap (stage 1d.2), so the debug keys still work
+ * while natural crates lie around. Natural spawns stop at `maxCrates` as before.
+ */
+export const DEBUG_CRATES_EXTRA = 2;
+
 export type WorldEvent =
   | { type: 'waveStarted'; wave: number }
   | { type: 'waveCleared'; wave: number }
@@ -135,7 +141,7 @@ export class World {
     this.dt = 1 / this.t.tickHz;
     this.rng = new Rng(opts.seed ?? 1);
     this.lootRng = new Rng(((opts.seed ?? 1) ^ 0x9e3779b9) >>> 0);
-    this.crates = new CratePool(this.t.pickups.maxCrates);
+    this.crates = new CratePool(this.t.pickups.maxCrates + DEBUG_CRATES_EXTRA);
     this.shells = new ShellPool(this.t.pickups.shellCap);
     this.enemies = new EnemyPool(this.t.waves.enemyCap);
     this.projectiles = new ProjectilePool(PROJECTILE_CAP);
@@ -232,6 +238,42 @@ export class World {
     return true;
   }
 
+  /**
+   * Debug only (stage 1d.2; the room checks CROSSFIRE_DEBUG): drops a crate of `kind` at a
+   * standing hero's feet, outside an intermission, while the crate cap has room. Shares the
+   * hero switch's once-per-second limit.
+   */
+  debugCrate(id: string, kind: PickupId): boolean {
+    this.events.length = 0;
+    const h = this.heroes.get(id);
+    if (!h || this.phase !== 'running' || this.waves.state === 'intermission') return false;
+    if (h.status !== 'standing' || h.switchCd > 1e-9) return false;
+    if (this.crates.count >= this.t.pickups.maxCrates + DEBUG_CRATES_EXTRA) return false;
+    if (!this.crates.spawn(kind, h.x, h.z)) return false;
+    this.events.push({ type: 'crateSpawned', kind });
+    h.switchCd = this.t.heroSwitchSec;
+    return true;
+  }
+
+  /**
+   * Debug only (stage 1d.2): ends the current wave (its enemies vanish, not counted as kills)
+   * and starts an intermission, as if the wave had been cleared. Any player may ask, whatever
+   * their status; once per second, like the hero switch.
+   */
+  debugIntermission(id: string): boolean {
+    this.events.length = 0;
+    const h = this.heroes.get(id);
+    if (!h || this.phase !== 'running' || this.waves.state === 'intermission' || h.switchCd > 1e-9)
+      return false;
+    this.enemies.clear();
+    const wasSpawning = this.waves.state === 'spawning';
+    this.waves.forceIntermission();
+    if (wasSpawning) this.events.push({ type: 'waveCleared', wave: this.waves.wave });
+    this.startIntermission();
+    h.switchCd = this.t.heroSwitchSec;
+    return true;
+  }
+
   /** Starts a fresh run with the current heroes. */
   start(nowMs: number): void {
     this.enemies.clear();
@@ -286,6 +328,8 @@ export class World {
     cur.cast = input.cast;
     // A cast is latched until the next tick, so one arriving between ticks is not lost.
     if (input.cast !== 'none' && h.pendingCast === 'none') h.pendingCast = input.cast;
+    // So is an attack press: a click whose release arrives in the same tick still counts once.
+    if (input.attack) h.attackTap = true;
     h.lastInputMs = nowMs;
     return true;
   }
@@ -330,6 +374,7 @@ export class World {
   private stepFrozen(dt: number): void {
     for (const h of this.heroList) {
       h.pendingCast = 'none';
+      h.attackTap = false;
       h.holdingRevive = false;
     }
     this.stepShells(dt);
@@ -425,9 +470,9 @@ export class World {
   }
 
   /** The armed gun while the click is held: one shot per interval, the remainder carried. */
-  private stepGun(h: SimHero, dt: number): void {
+  private stepGun(h: SimHero, dt: number, attack: boolean): void {
     const g = this.t.pickups.gun;
-    if (h.input.attack && !h.armWait) {
+    if (attack && !h.armWait) {
       while (h.gunCd <= 1e-9 && h.ammo > 0) {
         this.fireGun(h);
         h.gunCd += g.intervalSec;
@@ -561,7 +606,10 @@ export class World {
         inp.revive = false;
         inp.qHeld = false;
         h.pendingCast = 'none';
+        h.attackTap = false;
       }
+      const attack = inp.attack || h.attackTap;
+      h.attackTap = false;
       h.attackCd = Math.max(0, h.attackCd - dt);
       h.qCd = Math.max(0, h.qCd - dt);
       h.eCd = Math.max(0, h.eCd - dt);
@@ -592,11 +640,11 @@ export class World {
 
       // An armed gun or mortar takes the click instead of the basic attack (stage 1d). A click
       // held while arming must be released first.
-      if (h.armWait && !inp.attack) h.armWait = false;
-      if (h.armed === 'gun') this.stepGun(h, dt);
+      if (h.armWait && !attack) h.armWait = false;
+      if (h.armed === 'gun') this.stepGun(h, dt, attack);
       else if (h.armed === 'mortar') {
-        if (inp.attack && !h.armWait) this.markMortar(h);
-      } else if (inp.attack && h.attackCd <= 1e-9) this.basicAttack(h);
+        if (attack && !h.armWait) this.markMortar(h);
+      } else if (attack && h.attackCd <= 1e-9) this.basicAttack(h);
 
       h.hp = ringHealth(
         h.hp,

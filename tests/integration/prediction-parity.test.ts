@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_IDS, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import type { CastId, InputMessage } from '@crossfire/shared/types';
+import { passiveStats } from '@crossfire/shared/rules/passives';
+import type { CastId, InputMessage, PassiveId } from '@crossfire/shared/types';
 import { Predictor } from '../../client/src/net/prediction';
 import { World } from '../../server/src/sim/world';
 
@@ -44,18 +45,27 @@ function script(): Step[] {
   return s;
 }
 
-function run(id: HeroId): void {
+/** A world with one hero who has taken `picks`, and a Predictor set up the way the client does. */
+function setup(id: HeroId, picks: PassiveId[]) {
   const w = new World({ seed: 1, tuning: quietTuning() });
   w.addHero('a', 'A', id);
   w.start(0);
+  for (const pick of picks) w.grantPassive('a', pick);
   const h = w.heroes.get('a')!;
   h.x = 10;
   h.z = 0;
   const p = new Predictor();
   p.setHero(id);
+  // The client reads the synced speedMul and derives the cooldown multiplier from the passives.
+  p.setStats(h.stats.speedMul, passiveStats(h.passives).cooldownMul);
   p.reset(h.x, h.z);
+  return { w, h, p };
+}
+
+function run(id: HeroId, picks: PassiveId[] = [], steps: Step[] = script()): void {
+  const { w, h, p } = setup(id, picks);
   let now = 0;
-  script().forEach((st, i) => {
+  steps.forEach((st, i) => {
     const seq = i + 1;
     const inp: InputMessage = { seq, attack: false, revive: false, qHeld: false, ...st };
     // The client only sends E when it predicts it is ready (NOTES.md 2026-11-09, 1b.2 default 5).
@@ -77,4 +87,37 @@ function run(id: HeroId): void {
 
 describe('own-hero prediction matches the server simulation', () => {
   for (const id of HERO_IDS) it(`${id}: moves, E and Q, tick by tick`, () => run(id));
+});
+
+describe('own-hero prediction with passives (1d.2)', () => {
+  for (const id of HERO_IDS)
+    it(`${id}: Swift ×2 and Haste ×3 still match tick by tick`, () =>
+      run(id, ['swift', 'swift', 'haste', 'haste', 'haste']));
+
+  for (const id of HERO_IDS)
+    it(`${id}: with Haste, E is ready on the same tick the server accepts it`, () => {
+      const { w, h, p } = setup(id, ['haste', 'haste', 'haste', 'haste', 'haste', 'haste', 'haste']);
+      let now = 0;
+      let casts = 0;
+      const ticks = Math.ceil((heroKit(id).utility.cooldownSec * 0.5) / (TICK_MS / 1000)) + 30;
+      for (let seq = 1; seq <= ticks; seq++) {
+        const wantE = seq === 1 || seq > 10;
+        const cast: CastId = wantE && p.eReady() ? 'e' : 'none';
+        // The server would accept an E this tick exactly when its cooldown runs out this tick.
+        const serverReady = Math.max(0, h.eCd - TICK_MS / 1000) <= 1e-9;
+        expect(p.eReady(), `${id} eReady at input ${seq}`).toBe(serverReady);
+        if (cast === 'e') casts++;
+        now += TICK_MS;
+        w.setInput(
+          'a',
+          { seq, attack: false, revive: false, qHeld: false, moveX: 0, moveZ: 0, aimX: 0, aimZ: 20, cast },
+          now,
+        );
+        w.step(now);
+        p.applyInput(seq, 0, 0, cast, 0, 20);
+        p.reconcile(h.x, h.z, seq, h.eCd);
+      }
+      // The first E, then one more as soon as the halved cooldown ran out.
+      expect(casts, id).toBe(2);
+    });
 });

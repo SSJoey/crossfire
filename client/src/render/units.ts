@@ -5,7 +5,7 @@ import { TUNING } from '@crossfire/shared/tuning';
 import type { HeroStatus } from '@crossfire/shared/types';
 import type { EnemyStateName } from '../net/state';
 import type { ModelSet } from './assets';
-import { HERO_ANIM, HERO_CLIP, SKELETON_CLIP } from './clips';
+import { CRATE_ANIM, HERO_ANIM, HERO_CLIP, SKELETON_CLIP } from './clips';
 import { statusGlow } from './fx';
 
 interface PlayOptions {
@@ -137,7 +137,12 @@ function glowMat(glow: THREE.Texture, color: number, opacity: number): THREE.Mes
 }
 
 /** What the hero last did, as synced in `HeroState.act`. */
-export type HeroActName = 'attack' | 'q' | 'e';
+/** Acts the client animates (stage 1d.2 adds R, a gun shot and a mortar call). */
+export type HeroActName = 'attack' | 'q' | 'e' | 'r' | 'gun' | 'mortar';
+
+export function isHeroAct(a: string): a is HeroActName {
+  return a === 'attack' || a === 'q' || a === 'e' || a === 'r' || a === 'gun' || a === 'mortar';
+}
 
 /**
  * A hero: model, animation from its synced status and actions, its element aura and ground
@@ -162,7 +167,10 @@ export class HeroUnit {
   private readonly shell: THREE.Mesh;
   private readonly shellMat: THREE.MeshBasicMaterial;
   private readonly trail: THREE.Sprite[] = [];
+  private readonly flakShell: THREE.Mesh;
+  private readonly flakMat: THREE.MeshBasicMaterial;
   private stoneSkin = false;
+  private flak = false;
   private dashing = false;
   private readonly moveDir = new THREE.Vector2(0, 1);
 
@@ -210,6 +218,20 @@ export class HeroUnit {
     this.shell = new THREE.Mesh(shellGeo, this.shellMat);
     this.shell.position.y = 0.95;
     this.shell.visible = false;
+    // Flak vest (stage 1d.2): a steel-grey shell, a little wider than Stone skin's.
+    this.flakMat = new THREE.MeshBasicMaterial({
+      color: TUNING.client.pickups.flakColor,
+      transparent: true,
+      opacity: 0.3,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    this.flakShell = new THREE.Mesh(shellGeo, this.flakMat);
+    this.flakShell.position.y = 0.95;
+    this.flakShell.scale.set(1.12, 1.04, 1.12);
+    this.flakShell.visible = false;
     // Gust dash: a few air-coloured glows behind the hero.
     for (let i = 0; i < TRAIL; i++) {
       const sp = new THREE.Sprite(
@@ -227,13 +249,26 @@ export class HeroUnit {
       this.trail.push(sp);
     }
     // Markers live outside the rotating model so they stay flat and centred.
-    this.holder.add(this.aura, this.youRing, this.downRing, this.arc, this.shell, ...this.trail);
+    this.holder.add(
+      this.aura,
+      this.youRing,
+      this.downRing,
+      this.arc,
+      this.shell,
+      this.flakShell,
+      ...this.trail,
+    );
     this.anim.play(HERO_CLIP.idle, { fade: 0 });
   }
 
   /** Stone skin is up (synced). */
   setStoneSkin(on: boolean): void {
     this.stoneSkin = on;
+  }
+
+  /** A flak vest is running (synced `flakT > 0`, stage 1d.2). */
+  setFlak(on: boolean): void {
+    this.flak = on;
   }
 
   /** A Gust dash is under way (synced, or predicted for my own hero). */
@@ -253,6 +288,12 @@ export class HeroUnit {
       this.anim.play(a.attack, { once: true, fade: 0.08, timeScale: Math.max(base, d / interval) });
     } else if (kind === 'q') {
       this.anim.play(a.q, { once: true, fade: 0.08, timeScale: 1.6 });
+    } else if (kind === 'gun') {
+      this.anim.play(CRATE_ANIM.gun, { once: true, fade: 0.05, timeScale: CRATE_ANIM.gunSpeed });
+    } else if (kind === 'mortar') {
+      this.anim.play(CRATE_ANIM.mortar, { once: true, fade: 0.08, timeScale: CRATE_ANIM.mortarSpeed });
+    } else if (kind === 'r') {
+      // R has no clip of its own: steroids and flak show as effects, gun and mortar on use.
     } else if (a.e) {
       // The dash clip is squeezed into the dash itself.
       const d = this.anim.duration(a.e);
@@ -293,6 +334,8 @@ export class HeroUnit {
     this.aura.visible = standing;
     this.shell.visible = standing && this.stoneSkin;
     if (this.shell.visible) this.shellMat.opacity = 0.22 + 0.1 * Math.sin(this.time * 5);
+    this.flakShell.visible = standing && this.flak;
+    if (this.flakShell.visible) this.flakMat.opacity = 0.2 + 0.08 * Math.sin(this.time * 4 + 1);
     for (let i = 0; i < TRAIL; i++) {
       const sp = this.trail[i]!;
       sp.visible = standing && this.dashing;

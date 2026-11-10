@@ -12,9 +12,10 @@ import {
 } from '@crossfire/shared/heroes';
 import { assistRange, clampCast } from '@crossfire/shared/rules/abilities';
 import { assistTarget, type AimTarget } from '@crossfire/shared/rules/aim';
+import { emptyPassives, passiveStats, type PassiveCounts } from '@crossfire/shared/rules/passives';
 import { pauseCooldownLeft } from '@crossfire/shared/rules/pause';
 import { TUNING } from '@crossfire/shared/tuning';
-import { MSG, type HeroStatus, type InputMessage } from '@crossfire/shared/types';
+import { MSG, PASSIVE_IDS, type HeroStatus, type InputMessage } from '@crossfire/shared/types';
 import { debugView } from './debug';
 import {
   comboCue,
@@ -25,7 +26,9 @@ import {
   type CueMe,
   type CueZone,
 } from './hud/combo';
+import { canSendR, passivesLine, pickupBanner } from './hud/crate';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
+import { cardViews, countdown, intermissionView, type PickerView } from './hud/intermission';
 import { el } from './dom';
 import { Hud, type HudView } from './hud/hud';
 import { clampToMap, rayToGround } from './input/aim';
@@ -43,9 +46,11 @@ import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/eff
 import { zoneOpacity } from './render/fx';
 import { Stage } from './render/scene';
 import { Particles } from './render/particles';
+import { emitSteroids } from './render/pickups';
+import { PowerUps } from './render/powerups';
 import { ringGlowTexture, zoneTexture } from './render/textures';
 import type { Tier } from './render/tiers';
-import { EnemyUnit, HeroUnit, type HeroActName } from './render/units';
+import { EnemyUnit, HeroUnit, isHeroAct } from './render/units';
 import { ViewRegistry } from './render/views';
 
 const TICK = 1 / TUNING.tickHz;
@@ -61,6 +66,8 @@ interface HeroEntry {
   lastX: number;
   lastZ: number;
   dashing: boolean;
+  /** Last synced HP (steroids show when an R raises it). */
+  hp: number;
 }
 
 interface EnemyEntry {
@@ -92,6 +99,8 @@ interface ZoneEntry {
   at: number;
   owner: string;
   fused: boolean;
+  /** Synced radius over the base radius (Reach passive). */
+  scale: number;
 }
 
 interface ComboEntry {
@@ -103,10 +112,6 @@ interface ComboEntry {
   /** Seconds left at the last patch, and when that patch arrived (ms). */
   remaining: number;
   at: number;
-}
-
-function isAct(a: string): a is HeroActName {
-  return a === 'attack' || a === 'q' || a === 'e';
 }
 
 /**
@@ -194,7 +199,28 @@ export class Game {
     popLine: '',
     popGlow: 0xffffff,
     popT: -1,
+    cdMul: 1,
+    crate: '',
+    armed: '',
+    ammo: 0,
+    flakT: 0,
+    passivesText: '',
+    pickupMsg: '',
+    inter: { on: false, seconds: 0, cards: [], pickedIndex: -1, enabled: false, waiting: '' },
   };
+  // ---- power-ups and the intermission (stage 1d.2) ----
+  private readonly powerUps: PowerUps;
+  private intermission = false;
+  /** The crate in my slot at the last patch (a change from '' is a pickup). */
+  private myCrate = '';
+  private pickupUntil = 0;
+  private myStanding = false;
+  private myArmed = '';
+  private readonly myPassives: PassiveCounts = emptyPassives();
+  private readonly pickers: PickerView[] = [];
+  private gunBolts = 0;
+  /** My zone radius multiplier (Reach), for the Q preview. */
+  private zoneScale = 1;
   // ---- pause (stage 1b.3) ----
   private paused = false;
   /** Who paused the open pause ('' = the host page); remembered for the resume. */
@@ -234,6 +260,12 @@ export class Game {
     // The server also needs CROSSFIRE_DEBUG=1; otherwise it ignores this.
     this.controls.onDebugHero = (hero) => this.room.send(MSG.debugHero, { hero });
     this.controls.onPause = () => this.requestPause();
+    this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
+    this.controls.onDebugIntermission = () => this.room.send(MSG.debugIntermission, {});
+    this.controls.onPickKey = (i) => this.pickPassive(i);
+    this.hud.onPick = (i) => this.pickPassive(i);
+    this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
+    this.root.insertBefore(this.powerUps.tags, this.hud.root);
 
     const enemyMax = TUNING.waves.enemyCap + TUNING.client.deathViewSlack;
     this.enemies = new ViewRegistry<EnemyEntry>(
@@ -284,7 +316,7 @@ export class Game {
       () => {
         const disc = new ZoneDisc(zoneTex, zoneLayer++);
         this.stage.scene.add(disc.mesh);
-        return { disc, x: 0, z: 0, el: 'fire', remaining: 0, at: 0, owner: '', fused: false };
+        return { disc, x: 0, z: 0, el: 'fire', remaining: 0, at: 0, owner: '', fused: false, scale: 1 };
       },
       {
         max: TUNING.zones.cap,
@@ -342,6 +374,7 @@ export class Game {
     this.particles.setCap(TUNING.client.combo.particles[tier]);
     const heroShadows = this.stage.shadows;
     for (const h of this.heroes.values()) h.unit.setShadows(heroShadows);
+    this.powerUps?.setShadows(heroShadows);
     this.enemies.forEachActive((v) => v.unit.setShadows(this.enemyShadows));
   }
 
@@ -382,6 +415,14 @@ export class Game {
     this.hudView.cue = null;
     this.pulses.clear();
     this.preview.hide();
+    this.powerUps.clear();
+    this.intermission = false;
+    this.controls.intermission = false;
+    this.myCrate = '';
+    this.pickupUntil = 0;
+    this.gunBolts = 0;
+    this.hudView.inter.on = false;
+    this.hudView.inter.pickedIndex = -1;
     for (const [id, h] of this.heroes) {
       this.stage.scene.remove(h.unit.holder);
       this.heroes.delete(id);
@@ -456,7 +497,28 @@ export class Game {
       lastX: h.x,
       lastZ: h.z,
       dashing: false,
+      hp: h.hp,
     };
+  }
+
+  /** A passive card (click or 1–3): sent once, when the overlay takes picks. */
+  private pickPassive(index: number): void {
+    const v = this.hudView.inter;
+    if (!v.on || !v.enabled || index < 0 || index >= v.cards.length) return;
+    v.pickedIndex = index;
+    v.enabled = false;
+    this.room.send(MSG.choosePassive, { index });
+  }
+
+  /** Intermission on or off (stage 1d.2): my hero is frozen like in a pause. */
+  private onIntermissionChange(on: boolean): void {
+    if (on === this.intermission) return;
+    this.intermission = on;
+    this.controls.intermission = on;
+    this.controls.cast.cancel();
+    this.hudView.inter.pickedIndex = -1;
+    // The next wave: prediction restarts from the server position.
+    if (!on) this.myStatus = null;
   }
 
   private onPatch(s: RoomState): void {
@@ -464,6 +526,7 @@ export class Game {
     const myId = this.room.sessionId;
     this.myName = s.heroes.get(myId)?.name ?? s.players.get(myId)?.name ?? '';
     this.onPauseChange(s, now);
+    this.onIntermissionChange(s.phase === 'running' && s.waveState === 'intermission');
 
     s.heroes.forEach((h, id) => {
       let e = this.heroes.get(id);
@@ -478,8 +541,10 @@ export class Game {
       }
       if (h.actSeq !== e.lastActSeq) {
         e.lastActSeq = h.actSeq;
-        if (isAct(h.act)) this.onAct(e, h, id === myId);
+        if (isHeroAct(h.act)) this.onAct(e, h, id === myId);
       }
+      e.hp = h.hp;
+      e.unit.setFlak(h.flakT > 0);
       e.buf.push(now, h.x, h.z, h.facing);
       e.lastX = h.x;
       e.lastZ = h.z;
@@ -524,7 +589,10 @@ export class Game {
       if (!known) {
         v.dirX = b.dirX;
         v.dirZ = b.dirZ;
-        v.sprite.setElement(elementAt(b.element));
+        if (b.gun) {
+          v.sprite.setGun();
+          this.gunBolts++;
+        } else v.sprite.setElement(elementAt(b.element));
       }
       v.buf.push(now, b.x, b.z, 0);
     });
@@ -543,6 +611,7 @@ export class Game {
       v.at = now;
       v.owner = zn.owner;
       v.fused = zn.fused;
+      v.scale = zn.radius / TUNING.zones.radius;
     });
     this.zones.forEachActive((_v, id) => {
       if (!s.zones.get(id)) this.zones.release(id);
@@ -570,12 +639,32 @@ export class Game {
       if (!s.combos.get(id)) this.combos.release(id);
     });
     if (s.phase === 'running') this.combosPrimed = true;
+    this.powerUps.onPatch(s, now);
 
     const dbg = debugView();
     dbg.phase = s.phase;
     this.phase = s.phase;
     const me = s.heroes.get(myId);
-    dbg.me = me ? { x: me.x, z: me.z, status: me.status, hero: me.hero, eCd: me.eCd } : null;
+    let taken = 0;
+    me?.passives.forEach((n) => (taken += n));
+    dbg.me = me
+      ? {
+          x: me.x,
+          z: me.z,
+          status: me.status,
+          hero: me.hero,
+          eCd: me.eCd,
+          crate: me.crate,
+          armed: me.armed,
+          ammo: me.ammo,
+          flakT: me.flakT,
+          passives: taken,
+        }
+      : null;
+    dbg.crates = s.crates.size;
+    dbg.shells = s.shells.size;
+    dbg.shellsLanded = this.powerUps.landed;
+    dbg.gunBolts = this.gunBolts;
     dbg.zones = s.zones.size;
     dbg.combos = this.combos.activeCount;
     if (lastCombo) dbg.lastCombo = lastCombo;
@@ -593,13 +682,67 @@ export class Game {
       v.hero = this.myHero;
       v.qCd = me.qCd;
       v.eCd = me.eCd;
+      this.onMyPowerUps(me, now);
     }
+    this.updateInterView(s, me);
     let standing = 0;
     s.heroes.forEach((h) => {
       if (h.status === 'standing') standing++;
     });
     v.standing = standing;
     this.findReviveTarget(s, myId);
+  }
+
+  /** My Crate slot, flak, passives and their effect on prediction (stage 1d.2). */
+  private onMyPowerUps(me: HeroView, now: number): void {
+    const v = this.hudView;
+    if (me.crate !== '' && this.myCrate === '') {
+      v.pickupMsg = pickupBanner(me.crate);
+      this.pickupUntil = now + TUNING.client.pickups.bannerSec * 1000;
+    }
+    // Used (or lost on going down): the "Press R" banner goes too.
+    if (me.crate === '') v.pickupMsg = '';
+    this.myCrate = me.crate;
+    this.myArmed = me.armed;
+    this.myStanding = me.status === 'standing';
+    v.crate = me.crate;
+    v.armed = me.armed;
+    v.ammo = me.ammo;
+    v.flakT = me.flakT;
+    for (const id of PASSIVE_IDS) this.myPassives[id] = me.passives.get(id) ?? 0;
+    const stats = passiveStats(this.myPassives);
+    v.cdMul = stats.cooldownMul;
+    v.passivesText = passivesLine(me.passives);
+    // Speed from the passive counts (exact), not the float32 speedMul; both come from passiveStats.
+    this.predictor.setStats(stats.speedMul, stats.cooldownMul);
+    this.zoneScale = stats.zoneRadiusMul;
+  }
+
+  /** The intermission overlay: cards, countdown, who has picked (stage 1d.2). */
+  private updateInterView(s: RoomState, me: HeroView | undefined): void {
+    const iv = this.hudView.inter;
+    iv.on = this.intermission && !!me && me.offers.length > 0;
+    const dbg = debugView();
+    if (!iv.on || !me) {
+      dbg.intermission = null;
+      return;
+    }
+    const offers: string[] = [];
+    me.offers.forEach((o) => offers.push(o));
+    iv.cards = cardViews(offers, me.passives);
+    iv.seconds = countdown(s.intermissionT);
+    let n = 0;
+    s.heroes.forEach((h) => {
+      const p = this.pickers[n] ?? { picked: false, offers: 0 };
+      p.picked = h.picked;
+      p.offers = h.offers.length;
+      this.pickers[n++] = p;
+    });
+    this.pickers.length = n;
+    const view = intermissionView(me.picked, this.paused, this.pickers);
+    iv.enabled = view.enabled && iv.pickedIndex < 0;
+    iv.waiting = view.waiting;
+    dbg.intermission = { seconds: iv.seconds, cards: iv.cards.length, picked: me.picked };
   }
 
   /** A new combo fused: the popup, the flash, the shake and both casters cheer (stage 1c.2). */
@@ -620,8 +763,15 @@ export class Game {
 
   /** Something a hero just did: its animation, and the placeholder effect for an E. */
   private onAct(e: HeroEntry, h: HeroView, mine: boolean): void {
-    const act = h.act as HeroActName;
+    if (!isHeroAct(h.act)) return;
+    const act = h.act;
     e.unit.act(act);
+    if (act === 'r' && h.hp > e.hp + 1e-3) {
+      // Steroids: a green pulse and sparks (stage 1d.2).
+      const k = TUNING.client.pickups;
+      this.pulses.fire(h.x, h.z, k.steroidsColor, 0.4, 2.2, 0.6);
+      emitSteroids(this.particles, h.x, h.z, Math.random);
+    }
     if (act !== 'e') return;
     if (h.hero === 'ember') {
       // Flame step: puffs at both ends; another player's hero jumps instead of sliding.
@@ -682,10 +832,14 @@ export class Game {
     inp.moveZ = this.move.z;
     inp.aimX = this.aim.x;
     inp.aimZ = this.aim.z;
-    inp.attack = this.controls.attackHeld;
+    inp.attack = this.controls.attack.take();
     inp.revive = this.controls.reviveHeld;
     inp.qHeld = standing && this.controls.cast.qHeld;
-    inp.cast = this.controls.cast.take(standing, this.predictor.eReady());
+    inp.cast = this.controls.cast.take(
+      standing,
+      this.predictor.eReady(),
+      canSendR(this.myStatus ?? 'standing', this.myCrate, this.myArmed, this.intermission),
+    );
     this.room.send(MSG.input, inp);
     if (standing) this.predictor.applyInput(inp.seq, inp.moveX, inp.moveZ, inp.cast, inp.aimX, inp.aimZ);
     this.sinceSend = 0;
@@ -706,11 +860,14 @@ export class Game {
     );
     if (report) this.room.send(MSG.perf, report);
     const frameDt = Math.min(0.1, (t - this.lastFrame) / 1000);
+    const now = performance.now();
     this.lastFrame = t;
     // Paused: the camera and the page keep working, but every animation and effect is frozen.
     const paused = this.paused;
     const dt = paused ? 0 : frameDt;
-    const now = performance.now();
+    // Paused or in an intermission: no inputs, no prediction (my hero is frozen on the server).
+    const frozen = paused || this.intermission;
+    if (this.hudView.pickupMsg && now >= this.pickupUntil) this.hudView.pickupMsg = '';
     const renderTime = now - TUNING.client.interpDelayMs;
     const myId = this.room.sessionId;
 
@@ -722,7 +879,7 @@ export class Game {
     let sends = 0;
     while (this.sendAcc >= TICK && sends < 3) {
       this.sendAcc -= TICK;
-      if (this.myStatus && !paused) this.sendInput();
+      if (this.myStatus && !frozen) this.sendInput();
       sends++;
     }
     if (this.sendAcc > TICK) this.sendAcc = 0;
@@ -731,7 +888,7 @@ export class Game {
     let meX = 0;
     let meZ = 0;
     for (const [id, h] of this.heroes) {
-      if (id === myId && h.status === 'standing' && !paused) {
+      if (id === myId && h.status === 'standing' && !frozen) {
         this.controls.keys.move(this.move);
         this.predictor.decay(dt);
         this.predictor.renderPos(this.drawPos, this.sinceSend, this.move.x, this.move.z);
@@ -777,7 +934,7 @@ export class Game {
       // Paused: the time left stays at the last patch's value.
       if (paused) z.at = now;
       const left = z.remaining - (now - z.at) / 1000;
-      z.disc.place(z.x, z.z, z.el, zoneOpacity(left, TUNING.zones.durationSec, z.fused));
+      z.disc.place(z.x, z.z, z.el, zoneOpacity(left, TUNING.zones.durationSec, z.fused), z.scale);
       const c = this.cueZones[nz];
       if (!c) return;
       c.id = id;
@@ -820,12 +977,14 @@ export class Game {
       if (this.hudView.popT > TUNING.client.combo.popupSec) this.hudView.popT = -1;
     }
     this.pulses.update(dt);
+    this.powerUps.update(dt, now, paused, this.clock);
 
     // Reticle, aim line and the aim-assist target (same rule as the server).
-    const standing = this.myStatus === 'standing';
+    const standing = this.myStatus === 'standing' && !this.intermission;
     this.reticle.setVisible(standing);
+    this.reticle.setMortar(standing && this.myArmed === 'mortar');
     if (standing) {
-      const range = assistRange(this.myHero);
+      const range = this.myArmed === 'gun' ? TUNING.pickups.gun.range : assistRange(this.myHero);
       this.reticle.update(meX, meZ, this.aim.x, this.aim.z, range);
       const i = TUNING.aim.assistOn
         ? assistTarget(meX, meZ, this.aim.x, this.aim.z, range, TUNING.aim.assistCone, this.aimTargets, n)
@@ -843,6 +1002,7 @@ export class Game {
         this.castPos.z,
         HEROES[this.myHero].element,
         this.hudView.qCd <= 1e-9,
+        this.zoneScale,
       );
     } else this.preview.hide();
     debugView().qPreview = this.preview.visible;

@@ -6,6 +6,8 @@ import {
   isStale,
   RateLimiter,
   sanitizeChoosePassive,
+  sanitizeDebugCrate,
+  sanitizeEmpty,
   sanitizeInput,
   sanitizeName,
   sanitizePerfReport,
@@ -324,5 +326,32 @@ describe('sanitizeChoosePassive (stage 1d)', () => {
     expect(sanitizeChoosePassive('0')).toBeNull();
     expect(sanitizeChoosePassive([0])).toBeNull();
     expect(sanitizeChoosePassive(Object.create({ index: 0 }))).toBeNull();
+  });
+});
+
+describe('sanitizeDebugCrate (stage 1d.2)', () => {
+  it('accepts each pickup id', () => {
+    for (const kind of ['gun', 'mortar', 'steroids', 'flak']) expect(sanitizeDebugCrate({ kind })).toBe(kind);
+  });
+
+  it('rejects unknown kinds, inherited names, extra keys and non-objects', () => {
+    for (const kind of ['Gun', 'rocket', '', 'toString', '__proto__', 1, null, ['gun']])
+      expect(sanitizeDebugCrate({ kind })).toBeNull();
+    expect(sanitizeDebugCrate({ kind: 'gun', x: 1 })).toBeNull();
+    expect(sanitizeDebugCrate({})).toBeNull();
+    for (const v of [null, undefined, 'gun', 3, [], ['gun']]) expect(sanitizeDebugCrate(v)).toBeNull();
+    expect(sanitizeDebugCrate(Object.create({ kind: 'gun' }))).toBeNull();
+  });
+});
+
+describe('sanitizeEmpty (stage 1d.2: payloads that carry nothing)', () => {
+  it('accepts an empty object and undefined', () => {
+    expect(sanitizeEmpty({})).toBe(true);
+    expect(sanitizeEmpty(undefined)).toBe(true);
+  });
+
+  it('rejects anything with content', () => {
+    for (const v of [{ a: 1 }, [], 'x', 0, null, JSON.parse('{"__proto__":{"x":1}}')])
+      expect(sanitizeEmpty(v)).toBe(false);
   });
 });

@@ -135,3 +135,28 @@ export function zoneTexture(): THREE.CanvasTexture {
     false,
   );
 }
+
+/** A crate side (look test): olive box, dark frame, a hazard stripe and the label. */
+export function crateTexture(label: string): THREE.CanvasTexture {
+  return canvasTexture(128, (g) => {
+    g.fillStyle = '#4b5232';
+    g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = '#2d3220';
+    g.lineWidth = 8;
+    g.strokeRect(4, 4, 120, 120);
+    g.fillStyle = '#e8b43a';
+    for (let i = -2; i < 8; i++) {
+      g.beginPath();
+      g.moveTo(i * 22, 128);
+      g.lineTo(i * 22 + 11, 128);
+      g.lineTo(i * 22 + 31, 104);
+      g.lineTo(i * 22 + 20, 104);
+      g.fill();
+    }
+    g.fillStyle = '#e9e2c8';
+    g.textAlign = 'center';
+    // Long labels get a smaller font so they fit the side.
+    g.font = `600 ${label.length > 6 ? 19 : 26}px "Arial Narrow", Arial, sans-serif`;
+    g.fillText(label, 64, 60);
+  });
+}

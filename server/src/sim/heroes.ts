@@ -24,6 +24,8 @@ export interface SimHero extends ReviveHero {
   eCd: number;
   /** A cast from the latest input, applied (or dropped) on the next tick. */
   pendingCast: CastId;
+  /** An attack press seen since the last tick (stage 1d.2): a click between two ticks still counts. */
+  attackTap: boolean;
   /** Bastion: Stone skin time left (s). */
   stoneSkinT: number;
   /** Gale: Gust dash time left (s), its unit direction and an id per dash (for its knockback). */
@@ -135,6 +137,7 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     qCd: 0,
     eCd: 0,
     pendingCast: 'none',
+    attackTap: false,
     stoneSkinT: 0,
     dashT: 0,
     dashDirX: 0,
@@ -181,6 +184,7 @@ export function resetHero(h: SimHero, slotCount: number, nowMs: number, t: Tunin
   h.bleedOut = 0;
   h.reviveProgress = 0;
   h.holdingRevive = false;
+  h.attackTap = false;
   h.attackCd = 0;
   h.qCd = 0;
   h.eCd = 0;

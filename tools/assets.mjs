@@ -35,6 +35,7 @@ const HERO_CLIPS = [
   'Block',
   'Dodge_Forward',
   'Cheer',
+  'Throw',
 ];
 const SKELETON_CLIPS = [
   'Spawn_Ground_Skeletons',

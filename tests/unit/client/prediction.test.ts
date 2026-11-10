@@ -255,3 +255,39 @@ describe('client prediction: hero kits (1b.2)', () => {
     expect(p.z).toBeCloseTo(0, 6);
   });
 });
+
+describe('client prediction: passives (1d.2)', () => {
+  it('setStats scales the walk speed (Swift), also in renderPos', () => {
+    const p = new Predictor();
+    p.setHero('tide');
+    p.reset(10, 0);
+    p.setStats(1.08 ** 2, 1);
+    p.applyInput(1, 1, 0);
+    expect(p.x - 10).toBeCloseTo(TUNING.heroes.tide.speed * 1.08 ** 2 * DT, 9);
+    const out = { x: 0, z: 0 };
+    p.renderPos(out, DT / 2, 1, 0);
+    expect(out.x - p.x).toBeCloseTo((TUNING.heroes.tide.speed * 1.08 ** 2 * DT) / 2, 9);
+  });
+
+  it('setStats scales the predicted E cooldown (Haste)', () => {
+    const p = new Predictor();
+    p.setHero('bastion');
+    p.reset(10, 0);
+    p.setStats(1, 0.5);
+    p.applyInput(1, 0, 0, 'e');
+    const ticks = Math.round((TUNING.heroes.bastion.utility.cooldownSec * 0.5) / DT);
+    for (let i = 0; i < ticks - 2; i++) p.applyInput(2 + i, 0, 0);
+    expect(p.eReady()).toBe(false);
+    p.applyInput(ticks + 1, 0, 0);
+    expect(p.eReady()).toBe(true);
+  });
+
+  it('a hero switch keeps the passives', () => {
+    const p = new Predictor();
+    p.setStats(1.08, 1);
+    p.setHero('gale');
+    p.reset(10, 0);
+    p.applyInput(1, 1, 0);
+    expect(p.x - 10).toBeCloseTo(TUNING.heroes.gale.speed * 1.08 * DT, 9);
+  });
+});

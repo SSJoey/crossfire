@@ -1,6 +1,7 @@
 import type { HeroId } from '@crossfire/shared/heroes';
-import { CastLatch, debugHeroKey } from './cast';
-import { isGameKey, isPauseKey, KeyState } from './keys';
+import type { PickupId } from '@crossfire/shared/types';
+import { CastLatch, debugCrateKey, debugHeroKey, isDebugIntermissionKey, passivePickKey } from './cast';
+import { AttackLatch, isGameKey, isPauseKey, KeyState } from './keys';
 
 /**
  * Keyboard and mouse listeners. Everything is released when the window loses focus or the tab
@@ -14,9 +15,17 @@ export class Controls {
   onDebugHero: ((hero: HeroId) => void) | null = null;
   /** Called once per Esc press (stage 1b.3). */
   onPause: (() => void) | null = null;
+  /** Debug mode: 5–8 drop a crate, 9 starts an intermission (stage 1d.2). */
+  onDebugCrate: ((kind: PickupId) => void) | null = null;
+  onDebugIntermission: (() => void) | null = null;
+  /** 1–3 during an intermission: pick that card (stage 1d.2). */
+  onPickKey: ((index: number) => void) | null = null;
+  /** Set by the game while an intermission is on: 1–3 pick instead of switching hero. */
+  intermission = false;
   /** Mouse position in normalised device coordinates (−1..1). */
   readonly ndc = { x: 0, y: 0 };
-  attackHeld = false;
+  /** The attack button: held, plus a press latched until the next input (stage 1d.2). */
+  readonly attack = new AttackLatch();
   private readonly off: (() => void)[] = [];
 
   constructor(
@@ -33,12 +42,23 @@ export class Controls {
     };
 
     on(window, 'keydown', (e: KeyboardEvent) => {
+      // Ctrl/Cmd shortcuts stay the browser's: Ctrl+R / Ctrl+Shift+R reload the page (1d.2).
+      if (e.ctrlKey || e.metaKey) return;
       if (isGameKey(e.code)) e.preventDefault();
       this.keys.down(e.code);
       this.cast.keyDown(e.code, e.repeat);
-      const hero = e.repeat ? null : debugHeroKey(e.code, this.debug);
-      if (hero) this.onDebugHero?.(hero);
       if (isPauseKey(e.code, e.repeat)) this.onPause?.();
+      if (e.repeat) return;
+      const pick = passivePickKey(e.code, this.intermission);
+      if (pick !== null) {
+        this.onPickKey?.(pick);
+        return;
+      }
+      const hero = debugHeroKey(e.code, this.debug);
+      if (hero) this.onDebugHero?.(hero);
+      const crate = debugCrateKey(e.code, this.debug);
+      if (crate) this.onDebugCrate?.(crate);
+      if (isDebugIntermissionKey(e.code, this.debug)) this.onDebugIntermission?.();
     });
     on(window, 'keyup', (e: KeyboardEvent) => {
       this.keys.up(e.code);
@@ -56,10 +76,10 @@ export class Controls {
     on(canvas, 'pointerdown', (e: PointerEvent) => {
       if (e.button !== 0) return;
       canvas.focus();
-      this.attackHeld = true;
+      this.attack.down();
     });
     on(window, 'pointerup', (e: PointerEvent) => {
-      if (e.button === 0) this.attackHeld = false;
+      if (e.button === 0) this.attack.up();
     });
     on(canvas, 'contextmenu', (e: MouseEvent) => e.preventDefault());
   }
@@ -71,7 +91,7 @@ export class Controls {
   releaseAll(): void {
     this.keys.clear();
     this.cast.cancel();
-    this.attackHeld = false;
+    this.attack.release();
   }
 
   dispose(): void {

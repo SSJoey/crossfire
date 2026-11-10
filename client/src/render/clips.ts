@@ -26,6 +26,8 @@ export const HERO_CLIP = {
   dodge: 'Dodge_Forward',
   /** Both casters of a combo (stage 1c.2). */
   cheer: 'Cheer',
+  /** Calling in a mortar strike (stage 1d.2). */
+  throw: 'Throw',
 } as const;
 
 export interface HeroAnims {
@@ -42,6 +44,14 @@ export const HERO_ANIM: Readonly<Record<HeroId, HeroAnims>> = {
   tide: { attack: HERO_CLIP.crossbow, q: HERO_CLIP.raise, e: HERO_CLIP.raise },
   gale: { attack: HERO_CLIP.dualChop, q: HERO_CLIP.chop, e: HERO_CLIP.dodge },
 };
+
+/** Power-up clips, the same for every hero (look test): the gun shot and the mortar call. */
+export const CRATE_ANIM = {
+  gun: HERO_CLIP.crossbow,
+  mortar: HERO_CLIP.throw,
+  gunSpeed: 2.2,
+  mortarSpeed: 1.5,
+} as const;
 
 /** Skeleton clips the client plays (KayKit Skeletons names). */
 export const SKELETON_CLIP = {

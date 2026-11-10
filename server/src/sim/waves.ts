@@ -31,6 +31,13 @@ export class WaveDirector {
     this.begin(this.wave + 1, players);
   }
 
+  /** Debug only (stage 1d.2): the current wave counts as cleared and an intermission starts. */
+  forceIntermission(): void {
+    this.spawned = this.total;
+    this.state = 'intermission';
+    this.intermissionLeft = this.t.intermission.pickSec;
+  }
+
   private begin(wave: number, players: number): void {
     this.wave = wave;
     this.state = 'spawning';

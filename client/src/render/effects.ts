@@ -41,6 +41,17 @@ export class BoltSprite {
   setElement(el: Element): void {
     this.trail.material.color.setHex(ELEMENT_COLOR[el]);
     this.core.material.color.setHex(ELEMENT_COLOR[el]).lerp(WHITE, 0.6);
+    this.core.scale.setScalar(0.55);
+    this.trail.scale.setScalar(0.9);
+  }
+
+  /** A gun shot (stage 1d.2, look test): small and yellow, whatever the hero's element. */
+  setGun(): void {
+    const k = TUNING.client.pickups;
+    this.core.material.color.setHex(k.gunCore);
+    this.trail.material.color.setHex(k.gunTrail);
+    this.core.scale.setScalar(k.gunSize);
+    this.trail.scale.setScalar(k.gunSize * 1.6);
   }
 
   place(x: number, z: number, dirX: number, dirZ: number): void {
@@ -57,6 +68,8 @@ export class Reticle {
   private readonly linePos: THREE.BufferAttribute;
   private readonly lineDist: THREE.BufferAttribute;
   private readonly target: THREE.Mesh;
+  /** An armed mortar (stage 1d.2): a red ring the size of a shell's blast at the aim point. */
+  private readonly mark: THREE.Mesh;
 
   constructor() {
     this.ring = new THREE.Mesh(
@@ -104,13 +117,35 @@ export class Reticle {
     this.target.position.y = 0.045;
     this.target.visible = false;
 
-    this.group.add(this.ring, this.line, this.target);
+    const m = TUNING.pickups.mortar;
+    this.mark = new THREE.Mesh(
+      new THREE.RingGeometry(m.radius - 0.12, m.radius, 64),
+      new THREE.MeshBasicMaterial({
+        color: TUNING.client.pickups.markColor,
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    this.mark.rotation.x = -Math.PI / 2;
+    this.mark.position.y = 0.055;
+    this.mark.visible = false;
+
+    this.group.add(this.ring, this.line, this.target, this.mark);
+  }
+
+  /** Mortar armed: show the blast ring at the aim point. */
+  setMortar(on: boolean): void {
+    this.mark.visible = on;
   }
 
   /** `range` limits the aim line to the attack range. */
   update(heroX: number, heroZ: number, aimX: number, aimZ: number, range: number): void {
     this.ring.position.x = aimX;
     this.ring.position.z = aimZ;
+    this.mark.position.x = aimX;
+    this.mark.position.z = aimZ;
     let dx = aimX - heroX;
     let dz = aimZ - heroZ;
     const len = Math.hypot(dx, dz);
@@ -195,9 +230,11 @@ export class ZoneDisc {
     if (on) this.cueMat.opacity = 0.55 + 0.45 * Math.sin(time * TUNING.client.combo.cuePulse);
   }
 
-  place(x: number, z: number, el: Element, opacity: number): void {
+  /** `scale`: the synced radius over the base 3 m (Reach passive, stage 1d.2). */
+  place(x: number, z: number, el: Element, opacity: number, scale = 1): void {
     this.mesh.position.x = x;
     this.mesh.position.z = z;
+    this.mesh.scale.set(scale, scale, 1);
     this.mat.color.setHex(ELEMENT_COLOR[el]);
     this.mat.opacity = opacity * 0.9;
   }
@@ -220,10 +257,11 @@ export class ZonePreview {
     return this.mesh.visible;
   }
 
-  show(x: number, z: number, el: Element, ready: boolean): void {
+  show(x: number, z: number, el: Element, ready: boolean, scale = 1): void {
     this.mesh.visible = true;
     this.mesh.position.x = x;
     this.mesh.position.z = z;
+    this.mesh.scale.set(scale, scale, 1);
     this.mat.color.setHex(ELEMENT_COLOR[el]);
     this.mat.opacity = ready ? 0.6 : 0.2;
   }

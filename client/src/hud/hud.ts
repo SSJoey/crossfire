@@ -4,6 +4,8 @@ import type { HeroStatus } from '@crossfire/shared/types';
 import { el, setText, show } from '../dom';
 import { cdFrac, heroText } from './abilities';
 import { popupFrame, type PopupFrame } from './combo';
+import { crateSlotView, flakText } from './crate';
+import type { CardView } from './intermission';
 import { pauseHint, pauseText } from './pause';
 
 export interface HudView {
@@ -42,6 +44,106 @@ export interface HudView {
   popLine: string;
   popGlow: number;
   popT: number;
+  /** Stage 1d.2: my Q/E cooldown multiplier (Haste), for the cooldown shades. */
+  cdMul: number;
+  /** The Crate slot: the crate held, what is armed, gun shots left, flak time left (s). */
+  crate: string;
+  armed: string;
+  ammo: number;
+  flakT: number;
+  /** My passives on one line ("Vigor ×2 · Swift"), or ''. */
+  passivesText: string;
+  /** The pickup banner, or '' (shown for a few seconds after I take a crate). */
+  pickupMsg: string;
+  inter: InterView;
+}
+
+/** The intermission overlay (stage 1d.2). */
+export interface InterView {
+  on: boolean;
+  seconds: number;
+  cards: CardView[];
+  /** The card I picked this intermission, or −1. */
+  pickedIndex: number;
+  enabled: boolean;
+  /** "Waiting for the others (n / m)" after my pick. */
+  waiting: string;
+}
+
+/** Three passive cards, a countdown and a waiting line. Cards are buttons; all text via textContent. */
+class InterPanel {
+  readonly root: HTMLElement;
+  private readonly time = el('span', { id: 'inter-time', className: 'v', text: '0' });
+  private readonly wait = el('div', { id: 'inter-wait', className: 's' });
+  private readonly cards: { btn: HTMLButtonElement; nm: HTMLElement; tx: HTMLElement; own: HTMLElement }[] =
+    [];
+  private shownKey = '';
+  onPick: ((index: number) => void) | null = null;
+
+  constructor() {
+    const row = el('div', { className: 'inter-cards' });
+    for (let i = 0; i < TUNING.intermission.offers; i++) {
+      const nm = el('div', { className: 'nm' });
+      const tx = el('div', { className: 'tx' });
+      const own = el('div', { className: 'own' });
+      const btn = el(
+        'button',
+        { id: `inter-card-${i}`, className: 'pcard' },
+        el('kbd', { text: String(i + 1) }),
+        nm,
+        tx,
+        own,
+      );
+      btn.type = 'button';
+      btn.addEventListener('click', () => this.onPick?.(i));
+      row.append(btn);
+      this.cards.push({ btn, nm, tx, own });
+    }
+    this.root = el(
+      'div',
+      {
+        id: 'hud-inter',
+        className: 'hud panel inter',
+        attrs: { role: 'dialog', 'aria-label': 'Choose a passive' },
+      },
+      el(
+        'div',
+        { className: 'inter-head' },
+        el('div', { className: 't', text: 'Choose a passive' }),
+        this.time,
+      ),
+      row,
+      this.wait,
+    );
+    this.root.hidden = true;
+  }
+
+  update(v: InterView): void {
+    show(this.root, v.on);
+    if (!v.on) {
+      this.shownKey = '';
+      return;
+    }
+    setText(this.time, String(v.seconds));
+    setText(this.wait, v.waiting);
+    const key = v.cards.map((c) => `${c.id}:${c.owned}`).join('|');
+    if (key !== this.shownKey) {
+      this.shownKey = key;
+      this.cards.forEach((c, i) => {
+        const card = v.cards[i];
+        c.btn.hidden = !card;
+        if (!card) return;
+        setText(c.nm, card.name);
+        setText(c.tx, card.text);
+        setText(c.own, card.owned);
+      });
+    }
+    this.cards.forEach((c, i) => {
+      c.btn.disabled = !v.enabled;
+      c.btn.setAttribute('aria-pressed', i === v.pickedIndex ? 'true' : 'false');
+      c.btn.classList.toggle('dim', v.pickedIndex >= 0 && i !== v.pickedIndex);
+    });
+  }
 }
 
 /** One ability slot: key, name and a cooldown shade that shrinks as it comes back. */
@@ -107,6 +209,11 @@ export class Hud {
   private readonly basic = new Slot('hud-slot-basic', 'Click');
   private readonly q = new Slot('hud-slot-q', 'Q');
   private readonly e = new Slot('hud-slot-e', 'E');
+  private readonly crate = new Slot('hud-slot-crate', 'R');
+  private readonly flak = el('div', { id: 'hud-flak', className: 'passive flak' });
+  private readonly passives = el('div', { id: 'hud-passives', className: 'passive' });
+  private readonly inter = new InterPanel();
+  private basicLabel = '';
   private readonly qCombo = el('div', { id: 'hud-qcombo', className: 'qcombo' });
   private readonly popName = el('div', { className: 'cn' });
   private readonly popBy = el('div', { className: 'cb' });
@@ -137,6 +244,7 @@ export class Hud {
       el('div', {}, el('kbd', { text: 'Click' }), ' attack (hold to repeat)'),
       el('div', {}, el('kbd', { text: 'Q' }), ' hold to aim your zone, release to cast'),
       el('div', {}, el('kbd', { text: 'E' }), ' utility'),
+      el('div', {}, el('kbd', { text: 'R' }), ' use your crate'),
       el('div', {}, el('kbd', { text: 'F' }), ' hold near a fallen teammate to revive'),
       el('div', {}, el('kbd', { text: 'Esc' }), ' pause (the host resumes)'),
       el('div', { text: 'Stay inside the orange ring' }),
@@ -144,6 +252,8 @@ export class Hud {
     if (debug)
       help.append(
         el('div', {}, el('kbd', { text: '1' }), '–', el('kbd', { text: '4' }), ' switch hero (debug)'),
+        el('div', {}, el('kbd', { text: '5' }), '–', el('kbd', { text: '8' }), ' drop a crate (debug)'),
+        el('div', {}, el('kbd', { text: '9' }), ' intermission (debug)'),
       );
     this.root = el(
       'div',
@@ -165,21 +275,39 @@ export class Hud {
           el('div', { className: 'hp' }, this.hpFill),
           this.hpText,
           this.passive,
+          this.flak,
+          this.passives,
         ),
-        el('div', { className: 'slots' }, this.basic.root, this.q.root, this.e.root, this.qCombo),
+        el(
+          'div',
+          { className: 'slots' },
+          this.basic.root,
+          this.q.root,
+          this.e.root,
+          this.crate.root,
+          this.qCombo,
+        ),
       ),
       this.pop,
       this.banner,
       this.status,
       this.pause,
+      this.inter.root,
       this.pauseHintEl,
       help,
     );
+    this.crate.setLabel('None');
     this.banner.hidden = true;
     this.status.hidden = true;
     this.pause.hidden = true;
     this.pauseHintEl.hidden = true;
     this.pop.hidden = true;
+    this.flak.hidden = true;
+  }
+
+  /** A passive card was clicked (index into my offers). */
+  set onPick(fn: ((index: number) => void) | null) {
+    this.inter.onPick = fn;
   }
 
   private showHero(id: HeroId): void {
@@ -188,6 +316,7 @@ export class Hud {
     setText(this.heroName, t.name);
     setText(this.heroSub, t.sub);
     setText(this.passive, `Passive: ${t.passive}`);
+    this.basicLabel = t.basic;
     this.basic.setLabel(t.basic);
     this.q.setLabel(t.q);
     this.e.setLabel(t.e);
@@ -195,8 +324,17 @@ export class Hud {
 
   update(v: HudView): void {
     if (v.hero !== this.shownHero) this.showHero(v.hero);
-    this.q.setCooldown(cdFrac(v.qCd, TUNING.zones.cooldownSec));
-    this.e.setCooldown(cdFrac(v.eCd, heroKit(v.hero).utility.cooldownSec));
+    this.q.setCooldown(cdFrac(v.qCd, TUNING.zones.cooldownSec * v.cdMul));
+    this.e.setCooldown(cdFrac(v.eCd, heroKit(v.hero).utility.cooldownSec * v.cdMul));
+    const cs = crateSlotView(v.crate, v.armed, v.ammo);
+    this.crate.setLabel(cs.label);
+    this.crate.root.classList.toggle('armed', cs.armed);
+    this.basic.setLabel(cs.attack ?? this.basicLabel);
+    const flak = flakText(v.flakT);
+    setText(this.flak, flak);
+    show(this.flak, flak !== '');
+    setText(this.passives, v.passivesText);
+    this.inter.update(v.inter);
     this.q.root.classList.toggle('armed', v.qHeld && v.status === 'standing');
     this.q.setCombo(v.cue !== null);
     setText(this.qCombo, v.cue ? `Q now: ${COMBOS[v.cue].name}` : '');
@@ -213,6 +351,7 @@ export class Hud {
     let warn = false;
     if (v.status === 'standing') {
       if (v.revivingFrac > 0) banner = `Reviving ${v.canRevive}… keep holding F`;
+      else if (v.pickupMsg) banner = v.pickupMsg;
       else if (v.canRevive) banner = `Hold F to revive ${v.canRevive}`;
       else if (v.outsideRing) {
         banner = 'Outside the ring: you are losing health. Get back in!';

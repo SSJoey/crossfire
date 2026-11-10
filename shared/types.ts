@@ -84,6 +84,10 @@ export const MSG = {
   pick: 'pick',
   /** Player only, during a run, only on a server with CROSSFIRE_DEBUG=1: `{ hero: HeroId }`. */
   debugHero: 'debugHero',
+  /** Same gate as debugHero (stage 1d.2): `{ kind: PickupId }` drops that crate at my feet. */
+  debugCrate: 'debugCrate',
+  /** Same gate as debugHero (stage 1d.2): `{}` ends the current wave and starts an intermission. */
+  debugIntermission: 'debugIntermission',
   /** A player in the run (Esc) or the host page, during a run: freeze everything (stage 1b.3). */
   pause: 'pause',
   /** Host only, while paused. */

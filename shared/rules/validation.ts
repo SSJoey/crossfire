@@ -1,4 +1,4 @@
-import { isHeroId, type HeroId } from '../heroes';
+import { isHeroId, isPickupId, type HeroId } from '../heroes';
 import { TUNING } from '../tuning';
 import {
   CAST_IDS,
@@ -8,6 +8,7 @@ import {
   type GfxTier,
   type InputMessage,
   type PerfReport,
+  type PickupId,
 } from '../types';
 
 const INPUT_KEYS = ['seq', 'moveX', 'moveZ', 'aimX', 'aimZ', 'attack', 'revive', 'cast', 'qHeld'] as const;
@@ -73,6 +74,22 @@ export function sanitizeChoosePassive(raw: unknown, offers = TUNING.intermission
   const index = (raw as Record<string, unknown>).index;
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= offers) return null;
   return index;
+}
+
+/** Validates a debug crate payload `{ kind }` (stage 1d.2): exactly that own key, a PickupId. */
+export function sanitizeDebugCrate(raw: unknown): PickupId | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length !== 1 || keys[0] !== 'kind') return null;
+  const kind = (raw as Record<string, unknown>).kind;
+  return isPickupId(kind) ? kind : null;
+}
+
+/** A payload that must carry nothing: `{}` (own keys only) or no payload at all. */
+export function sanitizeEmpty(raw: unknown): boolean {
+  if (raw === undefined) return true;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
+  return Object.keys(raw).length === 0;
 }
 
 const PERF_KEYS = ['tier', 'fps', 'low1', 'w', 'h', 'dpr'] as const;

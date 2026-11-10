@@ -40,6 +40,25 @@ export interface HeroView {
   /** What the hero last did ('attack', 'q', 'e' or ''), with a counter that changes each time. */
   act: string;
   actSeq: number;
+  /** Stage 1d: the crate in the slot ('' = none), what is armed, gun shots left, flak time left. */
+  crate: string;
+  armed: string;
+  ammo: number;
+  flakT: number;
+  /** Move speed multiplier from passives (own-hero prediction). */
+  speedMul: number;
+  /** Passive id → times taken this run. */
+  passives: SyncMap<number>;
+  /** This intermission's offers (passive ids), and whether a pick was made. */
+  offers: SyncArray<string>;
+  picked: boolean;
+}
+
+/** A synced array (ArraySchema), read-only. */
+export interface SyncArray<T> {
+  readonly length: number;
+  at(index: number): T | undefined;
+  forEach(cb: (value: T, index: number) => void): void;
 }
 
 export type EnemyStateName = 'spawning' | 'moving' | 'winding';
@@ -64,6 +83,8 @@ export interface BoltView {
   dirZ: number;
   /** `elementIndex` of the firing hero's element. */
   element: number;
+  /** A gun shot (stage 1d). */
+  gun: boolean;
 }
 
 export interface ZoneView {
@@ -76,6 +97,8 @@ export interface ZoneView {
   owner: string;
   /** Fused into a combo: fading out (stage 1c). */
   fused: boolean;
+  /** Effect radius (the Reach passive grows it, stage 1d). */
+  radius: number;
 }
 
 /** A fused combo (stage 1c). */
@@ -95,6 +118,22 @@ export interface ComboView {
   nameB: string;
 }
 
+/** A crate on the ground (stage 1d). */
+export interface CrateView {
+  /** A PickupId; checked with `isPickupId` before use. */
+  kind: string;
+  x: number;
+  z: number;
+}
+
+/** A mortar shell on its way down (stage 1d). */
+export interface ShellView {
+  x: number;
+  z: number;
+  /** Seconds until it lands. */
+  remaining: number;
+}
+
 export interface RoomState {
   phase: Phase;
   playerCount: number;
@@ -110,4 +149,9 @@ export interface RoomState {
   bolts: SyncMap<BoltView>;
   zones: SyncMap<ZoneView>;
   combos: SyncMap<ComboView>;
+  /** Stage 1d. */
+  crates: SyncMap<CrateView>;
+  shells: SyncMap<ShellView>;
+  /** Pick time left in an intermission (s), else 0. */
+  intermissionT: number;
 }

@@ -17,6 +17,8 @@ import {
   RateLimiter,
   seatsHeldBy,
   sanitizeChoosePassive,
+  sanitizeDebugCrate,
+  sanitizeEmpty,
   sanitizeInput,
   sanitizeName,
   sanitizePerfReport,
@@ -268,11 +270,28 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.onMessage(MSG.debugHero, (client, payload: unknown) => {
       const p = this.state.players.get(client.sessionId);
       const hero = sanitizePick(payload);
-      if (!HoldRoom.debugHeroSwitch || !p || !hero || this.state.phase !== 'running' || this.state.paused)
-        return this.reject(client);
+      if (!this.debugAllowed(client) || !p || !hero) return this.reject(client);
       if (!this.world.switchHero(client.sessionId, hero)) return this.reject(client);
       this.accept(client);
       p.hero = hero;
+      this.syncState();
+    });
+
+    // Debug crate and intermission (stage 1d.2): same gate as the hero switch.
+    this.onMessage(MSG.debugCrate, (client, payload: unknown) => {
+      const kind = sanitizeDebugCrate(payload);
+      if (!this.debugAllowed(client) || !kind) return this.reject(client);
+      if (!this.world.debugCrate(client.sessionId, kind)) return this.reject(client);
+      this.accept(client);
+      this.handleEvents(now());
+      this.syncState();
+    });
+
+    this.onMessage(MSG.debugIntermission, (client, payload: unknown) => {
+      if (!this.debugAllowed(client) || !sanitizeEmpty(payload)) return this.reject(client);
+      if (!this.world.debugIntermission(client.sessionId)) return this.reject(client);
+      this.accept(client);
+      this.handleEvents(now());
       this.syncState();
     });
 
@@ -716,6 +735,17 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     if (this.state.phase !== 'running' || this.state.paused) return;
     const t0 = now();
     this.world.step(t0);
+    const ended = this.handleEvents(t0);
+    this.syncState();
+    const ms = now() - t0;
+    this.runTicks.add(ms);
+    this.windowTicks.add(ms);
+    if (ended) void this.endLog('wiped');
+    else if (t0 - this.lastPerfMs >= this.perfIntervalMs) this.writePerf(t0);
+  }
+
+  /** Logs the World's events from the last step (or debug command); true if the run ended. */
+  private handleEvents(t0: number): boolean {
     let ended = false;
     for (const ev of this.world.events) {
       switch (ev.type) {
@@ -765,12 +795,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         }
       }
     }
-    this.syncState();
-    const ms = now() - t0;
-    this.runTicks.add(ms);
-    this.windowTicks.add(ms);
-    if (ended) void this.endLog('wiped');
-    else if (t0 - this.lastPerfMs >= this.perfIntervalMs) this.writePerf(t0);
+    return ended;
   }
 
   // ---- match log ----
@@ -869,6 +894,16 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   }
 
   /** Mirrors the simulation into the synced state. Schema only sends fields that changed. */
+  /** Debug commands: only with CROSSFIRE_DEBUG=1, from a player (not a host page), in a running, unpaused run. */
+  private debugAllowed(client: Client): boolean {
+    return (
+      HoldRoom.debugHeroSwitch &&
+      this.state.players.has(client.sessionId) &&
+      this.state.phase === 'running' &&
+      !this.state.paused
+    );
+  }
+
   private syncState(): void {
     const w = this.world;
     this.state.wave = w.wave;
