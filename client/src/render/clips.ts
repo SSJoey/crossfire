@@ -24,6 +24,8 @@ export const HERO_CLIP = {
   raise: 'Spellcast_Raise',
   block: 'Block',
   dodge: 'Dodge_Forward',
+  /** Both casters of a combo (stage 1c.2). */
+  cheer: 'Cheer',
 } as const;
 
 export interface HeroAnims {

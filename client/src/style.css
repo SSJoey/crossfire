@@ -309,6 +309,7 @@ select {
 .slots {
   display: flex;
   gap: 8px;
+  position: relative;
 }
 .slot {
   overflow: hidden;
@@ -325,6 +326,53 @@ select {
 .slot.armed {
   border-color: var(--gold);
   background: rgba(242, 193, 78, 0.14);
+}
+/* Combo-ready cue on the Q slot (stage 1c.2, look test). */
+.slot.combo {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 1px var(--gold),
+    0 0 22px rgba(242, 193, 78, 0.55);
+}
+.qcombo {
+  position: absolute;
+  bottom: 72px;
+  left: 96px;
+  white-space: nowrap;
+  font: 500 19px/1 var(--display);
+  color: var(--gold);
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px #000;
+}
+/* The combo popup; opacity and transform are set per frame, so it freezes with the pause. */
+.pop {
+  top: 20%;
+  left: 50%;
+  text-align: center;
+  transform: translateX(-50%);
+  will-change: transform, opacity;
+}
+.pop .cn {
+  font: 600 68px/0.9 var(--display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #fff4dc;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.5),
+    0 0 28px var(--glow, rgba(242, 193, 78, 0.8));
+}
+.pop .cb {
+  font: 500 15px/1.3 var(--body);
+  color: var(--text);
+  text-shadow: 0 1px 3px #000;
+}
+@media (max-width: 760px) {
+  .pop .cn {
+    font-size: 46px;
+  }
+  .qcombo {
+    left: 78px;
+  }
 }
 .heroid .passive {
   font-size: 12px;

@@ -189,11 +189,12 @@
     "hero-anims.glb": {
       "source": "adventurers/Mage.glb",
       "sourceBytes": 3589240,
-      "bytes": 504772,
+      "bytes": 535720,
       "clips": [
         "1H_Melee_Attack_Chop",
         "1H_Ranged_Shoot",
         "Block",
+        "Cheer",
         "Death_A",
         "Dodge_Forward",
         "Dualwield_Melee_Attack_Chop",

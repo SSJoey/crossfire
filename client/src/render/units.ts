@@ -261,6 +261,12 @@ export class HeroUnit {
     }
   }
 
+  /** A combo this hero helped fuse (stage 1c.2): cheer, unless another action is playing. */
+  cheer(): void {
+    if (this.status !== 'standing' || this.anim.busy) return;
+    this.anim.play(HERO_CLIP.cheer, { once: true, fade: 0.1, timeScale: 1.6 });
+  }
+
   setMine(mine: boolean): void {
     this.youRing.visible = mine;
   }

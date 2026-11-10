@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import {
+  COMBOS,
   ELEMENT_COLOR,
   elementAt,
   HEROES,
   heroKit,
   isHeroId,
+  type ComboId,
   type Element,
   type HeroId,
 } from '@crossfire/shared/heroes';
@@ -14,6 +16,15 @@ import { pauseCooldownLeft } from '@crossfire/shared/rules/pause';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, type HeroStatus, type InputMessage } from '@crossfire/shared/types';
 import { debugView } from './debug';
+import {
+  comboCue,
+  isComboId,
+  isComboShape,
+  isCueZone,
+  popupText,
+  type CueMe,
+  type CueZone,
+} from './hud/combo';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
 import { el } from './dom';
 import { Hud, type HudView } from './hud/hud';
@@ -27,10 +38,12 @@ import { PerfReporter } from './net/perfReport';
 import { Predictor } from './net/prediction';
 import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
+import { ComboMesh, emitCombo, emitFuse } from './render/combos';
 import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
 import { zoneOpacity } from './render/fx';
 import { Stage } from './render/scene';
-import { zoneTexture } from './render/textures';
+import { Particles } from './render/particles';
+import { ringGlowTexture, zoneTexture } from './render/textures';
 import type { Tier } from './render/tiers';
 import { EnemyUnit, HeroUnit, type HeroActName } from './render/units';
 import { ViewRegistry } from './render/views';
@@ -77,6 +90,19 @@ interface ZoneEntry {
   /** Seconds left at the last patch, and when that patch arrived (ms). */
   remaining: number;
   at: number;
+  owner: string;
+  fused: boolean;
+}
+
+interface ComboEntry {
+  mesh: ComboMesh;
+  /** The centre moves (Firestorm drifts): interpolated like an enemy. */
+  buf: SnapshotBuffer;
+  dirX: number;
+  dirZ: number;
+  /** Seconds left at the last patch, and when that patch arrived (ms). */
+  remaining: number;
+  at: number;
 }
 
 function isAct(a: string): a is HeroActName {
@@ -103,6 +129,24 @@ export class Game {
   private readonly enemies: ViewRegistry<EnemyEntry>;
   private readonly bolts: ViewRegistry<BoltEntry>;
   private readonly zones: ViewRegistry<ZoneEntry>;
+  private readonly combos: ViewRegistry<ComboEntry>;
+  private readonly particles = new Particles(Math.max(...Object.values(TUNING.client.combo.particles)), null);
+  /** Zones as the combo cue sees them, rebuilt each frame into this fixed pool (stage 1c.2). */
+  private readonly cueZones: CueZone[] = [];
+  private readonly cueDiscs: ZoneDisc[] = [];
+  private readonly cueMe: CueMe = {
+    id: '',
+    x: 0,
+    z: 0,
+    element: 'fire',
+    standing: false,
+    qReady: false,
+    paused: false,
+  };
+  private readonly holdNdc = new THREE.Vector3();
+  /** Combos already on the ground when I first saw the run get no popup (a mid-run join). */
+  private combosPrimed = false;
+  private clock = 0;
   private readonly seenNow = new Set<string>();
   private readonly seenBefore = new Set<string>();
   private readonly aimTargets: (AimTarget & { e: EnemyEntry | null })[] = [];
@@ -145,6 +189,11 @@ export class Game {
     pausedBy: '',
     myName: '',
     pauseHintSec: 0,
+    cue: null,
+    popTitle: '',
+    popLine: '',
+    popGlow: 0xffffff,
+    popT: -1,
   };
   // ---- pause (stage 1b.3) ----
   private paused = false;
@@ -179,7 +228,8 @@ export class Game {
     this.stage = new Stage(this.canvas);
     const zoneTex = zoneTexture();
     this.preview = new ZonePreview(zoneTex);
-    this.stage.scene.add(this.reticle.group, this.preview.mesh, this.pulses.group);
+    this.particles.setTexture(this.stage.glow);
+    this.stage.scene.add(this.reticle.group, this.preview.mesh, this.pulses.group, this.particles.points);
     this.controls = new Controls(this.canvas, this.debug);
     // The server also needs CROSSFIRE_DEBUG=1; otherwise it ignores this.
     this.controls.onDebugHero = (hero) => this.room.send(MSG.debugHero, { hero });
@@ -234,7 +284,7 @@ export class Game {
       () => {
         const disc = new ZoneDisc(zoneTex, zoneLayer++);
         this.stage.scene.add(disc.mesh);
-        return { disc, x: 0, z: 0, el: 'fire', remaining: 0, at: 0 };
+        return { disc, x: 0, z: 0, el: 'fire', remaining: 0, at: 0, owner: '', fused: false };
       },
       {
         max: TUNING.zones.cap,
@@ -243,7 +293,31 @@ export class Game {
         },
         onHide: (v) => {
           v.disc.mesh.visible = false;
+          v.disc.setCue(false, 0);
         },
+      },
+    );
+    for (let i = 0; i < TUNING.zones.cap; i++)
+      this.cueZones.push({ id: '', x: 0, z: 0, element: 'fire', owner: '', fused: false, remaining: 0 });
+    const comboTex = { glow: this.stage.glow, ring: ringGlowTexture(), zone: zoneTex };
+    let comboLayer = 0;
+    this.combos = new ViewRegistry<ComboEntry>(
+      () => {
+        const mesh = new ComboMesh(comboTex, comboLayer++);
+        this.stage.scene.add(mesh.group);
+        return {
+          mesh,
+          buf: new SnapshotBuffer(TUNING.client.snapshotBuffer),
+          dirX: 0,
+          dirZ: 1,
+          remaining: 0,
+          at: 0,
+        };
+      },
+      {
+        max: TUNING.combos.cap,
+        onShow: (v) => v.buf.clear(),
+        onHide: (v) => v.mesh.hide(),
       },
     );
     for (let i = 0; i < enemyMax; i++) this.aimTargets.push({ x: 0, z: 0, targetable: false, e: null });
@@ -265,6 +339,7 @@ export class Game {
     this.stage.applyTier(tier);
     this.tierName = tier;
     this.enemyShadows = tier === 'high';
+    this.particles.setCap(TUNING.client.combo.particles[tier]);
     const heroShadows = this.stage.shadows;
     for (const h of this.heroes.values()) h.unit.setShadows(heroShadows);
     this.enemies.forEachActive((v) => v.unit.setShadows(this.enemyShadows));
@@ -299,6 +374,12 @@ export class Game {
     this.enemies.releaseAll();
     this.bolts.releaseAll();
     this.zones.releaseAll();
+    this.combos.releaseAll();
+    this.particles.clear();
+    this.stage.clearShake();
+    this.combosPrimed = false;
+    this.hudView.popT = -1;
+    this.hudView.cue = null;
     this.pulses.clear();
     this.preview.hide();
     for (const [id, h] of this.heroes) {
@@ -347,6 +428,7 @@ export class Game {
     for (const h of this.heroes.values()) h.buf.rebase(before);
     this.enemies.forEachActive((v) => v.buf.rebase(before));
     this.bolts.forEachActive((v) => v.buf.rebase(before));
+    this.combos.forEachActive((v) => v.buf.rebase(before));
     this.myStatus = null;
   }
 
@@ -459,10 +541,35 @@ export class Game {
       v.el = zn.element;
       v.remaining = zn.remaining;
       v.at = now;
+      v.owner = zn.owner;
+      v.fused = zn.fused;
     });
     this.zones.forEachActive((_v, id) => {
       if (!s.zones.get(id)) this.zones.release(id);
     });
+
+    // Combos (stage 1c.2). Combo uids only grow: an id without a view is a new fuse.
+    let lastCombo: { kind: string; shape: string } | null = null;
+    s.combos.forEach((c, id) => {
+      if (!isComboId(c.kind) || !isComboShape(c.shape)) return;
+      const fresh = !this.combos.get(id);
+      const v = this.combos.acquire(id);
+      if (!v) return;
+      if (fresh) {
+        v.mesh.show(c.kind, c.shape);
+        if (this.combosPrimed) this.onFuse(s, c.kind, c.x, c.z, c.nameA, c.nameB);
+        lastCombo = { kind: c.kind, shape: c.shape };
+      }
+      v.buf.push(now, c.x, c.z, 0);
+      v.dirX = c.dirX;
+      v.dirZ = c.dirZ;
+      v.remaining = c.remaining;
+      v.at = now;
+    });
+    this.combos.forEachActive((_v, id) => {
+      if (!s.combos.get(id)) this.combos.release(id);
+    });
+    if (s.phase === 'running') this.combosPrimed = true;
 
     const dbg = debugView();
     dbg.phase = s.phase;
@@ -470,6 +577,8 @@ export class Game {
     const me = s.heroes.get(myId);
     dbg.me = me ? { x: me.x, z: me.z, status: me.status, hero: me.hero, eCd: me.eCd } : null;
     dbg.zones = s.zones.size;
+    dbg.combos = this.combos.activeCount;
+    if (lastCombo) dbg.lastCombo = lastCombo;
     dbg.paused = this.paused;
 
     const v = this.hudView;
@@ -491,6 +600,22 @@ export class Game {
     });
     v.standing = standing;
     this.findReviveTarget(s, myId);
+  }
+
+  /** A new combo fused: the popup, the flash, the shake and both casters cheer (stage 1c.2). */
+  private onFuse(s: RoomState, kind: ComboId, x: number, z: number, nameA: string, nameB: string): void {
+    const t = popupText(kind, nameA, nameB, this.myName);
+    const v = this.hudView;
+    v.popTitle = t.title;
+    v.popLine = t.line;
+    v.popGlow = COMBOS[kind].colors[0];
+    v.popT = 0;
+    emitFuse(this.particles, x, z, kind, Math.random);
+    this.stage.shake(TUNING.client.combo.shake);
+    // Names are unique in a room (the duplicate suffix); a caster who left simply doesn't cheer.
+    s.heroes.forEach((h, id) => {
+      if (h.name === nameA || h.name === nameB) this.heroes.get(id)?.unit.cheer();
+    });
   }
 
   /** Something a hero just did: its animation, and the placeholder effect for an E. */
@@ -646,12 +771,54 @@ export class Game {
       if (b.buf.sample(renderTime, this.sample)) b.sprite.place(this.sample.x, this.sample.z, b.dirX, b.dirZ);
     });
 
-    this.zones.forEachActive((z) => {
+    const standingNow = this.myStatus === 'standing';
+    let nz = 0;
+    this.zones.forEachActive((z, id) => {
       // Paused: the time left stays at the last patch's value.
       if (paused) z.at = now;
       const left = z.remaining - (now - z.at) / 1000;
-      z.disc.place(z.x, z.z, z.el, zoneOpacity(left, TUNING.zones.durationSec));
+      z.disc.place(z.x, z.z, z.el, zoneOpacity(left, TUNING.zones.durationSec, z.fused));
+      const c = this.cueZones[nz];
+      if (!c) return;
+      c.id = id;
+      c.x = z.x;
+      c.z = z.z;
+      c.element = z.el;
+      c.owner = z.owner;
+      c.fused = z.fused;
+      c.remaining = left;
+      this.cueDiscs[nz] = z.disc;
+      nz++;
     });
+
+    // The combo-ready cue: the Q slot glow, "Q now" and the gold ring (stage 1c.2).
+    this.clock += dt;
+    const cm = this.cueMe;
+    cm.id = myId;
+    cm.x = meX;
+    cm.z = meZ;
+    cm.element = HEROES[this.myHero].element;
+    cm.standing = standingNow;
+    cm.qReady = this.hudView.qCd <= 1e-9;
+    cm.paused = paused;
+    for (let i = 0; i < nz; i++) this.cueDiscs[i]!.setCue(isCueZone(this.cueZones[i]!, cm), this.clock);
+    const cue = comboCue(this.cueZones, nz, cm).combo;
+    this.hudView.cue = cue;
+    debugView().cue = cue ?? '';
+
+    this.combos.forEachActive((c) => {
+      if (paused) c.at = now;
+      if (!c.buf.sample(renderTime, this.sample)) return;
+      const left = c.remaining - (now - c.at) / 1000;
+      c.mesh.update(dt, this.sample.x, this.sample.z, c.dirX, c.dirZ, left);
+      emitCombo(this.particles, c.mesh, dt, Math.random);
+    });
+    this.particles.setViewHeight(this.canvas.height);
+    this.particles.update(dt);
+    if (this.hudView.popT >= 0) {
+      this.hudView.popT += dt;
+      if (this.hudView.popT > TUNING.client.combo.popupSec) this.hudView.popT = -1;
+    }
     this.pulses.update(dt);
 
     // Reticle, aim line and the aim-assist target (same rule as the server).
@@ -681,6 +848,7 @@ export class Game {
     debugView().qPreview = this.preview.visible;
 
     if (this.myStatus) this.stage.follow(meX, meZ, frameDt);
+    this.projectHold();
     const v = this.hudView;
     v.outsideRing = Math.hypot(meX, meZ) > TUNING.ring.radius;
     v.qHeld = qHeld;
@@ -690,6 +858,14 @@ export class Game {
     v.pauseHintSec = now < this.pauseHintUntil ? pauseCooldownLeft(now, this.pauseBlockedUntil) : 0;
     this.hud.update(v);
     this.stage.render(dt);
+  }
+
+  /** Where the hold point is on the canvas, for the Playwright tests (read-only). */
+  private projectHold(): void {
+    this.holdNdc.set(0, 0, 0).project(this.stage.camera);
+    const h = debugView().holdScreen;
+    h.x = ((this.holdNdc.x + 1) / 2) * this.canvas.clientWidth;
+    h.y = ((1 - this.holdNdc.y) / 2) * this.canvas.clientHeight;
   }
 
   private updateAim(): void {

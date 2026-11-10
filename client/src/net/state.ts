@@ -72,6 +72,27 @@ export interface ZoneView {
   element: Element;
   /** Seconds left. */
   remaining: number;
+  /** The caster's session id (stage 1c). */
+  owner: string;
+  /** Fused into a combo: fading out (stage 1c). */
+  fused: boolean;
+}
+
+/** A fused combo (stage 1c). */
+export interface ComboView {
+  /** A ComboId; checked with `isComboId` before use. */
+  kind: string;
+  /** line, burst or zone. */
+  shape: string;
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  /** Seconds left. */
+  remaining: number;
+  /** The older zone's owner, then the newer one's (names at cast time). */
+  nameA: string;
+  nameB: string;
 }
 
 export interface RoomState {
@@ -88,4 +109,5 @@ export interface RoomState {
   enemies: SyncMap<EnemyView>;
   bolts: SyncMap<BoltView>;
   zones: SyncMap<ZoneView>;
+  combos: SyncMap<ComboView>;
 }

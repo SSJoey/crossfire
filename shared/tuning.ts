@@ -347,6 +347,32 @@ export const TUNING = {
     /** Camera offset from the followed hero (look test). */
     cameraOffset: { x: 0, y: 17, z: 12.5 },
     cameraFov: 42,
+    /** Combo visuals (stage 1c.2; look-test values). Art pacing, not game rules. */
+    combo: {
+      /** The popup: shown this long; in at `popIn`, held to `popHold` (shares of its time). */
+      popupSec: 1.7,
+      popIn: 0.12,
+      popHold: 0.75,
+      /** It starts this large and rises this many pixels while fading out. */
+      popScale: 1.5,
+      popRise: 14,
+      /** Camera shake on a fuse (m) and its decay rate (1/s). */
+      shake: 0.35,
+      shakeDecayPerSec: 6,
+      /** The gold cue ring around a zone I can combo with pulses at this rate (rad/s). */
+      cuePulse: 14,
+      /** Line and zone shapes fade in and out over these (s). */
+      meshFadeIn: 0.15,
+      meshFadeOut: 0.5,
+      /** Combo particles alive at once, per graphics tier. */
+      particles: { high: 3000, medium: 2000, low: 800 },
+      /** Particles per second from one line or zone shape. */
+      emitPerSec: 120,
+      /** Particles in the fuse flash, in the combo's first and second colour. */
+      fuseBurst: [60, 40] as [number, number],
+      /** Sparks per frame along a growing burst ring. */
+      ringSparks: 6,
+    },
   },
 };
 

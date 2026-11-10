@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { TUNING } from '@crossfire/shared/tuning';
 import { dirtTexture, glowTexture, groundTexture, ringGlowTexture } from './textures';
+import { Shake } from './shake';
 import { pixelRatioFor, TIERS, type Tier } from './tiers';
 
 const SKY = 0x1c2622;
@@ -18,6 +19,8 @@ export class Stage {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly glow = glowTexture();
+  private readonly shaker = new Shake();
+  private readonly shakeOff = { x: 0, z: 0 };
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
   private readonly sun: THREE.DirectionalLight;
@@ -214,8 +217,21 @@ export class Stage {
     this.follow(x, z, 1);
   }
 
+  /** Shakes the camera (a combo fuse, 1c.2). Paused frames (dt 0) hold the shake. */
+  shake(amount: number): void {
+    this.shaker.add(amount);
+  }
+
+  clearShake(): void {
+    this.shaker.clear();
+  }
+
   render(dt: number): void {
     this.time += dt;
+    // After follow() placed the camera: the offset never builds up.
+    this.shaker.step(dt, this.shakeOff);
+    this.camera.position.x += this.shakeOff.x;
+    this.camera.position.z += this.shakeOff.z;
     this.brazierFlame.scale.setScalar(1.05 + Math.sin(this.time * 9) * 0.08);
     if (TIERS[this.tier].bloom) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);

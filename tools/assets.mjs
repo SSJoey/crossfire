@@ -34,6 +34,7 @@ const HERO_CLIPS = [
   'Spellcast_Raise',
   'Block',
   'Dodge_Forward',
+  'Cheer',
 ];
 const SKELETON_CLIPS = [
   'Spawn_Ground_Skeletons',

@@ -893,3 +893,69 @@ The open points from "Pause added as slice 1b.3", settled:
   - `unit/shared/abilities` "base stats" now checks the rebalanced values;
   - `unit/server/heroes`: the Steadfast and Stone skin tests use the hero's `maxHp`; Mending wave's full Gale caps at 380; Tailwind's hits are 19/38; melee hits are 38; the pick test has Bastion at 480 HP and Gale at speed 6.8; the debug switch keeps the HP fraction (100/400 of Tide = 95/380 of Gale).
 - **Checks:** 627 tests and 10 Playwright tests pass; lint and typecheck are clean.
+
+## 2026-11-10: Slice 1c.2 planning (answers from JCCJ)
+
+1. **Ground cue ring: yes.** A pulsing gold ring around each zone that makes the Q slot glow (look test). Same rule as the Q-slot cue.
+2. **The cue needs my Q ready.** No glow, no "Q now" and no ring while my Q cools down, while I'm not standing, or while paused.
+3. **Look-test extras, all approved:** camera shake on a fuse, a blind/root glow on enemies, the two casters cheer (adds the `Cheer` clip to the asset pipeline), and particles.
+   - **Deviation from the brief:** particles are listed under 1g. JCCJ approved a combo-only particle system in 1c.2. Normal zones, bolts and the arena get no particles until 1g.
+4. **Kept from the 1c defaults (#6):** the cue zone is another player's, a different element, not fused, under 1.6 s old and within my cast range (11 m from me to its centre). The popup shows the combo name and "<A> + <B> · <what>" ("You" for me) for 1.7 s.
+
+## 2026-11-10: Slice 1c.2 build notes (combos, client side)
+
+### Versions
+
+- No new packages. three.js 0.187.0 (installed): threejs.org's class pages didn't render for the fetch, so I checked the r170–r187 migration guide (nothing relevant removed) and the installed source. `ShaderMaterial` still gets `texture2D`/`gl_FragColor` aliases on WebGL2; `BufferAttribute.setUsage`, `addUpdateRange` and `BufferGeometry.setDrawRange` exist.
+
+### How it works
+
+- **Detecting a fuse:** combo uids only grow, so a synced combo id without a client view is a new fuse. That drives the popup, the fuse flash, the shake and the cheers. Combos already on the ground when the client first sees the run (a mid-run join) get visuals but no popup.
+- **The cue** (`client/src/hud/combo.ts`, pure): `isCueZone` and `comboCue` (oldest eligible zone, ties go to the lowest uid, as on the server). A zone's age is `zones.durationSec − remaining`. The Q slot gets the `combo` class and `#hud-qcombo` shows "Q now: <name>". Each eligible zone gets a pulsing gold ring (`ZoneDisc.setCue`).
+- **The popup** (`#hud-combo-pop`, `role="status"`): `popupText` and `popupFrame` (the look test's keyframes) are driven by the frame's dt, not a CSS animation, so it freezes with the pause.
+- **Shapes** (`client/src/render/combos.ts`): a pool of 16 `ComboMesh`, each with a line plane, a burst ring and a zone disc in the combo's first colour.
+  - The centre is interpolated (Firestorm drifts).
+  - The burst ring grows with the shared `burstRadius`.
+  - Fade-in and fade-out come from `comboOpacity` (`render/fx.ts`).
+- **Particles** (`client/src/render/particles.ts`): one `THREE.Points` over fixed arrays, a ring buffer that overwrites the oldest particle. The cap is set per tier (3000/2000/800). Emitters follow the look test (steam, embers, mud, push streaks, pull swirl, fuse flash, burst sparks). Combo-only, as agreed.
+- **Fused source zones** fade evenly over their last 0.3 s (`zoneOpacity(..., fused)`).
+- **Enemy glow:** blind is white and root is mud brown; the priority is stunned > blinded > rooted > burning > slowed.
+- **Shake:** `Stage.shake` adds a decaying offset after `follow()`. It decays with the paused-aware dt.
+- **Cheer:** `HERO_CLIP.cheer = 'Cheer'` was added to the pipeline (`hero-anims.glb` regenerated). `HeroUnit.cheer()` plays unless another action is playing. Casters are found by name (names are unique in a room).
+- **Tuning:** client-only numbers live in `TUNING.client.combo`.
+- **Debug view** (read-only, for Playwright): `combos`, `lastCombo`, `cue`, `holdScreen`.
+
+### Implementation choices (not in the brief; for review)
+
+1. The cue is strict: under 1.6 s old (the server accepts exactly 1.6 s). The client's age estimate lags a little, so the cue errs on the safe side.
+2. A caster whose Q animation is still playing doesn't cheer (as in the look test). In practice the second caster usually doesn't cheer.
+3. The shake is the same for everyone, wherever the combo is (as in the look test).
+4. Push particles run down a line, or outward in a zone.
+5. Synced combo kinds and shapes are checked (`isComboId` uses own keys only) before use; anything unknown is skipped.
+
+### Playwright and the 8 fps finding
+
+- Two game pages on headless software WebGL run at about **8 fps each**. The client from before 1c.2 measured the same (7.4–7.9 fps), so this isn't a regression. Each Playwright step on such a page takes 1–2 s.
+- So `tests/e2e/combos.spec.ts` uses 800×450 pages, focuses both canvases during setup, holds Q on both pages, and sends the two releases side by side, 0.4 s apart. The pause comes from the host page, which draws no 3D. Run 3 times in a row, it went 9 of 9.
+
+### Test-first record
+
+- **Written first and seen failing:** `unit/client/combo` and `unit/client/particles` (the modules didn't exist) and `e2e/combos` (2 of 2 failed).
+- **Corrected after the first code:** the e2e spec, three times, for the 8 fps timing above (no game-rule change). Its first version split into three tests: the cue, the fuse, and the pause.
+- **Added during the code:** `isComboId`/`isComboShape` and the fused-zone fade tests.
+
+### Checks (2026-11-10)
+
+- **Tests:** 656 unit, integration and regression tests pass (627 before). 13 Playwright tests pass (10 before, plus 3). Lint, Prettier and the typecheck are clean.
+- **Server smoke run** (port 2599): lobby → running → ended after 18.0 s.
+- **Load test,** 2 minutes, 8 bots: PASSED, tick 1.05 + patch 0.95 = **2 ms**, **43 kB/s** per client (unchanged: no server change).
+- **Headless screenshots** of Steam burst (line), Dust devil (burst) and Magma (zone): each fires the right kind and shape with no console errors. Magma's zone reads clearly. In those shots, the Steam burst line and the Dust devil ring were faint (pale colours, and at 8 fps the ring had mostly passed).
+
+### For JCCJ's review
+
+- **Play the six pairs** on the reference laptop (two windows, `?debug=1`, 1–4 switches hero) and judge:
+  - whether the line and the burst ring are bright enough as placeholders;
+  - the shake strength;
+  - the popup position.
+- **fps with combos** on Low: worth a glance with `?fps=1`. The full fps check is booked for 1e.
+- **Then the game-night playtest** before 1d starts (brief).

@@ -1,8 +1,9 @@
-import { heroKit, type HeroId } from '@crossfire/shared/heroes';
+import { COMBOS, heroKit, type ComboId, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { HeroStatus } from '@crossfire/shared/types';
 import { el, setText, show } from '../dom';
 import { cdFrac, heroText } from './abilities';
+import { popupFrame, type PopupFrame } from './combo';
 import { pauseHint, pauseText } from './pause';
 
 export interface HudView {
@@ -34,6 +35,13 @@ export interface HudView {
   myName: string;
   /** Seconds left on my pause cooldown, shown after an Esc during it; 0 hides the hint. */
   pauseHintSec: number;
+  /** The combo my Q would fuse right now, or null (stage 1c.2). */
+  cue: ComboId | null;
+  /** The last combo popup: its text, glow colour and seconds since the fuse (< 0: none). */
+  popTitle: string;
+  popLine: string;
+  popGlow: number;
+  popT: number;
 }
 
 /** One ability slot: key, name and a cooldown shade that shrinks as it comes back. */
@@ -49,6 +57,11 @@ class Slot {
 
   setLabel(text: string): void {
     setText(this.label, text);
+  }
+
+  /** The combo-ready glow (stage 1c.2). */
+  setCombo(on: boolean): void {
+    this.root.classList.toggle('combo', on);
   }
 
   setCooldown(p: number): void {
@@ -94,6 +107,17 @@ export class Hud {
   private readonly basic = new Slot('hud-slot-basic', 'Click');
   private readonly q = new Slot('hud-slot-q', 'Q');
   private readonly e = new Slot('hud-slot-e', 'E');
+  private readonly qCombo = el('div', { id: 'hud-qcombo', className: 'qcombo' });
+  private readonly popName = el('div', { className: 'cn' });
+  private readonly popBy = el('div', { className: 'cb' });
+  private readonly pop = el(
+    'div',
+    { id: 'hud-combo-pop', className: 'hud pop', attrs: { role: 'status', 'aria-live': 'polite' } },
+    this.popName,
+    this.popBy,
+  );
+  private readonly popFrame: PopupFrame = { opacity: 0, scale: 1, dy: 0 };
+  private popGlow = -1;
   private shownHero: HeroId | null = null;
 
   /** `debug`: show the 1–4 hero switch in the help panel (?debug=1). */
@@ -142,8 +166,9 @@ export class Hud {
           this.hpText,
           this.passive,
         ),
-        el('div', { className: 'slots' }, this.basic.root, this.q.root, this.e.root),
+        el('div', { className: 'slots' }, this.basic.root, this.q.root, this.e.root, this.qCombo),
       ),
+      this.pop,
       this.banner,
       this.status,
       this.pause,
@@ -154,6 +179,7 @@ export class Hud {
     this.status.hidden = true;
     this.pause.hidden = true;
     this.pauseHintEl.hidden = true;
+    this.pop.hidden = true;
   }
 
   private showHero(id: HeroId): void {
@@ -172,6 +198,9 @@ export class Hud {
     this.q.setCooldown(cdFrac(v.qCd, TUNING.zones.cooldownSec));
     this.e.setCooldown(cdFrac(v.eCd, heroKit(v.hero).utility.cooldownSec));
     this.q.root.classList.toggle('armed', v.qHeld && v.status === 'standing');
+    this.q.setCombo(v.cue !== null);
+    setText(this.qCombo, v.cue ? `Q now: ${COMBOS[v.cue].name}` : '');
+    this.updatePop(v);
     setText(this.wave, String(v.wave));
     setText(this.horde, String(v.horde));
     const frac = v.maxHp > 0 ? Math.max(0, Math.min(1, v.hp / v.maxHp)) : 0;
@@ -225,5 +254,20 @@ export class Hud {
     const vig =
       v.status === 'standing' && v.outsideRing ? 1 : v.status !== 'standing' ? 0.6 : frac < 0.3 ? 0.5 : 0;
     this.vig.style.opacity = String(vig);
+  }
+
+  private updatePop(v: HudView): void {
+    const f = popupFrame(v.popT, this.popFrame);
+    const on = v.popT >= 0 && f.opacity > 0;
+    show(this.pop, on);
+    if (!on) return;
+    setText(this.popName, v.popTitle);
+    setText(this.popBy, v.popLine);
+    if (v.popGlow !== this.popGlow) {
+      this.popGlow = v.popGlow;
+      this.pop.style.setProperty('--glow', `#${v.popGlow.toString(16).padStart(6, '0')}`);
+    }
+    this.pop.style.opacity = f.opacity.toFixed(3);
+    this.pop.style.transform = `translateX(-50%) translateY(${f.dy.toFixed(1)}px) scale(${f.scale.toFixed(3)})`;
   }
 }

@@ -158,10 +158,15 @@ function zoneMat(tex: THREE.Texture): THREE.MeshBasicMaterial {
   });
 }
 
+const cueGeo = new THREE.RingGeometry(TUNING.zones.radius + 0.15, TUNING.zones.radius + 0.4, 48);
+
 /** A Q zone on the ground in its element colour (look test). Pooled. */
 export class ZoneDisc {
   readonly mesh: THREE.Mesh;
   private readonly mat: THREE.MeshBasicMaterial;
+  /** The gold combo-ready ring (1c.2): a zone I can combo with right now. */
+  private readonly cue: THREE.Mesh;
+  private readonly cueMat: THREE.MeshBasicMaterial;
 
   constructor(tex: THREE.Texture, layer: number) {
     this.mat = zoneMat(tex);
@@ -170,6 +175,24 @@ export class ZoneDisc {
     // A tiny height step per pooled disc keeps overlapping zones from flickering.
     this.mesh.position.y = 0.05 + (layer % 32) * 0.002;
     this.mesh.visible = false;
+    this.cueMat = new THREE.MeshBasicMaterial({
+      color: 0xf2c14e,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.cue = new THREE.Mesh(cueGeo, this.cueMat);
+    // The disc is turned flat, so its local +Z is up.
+    this.cue.position.z = 0.02;
+    this.cue.visible = false;
+    this.mesh.add(this.cue);
+  }
+
+  /** Shows the pulsing cue ring; `time` drives the pulse (s). */
+  setCue(on: boolean, time: number): void {
+    this.cue.visible = on;
+    if (on) this.cueMat.opacity = 0.55 + 0.45 * Math.sin(time * TUNING.client.combo.cuePulse);
   }
 
   place(x: number, z: number, el: Element, opacity: number): void {
