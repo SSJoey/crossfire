@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_IDS, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import { passiveStats } from '@crossfire/shared/rules/passives';
-import type { CastId, InputMessage, PassiveId } from '@crossfire/shared/types';
+import type { CastId, InputMessage } from '@crossfire/shared/types';
 import { Predictor } from '../../client/src/net/prediction';
 import { World } from '../../server/src/sim/world';
 
@@ -45,25 +44,22 @@ function script(): Step[] {
   return s;
 }
 
-/** A world with one hero who has taken `picks`, and a Predictor set up the way the client does. */
-function setup(id: HeroId, picks: PassiveId[]) {
+/** A world with one hero, and a Predictor set up the way the client does. */
+function setup(id: HeroId) {
   const w = new World({ seed: 1, tuning: quietTuning() });
   w.addHero('a', 'A', id);
   w.start(0);
-  for (const pick of picks) w.grantPassive('a', pick);
   const h = w.heroes.get('a')!;
   h.x = 10;
   h.z = 0;
   const p = new Predictor();
   p.setHero(id);
-  // The client reads the synced speedMul and derives the cooldown multiplier from the passives.
-  p.setStats(h.stats.speedMul, passiveStats(h.passives).cooldownMul);
   p.reset(h.x, h.z);
   return { w, h, p };
 }
 
-function run(id: HeroId, picks: PassiveId[] = [], steps: Step[] = script()): void {
-  const { w, h, p } = setup(id, picks);
+function run(id: HeroId, steps: Step[] = script()): void {
+  const { w, h, p } = setup(id);
   let now = 0;
   steps.forEach((st, i) => {
     const seq = i + 1;
@@ -89,17 +85,13 @@ describe('own-hero prediction matches the server simulation', () => {
   for (const id of HERO_IDS) it(`${id}: moves, E and Q, tick by tick`, () => run(id));
 });
 
-describe('own-hero prediction with passives (1d.2)', () => {
+describe('own-hero prediction of the E cooldown', () => {
   for (const id of HERO_IDS)
-    it(`${id}: Swift ×2 and Haste ×3 still match tick by tick`, () =>
-      run(id, ['swift', 'swift', 'haste', 'haste', 'haste']));
-
-  for (const id of HERO_IDS)
-    it(`${id}: with Haste, E is ready on the same tick the server accepts it`, () => {
-      const { w, h, p } = setup(id, ['haste', 'haste', 'haste', 'haste', 'haste', 'haste', 'haste']);
+    it(`${id}: E is ready on the same tick the server accepts it`, () => {
+      const { w, h, p } = setup(id);
       let now = 0;
       let casts = 0;
-      const ticks = Math.ceil((heroKit(id).utility.cooldownSec * 0.5) / (TICK_MS / 1000)) + 30;
+      const ticks = Math.ceil(heroKit(id).utility.cooldownSec / (TICK_MS / 1000)) + 30;
       for (let seq = 1; seq <= ticks; seq++) {
         const wantE = seq === 1 || seq > 10;
         const cast: CastId = wantE && p.eReady() ? 'e' : 'none';
@@ -117,7 +109,7 @@ describe('own-hero prediction with passives (1d.2)', () => {
         p.applyInput(seq, 0, 0, cast, 0, 20);
         p.reconcile(h.x, h.z, seq, h.eCd);
       }
-      // The first E, then one more as soon as the halved cooldown ran out.
+      // The first E, then one more as soon as the cooldown ran out.
       expect(casts, id).toBe(2);
     });
 });

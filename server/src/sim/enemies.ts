@@ -32,6 +32,8 @@ export interface SimEnemy {
   /** Burn (Kindle): time left and damage per second. */
   burnT: number;
   burnDps: number;
+  /** Inside a standing Ember's Heat this tick (stage 1d.3; shown as burning). */
+  heated: boolean;
   /** Slow from a zone (refreshed while inside) and from a bolt (Undertow); the strongest wins. */
   zoneSlowFrac: number;
   zoneSlowT: number;
@@ -70,6 +72,7 @@ function blank(): SimEnemy {
     rootT: 0,
     burnT: 0,
     burnDps: 0,
+    heated: false,
     zoneSlowFrac: 0,
     zoneSlowT: 0,
     boltSlowFrac: 0,
@@ -117,6 +120,7 @@ export class EnemyPool {
     e.rootT = 0;
     e.burnT = 0;
     e.burnDps = 0;
+    e.heated = false;
     e.zoneSlowFrac = 0;
     e.zoneSlowT = 0;
     e.boltSlowFrac = 0;

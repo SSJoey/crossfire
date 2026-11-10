@@ -6,7 +6,6 @@ import {
   crateSlotView,
   crateTagText,
   flakText,
-  passivesLine,
   pickupBanner,
   shellLanded,
 } from '../../../client/src/hud/crate';
@@ -81,13 +80,12 @@ describe('the pickup banner', () => {
 });
 
 describe('when R is sent (R is not predicted)', () => {
-  it('only while standing, with a crate in the slot, nothing armed, outside an intermission', () => {
-    expect(canSendR('standing', 'gun', '', false)).toBe(true);
-    expect(canSendR('downed', 'gun', '', false)).toBe(false);
-    expect(canSendR('standing', '', '', false)).toBe(false);
-    expect(canSendR('standing', 'gun', 'mortar', false)).toBe(false);
-    expect(canSendR('standing', 'gun', '', true)).toBe(false);
-    expect(canSendR('standing', 'rocket', '', false)).toBe(false);
+  it('only while standing, with a crate in the slot and nothing armed', () => {
+    expect(canSendR('standing', 'gun', '')).toBe(true);
+    expect(canSendR('downed', 'gun', '')).toBe(false);
+    expect(canSendR('standing', '', '')).toBe(false);
+    expect(canSendR('standing', 'gun', 'mortar')).toBe(false);
+    expect(canSendR('standing', 'rocket', '')).toBe(false);
   });
 });
 
@@ -98,28 +96,5 @@ describe('mortar shells', () => {
     expect(shellLanded(0)).toBe(true);
     expect(shellLanded(2.5 * TICK)).toBe(false);
     expect(shellLanded(1.1)).toBe(false);
-  });
-});
-
-describe('my passives on the HUD', () => {
-  it('lists the passives taken, in the PASSIVES order, with a count above 1', () => {
-    const m = new Map<string, number>([
-      ['swift', 1],
-      ['vigor', 2],
-    ]);
-    expect(passivesLine(m)).toBe('Vigor ×2 · Swift');
-  });
-
-  it('is empty with none, and skips unknown ids and zero counts', () => {
-    expect(passivesLine(new Map())).toBe('');
-    expect(
-      passivesLine(
-        new Map<string, number>([
-          ['bogus', 3],
-          ['grit', 0],
-          ['mend', 1],
-        ]),
-      ),
-    ).toBe('Mend');
   });
 });

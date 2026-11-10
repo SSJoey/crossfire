@@ -4,13 +4,14 @@ import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import type { InputMessage } from '@crossfire/shared/types';
 import type { SimEnemy } from '../../../server/src/sim/enemies';
 import { World } from '../../../server/src/sim/world';
+import { auraOff } from '../helpers';
 
 const TICK_MS = 1000 / TUNING.tickHz;
 const DT = 1 / TUNING.tickHz;
 const H = TUNING.heroes;
 const Z = TUNING.zones;
 
-/** No waves and harmless minions, so each test controls every enemy. */
+/** No waves, harmless minions and no auras, so each test controls every enemy. */
 function quietTuning(): Tuning {
   const t = structuredClone(TUNING);
   t.waves.base = 0;
@@ -18,9 +19,8 @@ function quietTuning(): Tuning {
   t.minion.damage = 0;
   t.ring.regenPerSec = 0;
   t.ring.drainPerSec = 0;
-  // No intermission (stage 1d): it would freeze the cooldowns in the 30 s spam tests.
-  t.intermission.everyWaves = 1e9;
-  return t;
+  // No auras (stage 1d.3): these tests check each kit's own numbers.
+  return auraOff(t);
 }
 
 function input(seq: number, patch: Partial<InputMessage> = {}): InputMessage {

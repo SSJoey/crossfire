@@ -1,9 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 /**
- * Power-ups and passive picks in the browser (stage 1d.2). Uses the debug keys (?debug=1 on
- * the page; Playwright's server runs with CROSSFIRE_DEBUG=1): 5–8 drop a crate at my feet,
- * 9 starts an intermission (NOTES.md 2026-11-10, 1d.2 answer 1).
+ * Power-ups in the browser (stage 1d.2). Uses the debug keys (?debug=1 on the page;
+ * Playwright's server runs with CROSSFIRE_DEBUG=1): 5–8 drop a crate at my feet
+ * (NOTES.md 2026-11-10, 1d.2 answer 1). The passive picks and their intermission left in 1d.3.
  */
 interface CrossfireDebug {
   phase: string;
@@ -16,13 +16,11 @@ interface CrossfireDebug {
     armed: string;
     ammo: number;
     flakT: number;
-    passives: number;
   } | null;
   crates: number;
   shells: number;
   shellsLanded: number;
   gunBolts: number;
-  intermission: { seconds: number; cards: number; picked: boolean } | null;
   holdScreen: { x: number; y: number };
 }
 
@@ -111,33 +109,4 @@ test('flak vest: R starts the timer under the HP line and frees the slot', async
   await player.keyboard.press('KeyR');
   await expect(player.locator('#hud-flak')).toHaveText(/^Flak vest [5-8] s$/, { timeout: 3000 });
   await expect(slot(player)).toContainText('None');
-});
-
-test('intermission: three cards and a countdown; key 2 picks; the next wave closes them', async ({
-  browser,
-}) => {
-  const { host, player } = await start(browser);
-  await player.keyboard.press('Digit9');
-  const overlay = player.locator('#hud-inter');
-  await expect(overlay).toBeVisible({ timeout: 4000 });
-  await expect(overlay.locator('.pcard')).toHaveCount(3);
-  await expect(player.locator('#inter-time')).toHaveText(/^1[0-5]$/);
-  await expect(host.locator('#host-phase')).toContainText('Intermission: 0 / 1 picked');
-  const name = (await overlay.locator('.pcard').nth(1).locator('.nm').textContent())!;
-  await player.keyboard.press('Digit2');
-  // One player: everyone has picked, so the next wave starts at once and the overlay closes.
-  await expect(overlay).toBeHidden({ timeout: 4000 });
-  await expect.poll(async () => (await debugState(player)).me?.passives).toBe(1);
-  await expect(player.locator('#hud-passives')).toContainText(name);
-});
-
-test('intermission: with no pick, a random passive is given when the time runs out', async ({ browser }) => {
-  const { player } = await start(browser);
-  await player.keyboard.press('Digit9');
-  const overlay = player.locator('#hud-inter');
-  await expect(overlay).toBeVisible({ timeout: 4000 });
-  await expect(overlay.locator('.pcard')).toHaveCount(3);
-  await expect(overlay).toBeHidden({ timeout: 20_000 });
-  await expect.poll(async () => (await debugState(player)).me?.passives).toBe(1);
-  await expect(player.locator('#hud-passives')).not.toHaveText('');
 });

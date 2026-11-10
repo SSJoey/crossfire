@@ -10,12 +10,13 @@ export interface DebugView {
     status: string;
     hero: string;
     eCd: number;
-    /** Stage 1d.2: the Crate slot, what is armed, gun shots, flak time, passives taken. */
+    /** Stage 1d.2: the Crate slot, what is armed, gun shots, flak time. */
     crate: string;
     armed: string;
     ammo: number;
     flakT: number;
-    passives: number;
+    /** Stage 1d.3: the ally auras I stand in (`AURA_BITS`). */
+    auras: number;
   } | null;
   /** Zones on the ground. */
   zones: number;
@@ -35,8 +36,8 @@ export interface DebugView {
   shells: number;
   shellsLanded: number;
   gunBolts: number;
-  /** The intermission overlay, or null when it is not showing. */
-  intermission: { seconds: number; cards: number; picked: boolean } | null;
+  /** Stage 1d.3: the aura rings drawn now, by style. */
+  auraRings: string[];
 }
 
 const view: DebugView = {
@@ -53,7 +54,7 @@ const view: DebugView = {
   shells: 0,
   shellsLanded: 0,
   gunBolts: 0,
-  intermission: null,
+  auraRings: [],
 };
 (window as unknown as { __crossfire: DebugView }).__crossfire = view;
 

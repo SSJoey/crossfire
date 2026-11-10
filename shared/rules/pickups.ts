@@ -2,6 +2,7 @@ import type { HeroId } from '../heroes';
 import { TUNING, type Tuning } from '../tuning';
 import { PICKUP_IDS, type ArmedId, type HeroStatus, type PickupId } from '../types';
 import { damageTaken } from './abilities';
+import { auraDamageMul } from './auras';
 import type { Pos } from './movement';
 
 /**
@@ -66,14 +67,9 @@ export function resolveGrab(
   return best;
 }
 
-/** R needs a standing hero holding a crate, nothing armed, outside the intermission. */
-export function canUseSlot(
-  status: HeroStatus,
-  crate: PickupId | '',
-  armed: ArmedId,
-  frozen: boolean,
-): boolean {
-  return !frozen && status === 'standing' && crate !== '' && armed === '';
+/** R needs a standing hero holding a crate, with nothing armed. */
+export function canUseSlot(status: HeroStatus, crate: PickupId | '', armed: ArmedId): boolean {
+  return status === 'standing' && crate !== '' && armed === '';
 }
 
 /** Seconds from the mark until shell `k` (0-based) lands. */
@@ -104,13 +100,17 @@ export function flakMul(flakT: number, t: Tuning = TUNING): number {
   return flakT > 0 ? t.pickups.flak.damageTakenMul : 1;
 }
 
-/** Damage an enemy hit does to a hero: Bastion's Steadfast and Stone skin, then the flak vest. */
+/**
+ * Damage an enemy hit does to a hero: Bastion's Steadfast and Stone skin, the flak vest, and
+ * Bulwark if the hero stands in one (`auras`, stage 1d.3). Every factor multiplies.
+ */
 export function heroDamageTaken(
   amount: number,
   hero: HeroId,
   stoneSkin: boolean,
   flakT: number,
+  auras = 0,
   t: Tuning = TUNING,
 ): number {
-  return damageTaken(amount, hero, stoneSkin, t) * flakMul(flakT, t);
+  return damageTaken(amount, hero, stoneSkin, t) * flakMul(flakT, t) * auraDamageMul(auras, t);
 }

@@ -1,5 +1,5 @@
 import { stepRevive, type ReviveHero } from '@crossfire/shared/rules/revive';
-import { TUNING } from '@crossfire/shared/tuning';
+import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 
 export const DT = 1 / TUNING.tickHz;
 
@@ -21,4 +21,16 @@ export function hero(id: string, x = 0, z = 0, patch: Partial<ReviveHero> = {}):
 export function runRevive(heroes: ReviveHero[], seconds: number): void {
   const ticks = Math.round(seconds / DT);
   for (let i = 0; i < ticks; i++) stepRevive(heroes, DT);
+}
+
+/**
+ * Switches the four hero auras off (stage 1d.3) in a test tuning, so tests written before the
+ * auras keep their exact numbers. The aura tests turn them back on.
+ */
+export function auraOff(t: Tuning): Tuning {
+  t.heroes.ember.aura.dps = 0;
+  t.heroes.bastion.aura.damageTakenMul = 1;
+  t.heroes.tide.aura.regenPerSec = 0;
+  t.heroes.gale.aura.attackRateMul = 1;
+  return t;
 }

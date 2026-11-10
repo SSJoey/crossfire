@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
 import { clampToMap, rayToGround } from '../../../client/src/input/aim';
-import {
-  CastLatch,
-  debugCrateKey,
-  debugEnabled,
-  debugHeroKey,
-  isDebugIntermissionKey,
-  passivePickKey,
-} from '../../../client/src/input/cast';
+import { CastLatch, debugCrateKey, debugEnabled, debugHeroKey } from '../../../client/src/input/cast';
 import { AttackLatch, InputSeq, isGameKey, KeyState } from '../../../client/src/input/keys';
 
 const move = { x: 0, z: 0 };
@@ -249,7 +242,7 @@ describe('R uses the Crate slot (1d.2)', () => {
   });
 });
 
-describe('debug crate and intermission keys (1d.2)', () => {
+describe('debug crate keys (1d.2)', () => {
   it('5 to 8 drop a gun, mortar, steroids and flak crate, only in debug mode', () => {
     expect(debugCrateKey('Digit5', true)).toBe('gun');
     expect(debugCrateKey('Digit6', true)).toBe('mortar');
@@ -258,24 +251,6 @@ describe('debug crate and intermission keys (1d.2)', () => {
     expect(debugCrateKey('Digit4', true)).toBeNull();
     expect(debugCrateKey('Digit9', true)).toBeNull();
     expect(debugCrateKey('Digit5', false)).toBeNull();
-  });
-
-  it('9 starts an intermission, only in debug mode', () => {
-    expect(isDebugIntermissionKey('Digit9', true)).toBe(true);
-    expect(isDebugIntermissionKey('Digit9', false)).toBe(false);
-    expect(isDebugIntermissionKey('Digit8', true)).toBe(false);
-  });
-});
-
-describe('passive pick keys (1d.2)', () => {
-  it('1 to 3 pick the first, second and third card, only during an intermission', () => {
-    expect(passivePickKey('Digit1', true)).toBe(0);
-    expect(passivePickKey('Digit2', true)).toBe(1);
-    expect(passivePickKey('Digit3', true)).toBe(2);
-    expect(passivePickKey('Digit4', true)).toBeNull();
-    expect(passivePickKey('Numpad1', true)).toBe(0);
-    expect(passivePickKey('Digit1', false)).toBeNull();
-    expect(passivePickKey('KeyQ', true)).toBeNull();
   });
 });
 

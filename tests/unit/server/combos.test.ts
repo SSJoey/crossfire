@@ -4,6 +4,7 @@ import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import type { InputMessage } from '@crossfire/shared/types';
 import type { SimEnemy } from '../../../server/src/sim/enemies';
 import { World } from '../../../server/src/sim/world';
+import { auraOff } from '../helpers';
 
 const TICK_MS = 1000 / TUNING.tickHz;
 const DT = 1 / TUNING.tickHz;
@@ -12,7 +13,7 @@ const C = TUNING.combos;
 const CX = 10;
 const CZ = 8;
 
-/** No waves and harmless minions, so each test controls every enemy. */
+/** No waves, harmless minions and no auras (1d.3), so each test controls every enemy. */
 function quietTuning(): Tuning {
   const t = structuredClone(TUNING);
   t.waves.base = 0;
@@ -20,7 +21,7 @@ function quietTuning(): Tuning {
   t.minion.damage = 0;
   t.ring.regenPerSec = 0;
   t.ring.drainPerSec = 0;
-  return t;
+  return auraOff(t);
 }
 
 function input(seq: number, patch: Partial<InputMessage> = {}): InputMessage {

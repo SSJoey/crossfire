@@ -21,8 +21,8 @@ import {
   pickPartner,
   type ComboShape,
 } from '@crossfire/shared/rules/combos';
+import { auraAttackInterval, auraMask, auraRegen, inAura } from '@crossfire/shared/rules/auras';
 import { applyDamage } from '@crossfire/shared/rules/health';
-import { rollOffers, timeoutPick } from '@crossfire/shared/rules/passives';
 import {
   canUseSlot,
   clampMark,
@@ -39,7 +39,7 @@ import { downIfDepleted, stepRevive } from '@crossfire/shared/rules/revive';
 import { ringHealth } from '@crossfire/shared/rules/ring';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import type { InputMessage, PassiveId, PickupId, WaveState } from '@crossfire/shared/types';
+import type { InputMessage, PickupId, WaveState } from '@crossfire/shared/types';
 import type { ComboId } from '@crossfire/shared/heroes';
 import { ComboPool, type SimCombo } from './combos';
 import { EnemyPool, type SimEnemy } from './enemies';
@@ -77,11 +77,7 @@ export type WorldEvent =
   /** Stage 1d: crates and the Crate slot. */
   | { type: 'crateSpawned'; kind: PickupId }
   | { type: 'pickedUp'; id: string; kind: PickupId }
-  | { type: 'used'; id: string; kind: PickupId }
-  /** Stage 1d: the intermission after every 3rd wave and its passive picks. */
-  | { type: 'intermissionStarted'; wave: number }
-  | { type: 'passiveChosen'; id: string; passive: PassiveId; random: boolean }
-  | { type: 'intermissionEnded'; reason: 'allPicked' | 'timeout' };
+  | { type: 'used'; id: string; kind: PickupId };
 
 export type WorldPhase = 'idle' | 'running' | 'ended';
 
@@ -116,7 +112,7 @@ export class World {
   private readonly waves: WaveDirector;
   private readonly rng: Rng;
   /**
-   * Crates, mortar scatter and passive offers draw from their own generator, so enemy spawns
+   * Crates and mortar scatter draw from their own generator, so enemy spawns
    * stay exactly as they were before stage 1d for the same seed.
    */
   private readonly lootRng: Rng;
@@ -173,39 +169,6 @@ export class World {
     return this.waves.total;
   }
 
-  /** Pick time left in an intermission (s), else 0. */
-  get intermissionLeft(): number {
-    return this.waves.state === 'intermission' ? this.waves.intermissionLeft : 0;
-  }
-
-  /**
-   * A player's passive pick in an intermission: `index` into their three offers. Refused outside
-   * an intermission, for an unknown player, a bad index, or a second pick (it applies once).
-   */
-  choosePassive(id: string, index: number): boolean {
-    const h = this.heroes.get(id);
-    if (!h || this.phase !== 'running' || this.waves.state !== 'intermission' || h.picked) return false;
-    if (!Number.isInteger(index) || index < 0 || index >= h.offers.length) return false;
-    const passive = h.offers[index]!;
-    this.grantPassive(id, passive);
-    h.picked = true;
-    this.events.push({ type: 'passiveChosen', id, passive, random: false });
-    return true;
-  }
-
-  /**
-   * Adds one step of a passive and re-derives the hero's stats. Vigor's extra max HP is also
-   * added to a standing hero's HP; a downed or dead hero gets it on revive.
-   */
-  grantPassive(id: string, passive: PassiveId): void {
-    const h = this.heroes.get(id);
-    if (!h) return;
-    const oldMax = h.maxHp;
-    h.passives[passive]++;
-    applyKit(h, h.heroId, this.t);
-    if (h.status === 'standing' && h.maxHp > oldMax) h.hp = Math.min(h.maxHp, h.hp + (h.maxHp - oldMax));
-  }
-
   addHero(id: string, name: string, heroId: HeroId = 'ember'): SimHero {
     const used = new Set([...this.heroes.values()].map((h) => h.slot));
     let slot = 0;
@@ -240,36 +203,17 @@ export class World {
 
   /**
    * Debug only (stage 1d.2; the room checks CROSSFIRE_DEBUG): drops a crate of `kind` at a
-   * standing hero's feet, outside an intermission, while the crate cap has room. Shares the
+   * standing hero's feet while the crate cap has room. Shares the
    * hero switch's once-per-second limit.
    */
   debugCrate(id: string, kind: PickupId): boolean {
     this.events.length = 0;
     const h = this.heroes.get(id);
-    if (!h || this.phase !== 'running' || this.waves.state === 'intermission') return false;
+    if (!h || this.phase !== 'running') return false;
     if (h.status !== 'standing' || h.switchCd > 1e-9) return false;
     if (this.crates.count >= this.t.pickups.maxCrates + DEBUG_CRATES_EXTRA) return false;
     if (!this.crates.spawn(kind, h.x, h.z)) return false;
     this.events.push({ type: 'crateSpawned', kind });
-    h.switchCd = this.t.heroSwitchSec;
-    return true;
-  }
-
-  /**
-   * Debug only (stage 1d.2): ends the current wave (its enemies vanish, not counted as kills)
-   * and starts an intermission, as if the wave had been cleared. Any player may ask, whatever
-   * their status; once per second, like the hero switch.
-   */
-  debugIntermission(id: string): boolean {
-    this.events.length = 0;
-    const h = this.heroes.get(id);
-    if (!h || this.phase !== 'running' || this.waves.state === 'intermission' || h.switchCd > 1e-9)
-      return false;
-    this.enemies.clear();
-    const wasSpawning = this.waves.state === 'spawning';
-    this.waves.forceIntermission();
-    if (wasSpawning) this.events.push({ type: 'waveCleared', wave: this.waves.wave });
-    this.startIntermission();
     h.switchCd = this.t.heroSwitchSec;
     return true;
   }
@@ -342,11 +286,6 @@ export class World {
     const dt = this.dt;
     this.simSec += dt;
 
-    if (this.waves.state === 'intermission') {
-      this.stepFrozen(dt);
-      return;
-    }
-
     this.downDepletedHeroes();
     // Shells before heroes: a shell marked this tick starts falling on the next one.
     this.stepShells(dt);
@@ -364,58 +303,6 @@ export class World {
     this.emitStatusChanges();
     this.stepWaves(dt);
     this.checkRunEnd();
-  }
-
-  /**
-   * An intermission tick (stage 1d): heroes are frozen (no input, no timers, no ring), and so is
-   * the crate timer. Zones, combos, bolts and shells already out still run out. Only the pick
-   * timer moves.
-   */
-  private stepFrozen(dt: number): void {
-    for (const h of this.heroList) {
-      h.pendingCast = 'none';
-      h.attackTap = false;
-      h.holdingRevive = false;
-    }
-    this.stepShells(dt);
-    this.rebuildGrid();
-    this.stepZones(dt);
-    this.stepCombos(dt);
-    this.stepProjectiles(dt);
-    this.removeDeadEnemies();
-    this.stepIntermission(dt);
-  }
-
-  private startIntermission(): void {
-    const rand = (): number => this.lootRng.next();
-    for (const h of this.heroList) {
-      h.offers = rollOffers(rand, this.t.intermission.offers);
-      h.picked = false;
-    }
-    this.events.push({ type: 'intermissionStarted', wave: this.waves.wave });
-  }
-
-  /** Ends the intermission when everyone has picked, or at the timeout with random picks. */
-  private stepIntermission(dt: number): void {
-    let all = this.heroList.length > 0;
-    for (const h of this.heroList) if (!h.picked) all = false;
-    let reason: 'allPicked' | 'timeout' | null = null;
-    if (all) reason = 'allPicked';
-    else {
-      this.waves.intermissionLeft -= dt;
-      if (this.waves.intermissionLeft <= 1e-9) reason = 'timeout';
-    }
-    if (reason === null) return;
-    for (const h of this.heroList) {
-      if (h.picked || h.offers.length === 0) continue;
-      const passive = timeoutPick(h.offers, this.lootRng.next());
-      this.grantPassive(h.id, passive);
-      h.picked = true;
-      this.events.push({ type: 'passiveChosen', id: h.id, passive, random: true });
-    }
-    this.events.push({ type: 'intermissionEnded', reason });
-    this.waves.next(this.heroes.size);
-    this.events.push({ type: 'waveStarted', wave: this.waves.wave });
   }
 
   /** Crates: the spawn timer, then grabs (nearest standing hero with a free slot). */
@@ -597,6 +484,8 @@ export class World {
   }
 
   private stepHeroes(dt: number): void {
+    // Auras from tick-start positions (stage 1d.3): each hero's bits hold for the whole tick.
+    for (const h of this.heroList) h.auras = auraMask(h, this.heroList, this.t);
     for (const h of this.heroList) {
       const inp = h.input;
       if (isStale(h.lastInputMs, this.nowMs, this.t.net.staleInputMs)) {
@@ -610,7 +499,9 @@ export class World {
       }
       const attack = inp.attack || h.attackTap;
       h.attackTap = false;
-      h.attackCd = Math.max(0, h.attackCd - dt);
+      // A cooldown that runs out this tick may go below 0: the remainder carries into the next
+      // attack while the click is held (stage 1d.3). An idle cooldown stays at 0.
+      h.attackCd = h.attackCd > 0 ? h.attackCd - dt : 0;
       h.qCd = Math.max(0, h.qCd - dt);
       h.eCd = Math.max(0, h.eCd - dt);
       h.switchCd = Math.max(0, h.switchCd - dt);
@@ -622,6 +513,7 @@ export class World {
         h.holdingRevive = false;
         h.dashT = 0;
         h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
+        if (h.attackCd < 0) h.attackCd = 0;
         continue;
       }
       const ax = inp.aimX - h.x;
@@ -633,7 +525,7 @@ export class World {
       h.pendingCast = 'none';
       if (cast === 'q' && canCast(h.status, h.qCd)) this.castZone(h);
       else if (cast === 'e' && canCast(h.status, h.eCd)) this.castUtility(h);
-      else if (cast === 'r' && canUseSlot(h.status, h.crate, h.armed, false)) this.useSlot(h);
+      else if (cast === 'r' && canUseSlot(h.status, h.crate, h.armed)) this.useSlot(h);
 
       if (h.dashT > 1e-9) this.stepDash(h, dt);
       else stepHero(h, inp.moveX, inp.moveZ, h.speed, dt, this.t.ring);
@@ -645,18 +537,10 @@ export class World {
       else if (h.armed === 'mortar') {
         if (attack && !h.armWait) this.markMortar(h);
       } else if (attack && h.attackCd <= 1e-9) this.basicAttack(h);
+      // No attack this tick: no remainder to carry.
+      if (h.attackCd < 0) h.attackCd = 0;
 
-      h.hp = ringHealth(
-        h.hp,
-        h.maxHp,
-        h.x,
-        h.z,
-        dt,
-        h.status,
-        this.t.ring,
-        h.stats.drainMul,
-        h.stats.regenAdd,
-      );
+      h.hp = ringHealth(h.hp, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, auraRegen(h.auras, this.t));
       h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
       h.flakT = h.flakT - dt > 1e-9 ? h.flakT - dt : 0;
     }
@@ -689,13 +573,12 @@ export class World {
       style: def.style,
       x: p.x,
       z: p.z,
-      radius: zt.radius * h.stats.zoneRadiusMul,
       durationSec: zt.durationSec,
       castAtSec: this.simSec,
     });
     if (!zn) return; // pool full: refused, no cooldown
     if (element === 'earth') {
-      const r2 = zn.radius * zn.radius;
+      const r2 = zt.radius * zt.radius;
       const items = this.enemies.items;
       for (let i = 0; i < this.enemies.count; i++) {
         const e = items[i]!;
@@ -705,7 +588,7 @@ export class World {
         e.stunT = Math.max(e.stunT, zt.earth.stunSec);
       }
     }
-    h.qCd = zt.cooldownSec * h.stats.cooldownMul;
+    h.qCd = zt.cooldownSec;
     this.setAct(h, 'q');
     this.tryFuse(this.zones.count - 1, h.facing);
   }
@@ -756,7 +639,7 @@ export class World {
         blinkTarget(h.x, h.z, h.input.aimX, h.input.aimZ, u.range, this.tmp, this.t.ring);
         h.x = this.tmp.x;
         h.z = this.tmp.z;
-        h.eCd = u.cooldownSec * h.stats.cooldownMul;
+        h.eCd = u.cooldownSec;
         break;
       }
       case 'bastion': {
@@ -770,7 +653,7 @@ export class World {
           e.tauntId = h.id;
           e.tauntT = u.tauntSec;
         }
-        h.eCd = u.cooldownSec * h.stats.cooldownMul;
+        h.eCd = u.cooldownSec;
         break;
       }
       case 'tide': {
@@ -781,7 +664,7 @@ export class World {
           if ((o.x - h.x) ** 2 + (o.z - h.z) ** 2 > r2) continue;
           o.hp = healed(o.hp, o.maxHp, u.healFrac);
         }
-        h.eCd = u.cooldownSec * h.stats.cooldownMul;
+        h.eCd = u.cooldownSec;
         break;
       }
       case 'gale': {
@@ -791,7 +674,7 @@ export class World {
         h.dashDirZ = this.tmp.z;
         h.dashT = u.durationSec;
         h.dashId = ++this.dashCounter;
-        h.eCd = u.cooldownSec * h.stats.cooldownMul;
+        h.eCd = u.cooldownSec;
         break;
       }
     }
@@ -867,10 +750,10 @@ export class World {
         dirZ,
         bolt.speed,
         bolt.range,
-        bolt.damage * h.stats.damageMul,
+        bolt.damage,
         bolt.hitRadius,
       );
-      h.attackCd = bolt.intervalSec;
+      h.attackCd += auraAttackInterval(bolt.intervalSec, h.auras, this.t);
     } else {
       const melee = kit.melee;
       const m = this.t.melee;
@@ -905,7 +788,7 @@ export class World {
       }
       for (let k = 0; k < n; k++) {
         const e = items[this.hitBuf[k]!]!;
-        this.damageEnemy(e, melee.damage * mult * h.stats.damageMul);
+        this.damageEnemy(e, melee.damage * mult);
         const dx = e.x - h.x;
         const dz = e.z - h.z;
         const d = Math.hypot(dx, dz);
@@ -914,7 +797,7 @@ export class World {
         e.kvx += kx * m.knockbackSpeed;
         e.kvz += kz * m.knockbackSpeed;
       }
-      h.attackCd = melee.intervalSec;
+      h.attackCd += auraAttackInterval(melee.intervalSec, h.auras, this.t);
     }
     this.setAct(h, 'attack');
   }
@@ -931,7 +814,7 @@ export class World {
     const items = this.enemies.items;
     for (let zi = this.zones.count - 1; zi >= 0; zi--) {
       const zn = this.zones.items[zi]!;
-      const r2 = zn.radius * zn.radius;
+      const r2 = zt.radius * zt.radius;
       const el = zn.element;
       const dps =
         el === 'fire'
@@ -1150,7 +1033,14 @@ export class World {
         e.timer -= dt;
         if (e.timer <= 1e-9) {
           if (target && target.status === 'standing' && dist <= m.hitReach * e.scale) {
-            const dmg = heroDamageTaken(e.damage, target.heroId, target.stoneSkinT > 0, target.flakT, this.t);
+            const dmg = heroDamageTaken(
+              e.damage,
+              target.heroId,
+              target.stoneSkinT > 0,
+              target.flakT,
+              target.auras,
+              this.t,
+            );
             target.hp = applyDamage(target.hp, dmg);
           }
           e.state = 'moving';
@@ -1225,12 +1115,26 @@ export class World {
     }
   }
 
-  /** Kindle burns. */
+  /**
+   * Kindle burns, and Heat (stage 1d.3): a risen enemy within the aura of any standing Ember takes
+   * its dps once, on top of a burn. At most 8 heroes × 120 enemies, so a plain loop is enough.
+   */
   private stepBurns(dt: number): void {
     const items = this.enemies.items;
+    const heat = this.t.heroes.ember.aura;
     for (let i = 0; i < this.enemies.count; i++) {
       const e = items[i]!;
-      if (e.burnT <= 0 || e.hp <= 0 || !e.targetable) continue;
+      e.heated = false;
+      if (e.hp <= 0 || !e.targetable) continue;
+      for (const h of this.heroList) {
+        if (h.heroId !== 'ember' || h.status !== 'standing') continue;
+        if (inAura(e.x - h.x, e.z - h.z, heat.radius)) {
+          e.heated = true;
+          break;
+        }
+      }
+      if (e.heated) this.damageEnemy(e, heat.dps * dt);
+      if (e.burnT <= 0 || e.hp <= 0) continue;
       this.damageEnemy(e, e.burnDps * Math.min(dt, e.burnT));
       e.burnT -= dt;
       if (e.burnT <= 1e-9) e.burnT = 0;
@@ -1298,7 +1202,6 @@ export class World {
     const r = this.waves.step(dt, this.enemies.count, this.heroes.size, this.spawnOne);
     if (r === 'cleared') {
       this.events.push({ type: 'waveCleared', wave: this.waves.wave });
-      if (this.waves.state === 'intermission') this.startIntermission();
     } else if (r === 'started') this.events.push({ type: 'waveStarted', wave: this.waves.wave });
   }
 

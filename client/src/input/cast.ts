@@ -98,23 +98,3 @@ export function debugCrateKey(code: string, debug: boolean): PickupId | null {
   const i = CRATE_DIGITS.indexOf(code);
   return i >= 0 ? PICKUP_IDS[i]! : null;
 }
-
-/** Debug only (?debug=1): 9 ends the wave and starts an intermission (1d.2). */
-export function isDebugIntermissionKey(code: string, debug: boolean): boolean {
-  return debug && code === 'Digit9';
-}
-
-const PICK_KEYS: Readonly<Record<string, number>> = {
-  Digit1: 0,
-  Digit2: 1,
-  Digit3: 2,
-  Numpad1: 0,
-  Numpad2: 1,
-  Numpad3: 2,
-};
-
-/** During an intermission, 1–3 pick the first, second or third card (1d.2 answer 2). */
-export function passivePickKey(code: string, intermission: boolean): number | null {
-  if (!intermission || !Object.prototype.hasOwnProperty.call(PICK_KEYS, code)) return null;
-  return PICK_KEYS[code]!;
-}

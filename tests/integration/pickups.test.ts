@@ -38,7 +38,7 @@ function lines(code: string): Line[] {
     .map((l) => JSON.parse(l) as Line);
 }
 
-/** The test-only quick room: empty waves, fast crates, a short intermission (see QuickHoldRoom). */
+/** The test-only quick room: empty waves with short breaks, fast crates (see QuickHoldRoom). */
 async function start(names: string[]) {
   const lobby = await openLobby(colyseus, QUICK_ROOM);
   const players: ClientRoom[] = [];
@@ -119,58 +119,16 @@ describe('crates through real inputs (1d)', () => {
   });
 });
 
-describe('the intermission through real messages (1d)', () => {
-  it('offers sync; a pick works; the other player gets a random one at the timeout', async () => {
-    const { room, host, code, players } = await start(['Ann', 'Bo']);
-    const [ann, bo] = players as [ClientRoom, ClientRoom];
-    await until(() => room.state.waveState === 'intermission', 8000, 'intermission');
-    expect(room.state.intermissionT).toBeGreaterThan(0);
-    const a = room.state.heroes.get(ann.sessionId)!;
-    const b = room.state.heroes.get(bo.sessionId)!;
-    expect(a.offers.length).toBe(3);
-    expect(new Set([...a.offers]).size).toBe(3);
-    expect(a.picked).toBe(false);
-    const want = a.offers[1]!;
-
-    // The host page is not a player: its pick is refused.
-    host.send(MSG.choosePassive, { index: 0 });
-    // Bad payloads are refused and counted.
-    ann.send(MSG.choosePassive, { index: 7 });
-    ann.send(MSG.choosePassive, { index: '1' });
-    await until(() => room.netStats(ann.sessionId)!.rejected >= 2, 3000, 'rejects');
-    expect(a.picked).toBe(false);
-
-    ann.send(MSG.choosePassive, { index: 1 });
-    await until(() => a.picked, 3000, 'Ann picked');
-    expect(a.passives.get(want)).toBe(1);
-    // A second pick is refused.
-    const before = room.netStats(ann.sessionId)!.rejected;
-    ann.send(MSG.choosePassive, { index: 2 });
-    await until(() => room.netStats(ann.sessionId)!.rejected > before, 3000, 'second pick refused');
-
-    await until(() => room.state.waveState !== 'intermission', 8000, 'intermission over');
-    expect(b.picked).toBe(true);
-    expect([...b.passives.values()].reduce((s, n) => s + n, 0)).toBe(1);
-    expect(room.state.wave).toBe(4);
-
-    const log = lines(code);
-    expect(log.some((l) => l.ev === 'intermission' && l.wave === 3)).toBe(true);
-    expect(log).toContainEqual(
-      expect.objectContaining({ ev: 'passive', name: 'Ann', passive: want, random: false }),
-    );
-    expect(log).toContainEqual(expect.objectContaining({ ev: 'passive', name: 'Bo', random: true }));
-    expect(log).toContainEqual(expect.objectContaining({ ev: 'intermissionEnded', reason: 'timeout' }));
-  });
-
-  it('a pick while paused is refused', async () => {
-    const { room, host, players } = await start(['Ann']);
-    const ann = players[0]!;
-    await until(() => room.state.waveState === 'intermission', 8000, 'intermission');
-    host.send(MSG.pause, {});
-    await until(() => room.state.paused, 3000, 'paused');
-    const before = room.netStats(ann.sessionId)!.rejected;
-    ann.send(MSG.choosePassive, { index: 0 });
-    await until(() => room.netStats(ann.sessionId)!.rejected > before, 3000, 'refused');
-    expect(room.state.heroes.get(ann.sessionId)!.picked).toBe(false);
+describe('no intermission (1d.3)', () => {
+  it('wave 4 follows wave 3 after a normal break', async () => {
+    const { room } = await start(['Ann']);
+    const states = new Set<string>();
+    const t0 = Date.now();
+    while (room.state.wave < 4) {
+      if (Date.now() - t0 > 10000) throw new Error('wave 4 never came');
+      states.add(room.state.waveState);
+      await sleep(20);
+    }
+    expect([...states].sort()).toEqual(['break', 'spawning']);
   });
 });

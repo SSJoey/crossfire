@@ -63,19 +63,6 @@ export function sanitizePick(raw: unknown): HeroId | null {
   return isHeroId(hero) ? hero : null;
 }
 
-/**
- * Validates a passive pick `{ index }` (stage 1d): exactly that own key, a whole number from 0
- * to offers − 1. Returns the index or null. Whether the pick is allowed now is the World's call.
- */
-export function sanitizeChoosePassive(raw: unknown, offers = TUNING.intermission.offers): number | null {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const keys = Object.keys(raw);
-  if (keys.length !== 1 || keys[0] !== 'index') return null;
-  const index = (raw as Record<string, unknown>).index;
-  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= offers) return null;
-  return index;
-}
-
 /** Validates a debug crate payload `{ kind }` (stage 1d.2): exactly that own key, a PickupId. */
 export function sanitizeDebugCrate(raw: unknown): PickupId | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
@@ -83,13 +70,6 @@ export function sanitizeDebugCrate(raw: unknown): PickupId | null {
   if (keys.length !== 1 || keys[0] !== 'kind') return null;
   const kind = (raw as Record<string, unknown>).kind;
   return isPickupId(kind) ? kind : null;
-}
-
-/** A payload that must carry nothing: `{}` (own keys only) or no payload at all. */
-export function sanitizeEmpty(raw: unknown): boolean {
-  if (raw === undefined) return true;
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
-  return Object.keys(raw).length === 0;
 }
 
 const PERF_KEYS = ['tier', 'fps', 'low1', 'w', 'h', 'dpr'] as const;

@@ -16,9 +16,7 @@ import {
   KickCooldown,
   RateLimiter,
   seatsHeldBy,
-  sanitizeChoosePassive,
   sanitizeDebugCrate,
-  sanitizeEmpty,
   sanitizeInput,
   sanitizeName,
   sanitizePerfReport,
@@ -31,7 +29,6 @@ import {
   ENEMY_FX,
   JOIN_ERRORS,
   MSG,
-  PASSIVE_IDS,
   ROOM_CODE_LETTERS,
   SERVER_MSG,
   type PerfReport,
@@ -277,19 +274,11 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       this.syncState();
     });
 
-    // Debug crate and intermission (stage 1d.2): same gate as the hero switch.
+    // Debug crate (stage 1d.2): same gate as the hero switch.
     this.onMessage(MSG.debugCrate, (client, payload: unknown) => {
       const kind = sanitizeDebugCrate(payload);
       if (!this.debugAllowed(client) || !kind) return this.reject(client);
       if (!this.world.debugCrate(client.sessionId, kind)) return this.reject(client);
-      this.accept(client);
-      this.handleEvents(now());
-      this.syncState();
-    });
-
-    this.onMessage(MSG.debugIntermission, (client, payload: unknown) => {
-      if (!this.debugAllowed(client) || !sanitizeEmpty(payload)) return this.reject(client);
-      if (!this.world.debugIntermission(client.sessionId)) return this.reject(client);
       this.accept(client);
       this.handleEvents(now());
       this.syncState();
@@ -357,21 +346,6 @@ export class HoldRoom extends Room<{ state: HoldState }> {
 
     this.onMessage(MSG.resume, (client) => {
       if (!this.resume(client)) this.reject(client);
-    });
-
-    // Stage 1d: a player's passive pick in an intermission. Refused while paused (the pick
-    // timer is frozen too), from the host page, with a bad payload, or a second time.
-    this.onMessage(MSG.choosePassive, (client, payload: unknown) => {
-      const id = client.sessionId;
-      if (!this.state.players.has(id) || this.state.phase !== 'running' || this.state.paused)
-        return this.reject(client);
-      const index = sanitizeChoosePassive(payload);
-      if (index === null || !this.world.choosePassive(id, index)) return this.reject(client);
-      this.accept(client);
-      const h = this.world.heroes.get(id);
-      if (h)
-        this.log?.write(now(), { ev: 'passive', name: h.name, passive: h.offers[index]!, random: false });
-      this.syncState();
     });
 
     this.onMessage('*', (client) => {
@@ -716,7 +690,6 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.shells.clear();
     this.crateStates.clear();
     this.shellStates.clear();
-    this.state.intermissionT = 0;
     this.enemyStates.clear();
     this.boltStates.clear();
     this.zoneStates.clear();
@@ -773,18 +746,6 @@ export class HoldRoom extends Room<{ state: HoldState }> {
           if (name !== undefined) this.log?.write(t0, { ev: kind, name, kind: ev.kind });
           break;
         }
-        case 'intermissionStarted':
-          this.log?.write(t0, { ev: 'intermission', wave: ev.wave });
-          break;
-        case 'passiveChosen': {
-          const name = this.world.heroes.get(ev.id)?.name;
-          if (name !== undefined)
-            this.log?.write(t0, { ev: 'passive', name, passive: ev.passive, random: ev.random });
-          break;
-        }
-        case 'intermissionEnded':
-          this.log?.write(t0, { ev: 'intermissionEnded', reason: ev.reason });
-          break;
         case 'heroDowned':
         case 'heroDied':
         case 'heroRevived': {
@@ -908,7 +869,6 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const w = this.world;
     this.state.wave = w.wave;
     this.state.waveState = w.waveState;
-    this.state.intermissionT = w.intermissionLeft;
 
     for (const h of w.heroes.values()) {
       const s = this.state.heroes.get(h.id);
@@ -933,19 +893,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.armed = h.armed;
       s.ammo = h.ammo;
       s.flakT = h.flakT;
-      s.speedMul = h.stats.speedMul;
-      s.picked = h.picked;
-      for (const id of PASSIVE_IDS) {
-        const n = h.passives[id];
-        if (n > 0 && s.passives.get(id) !== n) s.passives.set(id, n);
-      }
-      // Offers change once per intermission: compare in place (no allocation per tick).
-      let same = s.offers.length === h.offers.length;
-      for (let i = 0; same && i < h.offers.length; i++) same = s.offers.at(i) === h.offers[i];
-      if (!same) {
-        s.offers.clear();
-        for (const o of h.offers) s.offers.push(o);
-      }
+      s.auras = h.auras;
     }
 
     this.seen.clear();
@@ -969,7 +917,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.fx =
         (strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT) > 0 ? ENEMY_FX.slowed : 0) |
         (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
-        (e.burnT > 0 ? ENEMY_FX.burning : 0) |
+        (e.burnT > 0 || e.heated ? ENEMY_FX.burning : 0) |
         (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
         (e.rootT > 0 ? ENEMY_FX.rooted : 0);
     }
@@ -1014,7 +962,6 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         s.x = zn.x;
         s.z = zn.z;
         s.element = zn.element;
-        s.radius = zn.radius;
         s.owner = zn.ownerId;
         this.zoneStates.set(zn.uid, s);
         this.state.zones.set(String(zn.uid), s);
@@ -1139,9 +1086,9 @@ export class LoadHoldRoom extends HoldRoom {
 export const QUICK_ROOM = 'hold_quick';
 
 /**
- * Test-only quick room (stage 1d integration tests): empty waves with 1 s breaks, so the
- * intermission comes after about 2 s and lasts 3 s; crates from 0.2 s, every 0.5 s; harmless
- * minions. Registered only with createApp({ testRooms: true }), never in production.
+ * Test-only quick room (stage 1d integration tests): empty waves with 1 s breaks; crates from
+ * 0.2 s, every 0.5 s; harmless minions. Registered only with createApp({ testRooms: true }),
+ * never in production.
  */
 export class QuickHoldRoom extends HoldRoom {
   protected override worldOptions(): WorldOptions {
@@ -1149,7 +1096,6 @@ export class QuickHoldRoom extends HoldRoom {
     t.waves.base = 0;
     t.waves.growth = 0;
     t.waves.breakSec = 1;
-    t.intermission.pickSec = 3;
     t.pickups.firstCrateSec = 0.2;
     t.pickups.crateIntervalMinSec = 0.5;
     t.pickups.crateIntervalMaxSec = 0.5;

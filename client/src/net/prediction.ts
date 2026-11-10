@@ -42,9 +42,6 @@ export class Predictor {
   private readonly o: PredictorOptions;
   private hero: HeroId = 'ember';
   private speed: number = heroKit('ember').speed;
-  /** Passive multipliers (stage 1d.2): walk speed (Swift) and Q/E cooldowns (Haste). */
-  private speedMul = 1;
-  private cooldownMul = 1;
   // Ring buffer of pending inputs, preallocated.
   private readonly seqs: Int32Array;
   private readonly mx: Float64Array;
@@ -92,22 +89,7 @@ export class Predictor {
   /** The hero being predicted (run start, debug switch): sets its speed and E. */
   setHero(id: HeroId): void {
     this.hero = id;
-    this.speed = heroKit(id).speed * this.speedMul;
-  }
-
-  /**
-   * The hero's passives (stage 1d.2): `speedMul` from the synced HeroState, `cooldownMul` from
-   * `passiveStats(passives)`. Survives a hero switch, like on the server.
-   */
-  setStats(speedMul: number, cooldownMul: number): void {
-    this.speedMul = speedMul;
-    this.cooldownMul = cooldownMul;
-    this.speed = heroKit(this.hero).speed * speedMul;
-  }
-
-  /** The E cooldown after the hero's passives, as the server sets it. */
-  private eCooldown(): number {
-    return heroKit(this.hero).utility.cooldownSec * this.cooldownMul;
+    this.speed = heroKit(id).speed;
   }
 
   /** Jumps to a position and forgets pending inputs and any dash (run start, downed, revived). */
@@ -151,7 +133,7 @@ export class Predictor {
     this.eCd = Math.max(0, this.eCd - this.o.dt);
     if (cast === 'e' && this.eCd <= 1e-9) {
       this.castE[i] = 1;
-      this.eCd = this.eCooldown();
+      this.eCd = heroKit(this.hero).utility.cooldownSec;
       if (this.hero === 'gale') {
         this.aimDir(this.x, this.z, aimX, aimZ, this.tmp);
         this.dashDirX = this.tmp.x;
@@ -192,7 +174,7 @@ export class Predictor {
     for (let k = 0; k < this.count; k++) {
       const i = (this.head + k) % this.o.cap;
       this.stepOne(p, i);
-      cd = this.castE[i] ? this.eCooldown() : Math.max(0, cd - this.o.dt);
+      cd = this.castE[i] ? heroKit(this.hero).utility.cooldownSec : Math.max(0, cd - this.o.dt);
     }
     if (serverECd !== undefined) this.eCd = cd;
     const ex = this.x + this.offsetX - p.x;

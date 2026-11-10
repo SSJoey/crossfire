@@ -46,13 +46,8 @@ export const HeroState = schema(
     ammo: t.uint8().default(0),
     /** Flak vest time left (s). */
     flakT: t.float32().default(0),
-    /** Move speed multiplier from passives, for own-hero prediction (stage 1d.2). */
-    speedMul: t.float32().default(1),
-    /** Passive id → times taken this run. */
-    passives: t.map('uint8'),
-    /** This intermission's three offers (passive ids), and whether a pick was made. */
-    offers: t.array('string'),
-    picked: t.boolean().default(false),
+    /** Stage 1d.3: the ally auras this hero stands in (`AURA_BITS`). */
+    auras: t.uint8().default(0),
   },
   'HeroState',
 );
@@ -98,8 +93,6 @@ export const ZoneState = schema(
     element: t.string().default('fire'),
     /** Seconds left. */
     remaining: t.float32().default(0),
-    /** Effect radius (the caster's Reach passive grows it, stage 1d). */
-    radius: t.float32().default(3),
     /** The caster's session id (stage 1c: the client's combo-ready cue skips my own zones). */
     owner: t.string().default(''),
     /** Fused into a combo: fading out, cannot fuse again. */
@@ -165,8 +158,6 @@ export const HoldState = schema(
     paused: t.boolean().default(false),
     /** Who paused: a player's name, or '' for the host page. */
     pausedBy: t.string().default(''),
-    /** Pick time left in an intermission (s), else 0 (stage 1d). */
-    intermissionT: t.float32().default(0),
     players: t.map(PlayerState),
     heroes: t.map(HeroState),
     enemies: t.map(EnemyState),

@@ -1,13 +1,7 @@
 import { heroKit, type HeroId } from '@crossfire/shared/heroes';
-import {
-  emptyPassives,
-  passiveStats,
-  type PassiveCounts,
-  type PassiveStats,
-} from '@crossfire/shared/rules/passives';
 import type { ReviveHero } from '@crossfire/shared/rules/revive';
 import type { Tuning } from '@crossfire/shared/tuning';
-import type { ArmedId, CastId, HeroStatus, InputMessage, PassiveId, PickupId } from '@crossfire/shared/types';
+import type { ArmedId, CastId, HeroStatus, InputMessage, PickupId } from '@crossfire/shared/types';
 
 /** What the hero last did, for the client's animations (synced with a counter). */
 export type HeroAct = '' | 'attack' | 'q' | 'e' | 'r' | 'gun' | 'mortar';
@@ -18,6 +12,10 @@ export interface SimHero extends ReviveHero {
   facing: number;
   speed: number;
   radius: number;
+  /**
+   * Time to the next basic attack (s). While the click is held, a negative remainder carries into
+   * the next interval, so attacks average their exact interval (stage 1d.3, NOTES.md 2026-11-11).
+   */
   attackCd: number;
   /** Q zone and E utility cooldowns (s). */
   qCd: number;
@@ -62,14 +60,9 @@ export interface SimHero extends ReviveHero {
   /** Flak vest time left (s). */
   flakT: number;
 
-  // ---- stage 1d: passives ----
-  /** How many times each passive was taken this run. */
-  passives: PassiveCounts;
-  /** What those add up to (kept in step by `applyKit`). */
-  stats: PassiveStats;
-  /** This intermission's three offers, and whether this player has picked. */
-  offers: PassiveId[];
-  picked: boolean;
+  // ---- stage 1d.3: auras ----
+  /** The ally auras this hero stands in this tick (`AURA_BITS`), worked out at the tick's start. */
+  auras: number;
 }
 
 export function emptyInput(seq = -1): InputMessage {
@@ -86,15 +79,13 @@ export function emptyInput(seq = -1): InputMessage {
   };
 }
 
-/** Takes on a hero's base stats with its passives on top (HP is set by the caller). */
+/** Takes on a hero's base stats (HP is set by the caller). */
 export function applyKit(h: SimHero, heroId: HeroId, t: Tuning): void {
   const k = heroKit(heroId, 1, t);
-  h.stats = passiveStats(h.passives, t);
   h.heroId = heroId;
-  h.maxHp = k.maxHp * h.stats.maxHpMul;
-  h.speed = k.speed * h.stats.speedMul;
+  h.maxHp = k.maxHp;
+  h.speed = k.speed;
   h.radius = k.radius;
-  h.reviveRate = h.stats.reviveRate;
 }
 
 /** Empties the Crate slot and ends every power-up effect (going down, a new run). */
@@ -155,11 +146,7 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     gunCd: 0,
     armWait: false,
     flakT: 0,
-    passives: emptyPassives(),
-    stats: passiveStats(emptyPassives(), t),
-    offers: [],
-    picked: false,
-    reviveRate: 1,
+    auras: 0,
   };
   applyKit(h, heroId, t);
   h.hp = h.maxHp;
@@ -174,11 +161,9 @@ export function resetHero(h: SimHero, slotCount: number, nowMs: number, t: Tunin
   h.facing = Math.atan2(h.x, h.z);
   h.status = 'standing';
   h.prevStatus = 'standing';
-  // A new run: no passives, an empty slot.
-  h.passives = emptyPassives();
-  h.offers = [];
-  h.picked = false;
+  // A new run: an empty slot.
   clearPickups(h);
+  h.auras = 0;
   applyKit(h, h.heroId, t);
   h.hp = h.maxHp;
   h.bleedOut = 0;

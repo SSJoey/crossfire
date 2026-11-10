@@ -9,8 +9,7 @@ export const ROOM_CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export type HeroStatus = 'standing' | 'downed' | 'dead';
 export type Phase = 'lobby' | 'running' | 'ended';
-/** 'intermission': the passive pick after every 3rd cleared wave (stage 1d). */
-export type WaveState = 'spawning' | 'break' | 'intermission';
+export type WaveState = 'spawning' | 'break';
 
 /** Ability ids an input can carry: nothing, the Q zone, the E utility, or R (use the Crate slot). */
 export const CAST_IDS = ['none', 'q', 'e', 'r'] as const;
@@ -22,9 +21,15 @@ export type PickupId = (typeof PICKUP_IDS)[number];
 /** What a hero has armed after R: the gun (clicks shoot it) or the mortar (the next click marks). */
 export type ArmedId = '' | 'gun' | 'mortar';
 
-/** The eight permanent passives picked at intermissions (stage 1d; names in shared/heroes.ts). */
-export const PASSIVE_IDS = ['vigor', 'swift', 'might', 'haste', 'mend', 'rescue', 'reach', 'grit'] as const;
-export type PassiveId = (typeof PASSIVE_IDS)[number];
+/**
+ * Bits of `HeroState.auras` (stage 1d.3): the ally auras a hero stands in. Each kind counts once.
+ * Ember's Heat works on enemies, so it has no bit here.
+ */
+export const AURA_BITS = {
+  bulwark: 1,
+  wellspring: 2,
+  gust: 4,
+} as const;
 
 /** The only gameplay message a client sends: its current controls. */
 export interface InputMessage {
@@ -86,19 +91,11 @@ export const MSG = {
   debugHero: 'debugHero',
   /** Same gate as debugHero (stage 1d.2): `{ kind: PickupId }` drops that crate at my feet. */
   debugCrate: 'debugCrate',
-  /** Same gate as debugHero (stage 1d.2): `{}` ends the current wave and starts an intermission. */
-  debugIntermission: 'debugIntermission',
   /** A player in the run (Esc) or the host page, during a run: freeze everything (stage 1b.3). */
   pause: 'pause',
   /** Host only, while paused. */
   resume: 'resume',
-  /** Player only, during an intermission, not paused: `{ index: 0 | 1 | 2 }` of their offers. */
-  choosePassive: 'choosePassive',
 } as const;
-
-export interface ChoosePassiveMessage {
-  index: number;
-}
 
 /** Bits of `EnemyState.fx`: status effects the client shows. */
 export const ENEMY_FX = {

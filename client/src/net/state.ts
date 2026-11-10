@@ -45,20 +45,8 @@ export interface HeroView {
   armed: string;
   ammo: number;
   flakT: number;
-  /** Move speed multiplier from passives (own-hero prediction). */
-  speedMul: number;
-  /** Passive id → times taken this run. */
-  passives: SyncMap<number>;
-  /** This intermission's offers (passive ids), and whether a pick was made. */
-  offers: SyncArray<string>;
-  picked: boolean;
-}
-
-/** A synced array (ArraySchema), read-only. */
-export interface SyncArray<T> {
-  readonly length: number;
-  at(index: number): T | undefined;
-  forEach(cb: (value: T, index: number) => void): void;
+  /** Stage 1d.3: the ally auras this hero stands in (`AURA_BITS`). */
+  auras: number;
 }
 
 export type EnemyStateName = 'spawning' | 'moving' | 'winding';
@@ -97,8 +85,6 @@ export interface ZoneView {
   owner: string;
   /** Fused into a combo: fading out (stage 1c). */
   fused: boolean;
-  /** Effect radius (the Reach passive grows it, stage 1d). */
-  radius: number;
 }
 
 /** A fused combo (stage 1c). */
@@ -152,6 +138,4 @@ export interface RoomState {
   /** Stage 1d. */
   crates: SyncMap<CrateView>;
   shells: SyncMap<ShellView>;
-  /** Pick time left in an intermission (s), else 0. */
-  intermissionT: number;
 }

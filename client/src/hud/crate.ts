@@ -1,7 +1,7 @@
-import { isPassiveId, isPickupId, PASSIVES, PICKUPS } from '@crossfire/shared/heroes';
+import { isPickupId, PICKUPS } from '@crossfire/shared/heroes';
 import { canUseSlot } from '@crossfire/shared/rules/pickups';
 import { TUNING } from '@crossfire/shared/tuning';
-import { PASSIVE_IDS, type HeroStatus } from '@crossfire/shared/types';
+import type { HeroStatus } from '@crossfire/shared/types';
 
 /**
  * Power-up text for the HUD (stage 1d.2, look test). Pure, so it is unit-tested; the synced
@@ -49,10 +49,10 @@ export function pickupBanner(kind: string): string {
 }
 
 /** R is sent only when the server would take it (R is not predicted). */
-export function canSendR(status: HeroStatus, crate: string, armed: string, intermission: boolean): boolean {
+export function canSendR(status: HeroStatus, crate: string, armed: string): boolean {
   if (crate !== '' && !isPickupId(crate)) return false;
   if (armed !== '' && armed !== 'gun' && armed !== 'mortar') return false;
-  return canUseSlot(status, crate, armed, intermission);
+  return canUseSlot(status, crate, armed);
 }
 
 const TICK = 1 / TUNING.tickHz;
@@ -63,15 +63,4 @@ const TICK = 1 / TUNING.tickHz;
  */
 export function shellLanded(lastRemaining: number): boolean {
   return lastRemaining < 2 * TICK;
-}
-
-/** My passives on one line, in the PASSIVES order: "Vigor ×2 · Swift". */
-export function passivesLine(counts: { get(key: string): number | undefined }): string {
-  const parts: string[] = [];
-  for (const id of PASSIVE_IDS) {
-    const n = counts.get(id) ?? 0;
-    if (!isPassiveId(id) || !(n > 0)) continue;
-    parts.push(n > 1 ? `${PASSIVES[id].name} ×${n}` : PASSIVES[id].name);
-  }
-  return parts.join(' · ');
 }

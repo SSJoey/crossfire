@@ -82,13 +82,12 @@ describe('resolveGrab', () => {
 });
 
 describe('canUseSlot (R)', () => {
-  it('needs a standing hero with a crate, nothing armed, not frozen', () => {
-    expect(canUseSlot('standing', 'gun', '', false)).toBe(true);
-    expect(canUseSlot('standing', '', '', false)).toBe(false);
-    expect(canUseSlot('downed', 'steroids', '', false)).toBe(false);
-    expect(canUseSlot('dead', 'steroids', '', false)).toBe(false);
-    expect(canUseSlot('standing', 'flak', 'gun', false)).toBe(false);
-    expect(canUseSlot('standing', 'flak', '', true)).toBe(false);
+  it('needs a standing hero with a crate and nothing armed', () => {
+    expect(canUseSlot('standing', 'gun', '')).toBe(true);
+    expect(canUseSlot('standing', '', '')).toBe(false);
+    expect(canUseSlot('downed', 'steroids', '')).toBe(false);
+    expect(canUseSlot('dead', 'steroids', '')).toBe(false);
+    expect(canUseSlot('standing', 'flak', 'gun')).toBe(false);
   });
 });
 

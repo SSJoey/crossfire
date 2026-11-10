@@ -25,8 +25,9 @@ export const TUNING = {
 
   /**
    * The four hero kits (stage 1b; NOTES.md 2026-11-09). Base stats and basic attacks are
-   * look-test values; E utilities and passives were agreed with JCCJ. Read them through
-   * `heroKit(id, level)` in shared/heroes.ts.
+   * look-test values; E utilities, passives and auras (1d.3, NOTES.md 2026-11-11) were agreed
+   * with JCCJ. An aura kind counts once per target, and only between standing heroes. Read them
+   * through `heroKit(id, level)` in shared/heroes.ts.
    */
   heroes: {
     ember: {
@@ -47,6 +48,8 @@ export const TUNING = {
       utility: { cooldownSec: 8, range: 6 },
       /** Kindle: bolt hits burn (a new hit refreshes the timer; no stacking). */
       passive: { burnDps: 4, burnSec: 2 },
+      /** Heat: risen enemies within `radius` take `dps` (on top of a Kindle burn; once per enemy). */
+      aura: { radius: 4, dps: 3 },
     },
     bastion: {
       /** 400 → 480 (rebalance, NOTES.md 2026-11-10). */
@@ -59,6 +62,8 @@ export const TUNING = {
       utility: { cooldownSec: 14, durationSec: 4, damageTakenMul: 0.4, tauntRadius: 6, tauntSec: 4 },
       /** Steadfast: always takes less damage. */
       passive: { damageTakenMul: 0.85 },
+      /** Bulwark: standing allies within `radius` (Bastion too) take enemy hits × this. */
+      aura: { radius: 5, damageTakenMul: 0.85 },
     },
     tide: {
       maxHp: 400,
@@ -71,6 +76,8 @@ export const TUNING = {
       utility: { cooldownSec: 16, radius: 6, healFrac: 0.3 },
       /** Undertow: bolt hits slow. */
       passive: { slowFrac: 0.3, slowSec: 1.5 },
+      /** Wellspring: standing allies within `radius` (Tide too) gain HP/s, inside the ring or out. */
+      aura: { radius: 5, regenPerSec: 3 },
     },
     gale: {
       /** 400 → 380 (rebalance, NOTES.md 2026-11-10). */
@@ -87,6 +94,8 @@ export const TUNING = {
       utility: { cooldownSec: 7, distance: 7, durationSec: 0.25, knockback: 3, pathWidth: 1 },
       /** Tailwind: every `every`-th swing that hits deals `mult` × damage. */
       passive: { every: 4, mult: 2 },
+      /** Gust: standing allies within `radius` (Gale too) make basic attacks this much faster. */
+      aura: { radius: 5, attackRateMul: 1.1 },
     },
   },
 
@@ -223,34 +232,6 @@ export const TUNING = {
     flak: { durationSec: 8, damageTakenMul: 0.4 },
     /** Most mortar shells in the air at once (8 heroes × 3). */
     shellCap: 32,
-  },
-
-  /** Intermission with a passive pick (stage 1d): after every `everyWaves`-th cleared wave. */
-  intermission: {
-    everyWaves: 3,
-    /** Time to pick (s); then each player who hasn't picked gets a random one of their offers. */
-    pickSec: 15,
-    /** Passives offered to each player. */
-    offers: 3,
-  },
-
-  /**
-   * Permanent passives (stage 1d). Each pick is one step; the same passive can be taken again.
-   * Multipliers multiply per pick, regen adds; the floors and the cap keep endless runs sane.
-   */
-  passives: {
-    maxHpStep: 1.1,
-    speedStep: 1.08,
-    damageStep: 1.1,
-    cooldownStep: 0.9,
-    cooldownFloor: 0.5,
-    regenAdd: 3,
-    /** Revive speed of the reviver (revive time ×1/1.25 per pick, at most ×0.4). */
-    reviveRateStep: 1.25,
-    reviveRateCap: 2.5,
-    zoneRadiusStep: 1.15,
-    drainStep: 0.85,
-    drainFloor: 0.3,
   },
 
   /** Debug hero switch (1–4, only with ?debug=1 and CROSSFIRE_DEBUG=1): at most once per this. */
@@ -471,6 +452,11 @@ export const TUNING = {
       flakColor: 0x9fb3c8,
       /** The mortar's red target ring and reticle. */
       markColor: 0xff3a2a,
+    },
+    /** Aura rings (stage 1d.3): placeholders, faint so they read under the fight. Art, not rules. */
+    aura: {
+      /** Peak opacity of a ring (additive). */
+      opacity: 0.32,
     },
   },
 };

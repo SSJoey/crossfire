@@ -4,7 +4,6 @@ import { MSG, type Phase } from '@crossfire/shared/types';
 import { el, setText } from '../dom';
 import { lanAddresses, openAsHost, type GameRoom } from '../net/connection';
 import { classifyJoinError } from '../net/joinflow';
-import { hostIntermissionLine, type PickerView } from './intermission';
 import type { RoomState } from '../net/state';
 
 /**
@@ -154,8 +153,6 @@ export class HostApp {
       if (p.bot) botCount++;
     });
     const phase: Phase = s.phase;
-    const pickers: PickerView[] = [];
-    s.heroes.forEach((h) => pickers.push({ picked: h.picked, offers: h.offers.length }));
     this.startBtn.disabled = phase !== 'lobby' || !allReady;
     this.restartBtn.disabled = phase === 'lobby';
     this.paused = phase === 'running' && s.paused;
@@ -172,11 +169,9 @@ export class HostApp {
           : 'Waiting for every player to press ready.'
         : this.paused
           ? `Paused by ${s.pausedBy === '' ? 'the host' : s.pausedBy}. Press "Resume" to play on.`
-          : phase === 'running' && s.waveState === 'intermission'
-            ? `${hostIntermissionLine(pickers, s.intermissionT)}.`
-            : phase === 'running'
-              ? `Run in progress: wave ${s.wave}.`
-              : `Run over at wave ${s.wave}. Press "Back to lobby" for a new run.`,
+          : phase === 'running'
+            ? `Run in progress: wave ${s.wave}.`
+            : `Run over at wave ${s.wave}. Press "Back to lobby" for a new run.`,
     );
   }
 }

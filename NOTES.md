@@ -1187,3 +1187,115 @@ The open points from "Pause added as slice 1b.3", settled:
   - what happens to the 1d.2 intermission code, the debug key 9, the `passive` and `intermission` log lines, and their tests;
   - the hand-review items from 1d.2 that still apply (crates, mortar, flak).
 - Stage 1d.3 starts in a new session: "Read CLAUDE.md and NOTES.md. We are doing stage 1d.3."
+
+## 2026-11-11: Slice 1d.3 planning (answers from JCCJ)
+
+The open points from "Hero auras replace the passive picks; slice 1d.3 added", settled:
+
+1. **Stacking:** each aura kind counts **once per target**. Two Bastions still give −15%, two Tides 3 HP/s, two Embers 3 dmg/s. Different auras combine.
+2. **Standing only, both ways:** only a standing hero gives off its aura, and only standing heroes receive one. The owner counts as an ally (as Bulwark's "Bastion included").
+3. **Heat adds to Kindle:** Heat is its own steady area damage, separate from Kindle's burn timer (7 dmg/s with both). It skips rising enemies, its kills count, and enemies inside show the burning glow.
+4. **Wellspring works everywhere:** inside the ring it adds to the 7 HP/s regen (capped at max HP); outside it softens the 26 HP/s drain to a net 23.
+5. **Gust speeds up basic attacks only** (interval ÷ 1.1), not the gun or the mortar (the same line as the removed damage passive).
+6. **Bulwark multiplies** with Steadfast, Stone skin and flak, on enemy hits only. The ring drain is unchanged. JCCJ asked for the difference first: adding the reductions passes 100% once flak and Stone skin meet (it would need a cap), and multiplying never reaches 0 and is the rule flak already uses.
+7. **Visuals (placeholders; the 1g per-player pattern goes on top):** a faint ground ring at the aura radius in the element colour, one style per aura, no particles:
+   - Heat: a flickering ring with a soft inner glow;
+   - Bulwark: a thick ring of 8 still stone segments;
+   - Wellspring: thin ripples growing out to 5 m, one every ~1.2 s;
+   - Gust: a slowly rotating dashed ring.
+
+   Hidden while the hero isn't standing. HUD: "Aura: <name> · <text>" under the Passive line, plus chips (Bulwark, Wellspring, Gust) while I'm inside one, my own included.
+
+8. **Remove all of the 1d.2 passive-pick and intermission code:** rules, tuning, synced fields, `choosePassive`, the intermission wave state, debug key 9 (`MSG.debugIntermission`), the `intermission`/`passive`/`intermissionEnded` log lines, the cards, the host line, `Predictor.setStats`, and their tests. Keys 1–3 are the debug hero switch only again. Crates, gun, mortar, steroids, flak and debug keys 5–8 stay.
+
+### Defaults approved with the 1d.3 plan
+
+1. Auras are worked out at the start of each tick from tick-start positions into a per-hero bitmask (bulwark 1, wellspring 2, gust 4), synced as `HeroState.auras` (uint8), so the HUD chips are exact.
+2. No new match log lines for auras.
+3. `choosePassive` and `debugIntermission` become unknown message types: dropped and counted, as any unknown type.
+4. **BRIEF.md is not edited.** Its 1d text ("one permanent passive picked from 3 at each intermission", the tests "the passive applies once" and "the intermission times out with no pick made") is superseded by this note, the same way as the full-death rule. **For 1f:** "reconnect keeps hero and passives" now means the hero only (auras are fixed per hero).
+5. **Basic attacks carry their leftover time** (JCCJ, 2026-11-11), like the gun (1d.1 choice 1). Rounding up to whole 50 ms ticks would make Gust useless for Gale (0.45 s ÷ 1.1 = 0.41 s still rounds back to 0.45 s). While the click is held, every hero now averages its exact interval. Side effect: Tide's 0.545 s, which used to round up to 0.55 s, is now a true 0.545 s average (the rebalance's intended +10%).
+
+## 2026-11-11: Slice 1d.3 build notes (hero auras; the passive picks and the intermission removed)
+
+### Versions
+
+- No new packages. three 0.187.0 is still the latest (npm registry). `RingGeometry`/`PlaneGeometry` and `ShaderMaterial` uniforms were checked in the installed three source, and `t.uint8()` in the installed `@colyseus/schema` 5.0.43 (`builder.d.ts`).
+
+### How it works
+
+- **Shared:**
+  - `TUNING.heroes.<id>.aura`: Heat `{ radius: 4, dps: 3 }`, Bulwark `{ radius: 5, damageTakenMul: 0.85 }`, Wellspring `{ radius: 5, regenPerSec: 3 }`, Gust `{ radius: 5, attackRateMul: 1.1 }`. `HEROES[id].aura` holds the names; `AURA_BITS` (bulwark 1, wellspring 2, gust 4) is in `shared/types.ts`.
+  - `shared/rules/auras.ts` (pure): `inAura` (the edge counts as inside), `auraMask`, `auraDamageMul`, `auraRegen`, `auraAttackInterval`, `inHeat`.
+  - `heroDamageTaken` gains the aura bits (Bulwark multiplies with Steadfast, Stone skin and flak). `ringHealth` takes Wellspring's HP/s instead of the Grit/Mend arguments: added to the regen inside, offset against the drain outside.
+- **Server:**
+  - At the start of `stepHeroes`, every hero's `auras` bits are worked out from tick-start positions. They are used for that whole tick and synced as `HeroState.auras`.
+  - Heat runs in `stepBurns`. A risen enemy within 4 m of any standing Ember takes 3·dt once, then its Kindle burn as before. It is marked `heated`, which syncs as the `burning` fx bit.
+  - Basic attacks carry their leftover time: `attackCd` may dip below 0 on the tick it runs out, and the next attack adds its interval (÷ 1.1 under Gust) to that. If no basic attack fires that tick (released, an armed gun or mortar, not standing), the remainder is dropped.
+- **Removed:** `shared/rules/passives.ts`, `TUNING.intermission` and `TUNING.passives`, `PASSIVE_IDS` and `PASSIVES`, `sanitizeChoosePassive`, `sanitizeEmpty`, `MSG.choosePassive`, `MSG.debugIntermission`, the `intermission` wave state, `World.choosePassive`, `grantPassive` and `debugIntermission`, the `intermission`/`passive`/`intermissionEnded` log lines, the synced `speedMul`, `passives`, `offers`, `picked`, `ZoneState.radius` and `HoldState.intermissionT`, `ReviveHero.reviveRate`, and the "frozen" argument of `canUseSlot`/`canSendR`.
+  - Restored to their pre-1d versions, unchanged since: `server/src/sim/waves.ts` and `server/src/sim/zones.ts` (from 1c.2), `client/src/net/prediction.ts` and `client/src/hud/host.ts` (from 1d.1).
+- **Client:**
+  - `client/src/hud/auras.ts` (pure): `auraLine`, `auraChips`, `auraStyle`, `auraRadius`.
+  - `client/src/render/auras.ts`: `AuraRing`, one `ShaderMaterial` per hero with the four styles. Its clock runs on the paused-aware dt and wraps at 1200 s (`auraTime`). The opacity is `TUNING.client.aura.opacity` (0.32).
+  - `HeroUnit` draws the ring while standing, and speeds up its attack clip under Gust.
+  - HUD: `#hud-aura` under the Passive line, and `#hud-aura-chips` (spans, `textContent` only).
+  - Gone: the intermission overlay, key 9 and the 1–3 pick keys (1–4 are the debug hero switch only again).
+  - Debug view: `me.auras` and `auraRings`.
+- `audits/audit-2.md` updated: an aura section, the removed messages, the attack carry, and renumbered items.
+
+### Implementation choices (not in the brief; for review)
+
+1. Heat checks every enemy against every Ember directly (at most 120 × 8 distance checks per tick), not through the spatial grid. The grid is built before enemies move in the tick, so it would be stale by the burns step.
+2. Enemies inside Heat show the burning glow (the same `burning` fx bit as Kindle).
+3. Rings are drawn on every graphics tier (one quad per hero).
+4. The hero's attack animation speed uses the Gust interval when the hero stands in Gust.
+5. No match log lines for auras (approved default 2). `lootRng` still drives crates and the mortar scatter; it no longer draws offers.
+
+### Changed existing tests (mechanical)
+
+- **Deleted:** `unit/shared/passives`, `unit/server/intermission`, `unit/client/intermission`.
+- **Removed cases:**
+  - the debug intermission (`unit/server/debug1d`, `integration/debug-pickups`, `e2e/pickups`: 2 tests);
+  - `sanitizeChoosePassive` and `sanitizeEmpty` (`unit/shared/validation`);
+  - key 9 and the pick keys (`unit/client/input`);
+  - the passives in the world (`unit/server/pickups`; "a new run starts without crates" stays);
+  - `setStats` (`unit/client/prediction`);
+  - "a press during an intermission" (`unit/server/attack-latch`);
+  - the passive log lines (`unit/server/matchlog`);
+  - the intermission through real messages (`integration/pickups`, replaced by "wave 4 follows wave 3 after a normal break").
+- **`integration/prediction-parity`:** the Swift/Haste cases are gone. "E is ready on the same tick the server accepts it" now runs without passives, at each hero's full cooldown.
+- **`canUseSlot`/`canSendR` tests** lose the frozen argument.
+- **The quiet test tunings** (`sim1d`, `unit/server/heroes`, `unit/server/combos`) switch the auras off with a new `auraOff` helper (`tests/unit/helpers.ts`), so older tests keep their exact numbers. `unit/server/heroes` no longer needs to switch intermissions off.
+
+### Test-first record
+
+- **Written first and seen failing:** 133 failed in 11 files before any code.
+  - `unit/shared/auras` and `unit/client/auras` couldn't load (modules missing);
+  - `unit/server/auras` 22 of 22, `integration/auras` 2 of 2, and "wave 4 follows wave 3" (`integration/pickups`) failed;
+  - most of the rest were older tests whose quiet tuning calls `auraOff` on aura tuning that didn't exist yet;
+  - `prediction-parity` (2) failed because the intermission still froze cooldowns after wave 3.
+- **Not run before the code:** `tests/e2e/auras.spec.ts` was written before the code but not run against the old build.
+- **Corrected after the first run** (my own test arithmetic, no rule change):
+  - the World test's heroes stand 3 m apart, so Ember and Tide are 6 m apart (not within 5 m);
+  - in a room, start slots are spread over 8 seats, so two players start 2.8 m apart, not 7.2 m. The integration test now starts with both under both auras and walks Bo out;
+  - the Heat-kill test read a pooled enemy after it could be reused (fixed before running).
+
+### Checks (2026-11-11)
+
+- **Tests:** 797 unit, integration and regression tests pass (817 before: 3 files deleted, new aura tests added). 17 Playwright tests pass (18 before − 2 intermission + 1 aura); the aura spec passed 3 runs in a row. Lint, Prettier and the typecheck are clean.
+- **Grep:** no `intermission`, `choosePassive`, `PASSIVE_`, `passiveStats`, `setStats` or `debugIntermission` remains in the code, except the regression tests that check the old messages are refused.
+- **Server smoke run** (port 2599): lobby → running → ended after 18.0 s.
+- **Load test,** 2 minutes, 8 bots (all Ember, so Heat runs on all 8), 120 enemies: PASSED.
+  - Tick 1.1 + patch 0.9 = **2 ms** (1d.2: 2.2 ms).
+  - **45.9 kB/s** per client, max 47 (1d.2: 43). 976 kills (1d.2: 812): Heat kills faster, so more enemies spawn and despawn, and the burning bit toggles. Not measured further.
+- **Headless screenshots** (Chrome, Medium, Ember + Bastion + Tide + Gale side by side, `?debug=1`): all four rings drawn. Tide's chips read "Bulwark · Wellspring · Gust", Bastion's "Bulwark · Wellspring", Gale's "Wellspring · Gust" and Ember's "Bulwark", matching the synced bits.
+
+### For JCCJ's review
+
+- **Play the four auras** (`npm run dev`, `?debug=1`, 1–4 switch hero) and judge the ring styles and their brightness. In the screenshots:
+  - Gust's dashed ring reads clearly; Heat and Wellspring are faint;
+  - Bulwark's earth-coloured blocks have little contrast on the dirt around the platform.
+- **HUD:** at 1280 px the aura line wraps to two lines under the Passive line.
+- **The 1d.2 hand-review items still open:** the crate look and tag, the mortar rings and shake on impact, the flak shell.
+- **Then security audit 2** (`audits/audit-2.md`, as a cold subagent), before stage 1e.
+- **Left running, not mine:** a `tsx src/index.ts` with `PORT=2690` from an earlier session (2026-11-09). Left alone.

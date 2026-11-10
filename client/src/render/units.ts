@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ELEMENT_COLOR, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
+import { auraAttackInterval } from '@crossfire/shared/rules/auras';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { HeroStatus } from '@crossfire/shared/types';
 import type { EnemyStateName } from '../net/state';
+import type { AuraStyle } from '../hud/auras';
 import type { ModelSet } from './assets';
+import { AuraRing } from './auras';
 import { CRATE_ANIM, HERO_ANIM, HERO_CLIP, SKELETON_CLIP } from './clips';
 import { statusGlow } from './fx';
 
@@ -164,6 +167,10 @@ export class HeroUnit {
   private time = 0;
   private hasPos = false;
   private readonly aura: THREE.Mesh;
+  /** The aura ring at its full radius (stage 1d.3). */
+  private readonly auraRing: AuraRing;
+  /** The ally auras this hero stands in (synced `AURA_BITS`): Gust speeds up its attack clip. */
+  private auras = 0;
   private readonly shell: THREE.Mesh;
   private readonly shellMat: THREE.MeshBasicMaterial;
   private readonly trail: THREE.Sprite[] = [];
@@ -205,6 +212,7 @@ export class HeroUnit {
     this.aura = new THREE.Mesh(auraGeo, glowMat(glow, color, 0.75));
     this.aura.rotation.x = -Math.PI / 2;
     this.aura.position.y = 0.035;
+    this.auraRing = new AuraRing(hero);
     // Stone skin: a faint earth-coloured shell around Bastion.
     this.shellMat = new THREE.MeshBasicMaterial({
       color: ELEMENT_COLOR.earth,
@@ -250,6 +258,7 @@ export class HeroUnit {
     }
     // Markers live outside the rotating model so they stay flat and centred.
     this.holder.add(
+      this.auraRing.mesh,
       this.aura,
       this.youRing,
       this.downRing,
@@ -264,6 +273,16 @@ export class HeroUnit {
   /** Stone skin is up (synced). */
   setStoneSkin(on: boolean): void {
     this.stoneSkin = on;
+  }
+
+  /** The ally auras this hero stands in (synced, stage 1d.3). */
+  setAuras(mask: number): void {
+    this.auras = mask;
+  }
+
+  /** The aura ring's style while it is drawn, else null (for the debug view). */
+  get auraShown(): AuraStyle | null {
+    return this.auraRing.mesh.visible ? this.auraRing.style : null;
   }
 
   /** A flak vest is running (synced `flakT > 0`, stage 1d.2). */
@@ -282,7 +301,10 @@ export class HeroUnit {
     const a = HERO_ANIM[this.hero];
     if (kind === 'attack') {
       const kit = heroKit(this.hero);
-      const interval = 'bolt' in kit ? kit.bolt.intervalSec : kit.melee.intervalSec;
+      const interval = auraAttackInterval(
+        'bolt' in kit ? kit.bolt.intervalSec : kit.melee.intervalSec,
+        this.auras,
+      );
       const base = 'bolt' in kit ? 2 : 1.8;
       const d = this.anim.duration(a.attack);
       this.anim.play(a.attack, { once: true, fade: 0.08, timeScale: Math.max(base, d / interval) });
@@ -332,6 +354,8 @@ export class HeroUnit {
 
     const standing = status === 'standing';
     this.aura.visible = standing;
+    this.auraRing.mesh.visible = standing;
+    this.auraRing.update(dt);
     this.shell.visible = standing && this.stoneSkin;
     if (this.shell.visible) this.shellMat.opacity = 0.22 + 0.1 * Math.sin(this.time * 5);
     this.flakShell.visible = standing && this.flak;

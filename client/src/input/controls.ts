@@ -1,6 +1,6 @@
 import type { HeroId } from '@crossfire/shared/heroes';
 import type { PickupId } from '@crossfire/shared/types';
-import { CastLatch, debugCrateKey, debugHeroKey, isDebugIntermissionKey, passivePickKey } from './cast';
+import { CastLatch, debugCrateKey, debugHeroKey } from './cast';
 import { AttackLatch, isGameKey, isPauseKey, KeyState } from './keys';
 
 /**
@@ -15,13 +15,8 @@ export class Controls {
   onDebugHero: ((hero: HeroId) => void) | null = null;
   /** Called once per Esc press (stage 1b.3). */
   onPause: (() => void) | null = null;
-  /** Debug mode: 5–8 drop a crate, 9 starts an intermission (stage 1d.2). */
+  /** Debug mode: 5–8 drop a crate (stage 1d.2). */
   onDebugCrate: ((kind: PickupId) => void) | null = null;
-  onDebugIntermission: (() => void) | null = null;
-  /** 1–3 during an intermission: pick that card (stage 1d.2). */
-  onPickKey: ((index: number) => void) | null = null;
-  /** Set by the game while an intermission is on: 1–3 pick instead of switching hero. */
-  intermission = false;
   /** Mouse position in normalised device coordinates (−1..1). */
   readonly ndc = { x: 0, y: 0 };
   /** The attack button: held, plus a press latched until the next input (stage 1d.2). */
@@ -49,16 +44,10 @@ export class Controls {
       this.cast.keyDown(e.code, e.repeat);
       if (isPauseKey(e.code, e.repeat)) this.onPause?.();
       if (e.repeat) return;
-      const pick = passivePickKey(e.code, this.intermission);
-      if (pick !== null) {
-        this.onPickKey?.(pick);
-        return;
-      }
       const hero = debugHeroKey(e.code, this.debug);
       if (hero) this.onDebugHero?.(hero);
       const crate = debugCrateKey(e.code, this.debug);
       if (crate) this.onDebugCrate?.(crate);
-      if (isDebugIntermissionKey(e.code, this.debug)) this.onDebugIntermission?.();
     });
     on(window, 'keyup', (e: KeyboardEvent) => {
       this.keys.up(e.code);

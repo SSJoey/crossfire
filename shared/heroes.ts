@@ -1,5 +1,5 @@
 import { TUNING, type Tuning } from './tuning';
-import type { PassiveId, PickupId } from './types';
+import type { PickupId } from './types';
 
 /**
  * The four Phase 1 heroes (stage 1b; NOTES.md 2026-11-09). Names, element, attack style and
@@ -44,6 +44,8 @@ export interface HeroDef {
   zone: string;
   utility: string;
   passive: string;
+  /** The aura around the hero (stage 1d.3); numbers in `TUNING.heroes[id].aura`. */
+  aura: string;
 }
 
 export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
@@ -59,6 +61,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     zone: 'Fire zone',
     utility: 'Flame step',
     passive: 'Kindle',
+    aura: 'Heat',
   },
   bastion: {
     id: 'bastion',
@@ -72,6 +75,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     zone: 'Quake slam',
     utility: 'Stone skin',
     passive: 'Steadfast',
+    aura: 'Bulwark',
   },
   tide: {
     id: 'tide',
@@ -85,6 +89,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     zone: 'Tidal pool',
     utility: 'Mending wave',
     passive: 'Undertow',
+    aura: 'Wellspring',
   },
   gale: {
     id: 'gale',
@@ -98,6 +103,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     zone: 'Cyclone',
     utility: 'Gust dash',
     passive: 'Tailwind',
+    aura: 'Gust',
   },
 };
 
@@ -197,22 +203,6 @@ export const PICKUPS: Readonly<Record<PickupId, { name: string; text: string }>>
   flak: { name: 'Flak vest', text: 'takes far less damage for 8 s' },
 };
 
-/** The eight intermission passives (stage 1d; NOTES.md 2026-11-10). Numbers in TUNING.passives. */
-export const PASSIVES: Readonly<Record<PassiveId, { name: string; text: string }>> = {
-  vigor: { name: 'Vigor', text: '+10% max health' },
-  swift: { name: 'Swift', text: '+8% move speed' },
-  might: { name: 'Might', text: '+10% basic attack damage' },
-  haste: { name: 'Haste', text: '−10% Q and E cooldowns' },
-  mend: { name: 'Mend', text: '+3 health per second inside the ring' },
-  rescue: { name: 'Rescuer', text: 'revive teammates 25% faster' },
-  reach: { name: 'Reach', text: '+15% zone radius' },
-  grit: { name: 'Grit', text: '−15% health lost outside the ring' },
-};
-
 export function isPickupId(x: unknown): x is PickupId {
   return typeof x === 'string' && Object.prototype.hasOwnProperty.call(PICKUPS, x);
-}
-
-export function isPassiveId(x: unknown): x is PassiveId {
-  return typeof x === 'string' && Object.prototype.hasOwnProperty.call(PASSIVES, x);
 }

@@ -5,9 +5,7 @@ import {
   isLoopbackAddress,
   isStale,
   RateLimiter,
-  sanitizeChoosePassive,
   sanitizeDebugCrate,
-  sanitizeEmpty,
   sanitizeInput,
   sanitizeName,
   sanitizePerfReport,
@@ -306,29 +304,6 @@ describe('sanitizePerfReport', () => {
   });
 });
 
-describe('sanitizeChoosePassive (stage 1d)', () => {
-  it('accepts index 0, 1 and 2', () => {
-    for (const index of [0, 1, 2]) expect(sanitizeChoosePassive({ index })).toBe(index);
-  });
-
-  it.each([3, -1, 1.5, '1', NaN, Infinity, -0.5, null, true, [1], { i: 1 }, 1e9])(
-    'rejects index %s',
-    (index) => {
-      expect(sanitizeChoosePassive({ index })).toBeNull();
-    },
-  );
-
-  it('rejects extra keys, a missing index and non-objects', () => {
-    expect(sanitizeChoosePassive({ index: 0, extra: 1 })).toBeNull();
-    expect(sanitizeChoosePassive({})).toBeNull();
-    expect(sanitizeChoosePassive(null)).toBeNull();
-    expect(sanitizeChoosePassive(0)).toBeNull();
-    expect(sanitizeChoosePassive('0')).toBeNull();
-    expect(sanitizeChoosePassive([0])).toBeNull();
-    expect(sanitizeChoosePassive(Object.create({ index: 0 }))).toBeNull();
-  });
-});
-
 describe('sanitizeDebugCrate (stage 1d.2)', () => {
   it('accepts each pickup id', () => {
     for (const kind of ['gun', 'mortar', 'steroids', 'flak']) expect(sanitizeDebugCrate({ kind })).toBe(kind);
@@ -341,17 +316,5 @@ describe('sanitizeDebugCrate (stage 1d.2)', () => {
     expect(sanitizeDebugCrate({})).toBeNull();
     for (const v of [null, undefined, 'gun', 3, [], ['gun']]) expect(sanitizeDebugCrate(v)).toBeNull();
     expect(sanitizeDebugCrate(Object.create({ kind: 'gun' }))).toBeNull();
-  });
-});
-
-describe('sanitizeEmpty (stage 1d.2: payloads that carry nothing)', () => {
-  it('accepts an empty object and undefined', () => {
-    expect(sanitizeEmpty({})).toBe(true);
-    expect(sanitizeEmpty(undefined)).toBe(true);
-  });
-
-  it('rejects anything with content', () => {
-    for (const v of [{ a: 1 }, [], 'x', 0, null, JSON.parse('{"__proto__":{"x":1}}')])
-      expect(sanitizeEmpty(v)).toBe(false);
   });
 });

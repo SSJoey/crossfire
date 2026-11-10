@@ -3,14 +3,6 @@ import { TUNING } from '@crossfire/shared/tuning';
 import { DEBUG_CRATES_EXTRA } from '../../../server/src/sim/world';
 import { DT, Sim, quietTuning } from './sim1d';
 
-/** Waves with minions (harmless), so a wave is still running when the debug key is pressed. */
-function waveTuning() {
-  const t = quietTuning();
-  t.waves.base = TUNING.waves.base;
-  t.waves.growth = TUNING.waves.growth;
-  return t;
-}
-
 describe('debug crate (stage 1d.2, CROSSFIRE_DEBUG only; the room checks the flag)', () => {
   it('drops the chosen crate at the hero, who takes it on the next tick', () => {
     const s = new Sim([['a', 'ember']]);
@@ -26,7 +18,7 @@ describe('debug crate (stage 1d.2, CROSSFIRE_DEBUG only; the room checks the fla
     expect(s.w.crates.count).toBe(0);
   });
 
-  it('is refused for a downed hero, an unknown hero, outside a run and during an intermission', () => {
+  it('is refused for a downed hero and an unknown hero', () => {
     const s = new Sim([
       ['a', 'ember'],
       ['b', 'tide'],
@@ -37,8 +29,6 @@ describe('debug crate (stage 1d.2, CROSSFIRE_DEBUG only; the room checks the fla
     s.tick();
     expect(s.hero('b').status).toBe('downed');
     expect(s.w.debugCrate('b', 'gun')).toBe(false);
-    expect(s.w.debugIntermission('a')).toBe(true);
-    expect(s.w.debugCrate('a', 'gun')).toBe(false);
     expect(s.w.crates.count).toBe(0);
   });
 
@@ -72,62 +62,5 @@ describe('debug crate (stage 1d.2, CROSSFIRE_DEBUG only; the room checks the fla
     s.hero('a').x = 30;
     s.hold(20);
     expect(s.w.crates.count).toBeLessThanOrEqual(TUNING.pickups.maxCrates + DEBUG_CRATES_EXTRA - 1);
-  });
-});
-
-describe('debug intermission (stage 1d.2)', () => {
-  it('mid-wave: clears the enemies, ends the wave and starts an intermission with offers', () => {
-    const s = new Sim([['a', 'ember']], waveTuning());
-    s.hold(40);
-    expect(s.w.waveState).toBe('spawning');
-    expect(s.w.enemies.count).toBeGreaterThan(0);
-    const kills = s.w.kills;
-    expect(s.w.debugIntermission('a')).toBe(true);
-    expect(s.w.waveState).toBe('intermission');
-    expect(s.w.enemies.count).toBe(0);
-    expect(s.w.kills).toBe(kills);
-    expect(s.w.intermissionLeft).toBeCloseTo(TUNING.intermission.pickSec, 9);
-    expect(s.hero('a').offers.length).toBe(3);
-    expect(s.w.events).toContainEqual({ type: 'waveCleared', wave: 1 });
-    expect(s.w.events).toContainEqual({ type: 'intermissionStarted', wave: 1 });
-  });
-
-  it('the next wave follows the intermission as usual', () => {
-    const s = new Sim([['a', 'ember']], waveTuning());
-    s.tick();
-    s.w.debugIntermission('a');
-    expect(s.w.choosePassive('a', 0)).toBe(true);
-    s.tick();
-    expect(s.w.waveState).toBe('spawning');
-    expect(s.w.wave).toBe(2);
-  });
-
-  it('is refused during an intermission, for an unknown hero, and more than once per heroSwitchSec', () => {
-    const s = new Sim([['a', 'ember']], waveTuning());
-    s.tick();
-    expect(s.w.debugIntermission('nobody')).toBe(false);
-    expect(s.w.debugIntermission('a')).toBe(true);
-    expect(s.w.debugIntermission('a')).toBe(false);
-    s.w.choosePassive('a', 0);
-    s.tick();
-    expect(s.w.waveState).toBe('spawning');
-    // The switch cooldown is still running (it only ticks while heroes step).
-    expect(s.w.debugIntermission('a')).toBe(false);
-    s.hold(Math.round(TUNING.heroSwitchSec / DT));
-    expect(s.w.debugIntermission('a')).toBe(true);
-  });
-
-  it('works for a downed or dead player too (they still pick)', () => {
-    const s = new Sim(
-      [
-        ['a', 'ember'],
-        ['b', 'tide'],
-      ],
-      waveTuning(),
-    );
-    s.hero('b').hp = 0;
-    s.tick();
-    expect(s.w.debugIntermission('b')).toBe(true);
-    expect(s.hero('b').offers.length).toBe(3);
   });
 });

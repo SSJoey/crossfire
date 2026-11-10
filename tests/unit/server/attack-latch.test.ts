@@ -43,17 +43,4 @@ describe('the attack press is latched until the next tick', () => {
     s.hold(Math.ceil(1 / DT));
     expect(s.hero('a').actSeq).toBe(seq);
   });
-
-  it('a press during an intermission is dropped, not saved for the next wave', () => {
-    const s = new Sim([['a', 'ember']]);
-    s.tick();
-    s.w.debugIntermission('a');
-    twoInputsThenStep(s, 'a', true, false);
-    s.w.choosePassive('a', 0);
-    const seq = s.hero('a').actSeq;
-    s.tick();
-    expect(s.w.waveState).toBe('spawning');
-    s.tick();
-    expect(s.hero('a').actSeq).toBe(seq);
-  });
 });

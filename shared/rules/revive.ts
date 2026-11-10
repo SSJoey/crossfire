@@ -15,8 +15,6 @@ export interface ReviveHero {
   reviveProgress: number;
   /** The player holds F. */
   holdingRevive: boolean;
-  /** How fast this hero revives others (Rescuer passive, stage 1d); 1 when missing. */
-  reviveRate?: number;
 }
 
 /** A standing hero at 0 HP goes down. Returns true when it just went down. */
@@ -71,17 +69,11 @@ export function stepRevive(heroes: readonly ReviveHero[], dt: number, t = TUNING
     const b = heroes[j]!;
     if (b.status === 'standing') continue;
     let helpers = 0;
-    // The fastest helper sets the pace (Rescuer).
-    let rate = 1;
-    for (let i = 0; i < n; i++) {
-      if (targetOf[i] !== j) continue;
-      helpers++;
-      rate = Math.max(rate, heroes[i]!.reviveRate ?? 1);
-    }
+    for (let i = 0; i < n; i++) if (targetOf[i] === j) helpers++;
 
     if (b.status === 'downed') {
       if (helpers > 0) {
-        b.reviveProgress += dt * rate;
+        b.reviveProgress += dt;
         if (b.reviveProgress >= t.downedReviveSec - 1e-9) {
           standUp(b, t.downedReviveHpFrac);
           continue;
@@ -97,7 +89,7 @@ export function stepRevive(heroes: readonly ReviveHero[], dt: number, t = TUNING
         b.reviveProgress = 0;
       }
     } else if (standing > 0 && helpers === standing) {
-      b.reviveProgress += dt * rate;
+      b.reviveProgress += dt;
       if (b.reviveProgress >= t.deadReviveSec - 1e-9) standUp(b, t.deadReviveHpFrac);
     }
   }

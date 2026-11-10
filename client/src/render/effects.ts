@@ -230,11 +230,9 @@ export class ZoneDisc {
     if (on) this.cueMat.opacity = 0.55 + 0.45 * Math.sin(time * TUNING.client.combo.cuePulse);
   }
 
-  /** `scale`: the synced radius over the base 3 m (Reach passive, stage 1d.2). */
-  place(x: number, z: number, el: Element, opacity: number, scale = 1): void {
+  place(x: number, z: number, el: Element, opacity: number): void {
     this.mesh.position.x = x;
     this.mesh.position.z = z;
-    this.mesh.scale.set(scale, scale, 1);
     this.mat.color.setHex(ELEMENT_COLOR[el]);
     this.mat.opacity = opacity * 0.9;
   }
@@ -257,11 +255,10 @@ export class ZonePreview {
     return this.mesh.visible;
   }
 
-  show(x: number, z: number, el: Element, ready: boolean, scale = 1): void {
+  show(x: number, z: number, el: Element, ready: boolean): void {
     this.mesh.visible = true;
     this.mesh.position.x = x;
     this.mesh.position.z = z;
-    this.mesh.scale.set(scale, scale, 1);
     this.mat.color.setHex(ELEMENT_COLOR[el]);
     this.mat.opacity = ready ? 0.6 : 0.2;
   }

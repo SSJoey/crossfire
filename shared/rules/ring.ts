@@ -10,7 +10,8 @@ export function isOutsideRing(x: number, z: number, radius = TUNING.ring.radius)
 /**
  * HP after one step of the soft edge: drain outside the ring, regen inside.
  * Downed and dead heroes are unaffected. Reaching 0 is allowed; the caller decides "downed".
- * `drainMul` and `regenAdd` are the hero's passives (Grit and Mend, stage 1d).
+ * `auraRegen` is Wellspring's HP/s (stage 1d.3): it adds to the regen inside and offsets the
+ * drain outside (26 − 3 = a net 23 HP/s).
  */
 export function ringHealth(
   hp: number,
@@ -20,10 +21,9 @@ export function ringHealth(
   dt: number,
   status: HeroStatus,
   ring = TUNING.ring,
-  drainMul = 1,
-  regenAdd = 0,
+  auraRegen = 0,
 ): number {
   if (status !== 'standing') return hp;
-  if (isOutsideRing(x, z, ring.radius)) return applyDamage(hp, ring.drainPerSec * drainMul * dt);
-  return applyHeal(hp, (ring.regenPerSec + regenAdd) * dt, maxHp);
+  const rate = isOutsideRing(x, z, ring.radius) ? auraRegen - ring.drainPerSec : ring.regenPerSec + auraRegen;
+  return rate < 0 ? applyDamage(hp, -rate * dt) : applyHeal(hp, rate * dt, maxHp);
 }
