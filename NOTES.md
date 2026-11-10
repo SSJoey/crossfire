@@ -829,7 +829,7 @@ The open points from "Pause added as slice 1b.3", settled:
 
 - **Each player's name and health above their hero:** booked for **stage 1f** with the planned name tags (the look test's tag already has a small health bar). It joins the 2026-11-10 item "the name tag also shows the hero".
 - **Each player's aura with its own design, preferably dynamic (for example pulsing):** booked for **stage 1g** (art pass: auras and effects).
-- **Open, to settle with JCCJ:** CLAUDE.md's visual identity rule says the aura carries the element colour and players are told apart by the ground ring colour and the name tag. A per-player aura design changes that. Should the per-player design come on top of the element colour (a different pattern or pulse per player, same colour per element), or replace the ring as the player marker?
+- **Settled (JCCJ, 2026-11-10): on top of the element colour.** The aura keeps its element colour; each player gets their own aura pattern or pulse on top. The ground ring colour and the name tag stay the player marker, so CLAUDE.md's visual identity rule is unchanged.
 
 ## 2026-11-10: Slice 1c.1 build notes (combos, server side)
 
@@ -884,7 +884,7 @@ The open points from "Pause added as slice 1b.3", settled:
 ### For JCCJ's review
 
 - Nothing to play yet: combos have no visuals until 1c.2. The server side is covered by the tests above.
-- Still open: the per-player aura question (2026-11-10, above).
+- The per-player aura question is settled (2026-11-10, above).
 
 ## 2026-11-10: Hero rebalance, build notes
 
