@@ -1164,3 +1164,26 @@ The open points from "Pause added as slice 1b.3", settled:
 - Judge the crate look and tag, the mortar rings, the shake on impact, the flak shell, and the card panel's size and position.
 - **Security audit 2:** the prompt and checklist are in `audits/audit-2.md`. Run it as a cold subagent (as with audit 1) before stage 1e; findings get regression tests first.
 - **Two processes I didn't start** were left alone: a server on port 2567 (probably your `npm run dev`) and something on 127.0.0.1:26769.
+
+## 2026-11-10: Hero auras replace the passive picks; slice 1d.3 added (JCCJ)
+
+- **JCCJ doesn't like the passive picks.** Each hero instead gets a **fixed aura** that affects nearby heroes or enemies.
+- **Deviation from BRIEF.md (1d: "one permanent passive picked from 3 at each intermission").** Removed:
+  - the passive picks (the 8 stackable passives, the cards, `choosePassive`);
+  - **the intermission itself**: every wave break is the normal 5 s.
+- **Added: auras, on top of each hero's current passive** (Kindle, Steadfast, Undertow and Tailwind stay). Starting values, to go in `shared/tuning.ts`:
+  - **Ember, Heat:** enemies within 4 m burn for 3 dmg/s.
+  - **Bastion, Bulwark:** allies within 5 m, Bastion included, take 15% less damage. This also answers the parked "what makes Bastion the heaviest tank".
+  - **Tide, Wellspring:** allies within 5 m regenerate 3 HP/s.
+  - **Gale, Gust:** allies within 5 m attack 10% faster. Not move speed: a move-speed aura would make own-hero prediction depend on another player's position.
+- **For the brief's "remove something of equal size" rule:** the passive picks and the intermission leave Phase 1; the auras come in from the parked list. The parked line "Passive auras for all heroes" is removed from BRIEF.md.
+- **When:** a new slice **1d.3**, in its own session (plan mode, tests first), **before security audit 2**. The audit then covers the final 1d. `audits/audit-2.md` gets updated in 1d.3: auras instead of passive picks and the intermission.
+- **Still to settle in the 1d.3 planning session:**
+  - stacking: two of the same aura, and how Bulwark combines with Steadfast, Stone skin and flak;
+  - whether auras work from or on downed and dead heroes;
+  - whether Heat's burn and Kindle's burn add up;
+  - whether Gust speeds up the gun;
+  - the aura visuals (the 1g per-player aura pattern sits on top of these) and the HUD text;
+  - what happens to the 1d.2 intermission code, the debug key 9, the `passive` and `intermission` log lines, and their tests;
+  - the hand-review items from 1d.2 that still apply (crates, mortar, flak).
+- Stage 1d.3 starts in a new session: "Read CLAUDE.md and NOTES.md. We are doing stage 1d.3."
