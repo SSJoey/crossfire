@@ -2,6 +2,14 @@
  * Every tunable number in the game. These are starting values for playtesting
  * (look-test values unless NOTES.md says otherwise). Change numbers only here.
  */
+/** One row of the wave table: how many of each enemy type (missing = 0). */
+export interface WaveRow {
+  rusher?: number;
+  brute?: number;
+  ranged?: number;
+  boss?: number;
+}
+
 export const TUNING = {
   /** Server simulation rate. */
   tickHz: 20,
@@ -237,32 +245,134 @@ export const TUNING = {
   /** Debug hero switch (1–4, only with ?debug=1 and CROSSFIRE_DEBUG=1): at most once per this. */
   heroSwitchSec: 1,
 
-  minion: {
-    baseHp: 42,
-    /** HP added per level above 1, as a fraction of base HP (look test: +12% per wave). */
-    levelHpStep: 0.12,
-    damage: 6,
-    levelDamageStep: 0.05,
-    levelDamageCap: 2,
-    speed: 1.75,
-    levelSpeedStep: 0.02,
-    levelSpeedCap: 1.4,
-    levelScaleStep: 0.015,
-    levelScaleCap: 1.3,
-    radius: 0.45,
-    /** Starts a swing when the target is this close (centre to centre). */
-    attackReach: 1.35,
-    /** The swing lands only if the target is still this close. */
-    hitReach: 2.1,
-    swingIntervalSec: 1.6,
-    swingWindupSec: 0.42,
-    /** Time a newly spawned minion spends rising from the ground (untargetable, harmless). */
-    spawnSec: 0.6,
+  /** Enemy types (stage 1e, NOTES.md 2026-11-11). Every type levels with the wave. */
+  enemies: {
+    /** A new enemy is marked on the ground this long before it starts to rise (s). */
+    telegraphSec: 2,
+    /** Each enemy's speed × a factor rolled once at spawn (NOTES.md 2026-11-10). */
+    speedVarMin: 0.9,
+    speedVarMax: 1.1,
+    /** Rusher (Skeleton Minion): the 1a minion, unchanged. */
+    rusher: {
+      baseHp: 42,
+      /** HP added per level above 1, as a fraction of base HP (look test: +12% per wave). */
+      levelHpStep: 0.12,
+      damage: 6,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.75,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.45,
+      /** Starts a swing when the target is this close (centre to centre). */
+      attackReach: 1.35,
+      /** The swing lands only if the target is still this close. */
+      hitReach: 2.1,
+      swingIntervalSec: 1.6,
+      swingWindupSec: 0.42,
+      /** Time a newly spawned minion spends rising from the ground (untargetable, harmless). */
+      spawnSec: 0.6,
+      /** Size at level 1 (the level step multiplies it). */
+      scale: 1,
+    },
+    /** Brute (Skeleton Warrior): slow, tough, hits hard. */
+    brute: {
+      baseHp: 150,
+      levelHpStep: 0.12,
+      damage: 14,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.3,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.6,
+      attackReach: 1.35,
+      hitReach: 2.1,
+      swingIntervalSec: 2.2,
+      swingWindupSec: 0.55,
+      spawnSec: 0.6,
+      scale: 1.25,
+    },
+    /**
+     * Ranged (Skeleton Mage): keeps its distance and casts a slow bolt that hits the first
+     * standing hero it touches. `damage` is the bolt's; the swing fields time the casts.
+     */
+    ranged: {
+      baseHp: 30,
+      levelHpStep: 0.12,
+      damage: 8,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.75,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.45,
+      /** Casts when the target is this close (m). */
+      attackReach: 12,
+      hitReach: 12,
+      swingIntervalSec: 2.4,
+      swingWindupSec: 0.5,
+      spawnSec: 0.6,
+      scale: 1,
+      /** Walks in until this close (m), and backs off when closer than `backOffDist`. */
+      keepDist: 9,
+      backOffDist: 6,
+      boltSpeed: 9,
+      boltRange: 12,
+      boltHitRadius: 0.4,
+      /** Enemy bolts in flight at once (pool size). */
+      boltCap: 96,
+    },
+    /** Boss (scaled-up Skeleton Warrior), wave 10. HP × the player factor. */
+    boss: {
+      baseHp: 2500,
+      levelHpStep: 0.12,
+      damage: 25,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.4,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 1.1,
+      attackReach: 1.35,
+      hitReach: 2.1,
+      swingIntervalSec: 2.4,
+      swingWindupSec: 0.6,
+      spawnSec: 0.6,
+      scale: 2.4,
+      /** Every `everySec`, a slam on standing heroes within `radius` after a wind-up. */
+      slam: { everySec: 8, windupSec: 1.2, radius: 4, damage: 40, knockback: 4 },
+      /** `count` rushers at each HP fraction (once each). */
+      summon: { atHpFrac: [0.66, 0.33], count: 6 },
+    },
   },
 
   waves: {
-    base: 6,
-    growth: 3,
+    /**
+     * The 10 waves (stage 1e, NOTES.md 2026-11-11): how many of each type at 1 player, × the
+     * player factor (rounded up). The boss never scales. Each wave's order is shuffled with the
+     * run's seeded generator; the boss comes first. Starting values, tuned in 1e.3.
+     */
+    table: [
+      { rusher: 8 },
+      { rusher: 10, brute: 2 },
+      { rusher: 10, ranged: 4 },
+      { rusher: 12, brute: 3, ranged: 3 },
+      { rusher: 14, brute: 4, ranged: 4 },
+      { rusher: 16, brute: 5, ranged: 5 },
+      { rusher: 18, brute: 6, ranged: 6 },
+      { rusher: 20, brute: 7, ranged: 7 },
+      { rusher: 22, brute: 8, ranged: 8 },
+      { rusher: 12, brute: 4, ranged: 4, boss: 1 },
+    ] as WaveRow[],
     /** Extra share of a wave per player beyond the first. */
     perExtraPlayer: 0.5,
     maxPlayers: 8,
@@ -360,7 +470,7 @@ export const TUNING = {
 
   /** The test-only load room (CROSSFIRE_LOAD_ROOM=1). Never used in a real game. */
   loadTest: {
-    /** Wave size so large that the spawner never runs out: the field stays at the cap. */
+    /** Wave size so large that the spawner never runs out: the field stays at the cap (3:1:1 mix). */
     waveBase: 1_000_000,
     /** Budget: sim tick + state patch, 95th percentile over the run (ms). */
     tickBudgetMs: 10,

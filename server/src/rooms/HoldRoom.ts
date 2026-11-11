@@ -27,6 +27,7 @@ import { TUNING } from '@crossfire/shared/tuning';
 import {
   CLOSE,
   ENEMY_FX,
+  ENEMY_KINDS,
   JOIN_ERRORS,
   MSG,
   ROOM_CODE_LETTERS,
@@ -46,6 +47,7 @@ import { World, type WorldOptions } from '../sim/world';
 import { newRunSeed, seedHex, type Seed128 } from '../sim/rng';
 import {
   BoltState,
+  EnemyBoltState,
   ComboState,
   CrateState,
   EnemyState,
@@ -167,6 +169,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private readonly ticker = new FixedTicker(TUNING.tickHz, TUNING.maxCatchUpSteps, () => this.tick());
   private readonly enemyStates = new Map<number, EnemyState>();
   private readonly boltStates = new Map<number, BoltState>();
+  private readonly enemyBoltStates = new Map<number, EnemyBoltState>();
   private readonly zoneStates = new Map<number, ZoneState>();
   private readonly comboStates = new Map<number, ComboState>();
   private readonly crateStates = new Map<number, CrateState>();
@@ -685,6 +688,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.heroes.clear();
     this.state.enemies.clear();
     this.state.bolts.clear();
+    this.state.enemyBolts.clear();
+    this.state.result = '';
     this.state.zones.clear();
     this.state.combos.clear();
     this.state.crates.clear();
@@ -693,6 +698,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.shellStates.clear();
     this.enemyStates.clear();
     this.boltStates.clear();
+    this.enemyBoltStates.clear();
     this.zoneStates.clear();
     this.comboStates.clear();
     for (const p of this.state.players.values()) p.ready = false;
@@ -714,7 +720,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const ms = now() - t0;
     this.runTicks.add(ms);
     this.windowTicks.add(ms);
-    if (ended) void this.endLog('wiped');
+    if (ended) void this.endLog(this.world.result === 'won' ? 'won' : 'wiped');
     else if (t0 - this.lastPerfMs >= this.perfIntervalMs) this.writePerf(t0);
   }
 
@@ -724,8 +730,9 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     for (const ev of this.world.events) {
       switch (ev.type) {
         case 'runEnded': {
+          this.state.result = ev.result;
           this.setPhase('ended');
-          const msg: RunEndedMessage = { wave: ev.wave, durationSec: ev.durationSec };
+          const msg: RunEndedMessage = { wave: ev.wave, durationSec: ev.durationSec, result: ev.result };
           this.broadcast(SERVER_MSG.ended, msg);
           ended = true;
           break;
@@ -733,6 +740,10 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         case 'waveStarted':
         case 'waveCleared':
           this.log?.write(t0, { ev: ev.type, wave: ev.wave });
+          break;
+        case 'bossSpawned':
+        case 'bossKilled':
+          this.log?.write(t0, { ev: 'boss', what: ev.type === 'bossSpawned' ? 'spawned' : 'killed' });
           break;
         case 'comboFired':
           this.log?.write(t0, { ev: 'combo', combo: ev.combo, shape: ev.shape, names: ev.names });
@@ -915,6 +926,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.level = e.level;
       s.scale = e.scale;
       s.state = e.state;
+      s.kind = ENEMY_KINDS.indexOf(e.kind);
       s.fx =
         (strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT) > 0 ? ENEMY_FX.slowed : 0) |
         (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
@@ -950,6 +962,28 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       if (!this.seen.has(uid)) {
         this.boltStates.delete(uid);
         this.state.bolts.delete(String(uid));
+      }
+    }
+
+    this.seen.clear();
+    for (let i = 0; i < w.enemyBolts.count; i++) {
+      const b = w.enemyBolts.items[i]!;
+      this.seen.add(b.uid);
+      let s = this.enemyBoltStates.get(b.uid);
+      if (!s) {
+        s = new EnemyBoltState();
+        s.dirX = b.dirX;
+        s.dirZ = b.dirZ;
+        this.enemyBoltStates.set(b.uid, s);
+        this.state.enemyBolts.set(String(b.uid), s);
+      }
+      s.x = b.x;
+      s.z = b.z;
+    }
+    for (const uid of this.enemyBoltStates.keys()) {
+      if (!this.seen.has(uid)) {
+        this.enemyBoltStates.delete(uid);
+        this.state.enemyBolts.delete(String(uid));
       }
     }
 
@@ -1087,20 +1121,40 @@ export class LoadHoldRoom extends HoldRoom {
 export const QUICK_ROOM = 'hold_quick';
 
 /**
- * Test-only quick room (stage 1d integration tests): empty waves with 1 s breaks; crates from
+ * Test-only quick room (stage 1d integration tests): ten empty waves with 1 s breaks; crates from
  * 0.2 s, every 0.5 s; harmless minions. Registered only with createApp({ testRooms: true }),
  * never in production.
  */
 export class QuickHoldRoom extends HoldRoom {
   protected override worldOptions(): WorldOptions {
     const t = structuredClone(TUNING);
-    t.waves.base = 0;
-    t.waves.growth = 0;
+    // Ten empty waves, the length of a real run (stage 1e).
+    t.waves.table = Array.from({ length: 10 }, () => ({}));
     t.waves.breakSec = 1;
     t.pickups.firstCrateSec = 0.2;
     t.pickups.crateIntervalMinSec = 0.5;
     t.pickups.crateIntervalMaxSec = 0.5;
-    t.minion.damage = 0;
+    t.enemies.rusher.damage = 0;
+    return { tuning: t };
+  }
+}
+
+/** Test-only room name (createApp({ testRooms })): see BossHoldRoom. */
+export const BOSS_ROOM = 'hold_boss';
+
+/**
+ * Test-only boss room (stage 1e.1 integration tests): one wave of a weak, fast boss and a ranged
+ * skeleton, with a short telegraph and no crates. Registered only with createApp({ testRooms }).
+ */
+export class BossHoldRoom extends HoldRoom {
+  protected override worldOptions(): WorldOptions {
+    const t = structuredClone(TUNING);
+    t.waves.table = [{ boss: 1, ranged: 1 }];
+    t.enemies.telegraphSec = 0.5;
+    t.enemies.boss.baseHp = 1;
+    t.enemies.boss.speed = 6;
+    t.enemies.ranged.speed = 6;
+    t.pickups.firstCrateSec = 1e9;
     return { tuning: t };
   }
 }

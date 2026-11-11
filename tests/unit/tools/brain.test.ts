@@ -44,6 +44,13 @@ describe('bot brain', () => {
     expect(decide(view(me), TUNING).attack).toBe(false);
   });
 
+  it('ignores telegraph marks (stage 1e): not yet there, not targets, no backing off', () => {
+    const me = unit('a', 0, 4);
+    const c = decide(view(me, [], [enemy(1, 4, 'telegraph')]), TUNING);
+    expect(c.attack).toBe(false);
+    expect(c).toEqual(decide(view(me), TUNING));
+  });
+
   it('backs away from an enemy closer than 2 m', () => {
     const me = unit('a', 0, 5);
     const c = decide(view(me, [], [enemy(1, 5)]), TUNING);

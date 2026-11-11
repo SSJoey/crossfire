@@ -14,9 +14,8 @@ const Z = TUNING.zones;
 /** No waves, harmless minions and no auras, so each test controls every enemy. */
 function quietTuning(): Tuning {
   const t = structuredClone(TUNING);
-  t.waves.base = 0;
-  t.waves.growth = 0;
-  t.minion.damage = 0;
+  t.waves.table = [];
+  t.enemies.rusher.damage = 0;
   t.ring.regenPerSec = 0;
   t.ring.drainPerSec = 0;
   // No auras (stage 1d.3): these tests check each kit's own numbers.
@@ -286,7 +285,7 @@ describe('E utilities do what their definition says', () => {
 
   it('Stone skin: −60% (×0.34 with Steadfast) for 4 s, and taunts enemies within 6 m only', () => {
     const t = quietTuning();
-    t.minion.damage = 10;
+    t.enemies.rusher.damage = 10;
     const s = new Sim(
       [
         ['b', 'bastion'],
@@ -311,7 +310,7 @@ describe('E utilities do what their definition says', () => {
 
   it('Stone skin and Steadfast reduce a real minion hit', () => {
     const t = quietTuning();
-    t.minion.damage = 10;
+    t.enemies.rusher.damage = 10;
     const s = new Sim([['b', 'bastion']], t);
     const e = s.foe(10, 1.2);
     e.damage = 10;
@@ -446,7 +445,7 @@ describe('passives do what their definition says', () => {
 
   it('Steadfast: Bastion takes 15% less from a minion, an Ember does not', () => {
     const t = quietTuning();
-    t.minion.damage = 10;
+    t.enemies.rusher.damage = 10;
     for (const [id, taken] of [
       ['bastion', 8.5],
       ['ember', 10],

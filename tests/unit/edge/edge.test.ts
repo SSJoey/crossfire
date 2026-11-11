@@ -120,8 +120,7 @@ describe('edge: hero exactly on the ring edge', () => {
 describe('edge: 0 enemies alive', () => {
   it('a cleared wave goes to the break and then starts the next wave', () => {
     const t = tuning((t) => {
-      t.waves.base = 2;
-      t.waves.growth = 0;
+      t.waves.table = [{ rusher: 2 }, { rusher: 2 }];
     });
     const { w, step } = makeWorld(['a'], t);
     expect(w.wave).toBe(1);
@@ -153,7 +152,7 @@ describe('edge: enemy cap reached', () => {
   it('never exceeds the cap and resumes spawning when one dies', () => {
     const t = tuning((t) => {
       t.waves.enemyCap = 10;
-      t.waves.base = 50;
+      t.waves.table = [{ rusher: 50 }];
       t.heroes.ember.maxHp = 1e7;
     });
     const { w, step } = makeWorld(['a'], t);
@@ -181,7 +180,7 @@ describe('edge: enemy cap reached', () => {
 describe('enemies ignore downed heroes', () => {
   it('a downed hero takes no damage and only bleeds out', () => {
     const t = tuning((t) => {
-      t.waves.base = 20;
+      t.waves.table = [{ rusher: 20 }];
     });
     const { w, step } = makeWorld(['a', 'b'], t);
     const [a, b] = [...w.heroes.values()];

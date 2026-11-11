@@ -169,7 +169,7 @@ describe('R uses the slot', () => {
 
   it('flak vest: ×0.4 enemy damage for 8 s; the slot frees at once', () => {
     const t = quietTuning();
-    t.minion.damage = 10;
+    t.enemies.rusher.damage = 10;
     const s = new Sim([['a', 'ember']], t);
     const a = s.hero('a');
     a.crate = 'flak';

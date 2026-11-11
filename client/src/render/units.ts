@@ -461,7 +461,7 @@ export class EnemyUnit {
     this.speed = 0;
     this.hasPos = false;
     this.anim.stopAll();
-    const spawnSec = TUNING.minion.spawnSec;
+    const spawnSec = TUNING.enemies.rusher.spawnSec;
     const d = this.anim.duration(SKELETON_CLIP.spawn);
     this.anim.play(SKELETON_CLIP.spawn, { once: true, fade: 0, timeScale: d > 0 ? d / spawnSec : 1 });
   }
@@ -497,6 +497,18 @@ export class EnemyUnit {
     fx = 0,
   ): void {
     if (this.dying) return;
+    // Stage 1e.1: a telegraphed enemy isn't there yet (its ground mark comes in 1e.2).
+    this.holder.visible = state !== 'telegraph';
+    if (state === 'telegraph') {
+      this.glow.visible = false;
+      this.state = state;
+      return;
+    }
+    if (this.state === 'telegraph') {
+      const d = this.anim.duration(SKELETON_CLIP.spawn);
+      const spawnSec = TUNING.enemies.rusher.spawnSec;
+      this.anim.play(SKELETON_CLIP.spawn, { once: true, fade: 0, timeScale: d > 0 ? d / spawnSec : 1 });
+    }
     const c = statusGlow(fx);
     this.glow.visible = c !== null;
     if (c !== null) {
@@ -521,7 +533,7 @@ export class EnemyUnit {
       this.hitCd = 0.6;
     } else if (state === 'moving' && !this.anim.busy) {
       if (this.speed > 0.3) {
-        const ts = Math.min(2, Math.max(0.6, (this.speed / TUNING.minion.speed) * 1.15));
+        const ts = Math.min(2, Math.max(0.6, (this.speed / TUNING.enemies.rusher.speed) * 1.15));
         this.anim.play(SKELETON_CLIP.walk, { timeScale: ts });
       } else {
         this.anim.play(SKELETON_CLIP.idle, { fade: 0.2 });

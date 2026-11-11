@@ -65,6 +65,8 @@ export const EnemyState = schema(
     state: t.string().default('spawning'),
     /** Status effects for visuals: ENEMY_FX bits (slowed, stunned, burning). */
     fx: t.uint8().default(0),
+    /** Stage 1e: index into ENEMY_KINDS (rusher, brute, ranged, boss). */
+    kind: t.uint8().default(0),
   },
   'EnemyState',
 );
@@ -148,12 +150,26 @@ export const ShellState = schema(
 );
 export type ShellState = SchemaType<typeof ShellState>;
 
+/** A ranged skeleton's bolt (stage 1e). */
+export const EnemyBoltState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    dirX: t.float32().default(0),
+    dirZ: t.float32().default(0),
+  },
+  'EnemyBoltState',
+);
+export type EnemyBoltState = SchemaType<typeof EnemyBoltState>;
+
 export const HoldState = schema(
   {
     phase: t.string().default('lobby'),
     playerCount: t.uint8().default(0),
     wave: t.uint16().default(0),
     waveState: t.string().default('spawning'),
+    /** How the run ended (stage 1e): 'won', 'wiped', or '' while it runs. */
+    result: t.string().default(''),
     /** The run is paused (stage 1b.3): the simulation does not step. */
     paused: t.boolean().default(false),
     /** Who paused: a player's name, or '' for the host page. */
@@ -166,6 +182,7 @@ export const HoldState = schema(
     combos: t.map(ComboState),
     crates: t.map(CrateState),
     shells: t.map(ShellState),
+    enemyBolts: t.map(EnemyBoltState),
   },
   'HoldState',
 );

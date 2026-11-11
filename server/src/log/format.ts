@@ -4,7 +4,7 @@ import { ROOM_CODE_LETTERS, type PerfReport } from '@crossfire/shared/types';
  * Match log events. One JSON object per line, `t` (ms since the run started) and `ev` first.
  * Names only: never an IP address or a session id.
  */
-export type EndReason = 'wiped' | 'aborted' | 'empty';
+export type EndReason = 'won' | 'wiped' | 'aborted' | 'empty';
 /** `protocol`: Colyseus cut the client off (over the frame cap or a protocol error). */
 export type LeaveReason = 'left' | 'kicked' | 'flooded' | 'protocol';
 
@@ -21,6 +21,8 @@ export type LogEvent =
       heroes: Record<string, string>;
     }
   | { ev: 'waveStarted'; wave: number }
+  /** Stage 1e: the wave-10 boss rose, or died. */
+  | { ev: 'boss'; what: 'spawned' | 'killed' }
   | { ev: 'waveCleared'; wave: number }
   /** Stage 1c: two zones fused. `names`: the older zone's owner, then the newer one's. */
   | { ev: 'combo'; combo: string; shape: string; names: [string, string] }

@@ -1,11 +1,22 @@
 import type { Tuning } from '@crossfire/shared/tuning';
 import { enemyStats } from '@crossfire/shared/rules/scaling';
+import type { EnemyKind, EnemyStateName } from '@crossfire/shared/types';
 
-export type EnemyState = 'spawning' | 'moving' | 'winding';
+export type EnemyState = EnemyStateName;
 
 export interface SimEnemy {
   /** Stable id for the client (indices change when the pool compacts). */
   uid: number;
+  /** Stage 1e: rusher, brute, ranged or boss. */
+  kind: EnemyKind;
+  /** Speed factor rolled at spawn, fixed for life (NOTES.md 2026-11-10). */
+  speedVar: number;
+  /** Boss: time until the next slam may start (s). */
+  slamCd: number;
+  /** Boss: how many summon thresholds have fired. */
+  summonsFired: number;
+  /** Boss: rushers waiting to be summoned this tick. */
+  summonsPending: number;
   x: number;
   z: number;
   facing: number;
@@ -52,6 +63,11 @@ export interface SimEnemy {
 function blank(): SimEnemy {
   return {
     uid: 0,
+    kind: 'rusher',
+    speedVar: 1,
+    slamCd: 0,
+    summonsFired: 0,
+    summonsPending: 0,
     x: 0,
     z: 0,
     facing: 0,
@@ -95,23 +111,44 @@ export class EnemyPool {
     this.items = Array.from({ length: capacity }, blank);
   }
 
-  spawn(x: number, z: number, level: number, t: Tuning): SimEnemy | null {
+  /**
+   * A new enemy of `kind` at a level. `speedVar` multiplies its speed; `hpMul` its HP (the boss
+   * scales with players). With `telegraph`, it is first marked on the ground (stage 1e).
+   */
+  spawn(
+    x: number,
+    z: number,
+    level: number,
+    t: Tuning,
+    kind: EnemyKind = 'rusher',
+    speedVar = 1,
+    hpMul = 1,
+    telegraph = false,
+  ): SimEnemy | null {
     if (this.count >= this.capacity) return null;
     const e = this.items[this.count++]!;
-    const s = enemyStats(level, t.minion);
+    const k = t.enemies[kind];
+    const s = enemyStats(level, k);
     e.uid = this.nextUid++;
+    e.kind = kind;
+    e.speedVar = speedVar;
+    e.slamCd = kind === 'boss' ? t.enemies.boss.slam.everySec : 0;
+    e.summonsFired = 0;
+    e.summonsPending = 0;
     e.x = x;
     e.z = z;
     e.facing = Math.atan2(-x, -z);
-    e.hp = s.maxHp;
-    e.maxHp = s.maxHp;
+    e.hp = s.maxHp * hpMul;
+    e.maxHp = s.maxHp * hpMul;
     e.level = level;
     e.damage = s.damage;
-    e.speed = s.speed;
+    e.speed = s.speed * speedVar;
     e.scale = s.scale;
-    e.radius = t.minion.radius * s.scale;
-    e.state = 'spawning';
-    e.timer = t.minion.spawnSec;
+    // The type's radius at its own size, grown by the level step.
+    e.radius = k.radius * (s.scale / k.scale);
+    const tel = telegraph && t.enemies.telegraphSec > 0;
+    e.state = tel ? 'telegraph' : 'spawning';
+    e.timer = tel ? t.enemies.telegraphSec : k.spawnSec;
     e.swingCd = 0;
     e.targetId = null;
     e.targetable = false;

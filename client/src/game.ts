@@ -848,7 +848,7 @@ export class Game {
       if (a) {
         a.x = e.x;
         a.z = e.z;
-        a.targetable = e.state !== 'spawning';
+        a.targetable = e.state !== 'spawning' && e.state !== 'telegraph';
         a.e = e;
       }
     });

@@ -13,8 +13,7 @@ const TICK_MS = 1000 / TUNING.tickHz;
 
 function quietTuning(): Tuning {
   const t = structuredClone(TUNING);
-  t.waves.base = 0;
-  t.waves.growth = 0;
+  t.waves.table = [];
   t.ring.drainPerSec = 0;
   t.ring.regenPerSec = 0;
   return t;

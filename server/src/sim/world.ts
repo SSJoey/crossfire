@@ -35,13 +35,22 @@ import {
   steroidsHp,
 } from '@crossfire/shared/rules/pickups';
 import { stepHero, type Pos } from '@crossfire/shared/rules/movement';
+import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { downIfDepleted, stepRevive } from '@crossfire/shared/rules/revive';
 import { ringHealth } from '@crossfire/shared/rules/ring';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import type { InputMessage, PickupId, WaveState } from '@crossfire/shared/types';
+import {
+  ENEMY_KINDS,
+  type EnemyKind,
+  type InputMessage,
+  type PickupId,
+  type RunResult,
+  type WaveState,
+} from '@crossfire/shared/types';
 import type { ComboId } from '@crossfire/shared/heroes';
 import { ComboPool, type SimCombo } from './combos';
+import { EnemyBoltPool } from './enemyBolts';
 import { EnemyPool, type SimEnemy } from './enemies';
 import {
   applyKit,
@@ -71,7 +80,10 @@ export type WorldEvent =
   | { type: 'heroDowned'; id: string }
   | { type: 'heroDied'; id: string }
   | { type: 'heroRevived'; id: string }
-  | { type: 'runEnded'; wave: number; durationSec: number }
+  | { type: 'runEnded'; wave: number; durationSec: number; result: RunResult }
+  /** Stage 1e: the wave-10 boss. */
+  | { type: 'bossSpawned' }
+  | { type: 'bossKilled' }
   /** Stage 1c: two zones fused. `names`: the older zone's owner, then the newer one's. */
   | { type: 'comboFired'; combo: ComboId; shape: ComboShape; names: [string, string] }
   /** Stage 1d: crates and the Crate slot. */
@@ -105,6 +117,14 @@ export class World {
   /** Stage 1d: crates on the ground and mortar shells in the air. */
   readonly crates: CratePool;
   readonly shells: ShellPool;
+  /** Stage 1e: ranged skeletons' bolts. */
+  readonly enemyBolts: EnemyBoltPool;
+  /** How the run ended (stage 1e); null while it runs. */
+  result: RunResult | null = null;
+  /** The boss died this run: checked before the wipe, so a same-tick kill is a win. */
+  private bossKilled = false;
+  /** The largest enemy radius at the level cap (grid query reach). */
+  private readonly maxEnemyRadius: number;
   private crateTimer = 0;
   /** Sim time since the run started (s): steps by dt, so it freezes with the pause. */
   private simSec = 0;
@@ -140,17 +160,21 @@ export class World {
     this.crates = new CratePool(this.t.pickups.maxCrates + DEBUG_CRATES_EXTRA);
     this.shells = new ShellPool(this.t.pickups.shellCap);
     this.enemies = new EnemyPool(this.t.waves.enemyCap);
+    this.enemyBolts = new EnemyBoltPool(this.t.enemies.ranged.boltCap);
     this.projectiles = new ProjectilePool(PROJECTILE_CAP);
     this.zones = new ZonePool(this.t.zones.cap);
     this.combos = new ComboPool(this.t.combos.cap, this.t.waves.enemyCap);
     this.hitBuf = new Int32Array(this.t.waves.enemyCap);
     this.kvDecay = Math.exp(-this.t.knockbackDecayPerSec * this.dt);
     const h = this.t.heroes;
+    this.maxEnemyRadius = Math.max(
+      ...ENEMY_KINDS.map((k) => this.t.enemies[k].radius * this.t.enemies[k].levelScaleCap),
+    );
     this.boltReach =
       Math.max(h.ember.bolt.hitRadius, h.tide.bolt.hitRadius, this.t.pickups.gun.hitRadius) +
-      this.t.minion.radius * this.t.minion.levelScaleCap;
+      this.maxEnemyRadius;
     this.grid = new SpatialGrid(this.t.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
-    this.waves = new WaveDirector(this.t);
+    this.waves = new WaveDirector(this.t, () => this.rng.next());
   }
 
   get wave(): number {
@@ -167,6 +191,11 @@ export class World {
 
   get waveTotal(): number {
     return this.waves.total;
+  }
+
+  /** Seconds left in the current break (0 outside a break). */
+  get breakLeftSec(): number {
+    return this.waves.state === 'break' ? Math.max(0, this.waves.breakTimer) : 0;
   }
 
   addHero(id: string, name: string, heroId: HeroId = 'ember'): SimHero {
@@ -221,6 +250,9 @@ export class World {
   /** Starts a fresh run with the current heroes. */
   start(nowMs: number): void {
     this.enemies.clear();
+    this.enemyBolts.clear();
+    this.result = null;
+    this.bossKilled = false;
     this.projectiles.clear();
     this.zones.clear();
     this.combos.clear();
@@ -249,6 +281,7 @@ export class World {
   stop(): void {
     this.phase = 'idle';
     this.enemies.clear();
+    this.enemyBolts.clear();
     this.projectiles.clear();
     this.zones.clear();
     this.combos.clear();
@@ -299,6 +332,7 @@ export class World {
     this.stepEnemies(dt);
     this.stepBurns(dt);
     this.stepProjectiles(dt);
+    this.stepEnemyBolts(dt);
     this.removeDeadEnemies();
     this.downDepletedHeroes();
     stepRevive(this.heroList, dt, this.t.revive);
@@ -986,19 +1020,41 @@ export class World {
   }
 
   private stepEnemies(dt: number): void {
-    const m = this.t.minion;
+    const E = this.t.enemies;
     const items = this.enemies.items;
     const hold = this.t.ring.holdRadius;
     const decay = this.kvDecay;
-    for (let i = 0; i < this.enemies.count; i++) {
+    // Summons spawned below join after this loop.
+    const count = this.enemies.count;
+    for (let i = 0; i < count; i++) {
       const e = items[i]!;
       if (e.hp <= 0) continue;
+      const k = E[e.kind];
+      // Telegraph (stage 1e): only marked on the ground; nothing else happens to it.
+      if (e.state === 'telegraph') {
+        e.timer -= dt;
+        if (e.timer <= 1e-9) {
+          e.state = 'spawning';
+          e.timer = k.spawnSec;
+        }
+        continue;
+      }
       e.swingCd = Math.max(0, e.swingCd - dt);
       if (e.state === 'spawning') {
         e.timer -= dt;
         if (e.timer > 1e-9) continue;
         e.state = 'moving';
         e.targetable = true;
+      }
+      if (e.kind === 'boss') {
+        // Immune to stun, blind, root and knockback (NOTES.md 2026-11-11).
+        e.stunT = 0;
+        e.blindT = 0;
+        e.rootT = 0;
+        e.kvx = 0;
+        e.kvz = 0;
+        e.slamCd = Math.max(0, e.slamCd - dt);
+        this.checkSummons(e);
       }
       e.stunT = Math.max(0, e.stunT - dt);
       e.blindT = Math.max(0, e.blindT - dt);
@@ -1025,54 +1081,73 @@ export class World {
         if (dist > 1e-6) {
           dirX = dx / dist;
           dirZ = dz / dist;
-          if (!stunned) e.facing = Math.atan2(dirX, dirZ);
+          if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
         }
       }
+      const speed = e.speed * (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT));
 
       if (stunned) {
-        // A stun cancels a swing in progress.
-        if (e.state === 'winding') e.state = 'moving';
+        // A stun cancels a swing or a cast in progress.
+        if (e.state === 'winding' || e.state === 'casting') e.state = 'moving';
       } else if (e.state === 'winding') {
         e.timer -= dt;
         if (e.timer <= 1e-9) {
-          if (target && target.status === 'standing' && dist <= m.hitReach * e.scale) {
-            const dmg = heroDamageTaken(
-              e.damage,
-              target.heroId,
-              target.stoneSkinT > 0,
-              target.flakT,
-              target.auras,
-              this.t,
-            );
-            target.hp = applyDamage(target.hp, dmg);
+          if (target && target.status === 'standing' && dist <= k.hitReach * e.scale)
+            this.hitHero(target, e.damage);
+          e.state = 'moving';
+        }
+      } else if (e.state === 'casting') {
+        e.timer -= dt;
+        if (e.timer <= 1e-9) {
+          if (target && dist > 1e-6) {
+            const r = E.ranged;
+            this.enemyBolts.spawn(e.x, e.z, dirX, dirZ, r.boltSpeed, r.boltRange, e.damage, r.boltHitRadius);
           }
           e.state = 'moving';
         }
+      } else if (e.state === 'slamming') {
+        e.timer -= dt;
+        if (e.timer <= 1e-9) {
+          this.slam(e);
+          e.state = 'moving';
+        }
       } else if (target) {
-        if (dist <= m.attackReach * e.scale) {
+        if (e.kind === 'ranged') {
+          const r = E.ranged;
+          if (dist <= r.attackReach && e.swingCd <= 1e-9) {
+            e.state = 'casting';
+            e.timer = r.swingWindupSec;
+            e.swingCd = r.swingIntervalSec;
+          } else if (!rooted) {
+            // Keeps its distance: in to `keepDist`, back off inside `backOffDist`.
+            const s = dist > r.keepDist ? speed : dist < r.backOffDist ? -speed : 0;
+            vx = dirX * s;
+            vz = dirZ * s;
+          }
+        } else if (e.kind === 'boss' && e.slamCd <= 1e-9 && dist <= E.boss.slam.radius) {
+          e.state = 'slamming';
+          e.timer = E.boss.slam.windupSec;
+          e.slamCd = E.boss.slam.everySec;
+        } else if (dist <= k.attackReach * e.scale) {
           if (e.swingCd <= 1e-9) {
             e.state = 'winding';
-            e.timer = m.swingWindupSec;
-            e.swingCd = m.swingIntervalSec;
+            e.timer = k.swingWindupSec;
+            e.swingCd = k.swingIntervalSec;
           }
-        } else {
-          const speed =
-            e.speed * (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT));
+        } else if (!rooted) {
           // Rooted (Mud): no walking, but swings above still start.
-          if (!rooted) {
-            vx = dirX * speed;
-            vz = dirZ * speed;
-          }
+          vx = dirX * speed;
+          vz = dirZ * speed;
         }
       }
 
-      // Separation from other enemies.
-      const n = this.grid.query(e.x, e.z, e.radius * 2.2);
-      for (let k = 0; k < n; k++) {
-        const j = this.grid.result[k]!;
+      // Separation from other enemies (not from telegraph marks).
+      const n = this.grid.query(e.x, e.z, e.radius + this.maxEnemyRadius);
+      for (let q = 0; q < n; q++) {
+        const j = this.grid.result[q]!;
         if (j === i) continue;
         const o = items[j]!;
-        if (o.hp <= 0) continue;
+        if (o.hp <= 0 || o.state === 'telegraph') continue;
         const dx = e.x - o.x;
         const dz = e.z - o.z;
         const min = e.radius + o.radius;
@@ -1115,6 +1190,84 @@ export class World {
         e.x *= (ring.mapRadius + 4) / d;
         e.z *= (ring.mapRadius + 4) / d;
       }
+    }
+    for (let i = 0; i < count; i++) {
+      const e = items[i]!;
+      if (e.summonsPending > 0) this.summon(e);
+    }
+  }
+
+  /** An enemy hit on a hero (swing, slam or bolt): Steadfast, Stone skin, flak and Bulwark apply. */
+  private hitHero(h: SimHero, amount: number): void {
+    const dmg = heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t);
+    h.hp = applyDamage(h.hp, dmg);
+  }
+
+  /** The boss's slam lands: every standing hero within the radius is hit and knocked back. */
+  private slam(e: SimEnemy): void {
+    const s = this.t.enemies.boss.slam;
+    const map = this.t.ring.mapRadius;
+    for (const h of this.heroList) {
+      if (h.status !== 'standing') continue;
+      const dx = h.x - e.x;
+      const dz = h.z - e.z;
+      const d = Math.hypot(dx, dz);
+      if (d > s.radius) continue;
+      this.hitHero(h, s.damage);
+      const ux = d > 1e-6 ? dx / d : Math.sin(e.facing);
+      const uz = d > 1e-6 ? dz / d : Math.cos(e.facing);
+      h.x += ux * s.knockback;
+      h.z += uz * s.knockback;
+      const r = Math.hypot(h.x, h.z);
+      if (r > map) {
+        h.x *= map / r;
+        h.z *= map / r;
+      }
+    }
+  }
+
+  /** Each HP threshold the boss has crossed queues one burst of rushers (once each). */
+  private checkSummons(e: SimEnemy): void {
+    const s = this.t.enemies.boss.summon;
+    while (e.summonsFired < s.atHpFrac.length && e.hp <= e.maxHp * s.atHpFrac[e.summonsFired]!) {
+      e.summonsFired++;
+      e.summonsPending += s.count;
+    }
+  }
+
+  /** Summoned rushers rise around the boss (no telegraph), within the enemy cap. */
+  private summon(e: SimEnemy): void {
+    const E = this.t.enemies;
+    const r = e.radius + 1.5;
+    for (let i = 0; i < e.summonsPending; i++) {
+      const a = this.rng.next() * Math.PI * 2;
+      const v = this.rng.range(E.speedVarMin, E.speedVarMax);
+      if (!this.enemies.spawn(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r, e.level, this.t, 'rusher', v))
+        break;
+    }
+    e.summonsPending = 0;
+  }
+
+  /** Enemy bolts fly straight and hit the first standing hero they touch. */
+  private stepEnemyBolts(dt: number): void {
+    const items = this.enemyBolts.items;
+    for (let i = this.enemyBolts.count - 1; i >= 0; i--) {
+      const b = items[i]!;
+      const step = b.speed * dt;
+      b.x += b.dirX * step;
+      b.z += b.dirZ * step;
+      b.travelled += step;
+      let hit = false;
+      for (const h of this.heroList) {
+        if (h.status !== 'standing') continue;
+        const r = h.radius + b.hitRadius;
+        if ((h.x - b.x) ** 2 + (h.z - b.z) ** 2 <= r * r) {
+          this.hitHero(h, b.damage);
+          hit = true;
+          break;
+        }
+      }
+      if (hit || b.travelled >= b.range) this.enemyBolts.release(i);
     }
   }
 
@@ -1182,7 +1335,15 @@ export class World {
 
   private removeDeadEnemies(): void {
     const items = this.enemies.items;
-    for (let i = this.enemies.count - 1; i >= 0; i--) if (items[i]!.hp <= 0) this.enemies.release(i);
+    for (let i = this.enemies.count - 1; i >= 0; i--) {
+      const e = items[i]!;
+      if (e.hp > 0) continue;
+      if (e.kind === 'boss' && !this.bossKilled) {
+        this.bossKilled = true;
+        this.events.push({ type: 'bossKilled' });
+      }
+      this.enemies.release(i);
+    }
   }
 
   private emitStatusChanges(): void {
@@ -1195,14 +1356,21 @@ export class World {
     }
   }
 
-  private readonly spawnOne = (level: number): boolean => {
+  private readonly spawnOne = (level: number, kind: EnemyKind): boolean => {
+    const E = this.t.enemies;
     const a = this.rng.next() * Math.PI * 2;
     const r = this.rng.range(this.t.waves.spawnRadiusMin, this.t.waves.spawnRadiusMax);
-    return this.enemies.spawn(Math.cos(a) * r, Math.sin(a) * r, level, this.t) !== null;
+    const v = this.rng.range(E.speedVarMin, E.speedVarMax);
+    const hpMul = kind === 'boss' ? playerFactor(this.heroes.size, this.t.waves) : 1;
+    const e = this.enemies.spawn(Math.cos(a) * r, Math.sin(a) * r, level, this.t, kind, v, hpMul, true);
+    if (e && kind === 'boss') this.events.push({ type: 'bossSpawned' });
+    return e !== null;
   };
 
   private stepWaves(dt: number): void {
-    const r = this.waves.step(dt, this.enemies.count, this.heroes.size, this.spawnOne);
+    let standing = 0;
+    for (const h of this.heroList) if (h.status === 'standing') standing++;
+    const r = this.waves.step(dt, this.enemies.count, this.heroes.size, standing, this.spawnOne);
     if (r === 'cleared') {
       this.events.push({ type: 'waveCleared', wave: this.waves.wave });
     } else if (r === 'started') this.events.push({ type: 'waveStarted', wave: this.waves.wave });
@@ -1210,8 +1378,11 @@ export class World {
 
   private checkRunEnd(): void {
     if (this.heroList.length === 0) return;
-    for (const h of this.heroList) if (h.status === 'standing') return;
+    // The boss first: a boss kill in the same tick as the wipe is a team win (BRIEF.md 1e).
+    if (!this.bossKilled) for (const h of this.heroList) if (h.status === 'standing') return;
+    this.result = this.bossKilled ? 'won' : 'wiped';
     this.phase = 'ended';
+    this.enemyBolts.clear();
     this.projectiles.clear();
     this.zones.clear();
     this.combos.clear();
@@ -1220,6 +1391,7 @@ export class World {
       type: 'runEnded',
       wave: this.waves.wave,
       durationSec: Math.round((this.nowMs - this.startMs) / 1000),
+      result: this.result,
     });
   }
 }

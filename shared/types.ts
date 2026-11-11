@@ -9,7 +9,19 @@ export const ROOM_CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export type HeroStatus = 'standing' | 'downed' | 'dead';
 export type Phase = 'lobby' | 'running' | 'ended';
-export type WaveState = 'spawning' | 'break';
+/** `done`: past the last wave of a table without a boss (test tunings only). */
+export type WaveState = 'spawning' | 'break' | 'done';
+
+/** Enemy types (stage 1e). `EnemyState.kind` syncs the index into this list. */
+export const ENEMY_KINDS = ['rusher', 'brute', 'ranged', 'boss'] as const;
+export type EnemyKind = (typeof ENEMY_KINDS)[number];
+/**
+ * What an enemy is doing. `telegraph`: marked on the ground, not yet there (stage 1e);
+ * `casting`: a ranged wind-up; `slamming`: the boss's slam wind-up.
+ */
+export type EnemyStateName = 'telegraph' | 'spawning' | 'moving' | 'winding' | 'casting' | 'slamming';
+/** How a run ended (stage 1e): the boss died, or nobody was standing. '' while running. */
+export type RunResult = 'won' | 'wiped';
 
 /** Ability ids an input can carry: nothing, the Q zone, the E utility, or R (use the Crate slot). */
 export const CAST_IDS = ['none', 'q', 'e', 'r'] as const;
@@ -116,6 +128,8 @@ export const SERVER_MSG = {
 export interface RunEndedMessage {
   wave: number;
   durationSec: number;
+  /** Stage 1e. */
+  result: RunResult;
 }
 
 /** Messages shown to a player whose join is refused. */

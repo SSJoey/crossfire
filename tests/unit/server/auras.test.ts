@@ -98,7 +98,7 @@ describe('which auras a hero is under (World)', () => {
 describe('Bulwark in the World', () => {
   it('an Ember next to a Bastion takes 15% less from a minion swing', () => {
     const t = auraTuning();
-    t.minion.damage = 10;
+    t.enemies.rusher.damage = 10;
     const s = new Sim(
       [
         ['e', 'ember'],
@@ -301,7 +301,10 @@ describe('basic attacks carry their leftover time (NOTES.md 2026-11-11)', () => 
 
 describe('no intermission any more (1d.3)', () => {
   it('after wave 3 comes the normal 5 s break and wave 4', () => {
-    const s = new Sim([['a', 'ember']], auraTuning());
+    const t = auraTuning();
+    // Empty waves (stage 1e: the quiet tuning's table is empty, so give it five).
+    t.waves.table = [{}, {}, {}, {}, {}];
+    const s = new Sim([['a', 'ember']], t);
     const seen: WorldEvent[] = [];
     let clearedAt = -1;
     let startedAt = -1;

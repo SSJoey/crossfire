@@ -63,11 +63,11 @@ export function decide(v: BotView, t: Tuning): BotControls {
   out.aimX = me.x;
   out.aimZ = me.z + 1;
 
-  // Nearest enemy that can be hit (rising minions cannot).
+  // Nearest enemy that can be hit (rising enemies and telegraph marks cannot).
   let foe: BotEnemy | null = null;
   let foeD = Infinity;
   for (const e of v.enemies) {
-    if (e.state === 'spawning') continue;
+    if (e.state === 'spawning' || e.state === 'telegraph') continue;
     const d = Math.hypot(e.x - me.x, e.z - me.z);
     if (d < foeD) {
       foeD = d;

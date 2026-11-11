@@ -1,11 +1,14 @@
-import { waveSize } from '@crossfire/shared/rules/scaling';
+import { waveCounts } from '@crossfire/shared/rules/scaling';
 import type { Tuning } from '@crossfire/shared/tuning';
-import type { WaveState } from '@crossfire/shared/types';
+import { ENEMY_KINDS, type EnemyKind, type WaveState } from '@crossfire/shared/types';
 
 /**
- * Endless count-based waves. Wave N spawns waveSize(N, players) minions of level N, one every
- * spawn interval while under the enemy cap. When all are spawned and none are left, a break
- * starts; after it the next wave begins.
+ * The fixed wave table (stage 1e, NOTES.md 2026-11-11). Wave N spawns its row of the table
+ * (× the player factor) at level N, one enemy every spawn interval while under the enemy cap,
+ * in an order shuffled with the run's seeded generator (the boss first). When all are spawned
+ * and none are left, a break starts; after it the next wave begins. After the last wave of a
+ * table without a boss (test tunings) the director is `done`. A wave never starts while no hero
+ * is standing (the run is ending).
  */
 export class WaveDirector {
   wave = 1;
@@ -13,9 +16,14 @@ export class WaveDirector {
   total = 0;
   spawned = 0;
   private spawnTimer = 0;
-  private breakTimer = 0;
+  breakTimer = 0;
+  /** This wave's spawn order (reused between waves). */
+  private readonly queue: EnemyKind[] = [];
 
-  constructor(private readonly t: Tuning) {}
+  constructor(
+    private readonly t: Tuning,
+    private readonly random: () => number,
+  ) {}
 
   start(players: number): void {
     this.begin(1, players);
@@ -24,24 +32,41 @@ export class WaveDirector {
   private begin(wave: number, players: number): void {
     this.wave = wave;
     this.state = 'spawning';
-    this.total = waveSize(wave, players, this.t.waves);
+    const c = waveCounts(wave, players, this.t.waves);
+    const q = this.queue;
+    q.length = 0;
+    for (const k of ENEMY_KINDS) if (k !== 'boss') for (let i = 0; i < c[k]; i++) q.push(k);
+    // Fisher–Yates with the run's generator.
+    for (let i = q.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      const tmp = q[i]!;
+      q[i] = q[j]!;
+      q[j] = tmp;
+    }
+    for (let i = 0; i < c.boss; i++) q.unshift('boss');
+    this.total = q.length;
     this.spawned = 0;
     this.spawnTimer = 0;
   }
 
   /**
-   * Advances the director. `alive` is the number of enemies alive now. Calls `spawn` for each
-   * enemy to create (it returns false if the pool is full). Returns 'cleared', 'started' or null.
+   * Advances the director. `alive` is the number of enemies alive now and `standing` the heroes
+   * still standing. Calls `spawn` for each enemy to create (false if the pool is full).
+   * Returns 'cleared', 'started' or null.
    */
   step(
     dt: number,
     alive: number,
     players: number,
-    spawn: (level: number) => boolean,
+    standing: number,
+    spawn: (level: number, kind: EnemyKind) => boolean,
   ): 'cleared' | 'started' | null {
+    if (this.state === 'done') return null;
     if (this.state === 'break') {
       this.breakTimer -= dt;
       if (this.breakTimer <= 1e-9) {
+        // Nobody standing: the run ends this tick, so no wave starts (BRIEF.md 1e).
+        if (standing === 0) return null;
         this.begin(this.wave + 1, players);
         return 'started';
       }
@@ -50,7 +75,7 @@ export class WaveDirector {
     if (this.spawned < this.total) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 1e-9 && alive < this.t.waves.enemyCap) {
-        if (spawn(this.wave)) {
+        if (spawn(this.wave, this.queue[this.spawned]!)) {
           this.spawned++;
           this.spawnTimer = this.t.waves.spawnIntervalSec;
         }
@@ -58,7 +83,7 @@ export class WaveDirector {
       return null;
     }
     if (alive === 0) {
-      this.state = 'break';
+      this.state = this.wave >= this.t.waves.table.length ? 'done' : 'break';
       this.breakTimer = this.t.waves.breakSec;
       return 'cleared';
     }

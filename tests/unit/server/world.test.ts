@@ -67,7 +67,7 @@ describe('World basics', () => {
   });
 
   it('a bolt kills a level-1 minion in 3 hits', () => {
-    expect(Math.ceil(TUNING.minion.baseHp / TUNING.heroes.ember.bolt.damage)).toBe(3);
+    expect(Math.ceil(TUNING.enemies.rusher.baseHp / TUNING.heroes.ember.bolt.damage)).toBe(3);
   });
 
   it('heroes start around the hold point inside the ring', () => {

@@ -1365,3 +1365,85 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 - **Not from the audit fixes:** the baseline fails the same way.
 - **Since when:** the last 15-minute run passed on 2026-11-02 (1a). Later stages ran 2-minute load tests, where the memory rule reports "n/a", so the failure wasn't seen.
 - **Next (1e plan):** find what grows at minute 10 (e.g. a heap snapshot or `--trace-gc` around it), then either fix it or change the memory rule with JCCJ's OK. 1e already has the client fps check booked.
+
+## 2026-11-11: Stage 1e planning (JCCJ)
+
+- **Three slices, each its own session (plan mode, tests first):**
+  - **1e.1 server:** enemy types, the 10-wave table, the boss, the spawn telegraph timing, the team win, ±10% enemy speeds, the RSS check.
+  - **1e.2 client:** skeleton models, the telegraph and enemy-bolt visuals, the slam ring, the boss bar, the victory screen.
+  - **1e.3 bots:** hero choice on the host page, bots using Q and E, bot runs at 1/4/8 players to tune the table, the client fps check.
+- **The run ends when the boss dies:** a team win, even if escorts are still alive. Wave 10 = the boss plus escorts.
+- **Levels stay:** enemy level = wave number still scales every type (HP +12% per level, the small capped steps).
+- **Ranged = Skeleton Mage** with a slow, dodgeable bolt: a server projectile that hits the first standing hero it touches. It counts as an enemy hit (Bulwark, Steadfast, Stone skin and flak reduce it).
+- **Boss = scaled-up Skeleton Warrior:** a heavy swing, a telegraphed slam, and a burst of rushers summoned at 66% and 33% HP.
+- **Rusher = today's Minion, stats unchanged.**
+- **The brief's test "a wave starting while everyone is spectating":** under the full-death rule nobody spectates a wave, so it is read as: if the last hero goes down in the tick a break ends, the run ends as a wipe and no wave starts. Real spectating comes with 1f.
+- **Starting values (my defaults, approved with the plan), all in `shared/tuning.ts`, tuned in 1e.3:**
+  - Brute (Skeleton Warrior): HP 150, 14 damage per swing every 2.2 s, speed 1.3, radius 0.6, scale 1.25.
+  - Ranged (Skeleton Mage): HP 30; keeps ~9 m away, backs off inside 6 m; casts every 2.4 s with a 0.5 s wind-up; bolt 8 damage, 9 m/s, range 12 m, hit radius 0.4.
+  - Boss: HP 2500 × player factor; swing 25 every 2.4 s; speed 1.4, scale 2.4, radius 1.1; slam every 8 s with a 1.2 s wind-up, 40 damage to every standing hero within 4 m and a 4 m knockback; 6 rushers summoned at 66% and 33% HP (no telegraph, the normal rise, within the enemy cap). Immune to stun, blind, root and knockback; slows, burns, Heat and taunt work.
+  - Wave table (per type at 1 player, × the player factor; the boss never scales): 1: 8 rushers · 2: 10 r, 2 brutes · 3: 10 r, 4 ranged · 4: 12/3/3 · 5: 14/4/4 · 6: 16/5/5 · 7: 18/6/6 · 8: 20/7/7 · 9: 22/8/8 · 10: the boss first, then 12/4/4 escorts. Each wave's order is shuffled with the run's seeded generator.
+  - Telegraph: a new enemy spends 2 s in a `'telegraph'` state (untargetable, no damage, no collision, no movement, counts toward the cap and "alive"), then the existing 0.6 s rise.
+  - Speed variety: 0.9–1.1 per enemy (NOTES.md 2026-11-10), the boss included.
+  - Win: a dead boss is checked before the wipe, so a same-tick boss kill and wipe is a win. The log `end` reason is `won`.
+- **Minimal client changes in 1e.1** (the client must not break): telegraph enemies are hidden and not aim-assist targets; the new types are drawn as Minions at their synced scale; enemy bolts aren't drawn until 1e.2.
+
+## 2026-11-11: Stage 1e.1 build notes (server side)
+
+- **Shared:**
+  - `shared/tuning.ts`: `enemies` (telegraph, speed variety, rusher/brute/ranged/boss) replaces `minion`, and `waves.table` replaces `base`/`growth`.
+  - `shared/types.ts`: `ENEMY_KINDS`, `EnemyStateName` (adds telegraph, casting, slamming), `RunResult`, and the wave state `done`.
+  - `shared/rules/scaling.ts`: `waveCounts()` and `WAVE_COUNT` replace `waveSize()`; `enemyStats(level, kindTuning)` now includes the type's base scale.
+- **Server:**
+  - `waves.ts`: a seeded, shuffled queue per wave (boss first); `done` after the last wave of a table without a boss; no wave starts while nobody stands.
+  - `enemies.ts`: `kind`, `speedVar`, the boss slam and summon fields, and the telegraph.
+  - New `enemyBolts.ts`: a pool of 96.
+  - `world.ts`:
+    - per-type behaviour in `stepEnemies` (melee swing, ranged kite/cast, boss slam/swing/summons);
+    - `hitHero()` for every enemy hit;
+    - `stepEnemyBolts`;
+    - `bossKilled` set in `removeDeadEnemies`, and `checkRunEnd` checks it before the wipe;
+    - `result`, `breakLeftSec`.
+  - Synced: `EnemyState.kind`, `HoldState.result`, `HoldState.enemyBolts`. `RunEndedMessage.result`.
+  - Log: `end` reason `won` and a `boss` line (`spawned`/`killed`).
+  - Test-only `BossHoldRoom` (`hold_boss`, testRooms only).
+  - `QuickHoldRoom` now has ten empty waves.
+- **Small choices made while building (starting values, for 1e.3 tuning):**
+  - ranged walk speed 1.75 (the rusher's);
+  - brute wind-up 0.55 s;
+  - boss wind-up 0.6 s and rise 0.6 s;
+  - summons appear 1.5 m outside the boss's edge;
+  - the boss's first slam is ready 8 s after it spawns.
+- **The load room** now spawns the real mix (rushers, brutes and ranged 3:1:1, all harmless, no boss).
+- **Bot brain:** bots ignore telegraph marks (a test was written first and seen failing).
+- **Client (minimal):**
+  - telegraph enemies are hidden and aren't aim-assist targets;
+  - the rise animation starts when the telegraph ends;
+  - every type is drawn as a Minion at its synced scale;
+  - enemy bolts, the slam and the win aren't shown yet (1e.2).
+- **Tests first:** the new tests (`unit/shared/scaling`, `unit/shared/loadtest`, `unit/server/enemies1e`, `unit/server/run1e`, `integration/run1e`) were seen failing (29 tests, plus one file that couldn't import).
+- **Test expectations corrected after the first run** (my own setups):
+  - the stats test compared against the global tuning instead of the world's;
+  - the integration test didn't allow for Heat chipping the 1 HP boss below 66%, which summons rushers. That's correct behaviour, so the test now only requires the boss and the ranged kind to appear.
+- **Changed tests** (mechanical, none weakened):
+  - `minion` → `enemies.rusher` in `world`, `pickups`, `heroes`, `combos`, `auras`, `edge`, `loadtest` and `scaling`;
+  - `waves.base/growth = 0` → `waves.table = []` in `sim1d`, `heroes`, `combos` and `prediction-parity`;
+  - the edge tests got equivalent tables;
+  - the 1d.3 "no intermission" unit test now gets five empty waves;
+  - `Sim.foe()` takes a kind.
+- **Checks:**
+  - 841 tests pass; lint, Prettier and typecheck are clean; 17 Playwright tests pass.
+  - Smoke run: lobby → running → ended after 18.0 s.
+  - Load test, 2 min: PASS, 1.2 ms tick, 41.4 kB/s per client.
+- **First look at run length** (headless World, Ember bots with the 1a brain, no Q/E, no dodging, seed 1):
+  - 1 bot wiped at wave 7 (4.7 min);
+  - 4 bots wiped at wave 8 (5.3 min);
+  - 8 bots won in 9.8 min.
+  - Tuning toward the ~15-minute run is for 1e.3, once bots use their kits.
+- **The RSS jump (open item from 2026-11-11), explained:**
+  - A 15-minute load test, against a server run with `--trace-gc`, passed (memory included).
+  - After every full GC the live heap stayed at 70.0–70.1 MB for the whole run: no leak.
+  - At minute 5.7, V8's committed heap grew once, from 97 to 113 MB. That matches the RSS step (192 → 206 MB, flat after).
+  - So the step is V8 reserving more heap once, not the game's data growing.
+  - Not explained: the heap in this run sat at ~80 MB against ~27 MB in earlier runs.
+  - **Proposal for JCCJ:** judge memory on the live heap after GC (or on the heap only) instead of RSS, or allow one RSS step. The rule stays unchanged until JCCJ decides.

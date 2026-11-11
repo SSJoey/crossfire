@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enemyStats, playerFactor, waveSize } from '@crossfire/shared/rules/scaling';
+import { enemyStats, playerFactor, WAVE_COUNT, waveCounts } from '@crossfire/shared/rules/scaling';
 import { TUNING } from '@crossfire/shared/tuning';
 
 describe('wave scaling', () => {
@@ -14,29 +14,59 @@ describe('wave scaling', () => {
     expect(playerFactor(-3)).toBe(1);
     expect(playerFactor(20)).toBe(4.5);
   });
+});
 
-  it.each([
-    [1, 1, 6],
-    [5, 1, 18],
-    [10, 1, 33],
-    [1, 4, 15],
-    [5, 4, 45],
-    [10, 4, 83],
-    [1, 8, 27],
-    [5, 8, 81],
-    [10, 8, 149],
-  ])('wave %i with %i players spawns %i minions', (wave, players, expected) => {
-    expect(waveSize(wave, players)).toBe(expected);
+/** The 10-wave table at 1 player (NOTES.md 2026-11-11): [rusher, brute, ranged, boss]. */
+const TABLE: [number, number, number, number][] = [
+  [8, 0, 0, 0],
+  [10, 2, 0, 0],
+  [10, 0, 4, 0],
+  [12, 3, 3, 0],
+  [14, 4, 4, 0],
+  [16, 5, 5, 0],
+  [18, 6, 6, 0],
+  [20, 7, 7, 0],
+  [22, 8, 8, 0],
+  [12, 4, 4, 1],
+];
+
+describe('the 10-wave table (stage 1e)', () => {
+  it('exactly 10 waves; the boss only on wave 10', () => {
+    expect(WAVE_COUNT).toBe(10);
+    expect(TUNING.waves.table).toHaveLength(10);
+    for (let w = 1; w <= 9; w++) expect(waveCounts(w, 1).boss).toBe(0);
+    expect(waveCounts(10, 1).boss).toBe(1);
   });
 
-  it('grows monotonically with wave and with players', () => {
-    for (let w = 1; w < 50; w++) expect(waveSize(w + 1, 4)).toBeGreaterThan(waveSize(w, 4));
-    for (let p = 1; p < 8; p++) expect(waveSize(3, p + 1)).toBeGreaterThan(waveSize(3, p));
+  it.each(TABLE.map((row, i) => [i + 1, row] as const))('wave %i at 1 player', (wave, row) => {
+    expect(waveCounts(wave, 1)).toEqual({ rusher: row[0], brute: row[1], ranged: row[2], boss: row[3] });
+  });
+
+  it('4 and 8 players scale every type by the player factor (rounded up); the boss stays 1', () => {
+    for (const players of [4, 8]) {
+      const f = playerFactor(players);
+      for (let w = 1; w <= 10; w++) {
+        const c = waveCounts(w, players);
+        const row = TABLE[w - 1]!;
+        expect(c.rusher).toBe(Math.ceil(row[0] * f));
+        expect(c.brute).toBe(Math.ceil(row[1] * f));
+        expect(c.ranged).toBe(Math.ceil(row[2] * f));
+        expect(c.boss).toBe(row[3]);
+      }
+    }
+    expect(waveCounts(5, 4)).toEqual({ rusher: 35, brute: 10, ranged: 10, boss: 0 });
+    expect(waveCounts(10, 8)).toEqual({ rusher: 54, brute: 18, ranged: 18, boss: 1 });
+  });
+
+  it('there is no wave 11 (or 0): no enemies', () => {
+    const none = { rusher: 0, brute: 0, ranged: 0, boss: 0 };
+    expect(waveCounts(11, 4)).toEqual(none);
+    expect(waveCounts(0, 4)).toEqual(none);
   });
 });
 
 describe('enemy level', () => {
-  const m = TUNING.minion;
+  const m = TUNING.enemies.rusher;
 
   it('level 1 is the base minion', () => {
     const s = enemyStats(1);
@@ -64,5 +94,56 @@ describe('enemy level', () => {
 
   it('treats levels below 1 as 1', () => {
     expect(enemyStats(0)).toEqual(enemyStats(1));
+  });
+});
+
+describe('enemy types (stage 1e)', () => {
+  const E = TUNING.enemies;
+
+  it('starting values (NOTES.md 2026-11-11); the rusher is the old minion, unchanged', () => {
+    expect(E.rusher).toMatchObject({
+      baseHp: 42,
+      damage: 6,
+      speed: 1.75,
+      radius: 0.45,
+      scale: 1,
+      swingIntervalSec: 1.6,
+    });
+    expect(E.brute).toMatchObject({
+      baseHp: 150,
+      damage: 14,
+      speed: 1.3,
+      radius: 0.6,
+      scale: 1.25,
+      swingIntervalSec: 2.2,
+    });
+    expect(E.ranged).toMatchObject({ baseHp: 30, damage: 8, swingIntervalSec: 2.4, swingWindupSec: 0.5 });
+    expect(E.ranged).toMatchObject({
+      keepDist: 9,
+      backOffDist: 6,
+      boltSpeed: 9,
+      boltRange: 12,
+      boltHitRadius: 0.4,
+    });
+    expect(E.boss).toMatchObject({
+      baseHp: 2500,
+      damage: 25,
+      swingIntervalSec: 2.4,
+      speed: 1.4,
+      scale: 2.4,
+      radius: 1.1,
+    });
+    expect(E.boss.slam).toEqual({ everySec: 8, windupSec: 1.2, radius: 4, damage: 40, knockback: 4 });
+    expect(E.boss.summon).toEqual({ atHpFrac: [0.66, 0.33], count: 6 });
+    expect(E.telegraphSec).toBe(2);
+    expect([E.speedVarMin, E.speedVarMax]).toEqual([0.9, 1.1]);
+  });
+
+  it('each type levels like the rusher, from its own base; size includes its base scale', () => {
+    const b1 = enemyStats(1, E.brute);
+    expect(b1).toEqual({ maxHp: 150, damage: 14, speed: 1.3, scale: 1.25 });
+    const b5 = enemyStats(5, E.brute);
+    expect(b5.maxHp).toBeCloseTo(150 * (1 + E.brute.levelHpStep * 4), 9);
+    expect(b5.scale).toBeCloseTo(1.25 * Math.min(1 + E.brute.levelScaleStep * 4, E.brute.levelScaleCap), 9);
   });
 });

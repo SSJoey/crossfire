@@ -49,7 +49,9 @@ export interface HeroView {
   auras: number;
 }
 
-export type EnemyStateName = 'spawning' | 'moving' | 'winding';
+/** Synced enemy states (stage 1e adds telegraph, casting and slamming). */
+export type { EnemyStateName } from '@crossfire/shared/types';
+import type { EnemyStateName } from '@crossfire/shared/types';
 
 export interface EnemyView {
   x: number;

@@ -1,6 +1,6 @@
 import type { HeroId } from '@crossfire/shared/heroes';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import type { InputMessage } from '@crossfire/shared/types';
+import type { EnemyKind, InputMessage } from '@crossfire/shared/types';
 import type { SimEnemy } from '../../../server/src/sim/enemies';
 import { World } from '../../../server/src/sim/world';
 import { auraOff } from '../helpers';
@@ -11,9 +11,8 @@ export const DT = 1 / TUNING.tickHz;
 /** No waves, harmless minions, no ring drain or regen, no random crates, no auras (1d tests). */
 export function quietTuning(): Tuning {
   const t = structuredClone(TUNING);
-  t.waves.base = 0;
-  t.waves.growth = 0;
-  t.minion.damage = 0;
+  t.waves.table = [];
+  t.enemies.rusher.damage = 0;
   t.ring.regenPerSec = 0;
   t.ring.drainPerSec = 0;
   t.pickups.firstCrateSec = 1e9;
@@ -94,9 +93,9 @@ export class Sim {
     return e;
   }
 
-  /** A risen, motionless minion at (x, z). */
-  foe(x: number, z: number, hp = 10_000): SimEnemy {
-    const e = this.w.enemies.spawn(x, z, 1, this.w.t)!;
+  /** A risen, motionless enemy at (x, z) (a rusher unless `kind` says otherwise). */
+  foe(x: number, z: number, hp = 10_000, kind: EnemyKind = 'rusher'): SimEnemy {
+    const e = this.w.enemies.spawn(x, z, 1, this.w.t, kind)!;
     e.state = 'moving';
     e.timer = 0;
     e.targetable = true;

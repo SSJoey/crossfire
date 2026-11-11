@@ -16,9 +16,8 @@ const CZ = 8;
 /** No waves, harmless minions and no auras (1d.3), so each test controls every enemy. */
 function quietTuning(): Tuning {
   const t = structuredClone(TUNING);
-  t.waves.base = 0;
-  t.waves.growth = 0;
-  t.minion.damage = 0;
+  t.waves.table = [];
+  t.enemies.rusher.damage = 0;
   t.ring.regenPerSec = 0;
   t.ring.drainPerSec = 0;
   return auraOff(t);
@@ -188,7 +187,7 @@ describe('all six pairs fire with the right shape', () => {
 describe('combo effects', () => {
   it('Steam burst blinds: no walking, no swings, and a wind-up is cancelled', () => {
     const t = quietTuning();
-    t.minion.damage = 6;
+    t.enemies.rusher.damage = 6;
     const s = new Sim(
       [
         ['a', 'ember'],
@@ -207,7 +206,7 @@ describe('combo effects', () => {
     const swinger = s.foe(CX + 1, CZ); // 1 m from c: in reach, and inside the line
     swinger.state = 'winding';
     swinger.timer = 0.3;
-    swinger.swingCd = TUNING.minion.swingIntervalSec;
+    swinger.swingCd = TUNING.enemies.rusher.swingIntervalSec;
     s.fuse();
     expect(s.combo().kind).toBe('steam');
     const w0 = { x: walker.x, z: walker.z };
@@ -220,7 +219,7 @@ describe('combo effects', () => {
 
   it('Mud roots: no walking, but swings still land', () => {
     const t = quietTuning();
-    t.minion.damage = 6;
+    t.enemies.rusher.damage = 6;
     const s = new Sim(
       [
         ['a', 'bastion'],
