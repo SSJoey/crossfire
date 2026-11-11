@@ -1604,3 +1604,9 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
   - 4 bots: won after 14.1 min (sim: 4 bots win 20–30% of runs, in ~13.5 min).
   - 8 bots: won after 14.7 min (sim: 14.0–14.5 min).
   - Server tick p95 0.3–0.95 ms, max 18.6 ms. Consistent with the sim.
+
+## 2026-11-12 — Stage 1e closed with the client fps check still open (JCCJ)
+
+- **Decision:** move on to stage 1f; the client fps check stays open and is run later by JCCJ (steps in the 1e.3 notes above).
+- **Deviation from BRIEF.md** ("Performance budget" and the 1a acceptance): the by-hand client fps check hasn't been done since it was deferred on 2026-11-09. Client fps reports from playtests keep flowing into the match logs meanwhile.
+- **Every test passes** and lint is clean, so the brief's "never start a stage on a failing test" rule is met.
