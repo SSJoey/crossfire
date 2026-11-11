@@ -1447,3 +1447,15 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
   - So the step is V8 reserving more heap once, not the game's data growing.
   - Not explained: the heap in this run sat at ~80 MB against ~27 MB in earlier runs.
   - **Proposal for JCCJ:** judge memory on the live heap after GC (or on the heap only) instead of RSS, or allow one RSS step. The rule stays unchanged until JCCJ decides.
+
+## 2026-11-11 — First playtest of 1e.1 (JCCJ, match log AFTP)
+- Solo Ember: wiped on wave 9 after 573 s of play (pause time excluded), 194 kills.
+  - Wave clear times: 21, 30, ~55, 46, 60, 57, 86 and 85 s; wave 9 ended with the down after 91 s.
+- Performance:
+  - tick p95 ≤ 1.6 ms; the client held 60 fps on High;
+  - bandwidth peaked at 13.8 kB/s with 37 enemies;
+  - heap 21–30 MB.
+- **JCCJ's main feedback:** "the enemies all looked the same, just in different sizes."
+  - This is expected in 1e.1, because every kind is drawn with the Minion model at its scale.
+  - It makes the skeleton models (Warrior = brute, Mage = ranged, scaled-up Warrior = boss) the first priority of 1e.2.
+  - Telling the kinds apart at a glance is part of that slice's acceptance check.
