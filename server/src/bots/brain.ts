@@ -1,5 +1,6 @@
+import { HEROES, type HeroId } from '@crossfire/shared/heroes';
 import type { Tuning } from '@crossfire/shared/tuning';
-import type { HeroStatus } from '@crossfire/shared/types';
+import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
 
 /** What a bot sees of a hero (from the synced state). */
 export interface BotUnit {
@@ -7,6 +8,12 @@ export interface BotUnit {
   x: number;
   z: number;
   status: HeroStatus;
+  /** Stage 1e.3: the hero, its HP and its Q/E cooldowns left (s). */
+  hero: HeroId;
+  hp: number;
+  maxHp: number;
+  qCd: number;
+  eCd: number;
 }
 
 /** What a bot sees of an enemy. */
@@ -14,6 +21,7 @@ export interface BotEnemy {
   x: number;
   z: number;
   state: string;
+  kind: EnemyKind;
 }
 
 export interface BotView {
@@ -24,6 +32,8 @@ export interface BotView {
   timeSec: number;
   /** Per-bot number so bots drift to different spots. */
   seed: number;
+  /** The last controls' `chasing` (the caller keeps it; the brain itself stays pure). */
+  chasing: boolean;
 }
 
 export interface BotControls {
@@ -33,6 +43,10 @@ export interface BotControls {
   aimZ: number;
   attack: boolean;
   revive: boolean;
+  /** Stage 1e.3: a one-shot Q or E this tick. */
+  cast: 'q' | 'e' | 'none';
+  /** A melee bot is chasing a ranged skeleton out of the ring (pass back in `BotView.chasing`). */
+  chasing: boolean;
 }
 
 /** Bot behaviour constants. They shape test traffic, not the game, so they live here. */
@@ -50,24 +64,151 @@ const BOT = {
   /** Walk until this share of the revive radius, hold F within the larger share. */
   reviveStand: 0.6,
   reviveHold: 0.8,
+  // Stage 1e.3: kit use.
+  /** Melee bots chase no further than this share of the ring radius. */
+  meleeLeash: 0.85,
+  /**
+   * Melee bots chase a ranged skeleton up to `chaseOut` m past the ring: starting above
+   * `chaseStartHp` of their HP and going on until `chaseStopHp` (so the edge drain and the ring
+   * regen don't hold them at one HP share, on and off every tick).
+   */
+  chaseStartHp: 0.6,
+  chaseStopHp: 0.3,
+  chaseOut: 8,
+  /** Melee bots stop this share of their reach short of the enemy. */
+  meleeStand: 0.7,
+  /** Enemies a Q, Stone skin or Gust dash needs (the boss counts as `bossWeight`). */
+  packSize: 3,
+  bossWeight: 3,
+  /** Ember: Flame step home below this HP share with an enemy within `personalSpace`. */
+  emberStepHp: 0.5,
+  /** Tide: Mending wave when it or a standing ally in reach is below this HP share. */
+  tideHealHp: 0.6,
+  /** Extra metres kept from a winding-up boss slam. */
+  slamMargin: 1,
 };
 
+/** An enemy a bot can hit (rising enemies and telegraph marks cannot be hit). */
+function hittable(e: BotEnemy): boolean {
+  return e.state !== 'spawning' && e.state !== 'telegraph';
+}
+
+/** How much an enemy counts toward a pack. */
+function weight(e: BotEnemy): number {
+  return e.kind === 'boss' ? BOT.bossWeight : 1;
+}
+
+/** Weighted count of hittable enemies within `r` of (x, z). */
+function packAt(v: BotView, x: number, z: number, r: number): number {
+  let n = 0;
+  for (const e of v.enemies) if (hittable(e) && Math.hypot(e.x - x, e.z - z) <= r) n += weight(e);
+  return n;
+}
+
+/** The hittable enemy within `range` of the bot with the biggest pack around it (radius `r`). */
+function bestPack(v: BotView, me: BotUnit, range: number, r: number): { e: BotEnemy; n: number } | null {
+  let best: BotEnemy | null = null;
+  let bestN = 0;
+  for (const e of v.enemies) {
+    if (!hittable(e) || Math.hypot(e.x - me.x, e.z - me.z) > range) continue;
+    const n = packAt(v, e.x, e.z, r);
+    if (n > bestN) {
+      bestN = n;
+      best = e;
+    }
+  }
+  return best ? { e: best, n: bestN } : null;
+}
+
+/** Basic attack range of a hero: bolt range, or melee reach plus the swing's slack. */
+function attackRange(hero: HeroId, t: Tuning): number {
+  const k = t.heroes[hero];
+  return 'bolt' in k ? k.bolt.range : k.melee.reach + t.melee.extraReach;
+}
+
+/** Picks a Q or E (with its aim) for this tick, or null. Survival first, then Q, then the rest. */
+function chooseCast(
+  v: BotView,
+  me: BotUnit,
+  foe: BotEnemy | null,
+  foeD: number,
+  t: Tuning,
+): { cast: 'q' | 'e'; x: number; z: number } | null {
+  const eReady = me.eCd <= 0;
+  const share = me.maxHp > 0 ? me.hp / me.maxHp : 1;
+  if (eReady && me.hero === 'ember' && foe && foeD < BOT.personalSpace && share < BOT.emberStepHp) {
+    // Home: toward the centre, or straight away from the enemy when already there.
+    const r = Math.hypot(me.x, me.z);
+    if (r > 1) return { cast: 'e', x: 0, z: 0 };
+    return { cast: 'e', x: me.x + (me.x - foe.x) * 3, z: me.z + (me.z - foe.z) * 3 };
+  }
+  if (eReady && me.hero === 'tide') {
+    const reach = t.heroes.tide.utility.radius;
+    for (const h of v.heroes) {
+      if (h.status !== 'standing' || h.maxHp <= 0) continue;
+      if (h.id !== me.id && Math.hypot(h.x - me.x, h.z - me.z) > reach) continue;
+      if (h.hp / h.maxHp < BOT.tideHealHp) return { cast: 'e', x: me.x, z: me.z + 1 };
+    }
+  }
+  if (me.qCd <= 0) {
+    const p = bestPack(v, me, t.zones.castRange, t.zones.radius);
+    if (p && p.n >= BOT.packSize) return { cast: 'q', x: p.e.x, z: p.e.z };
+  }
+  if (eReady && me.hero === 'bastion') {
+    const k = t.heroes.bastion;
+    const bossReach = k.melee.reach + t.melee.extraReach + t.enemies.boss.radius;
+    let n = 0;
+    for (const e of v.enemies) {
+      if (!hittable(e)) continue;
+      const d = Math.hypot(e.x - me.x, e.z - me.z);
+      if (e.kind === 'boss' && d <= bossReach) return { cast: 'e', x: e.x, z: e.z };
+      if (d <= k.utility.tauntRadius) n += weight(e);
+    }
+    if (n >= BOT.packSize) return { cast: 'e', x: foe?.x ?? me.x, z: foe?.z ?? me.z + 1 };
+  }
+  if (eReady && me.hero === 'gale') {
+    const k = t.heroes.gale.utility;
+    const p = bestPack(v, me, k.distance, t.zones.radius);
+    if (p && p.n >= BOT.packSize) {
+      const d = Math.hypot(p.e.x - me.x, p.e.z - me.z);
+      if (d > 1e-6) {
+        const ex = me.x + ((p.e.x - me.x) / d) * k.distance;
+        const ez = me.z + ((p.e.z - me.z) / d) * k.distance;
+        if (Math.hypot(ex, ez) < t.ring.radius) return { cast: 'e', x: p.e.x, z: p.e.z };
+      }
+    }
+  }
+  return null;
+}
+
 /**
- * A simple teammate: revive the nearest body near the ring, otherwise stay inside the ring,
- * shoot the nearest enemy in range and back off when crowded. Pure: same view, same controls.
+ * A simple teammate: step out of a boss slam, revive the nearest body near the ring, otherwise
+ * stay inside the ring and fight with the hero's kit: ranged heroes shoot and back off when
+ * crowded, melee heroes walk up and swing; Q on packs, E by hero (stage 1e.3). Pure: same view,
+ * same controls.
  */
 export function decide(v: BotView, t: Tuning): BotControls {
-  const out: BotControls = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, attack: false, revive: false };
+  const out: BotControls = {
+    moveX: 0,
+    moveZ: 0,
+    aimX: 0,
+    aimZ: 1,
+    attack: false,
+    revive: false,
+    cast: 'none',
+    chasing: false,
+  };
   const me = v.heroes.find((h) => h.id === v.meId);
   if (!me) return out;
   out.aimX = me.x;
   out.aimZ = me.z + 1;
+  const melee = HEROES[me.hero].style === 'melee';
 
-  // Nearest enemy that can be hit (rising enemies and telegraph marks cannot).
+  // Nearest enemy that can be hit.
   let foe: BotEnemy | null = null;
   let foeD = Infinity;
   for (const e of v.enemies) {
-    if (e.state === 'spawning' || e.state === 'telegraph') continue;
+    if (!hittable(e)) continue;
     const d = Math.hypot(e.x - me.x, e.z - me.z);
     if (d < foeD) {
       foeD = d;
@@ -77,7 +218,26 @@ export function decide(v: BotView, t: Tuning): BotControls {
   if (foe) {
     out.aimX = foe.x;
     out.aimZ = foe.z;
-    out.attack = foeD <= t.heroes.ember.bolt.range;
+    out.attack = foeD <= attackRange(me.hero, t);
+  }
+  if (me.status !== 'standing') return out;
+
+  const cast = chooseCast(v, me, foe, foeD, t);
+  if (cast) {
+    out.cast = cast.cast;
+    out.aimX = cast.x;
+    out.aimZ = cast.z;
+  }
+
+  // A winding-up boss slam: walk straight out of it, nothing else.
+  const slamR = t.enemies.boss.slam.radius + BOT.slamMargin;
+  for (const e of v.enemies) {
+    if (e.kind !== 'boss' || e.state !== 'slamming') continue;
+    const d = Math.hypot(me.x - e.x, me.z - e.z);
+    if (d > slamR) continue;
+    out.moveX = d > 1e-6 ? (me.x - e.x) / d : 1;
+    out.moveZ = d > 1e-6 ? (me.z - e.z) / d : 0;
+    return out;
   }
 
   // Nearest downed or dead teammate close enough to the ring.
@@ -93,6 +253,32 @@ export function decide(v: BotView, t: Tuning): BotControls {
     }
   }
 
+  // Melee: the nearest enemy reachable from inside the leash; else, while healthy, a ranged
+  // skeleton up to `chaseOut` past the ring. With neither, fall back like a ranged bot: ranged
+  // skeletons keep their distance from the nearest hero, so they follow it into the ring.
+  let chase: { tgt: BotEnemy; tgtD: number; leash: number; reach: number } | null = null;
+  if (melee && foe) {
+    const reach = t.heroes[me.hero as 'bastion' | 'gale'].melee.reach;
+    const leash = t.ring.radius * BOT.meleeLeash;
+    let tgt: BotEnemy | null = null;
+    let tgtD = Infinity;
+    for (const e of v.enemies) {
+      if (!hittable(e) || Math.hypot(e.x, e.z) > leash + reach) continue;
+      const d = Math.hypot(e.x - me.x, e.z - me.z);
+      if (d < tgtD) {
+        tgtD = d;
+        tgt = e;
+      }
+    }
+    const gate = v.chasing ? BOT.chaseStopHp : BOT.chaseStartHp;
+    const healthy = me.maxHp > 0 && me.hp / me.maxHp > gate;
+    if (tgt) chase = { tgt, tgtD, leash, reach };
+    else if (foe.kind === 'ranged' && healthy && Math.hypot(foe.x, foe.z) <= t.ring.radius + BOT.chaseOut) {
+      chase = { tgt: foe, tgtD: foeD, leash: t.ring.radius + BOT.chaseOut, reach };
+      out.chasing = true;
+    }
+  }
+
   let mx = 0;
   let mz = 0;
   const r = Math.hypot(me.x, me.z);
@@ -102,6 +288,32 @@ export function decide(v: BotView, t: Tuning): BotControls {
       mz = (body.z - me.z) / bodyD;
     }
     out.revive = bodyD <= t.revive.radius * BOT.reviveHold;
+  } else if (chase) {
+    // Walk to a spot just inside reach of the target, never past the leash.
+    const { tgt, tgtD, leash, reach } = chase;
+    if (!cast) {
+      out.aimX = tgt.x;
+      out.aimZ = tgt.z;
+    }
+    const stand = reach * BOT.meleeStand;
+    let gx = tgt.x;
+    let gz = tgt.z;
+    if (tgtD > 1e-6) {
+      gx = tgt.x - ((tgt.x - me.x) / tgtD) * stand;
+      gz = tgt.z - ((tgt.z - me.z) / tgtD) * stand;
+    }
+    const gr = Math.hypot(gx, gz);
+    if (gr > leash) {
+      gx *= leash / gr;
+      gz *= leash / gr;
+    }
+    const dx = gx - me.x;
+    const dz = gz - me.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0.2) {
+      mx = dx / d;
+      mz = dz / d;
+    }
   } else if (r > t.ring.radius * BOT.homeShare) {
     mx = -me.x / r;
     mz = -me.z / r;

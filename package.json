@@ -25,6 +25,7 @@
     "test:e2e": "playwright test",
     "bots": "tsx tools/bots/run.ts",
     "load-test": "tsx tools/load-test.ts",
+    "sim": "tsx tools/sim/run.ts",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down"
   },

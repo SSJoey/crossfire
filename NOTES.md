@@ -1540,3 +1540,67 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 - JCCJ: "looks good". The 1e.2 visuals are accepted.
 - **Booked for later tuning:** damage, health and armour for heroes and bots, alongside the 1e.3 bot runs.
 - **Open for that session:** heroes have no armour stat today; damage reduction comes from Bulwark, Steadfast, Stone skin and flak. Whether "armour" means a new stat or tuning those is to be settled when that tuning starts.
+
+## 2026-11-11 — Slice 1e.3 planning (bots; answers from JCCJ)
+
+- **Scope:** bot hero choice on the host page, bots using Q and E, a headless run tool, run-length tuning at 1/4/8 players, the client fps check (by hand).
+- **JCCJ's answers:**
+  1. **Run-length targets** (5 seeds each, mixed heroes; bots use no crates and dodge only the slam): 1 bot usually wipes at waves 6–8; 4 bots reach waves 9–10 and sometimes win; 8 bots win most runs, a win lasting about 13–17 min. Real players should then do better than bots.
+  2. **Armour:** no new stat. Tune hero HP, enemy damage and the existing reductions (Bulwark, Steadfast, Stone skin, flak).
+  3. **Bot runs:** a committed headless tool (`npm run sim`) that runs the real `World` at full speed with the bot brain, plus one real-server run per size to confirm.
+  4. **Slam knockback** stays 4 m unless the runs show heroes dying to the edge drain after slams.
+- **My defaults (approved with the plan):**
+  - `addBot` takes `{ hero: HeroId | 'random' }`; a new host-only, lobby-only `botHero` `{ sessionId, hero }` changes a bot's hero. Random is resolved on the server when the bot is added (`crypto.randomInt`).
+  - Bot kit use: Q on the densest cluster of ≥ 3 hittable enemies within cast range (the boss counts as 3). E: Ember steps toward the centre when hurt and crowded; Bastion uses Stone skin when crowded or next to the boss; Tide heals when self or an ally nearby is below 60%; Gale dashes into a cluster only if the end point stays in the ring. Melee bots walk up to enemies but stay within 0.85 × the ring radius. Bots step out of a boss slam.
+  - Bot-behaviour numbers stay in the brain's `BOT` constants (they shape bots, not the game).
+  - A regression test pins one seed at 1 and 8 bots inside its target band.
+- **No new libraries** in this slice, so no version checks are needed.
+- **Spawn rate scales with players (JCCJ, 2026-11-11, during the 1e.3 tuning):** "enemies arrive faster + number of heroes affects number of enemies".
+  - **Why it came up:** all team sizes shared one spawn rate (one enemy per `spawnIntervalSec`). In the sweeps, at about the same enemy load per hero, 4 bots wiped at wave 7–8 in every run while 8 bots won every run. Raising counts only made big-team waves longer, not harder.
+  - **Rule:** the gap between spawns is `spawnIntervalSec / playerFactor(players)`. The counts keep their × player factor, so each wave takes about the same time at every team size.
+  - **Deviation from the 1e.1 rule** (a fixed spawn interval); a scaling rule the brief leaves to 1e ("scaling tuned for 1 to 8 players").
+- **Run length: 30 s breaks (JCCJ, 2026-11-11).** With the new spawn rule bot wins lasted ~9–12 min. The only tuning-only set that met all three targets used breaks of 30 s instead of 5 s; JCCJ chose it. Crates still drop during breaks.
+
+## 2026-11-12 — Slice 1e.3 build notes (bots, tuning)
+
+- **Bot hero choice:**
+  - `MSG.addBot` now takes `{ hero: HeroId | 'random' }` (`sanitizeAddBot`); a missing or bad hero is refused and counted. `random` → `pickBotHero(choice, crypto.randomInt)` on the server.
+  - The bot ticket carries the hero; `onAuth`/`onJoin` set `PlayerState.hero` from it.
+  - New host-only, lobby-only `MSG.botHero { sessionId, hero }` (`sanitizeBotHero`; target must be a bot; `random` not allowed here).
+  - Host page: a hero select (Random first) beside Add bot; each bot row in the lobby gets its own hero select. Rows are redrawn from the server's state.
+  - `npm run bots -- --heroes ember,gale` (default: the four in turn); these bots pick in the lobby like players.
+- **Bot brain** (`server/src/bots/brain.ts`, still pure):
+  - The view now has each hero's id, HP and Q/E cooldowns, and each enemy's kind; the controls have `cast`.
+  - Q on the densest pack of ≥ 3 hittable enemies within cast range (boss = 3). E per hero as planned. Survival E (Ember step, Tide heal) before Q, Q before Bastion/Gale E.
+  - Melee bots walk up and swing; ranged bots shoot at their own range (Tide 14.4 m).
+  - Bots walk straight out of a winding-up boss slam.
+  - **Found in the first sim runs: stalls.** A ranged skeleton keeps ~9 m from the nearest hero and backs off, so it could stand outside the ring while a melee bot waited at its leash, with ring regen out-healing the bolts. Fixes, each with a test first:
+    - melee bots go for the nearest enemy they can reach inside the leash (0.85 × ring radius);
+    - with none, they fall back toward the centre, so ranged skeletons follow them into the ring;
+    - they chase a ranged skeleton up to 8 m past the ring, starting above 60% HP and going on down to 30% (hysteresis: a single HP gate settled right at the gate, on and off every tick). The caller passes `chasing` back in, so the brain stays pure.
+  - **For JCCJ's playtest:** a solo melee hero can meet the same thing (archers hovering outside the ring); a person will just chase them. Worth watching.
+- **Headless run tool:** `npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|…] [--max 30] [--json]`. `tools/sim/runner.ts` steps the real `World` at 20 Hz as fast as the CPU allows with the same brain; `tools/sim/summary.ts` has `teamFor` and `judge` (the targets). A 5-seed batch at 1/4/8 takes ~10 s. Exit code 1 when a target fails.
+- **Spawn rate rule** (JCCJ's decision above): `spawnInterval(players) = spawnIntervalSec / playerFactor`. The director's timer now accumulates (`+=`), so several enemies can spawn in one tick and an interval between one and two ticks isn't rounded up to two; it doesn't bank spawns while at the enemy cap.
+- **Tuning** (`shared/tuning.ts`; sweeps run with a scratch script, not committed):
+  - `waves.perExtraPlayer` 0.5 → 1.0;
+  - `waves.table`: the 1e.1 counts × 1.2, rounded; then waves 9 and 10 to 30/12/12 and 16/6/6 + boss (4 bots won too often, 70%, and lost only at waves 9–10);
+  - `waves.breakSec` 5 → 30;
+  - `enemies.boss.baseHp` 2500 → 3500 (adds length at 4 and 8; didn't change 4-bot wins).
+  - Unchanged: hero HP/damage and the damage reductions (the "armour" question: not needed for the targets), enemy HP/damage, `spawnIntervalSec` 0.3, the enemy cap, slam knockback 4 m (0 slam-drain downs in 60 runs; bots do step out of slams, people may not).
+  - Rejected on the way (sweep numbers): higher enemy damage/HP alone (teams never got hit; pressure was spawn-bound); counts ×1.5–2 (4 bots wiped every run while 8 bots still won every run: the 120 cap limits 8-player pressure); per-player enemy HP (would have been a new rule; not needed).
+- **Results, `npm run sim -- --seeds 20`:**
+  - 1 bot: median wave 7 (waves 5–9), 0/20 wins. PASS.
+  - 4 bots: median wave 9, 4/20 wins (12/40 = 30% over 40 seeds), wins 13.2–13.7 min. PASS.
+  - 8 bots: 20/20 wins, 14.0–14.5 min. PASS.
+  - Default 5-seed batch: PASS at all three.
+- **Tests first** (seen failing before code): validation (addBot/botHero payloads), tickets + `pickBotHero`, `integration/hostbots` (4 new), `e2e/hostbots`, `unit/tools/brain` (kit, melee, slam; then the chase tests), `unit/tools/sim`, `unit/shared/scaling` + `unit/server/spawnrate` (spawn rule).
+  - `regression/runlength.test.ts`: the default 5-seed batch must pass `judge` at 1/4/8 (~10 s, in the default suite). Checked: it fails on the old tuning (4 and 8 bots won in 7.0 and 6.4 min).
+- **Test expectations corrected** (my own setups): `it.each` spread array cases (`['gale']`, `[]`), now wrapped; the "interval under a tick" spawn test assumed 0.3/4.5 < 0.05 s (it's 0.067), now uses explicit intervals; the regression test first pinned seed 1 alone, which is in the solo tail, now uses the 5-seed batch.
+- **Changed tests (mechanical):** `addBot` sends `{ hero: 'ember' }` (16 places in `hostbots`, plus `tools/host-bot-check.ts`); `consume()` returns `{ name, hero }`; brain test helpers fill the new fields (Ember, full HP, cooldowns ready); the scaling literals (player factor 4/8, the table, `waveCounts` examples, boss HP 3500).
+- **Checks:** 943 tests pass; lint, Prettier and typecheck clean; 19 Playwright tests pass. Load test, 2 min: PASS (tick p95 1.5 ms with bots now casting Q/E, 41.3 kB/s per client).
+- **Client fps check deferred again (JCCJ, 2026-11-12):** JCCJ runs it later on the reference laptop. Steps given in the session: `npm run build`, then three 3-minute load tests with `--bots 7`, joining with `?fps=1`: Low at 120 enemies (also the "host on Low serving 8 clients" check), Medium at 120, and High with `--cap 80`. Results are read from the `perf` lines in `logs/load/` and recorded here. **Stage 1e stays open until this is recorded.**
+- **Real-server check (2026-11-12):** one run per size on a test server, bots added through the host commands with heroes in turn (the host page's path), times from the match logs:
+  - 1 bot (Ember): wiped at wave 6 after 5.5 min (sim band: waves 6–8).
+  - 4 bots: won after 14.1 min (sim: 4 bots win 20–30% of runs, in ~13.5 min).
+  - 8 bots: won after 14.7 min (sim: 14.0–14.5 min).
+  - Server tick p95 0.3–0.95 ms, max 18.6 ms. Consistent with the sim.

@@ -331,7 +331,8 @@ export const TUNING = {
     },
     /** Boss (scaled-up Skeleton Warrior), wave 10. HP × the player factor. */
     boss: {
-      baseHp: 2500,
+      /** 2500 → 3500 (1e.3 bot runs: run length at 4 and 8 players). */
+      baseHp: 3500,
       levelHpStep: 0.12,
       damage: 25,
       levelDamageStep: 0.05,
@@ -359,25 +360,28 @@ export const TUNING = {
     /**
      * The 10 waves (stage 1e, NOTES.md 2026-11-11): how many of each type at 1 player, × the
      * player factor (rounded up). The boss never scales. Each wave's order is shuffled with the
-     * run's seeded generator; the boss comes first. Starting values, tuned in 1e.3.
+     * run's seeded generator; the boss comes first. 1e.3, from the bot runs (NOTES.md
+     * 2026-11-11): the 1e.1 counts × 1.2, rounded; waves 9 and 10 about × 1.15 again.
      */
     table: [
-      { rusher: 8 },
-      { rusher: 10, brute: 2 },
-      { rusher: 10, ranged: 4 },
-      { rusher: 12, brute: 3, ranged: 3 },
+      { rusher: 10 },
+      { rusher: 12, brute: 2 },
+      { rusher: 12, ranged: 5 },
       { rusher: 14, brute: 4, ranged: 4 },
-      { rusher: 16, brute: 5, ranged: 5 },
-      { rusher: 18, brute: 6, ranged: 6 },
-      { rusher: 20, brute: 7, ranged: 7 },
-      { rusher: 22, brute: 8, ranged: 8 },
-      { rusher: 12, brute: 4, ranged: 4, boss: 1 },
+      { rusher: 17, brute: 5, ranged: 5 },
+      { rusher: 19, brute: 6, ranged: 6 },
+      { rusher: 22, brute: 7, ranged: 7 },
+      { rusher: 24, brute: 8, ranged: 8 },
+      { rusher: 30, brute: 12, ranged: 12 },
+      { rusher: 16, brute: 6, ranged: 6, boss: 1 },
     ] as WaveRow[],
-    /** Extra share of a wave per player beyond the first. */
-    perExtraPlayer: 0.5,
+    /** Extra share of a wave per player beyond the first. 0.5 → 1.0 (1e.3 bot runs). */
+    perExtraPlayer: 1,
     maxPlayers: 8,
-    breakSec: 5,
+    /** 5 → 30 s (1e.3 bot runs, JCCJ): the run length; crates still drop during breaks. */
+    breakSec: 30,
     enemyCap: 120,
+    /** Divided by the player factor (`spawnInterval`, slice 1e.3). */
     spawnIntervalSec: 0.3,
     spawnRadiusMin: 21,
     spawnRadiusMax: 26,

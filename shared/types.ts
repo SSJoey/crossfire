@@ -91,8 +91,10 @@ export const MSG = {
   start: 'start',
   restart: 'restart',
   kick: 'kick',
-  /** Host only: add one bot player (lobby only). */
+  /** Host only: add one bot player (lobby only): `{ hero: HeroId | 'random' }` (stage 1e.3). */
   addBot: 'addBot',
+  /** Host only, lobby only: `{ sessionId, hero: HeroId }` changes a bot's hero (stage 1e.3). */
+  botHero: 'botHero',
   /** Host only: remove every bot player (lobby only). */
   removeBots: 'removeBots',
   /** Player only, during a run: a PerfReport. */

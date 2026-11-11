@@ -5,6 +5,8 @@ import {
   isLoopbackAddress,
   isStale,
   RateLimiter,
+  sanitizeAddBot,
+  sanitizeBotHero,
   sanitizeDebugCrate,
   sanitizeInput,
   sanitizeName,
@@ -316,5 +318,50 @@ describe('sanitizeDebugCrate (stage 1d.2)', () => {
     expect(sanitizeDebugCrate({})).toBeNull();
     for (const v of [null, undefined, 'gun', 3, [], ['gun']]) expect(sanitizeDebugCrate(v)).toBeNull();
     expect(sanitizeDebugCrate(Object.create({ kind: 'gun' }))).toBeNull();
+  });
+});
+
+describe('sanitizeAddBot and sanitizeBotHero (stage 1e.3)', () => {
+  it('Add bot takes a hero id or random', () => {
+    for (const hero of ['ember', 'bastion', 'tide', 'gale', 'random'])
+      expect(sanitizeAddBot({ hero })).toBe(hero);
+  });
+
+  it.each([
+    {},
+    { hero: 'Ember' },
+    { hero: '__proto__' },
+    { hero: 'constructor' },
+    { hero: 3 },
+    { hero: null },
+    { hero: 'gale', extra: 1 },
+    null,
+    'gale',
+    [['gale']],
+    JSON.parse('{"__proto__":{"hero":"gale"}}'),
+  ])('Add bot refuses %j', (raw) => {
+    expect(sanitizeAddBot(raw)).toBeNull();
+  });
+
+  it('a bot hero change takes a session id and a hero id (not random)', () => {
+    expect(sanitizeBotHero({ sessionId: 'abc123', hero: 'tide' })).toEqual({
+      sessionId: 'abc123',
+      hero: 'tide',
+    });
+  });
+
+  it.each([
+    { sessionId: 'abc', hero: 'random' },
+    { sessionId: 'abc', hero: 'mage' },
+    { sessionId: '', hero: 'tide' },
+    { sessionId: 'x'.repeat(65), hero: 'tide' },
+    { sessionId: 7, hero: 'tide' },
+    { sessionId: 'abc' },
+    { hero: 'tide' },
+    { sessionId: 'abc', hero: 'tide', more: true },
+    null,
+    [[]],
+  ])('a bot hero change refuses %j', (raw) => {
+    expect(sanitizeBotHero(raw)).toBeNull();
   });
 });

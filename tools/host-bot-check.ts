@@ -18,4 +18,4 @@ host.onStateChange((s: { players: { forEach(cb: (p: { name: string; bot: boolean
     void host.leave().then(() => process.exit(0));
   });
 });
-host.send(MSG.addBot, {});
+host.send(MSG.addBot, { hero: 'ember' });

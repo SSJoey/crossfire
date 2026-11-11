@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   type AuthContext,
   type Client,
@@ -7,7 +8,7 @@ import {
   Room,
   ServerError,
 } from '@colyseus/core';
-import { elementIndex, HEROES, isHeroId } from '@crossfire/shared/heroes';
+import { elementIndex, type HeroId, HEROES, isHeroId } from '@crossfire/shared/heroes';
 import { strongestSlow } from '@crossfire/shared/rules/abilities';
 import { loadTuning } from '@crossfire/shared/rules/loadtest';
 import { canPause, canResume } from '@crossfire/shared/rules/pause';
@@ -16,6 +17,8 @@ import {
   KickCooldown,
   RateLimiter,
   seatsHeldBy,
+  sanitizeAddBot,
+  sanitizeBotHero,
   sanitizeDebugCrate,
   sanitizeInput,
   sanitizeName,
@@ -37,7 +40,7 @@ import {
   type RunEndedMessage,
 } from '@crossfire/shared/types';
 import { BotSupervisor } from '../bots/supervisor';
-import { BotTickets, nextBotName } from '../bots/tickets';
+import { BotTickets, nextBotName, pickBotHero } from '../bots/tickets';
 import type { EndReason, LeaveReason } from '../log/format';
 import { round1, round2 } from '../log/format';
 import { logDir, MatchLog } from '../log/MatchLog';
@@ -64,6 +67,8 @@ interface AuthResult {
   name?: string;
   /** Joined with a valid bot ticket from this room. */
   bot?: boolean;
+  /** A bot's hero, from its ticket (stage 1e.3). */
+  hero?: HeroId;
   /** The socket's address (forged IP headers are stripped by the HTTP guard). */
   ip?: string;
 }
@@ -318,10 +323,20 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       }
     });
 
-    this.onMessage(MSG.addBot, (client) => {
+    this.onMessage(MSG.addBot, (client, payload: unknown) => {
       if (!this.isHost(client)) return;
-      if (!this.addBot()) return this.reject(client);
+      const choice = sanitizeAddBot(payload);
+      if (!choice || !this.addBot(pickBotHero(choice, randomInt))) return this.reject(client);
       this.accept(client);
+    });
+
+    this.onMessage(MSG.botHero, (client, payload: unknown) => {
+      if (!this.isHost(client)) return;
+      const msg = sanitizeBotHero(payload);
+      const p = msg ? this.state.players.get(msg.sessionId) : undefined;
+      if (!msg || !p?.bot || this.state.phase !== 'lobby') return this.reject(client);
+      this.accept(client);
+      p.hero = msg.hero;
     });
 
     this.onMessage(MSG.removeBots, (client) => {
@@ -375,8 +390,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     if (this.isLanAddress(ip) && this.kicks.blocked(ip, now()))
       throw new ServerError(403, JOIN_ERRORS.kickedWait);
     if (opts.botTicket !== undefined) {
-      const botName = this.botTickets.consume(opts.botTicket, now());
-      if (botName !== null) return { role: 'player', name: botName, bot: true, ip };
+      const bot = this.botTickets.consume(opts.botTicket, now());
+      if (bot !== null) return { role: 'player', name: bot.name, bot: true, hero: bot.hero, ip };
     }
     const n = sanitizeName(opts.name);
     if (!n.ok) throw new ServerError(400, JOIN_ERRORS.emptyName);
@@ -408,6 +423,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const player = new PlayerState();
     player.name = uniqueName(auth.name ?? '', names);
     player.bot = auth.bot === true;
+    if (auth.hero) player.hero = auth.hero;
     this.state.players.set(client.sessionId, player);
     this.state.playerCount = this.state.players.size;
   }
@@ -554,15 +570,15 @@ export class HoldRoom extends Room<{ state: HoldState }> {
 
   // ---- host-added bots ----
 
-  /** Adds one bot (lobby only, while a seat is free). Returns false if refused. */
-  private addBot(): boolean {
+  /** Adds one bot playing `hero` (lobby only, while a seat is free). Returns false if refused. */
+  private addBot(hero: HeroId): boolean {
     const url = HoldRoom.botUrl;
     if (!url || this.state.phase !== 'lobby') return false;
     const t = now();
     if (this.state.players.size + this.botTickets.pending(t) >= TUNING.lobby.maxPlayers) return false;
     const taken = [...this.state.players.values()].map((p) => p.name).concat(this.botTickets.names(t));
     const name = nextBotName(taken);
-    const ticket = this.botTickets.issue(name, t);
+    const ticket = this.botTickets.issue(name, t, hero);
     if (!ticket) return false;
     this.bots ??= new BotSupervisor((botName, error) => {
       console.warn(`Bot "${botName}" could not join room ${this.roomId}: ${error}`);

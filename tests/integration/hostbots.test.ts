@@ -50,7 +50,7 @@ describe('bots added from the host page', () => {
   it('Add bot adds bot players that get ready by themselves and play', async () => {
     const { host, room } = await openLobby(colyseus);
     expect(room.botProcessPid).toBeUndefined();
-    for (let i = 0; i < 3; i++) host.send(MSG.addBot, {});
+    for (let i = 0; i < 3; i++) host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 3, 8000, '3 bots joined');
     expect(bots(room).sort()).toEqual(['Bot 1', 'Bot 2', 'Bot 3']);
     const pid = botPid(room);
@@ -67,7 +67,7 @@ describe('bots added from the host page', () => {
   it('humans and bots mix; a bot never takes a human name', async () => {
     const { host, room, code } = await openLobby(colyseus);
     await joinPlayer(colyseus, code, 'Bot 1');
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 2, 8000, 'bot joined');
     botPid(room);
     const names = [...room.state.players.values()].map((p) => [p.name, p.bot]);
@@ -78,8 +78,8 @@ describe('bots added from the host page', () => {
   it('Remove bots removes every bot and stops the bot process', async () => {
     const { host, room, code } = await openLobby(colyseus);
     await joinPlayer(colyseus, code, 'Ann');
-    host.send(MSG.addBot, {});
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 3, 8000, 'bots joined');
     const pid = botPid(room)!;
     host.send(MSG.removeBots, {});
@@ -91,7 +91,7 @@ describe('bots added from the host page', () => {
 
   it('kicking the last bot also stops the bot process', async () => {
     const { host, room } = await openLobby(colyseus);
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 1, 8000, 'bot joined');
     const pid = botPid(room)!;
     const [id] = [...room.state.players.keys()];
@@ -103,11 +103,11 @@ describe('bots added from the host page', () => {
   it('a player cannot add or remove bots; the messages are counted', async () => {
     const { host, room, code } = await openLobby(colyseus);
     const ann = await joinPlayer(colyseus, code, 'Ann');
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 2, 8000, 'bot joined');
     botPid(room);
-    ann.send(MSG.addBot, {});
-    ann.send(MSG.addBot, {});
+    ann.send(MSG.addBot, { hero: 'ember' });
+    ann.send(MSG.addBot, { hero: 'ember' });
     ann.send(MSG.removeBots, {});
     await until(() => room.netStats(ann.sessionId)!.received >= 3, 3000, 'messages arrive');
     await sleep(1500);
@@ -117,13 +117,13 @@ describe('bots added from the host page', () => {
 
   it('Add bot and Remove bots do nothing during a run', async () => {
     const { host, room } = await openLobby(colyseus);
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 1, 8000, 'bot joined');
     botPid(room);
     await until(() => [...room.state.players.values()].every((p) => p.ready), 4000, 'ready');
     host.send(MSG.start, {});
     await until(() => room.state.phase === 'running', 3000, 'running');
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
     host.send(MSG.removeBots, {});
     await sleep(1500);
     expect(bots(room)).toEqual(['Bot 1']);
@@ -134,7 +134,7 @@ describe('bots added from the host page', () => {
     const { host, room, code } = await openLobby(colyseus);
     await joinPlayer(colyseus, code, 'Ann');
     await joinPlayer(colyseus, code, 'Bo');
-    for (let i = 0; i < 20; i++) host.send(MSG.addBot, {});
+    for (let i = 0; i < 20; i++) host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === TUNING.lobby.maxPlayers, 10000, 'room full');
     botPid(room);
     await sleep(1500);
@@ -146,7 +146,7 @@ describe('bots added from the host page', () => {
 
   it('a made-up bot ticket joins as a normal player', async () => {
     const { host, room, code } = await openLobby(colyseus);
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 1, 8000, 'bot joined');
     botPid(room);
     const forged = await colyseus.sdk.joinById(code, {
@@ -163,8 +163,8 @@ describe('bots added from the host page', () => {
   it('the last host page leaving removes the bots and stops the bot process', async () => {
     const { host, room, code } = await openLobby(colyseus);
     const ann = await joinPlayer(colyseus, code, 'Ann');
-    host.send(MSG.addBot, {});
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 3, 8000, 'bots joined');
     const pid = botPid(room)!;
     await host.leave();
@@ -176,7 +176,7 @@ describe('bots added from the host page', () => {
   it('a second host page keeps the bots; closing the room leaves no bot process', async () => {
     const { host, room, code } = await openLobby(colyseus);
     const host2 = await colyseus.sdk.joinById(code, { role: 'host' });
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 1, 8000, 'bot joined');
     const pid = botPid(room)!;
     await host.leave();
@@ -189,7 +189,7 @@ describe('bots added from the host page', () => {
   it('the match log start line lists the bots', async () => {
     const { host, room, code } = await openLobby(colyseus);
     const ann = await joinPlayer(colyseus, code, 'Ann');
-    host.send(MSG.addBot, {});
+    host.send(MSG.addBot, { hero: 'ember' });
     await until(() => room.state.players.size === 2, 8000, 'bot joined');
     botPid(room);
     ann.send(MSG.ready, { ready: true });
@@ -204,5 +204,73 @@ describe('bots added from the host page', () => {
     };
     await until(() => startLine() !== undefined, 3000, 'start line');
     expect(startLine()).toMatchObject({ ev: 'start', players: ['Ann', 'Bot 1'], bots: ['Bot 1'] });
+  });
+
+  describe('bot hero choice (stage 1e.3)', () => {
+    it('Add bot with a hero gives the bot that hero, in the lobby and in the run', async () => {
+      const { host, room } = await openLobby(colyseus);
+      host.send(MSG.addBot, { hero: 'gale' });
+      await until(() => room.state.players.size === 1, 8000, 'bot joined');
+      botPid(room);
+      const [id, p] = [...room.state.players.entries()][0]!;
+      expect(p.hero).toBe('gale');
+      await until(() => p.ready, 4000, 'ready');
+      host.send(MSG.start, {});
+      await until(() => room.state.phase === 'running', 3000, 'running');
+      expect(room.state.heroes.get(id)!.hero).toBe('gale');
+    });
+
+    it('Add bot with random gives each bot one of the four heroes', async () => {
+      const { host, room } = await openLobby(colyseus);
+      for (let i = 0; i < 4; i++) host.send(MSG.addBot, { hero: 'random' });
+      await until(() => room.state.players.size === 4, 8000, 'bots joined');
+      botPid(room);
+      for (const p of room.state.players.values())
+        expect(['ember', 'bastion', 'tide', 'gale']).toContain(p.hero);
+    });
+
+    it('Add bot without a valid hero is refused and counted', async () => {
+      const { host, room } = await openLobby(colyseus);
+      host.send(MSG.addBot, {});
+      host.send(MSG.addBot, { hero: 'mage' });
+      await until(() => room.netStats(host.sessionId)!.rejected >= 2, 3000, 'rejected');
+      await sleep(1000);
+      expect(room.state.players.size).toBe(0);
+      expect(room.botProcessPid).toBeUndefined();
+    });
+
+    it('the host changes a bot hero in the lobby; not a human hero, not from a player, not in a run', async () => {
+      const { host, room, code } = await openLobby(colyseus);
+      const ann = await joinPlayer(colyseus, code, 'Ann');
+      host.send(MSG.addBot, { hero: 'ember' });
+      await until(() => room.state.players.size === 2, 8000, 'bot joined');
+      botPid(room);
+      const botId = [...room.state.players.entries()].find(([, p]) => p.bot)![0];
+      const bot = room.state.players.get(botId)!;
+
+      host.send(MSG.botHero, { sessionId: botId, hero: 'tide' });
+      await until(() => bot.hero === 'tide', 3000, 'bot hero changed');
+
+      const before = room.netStats(host.sessionId)!.rejected;
+      host.send(MSG.botHero, { sessionId: ann.sessionId, hero: 'gale' });
+      host.send(MSG.botHero, { sessionId: 'nobody', hero: 'gale' });
+      host.send(MSG.botHero, { sessionId: botId, hero: 'random' });
+      await until(() => room.netStats(host.sessionId)!.rejected >= before + 3, 3000, 'host refusals');
+      expect(room.state.players.get(ann.sessionId)!.hero).toBe('ember');
+      expect(bot.hero).toBe('tide');
+
+      ann.send(MSG.botHero, { sessionId: botId, hero: 'gale' });
+      await sleep(500);
+      expect(bot.hero).toBe('tide');
+
+      ann.send(MSG.ready, { ready: true });
+      await until(() => [...room.state.players.values()].every((p) => p.ready), 4000, 'ready');
+      host.send(MSG.start, {});
+      await until(() => room.state.phase === 'running', 3000, 'running');
+      const r = room.netStats(host.sessionId)!.rejected;
+      host.send(MSG.botHero, { sessionId: botId, hero: 'gale' });
+      await until(() => room.netStats(host.sessionId)!.rejected > r, 3000, 'refused in a run');
+      expect(room.state.heroes.get(botId)!.hero).toBe('tide');
+    });
   });
 });

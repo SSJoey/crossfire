@@ -1,6 +1,7 @@
 import type { Client, Room } from '@colyseus/sdk';
 import { TUNING } from '@crossfire/shared/tuning';
-import { MSG, type HeroStatus, type InputMessage, type Phase } from '@crossfire/shared/types';
+import type { HeroId } from '@crossfire/shared/heroes';
+import { MSG, type EnemyKind, type HeroStatus, type InputMessage, type Phase } from '@crossfire/shared/types';
 import { decide, type BotEnemy, type BotUnit, type BotView } from './brain';
 
 const INPUT_MS = 1000 / TUNING.tickHz;
@@ -15,8 +16,17 @@ interface SyncMap<T> {
 interface BotRoomState {
   phase: Phase;
   players: SyncMap<{ ready: boolean }>;
-  heroes: SyncMap<{ x: number; z: number; status: HeroStatus }>;
-  enemies: SyncMap<{ x: number; z: number; state: string }>;
+  heroes: SyncMap<{
+    x: number;
+    z: number;
+    status: HeroStatus;
+    hero: HeroId;
+    hp: number;
+    maxHp: number;
+    qCd: number;
+    eCd: number;
+  }>;
+  enemies: SyncMap<{ x: number; z: number; state: string; kind: EnemyKind }>;
 }
 
 /**
@@ -44,8 +54,10 @@ export class Bot {
     readonly seed: number,
     /** One-time ticket from the room, so the server marks this player as a bot (host-added bots). */
     private readonly botTicket?: string,
+    /** A hero to pick in the lobby, like a player (bots without a ticket, stage 1e.3). */
+    private readonly pick?: HeroId,
   ) {
-    this.view = { meId: '', heroes: [], enemies: [], timeSec: 0, seed };
+    this.view = { meId: '', heroes: [], enemies: [], timeSec: 0, seed, chasing: false };
   }
 
   /** Joins the room. Rejects with the server's message if the join is refused. */
@@ -64,6 +76,7 @@ export class Bot {
       this.clearTimers();
     });
     room.onStateChange((s: unknown) => this.onState(s as BotRoomState));
+    if (this.pick) room.send(MSG.pick, { hero: this.pick });
     room.send(MSG.ready, { ready: true });
     this.inputTimer = setInterval(() => this.sendInput(), INPUT_MS);
   }
@@ -105,24 +118,41 @@ export class Bot {
     v.enemies.length = 0;
     let i = 0;
     s.heroes.forEach((h, id) => {
-      const u = (this.heroPool[i++] ??= { id: '', x: 0, z: 0, status: 'standing' });
+      const u = (this.heroPool[i++] ??= {
+        id: '',
+        x: 0,
+        z: 0,
+        status: 'standing',
+        hero: 'ember',
+        hp: 0,
+        maxHp: 0,
+        qCd: 0,
+        eCd: 0,
+      });
       u.id = id;
       u.x = h.x;
       u.z = h.z;
       u.status = h.status;
+      u.hero = h.hero;
+      u.hp = h.hp;
+      u.maxHp = h.maxHp;
+      u.qCd = h.qCd;
+      u.eCd = h.eCd;
       v.heroes.push(u);
     });
     let j = 0;
     s.enemies.forEach((e) => {
-      const u = (this.enemyPool[j++] ??= { x: 0, z: 0, state: '' });
+      const u = (this.enemyPool[j++] ??= { x: 0, z: 0, state: '', kind: 'rusher' });
       u.x = e.x;
       u.z = e.z;
       u.state = e.state;
+      u.kind = e.kind;
       v.enemies.push(u);
     });
-    const c = decide(v, TUNING);
-    // Bots stay Ember and use no Q or E in stage 1b (NOTES.md 2026-11-09).
-    const msg: InputMessage = { seq: this.seq++, ...c, cast: 'none', qHeld: false };
+    const { chasing, ...c } = decide(v, TUNING);
+    v.chasing = chasing;
+    // Q is cast in one input (no preview), like a quick tap-and-release (stage 1e.3).
+    const msg: InputMessage = { seq: this.seq++, ...c, qHeld: false };
     room.send(MSG.input, msg);
   }
 }

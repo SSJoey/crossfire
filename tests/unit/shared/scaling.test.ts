@@ -1,33 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { enemyStats, playerFactor, WAVE_COUNT, waveCounts } from '@crossfire/shared/rules/scaling';
+import {
+  enemyStats,
+  playerFactor,
+  spawnInterval,
+  WAVE_COUNT,
+  waveCounts,
+} from '@crossfire/shared/rules/scaling';
 import { TUNING } from '@crossfire/shared/tuning';
 
 describe('wave scaling', () => {
   it('player factor at 1, 4 and 8 players', () => {
     expect(playerFactor(1)).toBe(1);
-    expect(playerFactor(4)).toBe(2.5);
-    expect(playerFactor(8)).toBe(4.5);
+    // 1e.3: +1.0 per extra player (was 0.5).
+    expect(playerFactor(4)).toBe(4);
+    expect(playerFactor(8)).toBe(8);
   });
 
   it('clamps player count to 1..8', () => {
     expect(playerFactor(0)).toBe(1);
     expect(playerFactor(-3)).toBe(1);
-    expect(playerFactor(20)).toBe(4.5);
+    expect(playerFactor(20)).toBe(8);
   });
 });
 
-/** The 10-wave table at 1 player (NOTES.md 2026-11-11): [rusher, brute, ranged, boss]. */
+/** The 10-wave table at 1 player (tuned in 1e.3, NOTES.md 2026-11-11): [rusher, brute, ranged, boss]. */
 const TABLE: [number, number, number, number][] = [
-  [8, 0, 0, 0],
-  [10, 2, 0, 0],
-  [10, 0, 4, 0],
-  [12, 3, 3, 0],
+  [10, 0, 0, 0],
+  [12, 2, 0, 0],
+  [12, 0, 5, 0],
   [14, 4, 4, 0],
-  [16, 5, 5, 0],
-  [18, 6, 6, 0],
-  [20, 7, 7, 0],
-  [22, 8, 8, 0],
-  [12, 4, 4, 1],
+  [17, 5, 5, 0],
+  [19, 6, 6, 0],
+  [22, 7, 7, 0],
+  [24, 8, 8, 0],
+  [30, 12, 12, 0],
+  [16, 6, 6, 1],
 ];
 
 describe('the 10-wave table (stage 1e)', () => {
@@ -54,8 +61,8 @@ describe('the 10-wave table (stage 1e)', () => {
         expect(c.boss).toBe(row[3]);
       }
     }
-    expect(waveCounts(5, 4)).toEqual({ rusher: 35, brute: 10, ranged: 10, boss: 0 });
-    expect(waveCounts(10, 8)).toEqual({ rusher: 54, brute: 18, ranged: 18, boss: 1 });
+    expect(waveCounts(5, 4)).toEqual({ rusher: 68, brute: 20, ranged: 20, boss: 0 });
+    expect(waveCounts(10, 8)).toEqual({ rusher: 128, brute: 48, ranged: 48, boss: 1 });
   });
 
   it('there is no wave 11 (or 0): no enemies', () => {
@@ -126,7 +133,7 @@ describe('enemy types (stage 1e)', () => {
       boltHitRadius: 0.4,
     });
     expect(E.boss).toMatchObject({
-      baseHp: 2500,
+      baseHp: 3500, // 2500 → 3500 in 1e.3
       damage: 25,
       swingIntervalSec: 2.4,
       speed: 1.4,
@@ -145,5 +152,26 @@ describe('enemy types (stage 1e)', () => {
     const b5 = enemyStats(5, E.brute);
     expect(b5.maxHp).toBeCloseTo(150 * (1 + E.brute.levelHpStep * 4), 9);
     expect(b5.scale).toBeCloseTo(1.25 * Math.min(1 + E.brute.levelScaleStep * 4, E.brute.levelScaleCap), 9);
+  });
+});
+
+describe('spawn interval scales with players (JCCJ, NOTES.md 2026-11-11, slice 1e.3)', () => {
+  it('is the tuned interval over the player factor', () => {
+    const w = TUNING.waves;
+    for (const p of [1, 2, 4, 8])
+      expect(spawnInterval(p, w)).toBeCloseTo(w.spawnIntervalSec / playerFactor(p, w));
+    expect(spawnInterval(1, w)).toBe(w.spawnIntervalSec);
+  });
+
+  it('a wave takes about as long to spawn at every team size', () => {
+    const w = TUNING.waves;
+    const time = (p: number) => waveCounts(5, p, w).rusher * spawnInterval(p, w);
+    expect(Math.abs(time(8) - time(1)) / time(1)).toBeLessThan(0.05);
+  });
+
+  it('uses the same clamped player count as the factor', () => {
+    const w = TUNING.waves;
+    expect(spawnInterval(0, w)).toBe(w.spawnIntervalSec);
+    expect(spawnInterval(20, w)).toBe(spawnInterval(8, w));
   });
 });

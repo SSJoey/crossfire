@@ -7,6 +7,15 @@ export function playerFactor(players: number, waves = TUNING.waves): number {
   return 1 + waves.perExtraPlayer * (p - 1);
 }
 
+/**
+ * Seconds between two spawns (slice 1e.3, JCCJ, NOTES.md 2026-11-11): the tuned interval over
+ * the player factor, so enemies arrive faster with more players and a wave takes about as long
+ * to spawn at every team size.
+ */
+export function spawnInterval(players: number, waves = TUNING.waves): number {
+  return waves.spawnIntervalSec / playerFactor(players, waves);
+}
+
 /** Waves in the run (stage 1e: the wave table). */
 export const WAVE_COUNT = TUNING.waves.table.length;
 

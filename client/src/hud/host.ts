@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { HERO_IDS, HEROES, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, type Phase } from '@crossfire/shared/types';
 import { el, setText } from '../dom';
@@ -38,6 +39,13 @@ export class HostApp {
   private readonly pauseBtn = el('button', { id: 'host-pause', text: 'Pause' });
   private paused = false;
   private readonly addBotBtn = el('button', { id: 'host-add-bot', text: 'Add bot' });
+  /** The new bot's hero (stage 1e.3): Random or one of the four. */
+  private readonly botHero = el(
+    'select',
+    { id: 'host-bot-hero', attrs: { 'aria-label': 'Hero for the next bot' } },
+    el('option', { text: 'Random', attrs: { value: 'random' } }),
+    ...heroOptions(),
+  );
   private readonly removeBotsBtn = el('button', { id: 'host-remove-bots', text: 'Remove bots' });
   private readonly error = el('div', { id: 'host-error', className: 'err', attrs: { role: 'alert' } });
 
@@ -48,7 +56,9 @@ export class HostApp {
     this.addBotBtn.disabled = true;
     this.removeBotsBtn.disabled = true;
     this.addrLabel.hidden = true;
-    this.addBotBtn.addEventListener('click', () => this.room?.send(MSG.addBot, {}));
+    this.addBotBtn.addEventListener('click', () =>
+      this.room?.send(MSG.addBot, { hero: this.botHero.value as HeroId | 'random' }),
+    );
     this.removeBotsBtn.addEventListener('click', () => this.room?.send(MSG.removeBots, {}));
     this.startBtn.addEventListener('click', () => this.room?.send(MSG.start, {}));
     this.restartBtn.addEventListener('click', () => this.room?.send(MSG.restart, {}));
@@ -88,7 +98,7 @@ export class HostApp {
           this.list,
           this.phaseText,
           el('div', { className: 'row' }, this.startBtn, this.pauseBtn, this.restartBtn),
-          el('div', { className: 'row' }, this.addBotBtn, this.removeBotsBtn),
+          el('div', { className: 'row' }, this.botHero, this.addBotBtn, this.removeBotsBtn),
           el('div', { className: 'muted', text: 'To play yourself, open the link in another tab.' }),
           this.error,
         ),
@@ -127,7 +137,9 @@ export class HostApp {
   private onState(s: RoomState): void {
     setText(this.count, `${s.playerCount} / ${TUNING.lobby.maxPlayers}`);
     const rows: string[] = [];
-    s.players.forEach((p, id) => rows.push(`${id}|${p.ready ? 1 : 0}|${p.bot ? 1 : 0}|${p.name}`));
+    s.players.forEach((p, id) =>
+      rows.push(`${id}|${p.ready ? 1 : 0}|${p.bot ? 1 : 0}|${p.bot ? p.hero : ''}|${p.name}`),
+    );
     const key = `${s.phase}\n${rows.join('\n')}`;
     if (this.list.dataset.key !== key) {
       this.list.dataset.key = key;
@@ -135,12 +147,26 @@ export class HostApp {
       s.players.forEach((p, id) => {
         const kick = el('button', { className: 'small', text: 'Kick' });
         kick.addEventListener('click', () => this.room?.send(MSG.kick, { sessionId: id }));
+        // A bot's hero can be changed in the lobby (stage 1e.3; the server checks it again).
+        let heroPick: HTMLSelectElement | null = null;
+        if (p.bot && s.phase === 'lobby') {
+          heroPick = el(
+            'select',
+            { className: 'bot-hero small', attrs: { 'aria-label': `Hero for ${p.name}` } },
+            ...heroOptions(),
+          );
+          heroPick.value = p.hero;
+          heroPick.addEventListener('change', () =>
+            this.room?.send(MSG.botHero, { sessionId: id, hero: heroPick!.value as HeroId }),
+          );
+        }
         this.list.append(
           el(
             'li',
             {},
             el('span', { className: 'nm', text: p.name }),
             ...(p.bot ? [el('span', { className: 'bot', text: '(bot)' })] : []),
+            heroPick,
             el('span', { className: `rd${p.ready ? ' on' : ''}`, text: p.ready ? 'Ready' : 'Not ready' }),
             kick,
           ),
@@ -161,6 +187,7 @@ export class HostApp {
     setText(this.pauseBtn, this.paused ? 'Resume' : 'Pause');
     this.pauseBtn.classList.toggle('primary', this.paused);
     this.addBotBtn.disabled = phase !== 'lobby' || s.players.size >= TUNING.lobby.maxPlayers;
+    this.botHero.disabled = phase !== 'lobby';
     this.removeBotsBtn.disabled = phase !== 'lobby' || botCount === 0;
     setText(
       this.phaseText,
@@ -175,4 +202,9 @@ export class HostApp {
             : hostEndLine(s.result, s.wave),
     );
   }
+}
+
+/** One option per hero, named as on the pick cards. */
+function heroOptions(): HTMLOptionElement[] {
+  return HERO_IDS.map((h) => el('option', { text: HEROES[h].name, attrs: { value: h } }));
 }

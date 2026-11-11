@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
-import type { HeroStatus } from '@crossfire/shared/types';
+import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
 import { Rng } from '../../../server/src/sim/rng';
 import { decide, type BotEnemy, type BotUnit, type BotView } from '../../../server/src/bots/brain';
 
-function unit(id: string, x: number, z: number, status: HeroStatus = 'standing'): BotUnit {
-  return { id, x, z, status };
+function unit(
+  id: string,
+  x: number,
+  z: number,
+  status: HeroStatus = 'standing',
+  more: Partial<BotUnit> = {},
+): BotUnit {
+  return { id, x, z, status, hero: 'ember', hp: 400, maxHp: 400, qCd: 0, eCd: 0, ...more };
 }
-function enemy(x: number, z: number, state = 'moving'): BotEnemy {
-  return { x, z, state };
+function enemy(x: number, z: number, state = 'moving', kind: EnemyKind = 'rusher'): BotEnemy {
+  return { x, z, state, kind };
 }
 function view(me: BotUnit, others: BotUnit[] = [], enemies: BotEnemy[] = [], timeSec = 0): BotView {
-  return { meId: me.id, heroes: [me, ...others], enemies, timeSec, seed: 1 };
+  return { meId: me.id, heroes: [me, ...others], enemies, timeSec, seed: 1, chasing: false };
 }
 /** Cosine of the angle between the move vector and the direction to (tx, tz). */
 function heading(c: { moveX: number; moveZ: number }, from: BotUnit, tx: number, tz: number): number {
@@ -96,5 +102,184 @@ describe('bot brain', () => {
       for (const v of [c.moveX, c.moveZ, c.aimX, c.aimZ]) expect(Number.isFinite(v)).toBe(true);
       expect(Math.hypot(c.moveX, c.moveZ)).toBeLessThanOrEqual(1 + 1e-9);
     }
+  });
+});
+
+// Stage 1e.3: bots play their hero's kit.
+const T = TUNING;
+const Z = T.zones;
+/** Three rushers packed within one zone radius around (x, z). */
+function pack(x: number, z: number, n = 3): BotEnemy[] {
+  return Array.from({ length: n }, (_, i) => enemy(x + (i % 2) * 0.8, z + Math.floor(i / 2) * 0.8));
+}
+
+describe('bot brain: Q (stage 1e.3)', () => {
+  it.each(['ember', 'bastion', 'tide', 'gale'] as const)(
+    '%s casts Q on a pack of 3 within cast range',
+    (hero) => {
+      const me = unit('a', 0, -4, 'standing', { hero });
+      const c = decide(view(me, [], pack(0, 3)), T);
+      expect(c.cast).toBe('q');
+      // Aimed into the pack: every member within the zone radius of the aim point.
+      for (const e of pack(0, 3))
+        expect(Math.hypot(e.x - c.aimX, e.z - c.aimZ)).toBeLessThanOrEqual(Z.radius);
+    },
+  );
+
+  it('picks the biggest pack', () => {
+    const me = unit('a', 0, 0);
+    const c = decide(view(me, [], [...pack(-6, 0, 3), ...pack(6, 0, 5)]), T);
+    expect(c.cast).toBe('q');
+    expect(c.aimX).toBeGreaterThan(4);
+  });
+
+  it('no Q on 2 enemies, on cooldown, beyond cast range, or on marks and rising enemies', () => {
+    const me = unit('a', 0, -4);
+    expect(decide(view(me, [], pack(0, 3, 2)), T).cast).not.toBe('q');
+    expect(decide(view(unit('a', 0, -4, 'standing', { qCd: 1 }), [], pack(0, 3)), T).cast).not.toBe('q');
+    expect(decide(view(me, [], pack(0, -4 + Z.castRange + 2)), T).cast).not.toBe('q');
+    const marks = [enemy(0, 3, 'telegraph'), enemy(0.5, 3, 'spawning'), enemy(1, 3, 'telegraph')];
+    expect(decide(view(me, [], marks), T).cast).toBe('none');
+  });
+
+  it('the boss alone is worth a Q', () => {
+    const me = unit('a', 0, -4);
+    expect(decide(view(me, [], [enemy(0, 4, 'moving', 'boss')]), T).cast).toBe('q');
+  });
+
+  it('a downed or dead bot casts nothing', () => {
+    for (const st of ['downed', 'dead'] as const)
+      expect(decide(view(unit('a', 0, -4, st), [], pack(0, 3)), T).cast).toBe('none');
+  });
+});
+
+describe('bot brain: E (stage 1e.3)', () => {
+  it('Ember steps toward the centre when hurt with an enemy within 2 m', () => {
+    const me = unit('a', 8, 0, 'standing', { hp: 150, qCd: 5 });
+    const c = decide(view(me, [], [enemy(9, 0)]), T);
+    expect(c.cast).toBe('e');
+    expect(Math.hypot(c.aimX, c.aimZ)).toBeLessThan(Math.hypot(me.x, me.z));
+    // Healthy: no step.
+    expect(decide(view(unit('a', 8, 0, 'standing', { qCd: 5 }), [], [enemy(9, 0)]), T).cast).toBe('none');
+  });
+
+  it('Bastion uses Stone skin with 3 enemies within the taunt radius, or next to the boss', () => {
+    const k = T.heroes.bastion.utility;
+    const me = unit('a', 0, 0, 'standing', { hero: 'bastion', qCd: 5 });
+    const around = [enemy(k.tauntRadius - 1, 0), enemy(0, k.tauntRadius - 1), enemy(-(k.tauntRadius - 1), 0)];
+    expect(decide(view(me, [], around), T).cast).toBe('e');
+    expect(decide(view(me, [], around.slice(0, 2)), T).cast).toBe('none');
+    expect(decide(view(me, [], [enemy(2, 0, 'moving', 'boss')]), T).cast).toBe('e');
+  });
+
+  it('Tide heals when it or a standing ally within the radius is below 60%', () => {
+    const r = T.heroes.tide.utility.radius;
+    const tide = (more: Partial<BotUnit> = {}) =>
+      unit('a', 0, 0, 'standing', { hero: 'tide', qCd: 5, ...more });
+    const hurt = (x: number) => unit('b', x, 0, 'standing', { hp: 150 });
+    expect(decide(view(tide(), [hurt(r - 1)]), T).cast).toBe('e');
+    expect(decide(view(tide(), [hurt(r + 2)]), T).cast).toBe('none');
+    expect(decide(view(tide({ hp: 200 })), T).cast).toBe('e');
+    expect(decide(view(tide({ hp: 380 }), [unit('b', 2, 0, 'standing', { hp: 380 })]), T).cast).toBe('none');
+    // A downed ally is revived, not healed.
+    expect(decide(view(tide(), [unit('b', 2, 0, 'downed', { hp: 0 })]), T).cast).toBe('none');
+  });
+
+  it('Tide heals before casting Q', () => {
+    const me = unit('a', 0, -4, 'standing', { hero: 'tide', hp: 150 });
+    expect(decide(view(me, [], pack(0, 3)), T).cast).toBe('e');
+  });
+
+  it('Gale dashes into a pack of 3 only when the dash ends inside the ring', () => {
+    const d = T.heroes.gale.utility.distance;
+    const inside = unit('a', 0, -4, 'standing', { hero: 'gale', qCd: 5 });
+    const c = decide(view(inside, [], pack(0, -4 + d - 2)), T);
+    expect(c.cast).toBe('e');
+    expect(c.aimZ).toBeGreaterThan(inside.z);
+    // From near the edge, toward the outside: the dash would end past the ring.
+    const edge = unit('a', 0, T.ring.radius - 3, 'standing', { hero: 'gale', qCd: 5 });
+    expect(decide(view(edge, [], pack(0, T.ring.radius + 1)), T).cast).toBe('none');
+  });
+
+  it('E on cooldown is never sent', () => {
+    const me = unit('a', 8, 0, 'standing', { hp: 100, qCd: 5, eCd: 2 });
+    expect(decide(view(me, [], [enemy(9, 0)]), T).cast).toBe('none');
+  });
+});
+
+describe('bot brain: melee and range per hero (stage 1e.3)', () => {
+  it.each(['bastion', 'gale'] as const)('%s walks up to the nearest enemy and swings in reach', (hero) => {
+    const reach = T.heroes[hero].melee.reach;
+    const far = unit('a', 0, 0, 'standing', { hero, qCd: 5, eCd: 5 });
+    const walking = decide(view(far, [], [enemy(6, 0)]), T);
+    expect(heading(walking, far, 6, 0)).toBeGreaterThan(0.9);
+    expect(walking.attack).toBe(false);
+    const near = unit('a', 6 - reach + 0.3, 0, 'standing', { hero, qCd: 5, eCd: 5 });
+    expect(decide(view(near, [], [enemy(6, 0)]), T).attack).toBe(true);
+  });
+
+  it('melee bots stay within 0.85 of the ring radius', () => {
+    const leash = T.ring.radius * 0.85;
+    const me = unit('a', 0, leash, 'standing', { hero: 'bastion', qCd: 5, eCd: 5 });
+    const c = decide(view(me, [], [enemy(0, T.ring.radius + 6)]), T);
+    expect(c.moveZ).toBeLessThanOrEqual(0.05);
+  });
+
+  it('melee bots go for an enemy they can reach before one past the leash', () => {
+    const me = unit('a', 0, 10, 'standing', { hero: 'bastion', qCd: 5, eCd: 5 });
+    // Nearer, but far outside the ring; the other is inside.
+    const c = decide(view(me, [], [enemy(0, 16, 'moving', 'brute'), enemy(0, 2)]), T);
+    expect(c.moveZ).toBeLessThan(-0.9);
+  });
+
+  it('melee bots chase a ranged skeleton a little past the ring while healthy', () => {
+    const me = unit('a', 0, T.ring.radius - 1, 'standing', { hero: 'gale', qCd: 5, eCd: 5 });
+    const foe = [enemy(0, T.ring.radius + 3, 'moving', 'ranged')];
+    expect(decide(view(me, [], foe), T).moveZ).toBeGreaterThan(0.9);
+    // Hurt: back to the leash.
+    const hurt = unit('a', 0, T.ring.radius - 1, 'standing', { hero: 'gale', qCd: 5, eCd: 5, hp: 100 });
+    expect(decide(view(hurt, [], foe), T).moveZ).toBeLessThan(0);
+    // Not a ranged skeleton: no chase out.
+    expect(decide(view(me, [], [enemy(0, T.ring.radius + 3, 'moving', 'rusher')]), T).moveZ).toBeLessThan(0);
+  });
+
+  it('a chase out of the ring starts above 60% HP and goes on down to 30% (hysteresis)', () => {
+    const at = (hp: number) =>
+      unit('a', 0, T.ring.radius - 1, 'standing', { hero: 'gale', qCd: 5, eCd: 5, hp });
+    const foe = [enemy(0, T.ring.radius + 3, 'moving', 'ranged')];
+    const fresh = (hp: number) => decide(view(at(hp), [], foe), T);
+    const going = (hp: number) => decide({ ...view(at(hp), [], foe), chasing: true }, T);
+    expect(fresh(260).chasing).toBe(true);
+    expect(fresh(200).chasing).toBe(false);
+    expect(fresh(200).moveZ).toBeLessThan(0);
+    expect(going(200).chasing).toBe(true);
+    expect(going(200).moveZ).toBeGreaterThan(0.9);
+    expect(going(100).chasing).toBe(false);
+  });
+
+  it('Tide shoots at its own longer range', () => {
+    const r = (T.heroes.ember.bolt.range + T.heroes.tide.bolt.range) / 2;
+    const foe = [enemy(0, r)];
+    expect(
+      decide(view(unit('a', 0, 0, 'standing', { hero: 'tide', qCd: 5, eCd: 5 }), [], foe), T).attack,
+    ).toBe(true);
+    expect(decide(view(unit('a', 0, 0, 'standing', { qCd: 5, eCd: 5 }), [], foe), T).attack).toBe(false);
+  });
+});
+
+describe('bot brain: boss slam (stage 1e.3)', () => {
+  it('walks straight out of a winding-up slam', () => {
+    const slam = T.enemies.boss.slam;
+    const me = unit('a', 0, 4, 'standing', { hero: 'bastion', qCd: 5, eCd: 5 });
+    const c = decide(view(me, [], [enemy(slam.radius - 1, 4, 'slamming', 'boss')]), T);
+    expect(heading(c, me, -10, 4)).toBeGreaterThan(0.95);
+    expect(Math.hypot(c.moveX, c.moveZ)).toBeCloseTo(1);
+  });
+
+  it('a slam far away changes nothing', () => {
+    const me = unit('a', 0, 4, 'standing', { qCd: 5, eCd: 5 });
+    const boss = enemy(T.enemies.boss.slam.radius + 6, 4, 'slamming', 'boss');
+    const moving = enemy(T.enemies.boss.slam.radius + 6, 4, 'moving', 'boss');
+    expect(decide(view(me, [], [boss]), T)).toEqual(decide(view(me, [], [moving]), T));
   });
 });

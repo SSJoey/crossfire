@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { playerFactor } from '@crossfire/shared/rules/scaling';
+import { TUNING } from '@crossfire/shared/tuning';
+import { simulateRun } from '../../../tools/sim/runner';
+import { judge, teamFor, type RunStats } from '../../../tools/sim/summary';
+
+// Stage 1e.3: the headless run tool (npm run sim).
+
+function run(p: Partial<RunStats>): RunStats {
+  return {
+    seed: 1,
+    players: 1,
+    heroes: ['ember'],
+    result: 'wiped',
+    wave: 7,
+    minutes: 8,
+    downs: 1,
+    deaths: 1,
+    revives: 0,
+    kills: 100,
+    combos: 0,
+    casts: { q: 0, e: 0 },
+    slamDrainDowns: 0,
+    waveSec: [],
+    ...p,
+  };
+}
+
+describe('teamFor', () => {
+  it('mix: the four heroes in turn, starting one further each seed', () => {
+    expect(teamFor(4, 0, 'mix')).toEqual(['ember', 'bastion', 'tide', 'gale']);
+    expect(teamFor(1, 0, 'mix')).toEqual(['ember']);
+    expect(teamFor(1, 1, 'mix')).toEqual(['bastion']);
+    expect(teamFor(1, 5, 'mix')).toEqual(['bastion']);
+    expect(teamFor(8, 2, 'mix')).toEqual([
+      'tide',
+      'gale',
+      'ember',
+      'bastion',
+      'tide',
+      'gale',
+      'ember',
+      'bastion',
+    ]);
+  });
+
+  it('a given list is cycled over the team', () => {
+    expect(teamFor(3, 4, ['gale', 'tide'])).toEqual(['gale', 'tide', 'gale']);
+  });
+});
+
+describe('judge: the run-length targets (NOTES.md 2026-11-11, slice 1e.3)', () => {
+  it('1 player: most runs wipe at waves 6 to 8, at most 1 in 5 wins', () => {
+    const ok = [6, 7, 7, 8, 9].map((wave) => run({ wave }));
+    expect(judge(1, ok).pass).toBe(true);
+    expect(
+      judge(
+        1,
+        [5, 5, 5, 7, 8].map((wave) => run({ wave })),
+      ).pass,
+    ).toBe(false);
+    const wins = [7, 7, 10, 10, 10].map((wave) => run({ wave, result: wave === 10 ? 'won' : 'wiped' }));
+    expect(judge(1, wins).pass).toBe(false);
+  });
+
+  it('4 players: the median run reaches wave 9, and 1 to 3 in 5 win', () => {
+    const r = (wave: number, won = false) => run({ players: 4, wave, result: won ? 'won' : 'wiped' });
+    expect(judge(4, [r(8), r(9), r(9), r(10, true), r(10, true)]).pass).toBe(true);
+    expect(judge(4, [r(9), r(9), r(9), r(10), r(10)]).pass).toBe(false);
+    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(10, true), r(9)]).pass).toBe(false);
+    expect(judge(4, [r(7), r(8), r(8), r(10, true), r(10, true)]).pass).toBe(false);
+  });
+
+  it('8 players: at least 3 in 5 win, and the median win lasts 13 to 17 min', () => {
+    const r = (minutes: number, won = true) =>
+      run({ players: 8, wave: 10, minutes, result: won ? 'won' : 'wiped' });
+    expect(judge(8, [r(14), r(15), r(16), r(12, false), r(13)]).pass).toBe(true);
+    expect(judge(8, [r(10), r(11), r(12), r(12), r(11)]).pass).toBe(false);
+    expect(judge(8, [r(15), r(15), r(9, false), r(9, false), r(9, false)]).pass).toBe(false);
+  });
+
+  it('other sizes have no target', () => {
+    expect(judge(3, [run({})]).pass).toBeNull();
+  });
+});
+
+describe('simulateRun', () => {
+  const small = () => {
+    const t = structuredClone(TUNING);
+    t.waves.table = [{ rusher: 3 }, { rusher: 4 }];
+    return t;
+  };
+
+  it('plays a short table to its end with bots, and the same seed gives the same run', () => {
+    const a = simulateRun({ players: 2, seed: 7, heroes: ['ember', 'gale'], tuning: small(), maxMinutes: 5 });
+    expect(a.result).toBe('cleared');
+    expect(a.wave).toBe(2);
+    // 2 players: each wave × the player factor, rounded up.
+    const f = playerFactor(2, TUNING.waves);
+    expect(a.kills).toBe(Math.ceil(3 * f) + Math.ceil(4 * f));
+    expect(a.waveSec).toHaveLength(2);
+    const b = simulateRun({ players: 2, seed: 7, heroes: ['ember', 'gale'], tuning: small(), maxMinutes: 5 });
+    expect(b).toEqual(a);
+  });
+
+  it('bots use their kits', () => {
+    const t = small();
+    t.waves.table = [{ rusher: 20 }, { rusher: 20 }];
+    const r = simulateRun({
+      players: 4,
+      seed: 3,
+      heroes: ['ember', 'bastion', 'tide', 'gale'],
+      tuning: t,
+      maxMinutes: 5,
+    });
+    expect(r.casts.q).toBeGreaterThan(0);
+    expect(r.casts.e).toBeGreaterThan(0);
+  });
+
+  it('stops at the time limit', () => {
+    const t = small();
+    t.waves.table = [{ rusher: 3 }];
+    t.enemies.rusher.baseHp = 1e9;
+    t.enemies.rusher.damage = 0;
+    t.ring.drainPerSec = 0;
+    const r = simulateRun({ players: 1, seed: 1, heroes: ['ember'], tuning: t, maxMinutes: 0.5 });
+    expect(r.result).toBe('timeout');
+    expect(r.minutes).toBeCloseTo(0.5, 1);
+  });
+});

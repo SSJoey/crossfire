@@ -1,10 +1,11 @@
-import { waveCounts } from '@crossfire/shared/rules/scaling';
+import { spawnInterval, waveCounts } from '@crossfire/shared/rules/scaling';
 import type { Tuning } from '@crossfire/shared/tuning';
 import { ENEMY_KINDS, type EnemyKind, type WaveState } from '@crossfire/shared/types';
 
 /**
  * The fixed wave table (stage 1e, NOTES.md 2026-11-11). Wave N spawns its row of the table
- * (× the player factor) at level N, one enemy every spawn interval while under the enemy cap,
+ * (× the player factor) at level N, one enemy every spawn interval (÷ the player factor, slice
+ * 1e.3; several in one tick when the interval is shorter) while under the enemy cap,
  * in an order shuffled with the run's seeded generator (the boss first). When all are spawned
  * and none are left, a break starts; after it the next wave begins. After the last wave of a
  * table without a boss (test tunings) the director is `done`. A wave never starts while no hero
@@ -74,12 +75,16 @@ export class WaveDirector {
     }
     if (this.spawned < this.total) {
       this.spawnTimer -= dt;
-      if (this.spawnTimer <= 1e-9 && alive < this.t.waves.enemyCap) {
-        if (spawn(this.wave, this.queue[this.spawned]!)) {
-          this.spawned++;
-          this.spawnTimer = this.t.waves.spawnIntervalSec;
-        }
+      const gap = spawnInterval(players, this.t.waves);
+      let n = alive;
+      while (this.spawnTimer <= 1e-9 && this.spawned < this.total && n < this.t.waves.enemyCap) {
+        if (!spawn(this.wave, this.queue[this.spawned]!)) break;
+        this.spawned++;
+        n++;
+        this.spawnTimer += gap;
       }
+      // Blocked by the cap or a full pool: no banked burst once there is room again.
+      if (this.spawnTimer < 0) this.spawnTimer = 0;
       return null;
     }
     if (alive === 0) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BotTickets, nextBotName } from '../../../server/src/bots/tickets';
+import { BotTickets, nextBotName, pickBotHero } from '../../../server/src/bots/tickets';
 
 describe('nextBotName', () => {
   it('takes the lowest free number', () => {
@@ -24,7 +24,7 @@ describe('BotTickets', () => {
     const ticket = t.issue('Bot 1', 0)!;
     expect(ticket).toMatch(/^[0-9a-f-]{36}$/);
     expect(t.pending(1)).toBe(1);
-    expect(t.consume(ticket, 1)).toBe('Bot 1');
+    expect(t.consume(ticket, 1)).toEqual({ name: 'Bot 1', hero: 'ember' });
     expect(t.consume(ticket, 2)).toBeNull();
     expect(t.pending(2)).toBe(0);
   });
@@ -56,5 +56,32 @@ describe('BotTickets', () => {
     const t = new BotTickets(10_000, 8);
     t.issue('Bot 1', 0);
     expect(t.names(0)).toEqual(['Bot 1']);
+  });
+});
+
+describe('bot hero choice (stage 1e.3)', () => {
+  it('a ticket carries the hero it was issued with', () => {
+    const t = new BotTickets(10_000, 8);
+    const ticket = t.issue('Bot 1', 0, 'gale')!;
+    expect(t.consume(ticket, 1)).toEqual({ name: 'Bot 1', hero: 'gale' });
+  });
+
+  it('a named hero is kept; random takes one of the four from the random source', () => {
+    expect(pickBotHero('bastion', () => 0)).toBe('bastion');
+    expect(['ember', 'bastion', 'tide', 'gale'].map((_, i) => pickBotHero('random', () => i))).toEqual([
+      'ember',
+      'bastion',
+      'tide',
+      'gale',
+    ]);
+  });
+
+  it('random asks the source for a number below 4', () => {
+    let asked = -1;
+    pickBotHero('random', (n) => {
+      asked = n;
+      return n - 1;
+    });
+    expect(asked).toBe(4);
   });
 });
