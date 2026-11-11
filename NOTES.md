@@ -1534,3 +1534,9 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 - **For JCCJ's playtest / 1e.3:**
   - The slam's 4 m knockback can push a hero out of the ring, into the edge drain. This is server tuning from 1e.1 and stays as it is for now; look at it in 1e.3.
   - On green grass the red slam disc looks orange, close to Ember's Heat ring. Check that it reads as danger.
+
+## 2026-11-11 — 1e.2 review (JCCJ)
+
+- JCCJ: "looks good". The 1e.2 visuals are accepted.
+- **Booked for later tuning:** damage, health and armour for heroes and bots, alongside the 1e.3 bot runs.
+- **Open for that session:** heroes have no armour stat today; damage reduction comes from Bulwark, Steadfast, Stone skin and flak. Whether "armour" means a new stat or tuning those is to be settled when that tuning starts.
