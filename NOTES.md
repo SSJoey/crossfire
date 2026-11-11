@@ -1322,3 +1322,46 @@ The open points from "Hero auras replace the passive picks; slice 1d.3 added", s
 - **Flak refresh:** a second flak vest used while one runs resets it to the full duration (8 s); it does not add time. **Decision: keep the reset** (now recorded as the rule).
 - **Game nights:** `npm run dev` sets `CROSSFIRE_DEBUG=1`; a game night is started with `npm run server` or Docker only.
 - **Next:** the fixes in this session (plan mode, regression tests first), then stage 1e.
+
+## 2026-11-11: Audit 2 fixes, build notes
+
+- **F1, the run seed (`server/src/sim/rng.ts`):**
+  - `Rng` is now sfc32 (128 bits of state, 15 warm-up draws).
+  - A real room seeds it with `newRunSeed()`: 4 words from `crypto.getRandomValues`.
+  - The match log `start` line writes the seed as 32 hex characters (`seedHex`). `LogEvent.start.seed` is now a string.
+  - The loot stream (crates, mortar scatter) gets its own seed from `lootSeed()`, by splitmix32 per word. This replaces `seed ^ 0x9e3779b9`.
+  - A plain number still works as a seed (spread over 4 words by splitmix32). That path is for tests only; `HoldRoom` always uses `newRunSeed()`.
+  - **Accepted limit:** sfc32 is not a cryptographic generator. With 128 hidden bits and only rough samples visible (crate and spawn positions), recovering the state is no longer a quick search, which is the level the audit asked for.
+  - **Not changed:** the room join code (`Math.random`, audit 1's area, not flagged) and the bot seeds.
+- **F2, 0-HP heroes (`server/src/sim/world.ts`):**
+  - `step()` now downs depleted heroes straight after `stepHeroes` (as well as at the start and end of the tick), so crates, zones and combos never see a hero on 0 HP as standing.
+  - Mending wave skips heroes on HP ≤ 0. Casts run inside the hero loop, so a Tide later in the list could otherwise still heal a hero drained earlier in the same tick.
+  - **Rule change:** there is no same-tick save from 0 HP any more.
+- **Flak:** the reset-to-8-s rule is pinned by a test in `tests/unit/server/pickups.test.ts`.
+- **Tests first:**
+  - New: `tests/regression/seed-unpredictable.test.ts` (the `Rng`, `newRunSeed`, the audit's 30-minute clock-seed search replayed against both the old and the new numeric path, and two real rooms' logged seeds) and `tests/regression/zero-hp-grab.test.ts` (the crate case, the Mending wave case, and a control).
+  - Seen failing first: 6 tests, for the right reasons. The flak pin and the control passed on the old code, as they should.
+- **Changed tests:** `tests/integration/matchlog.test.ts` (the seed is 32 hex characters) and `tests/unit/server/matchlog.test.ts` (string seeds in two fixtures). No test with a fixed seed needed new expected values.
+- **Checks:** 808 tests pass; lint, Prettier and typecheck are clean; 17 Playwright tests pass. Smoke run: lobby → running → ended after 17.9 s, with a hex seed in the log.
+- **The auditor's `audit2/seed.ts` script** builds its own clock-seeded World, so it can't be re-run against the new server. The same attack is replayed in the new regression test instead.
+
+## 2026-11-11: Ideas for later (JCCJ)
+
+Not planned into any stage yet. Each needs its own planning (and, per the brief, a trade or an OK for scope) when it comes up:
+
+- bigger maps;
+- a follow camera;
+- a switchable overview camera;
+- obstacles within the zone;
+- a new game mode: protect the citadel.
+
+## 2026-11-11: 15-minute load test fails its RSS check, before and after the audit fixes (open)
+
+- **What:** the full load test (8 bots, 120 enemies, 15 min) fails only the memory rule, on RSS:
+  - with the fixes: RSS 129.2 → 150.9 MB (limit 147.2);
+  - on the commit before them (691f649, run in a scratch worktree): RSS 131.4 → 153.6 MB (limit 149.6).
+  - Tick, load and bots pass in both (p95 1.7 ms, 45.3 kB/s per client). The heap passes in both and rises and falls with GC.
+- **Shape:** RSS jumps about 14 MB in one step at minute 10, then stays flat to the end. It looks like V8 reserving more memory once, not a leak, but it hasn't been shown.
+- **Not from the audit fixes:** the baseline fails the same way.
+- **Since when:** the last 15-minute run passed on 2026-11-02 (1a). Later stages ran 2-minute load tests, where the memory rule reports "n/a", so the failure wasn't seen.
+- **Next (1e plan):** find what grows at minute 10 (e.g. a heap snapshot or `--trace-gc` around it), then either fix it or change the memory rule with JCCJ's OK. 1e already has the client fps check booked.

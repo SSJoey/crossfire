@@ -442,3 +442,10 @@ Nothing was broken:
   - name tags.
 - **Host-only commands** still require `isHost`, and the test-only rooms are not registered by
   `server/src/index.ts:21`.
+
+## Fixes (2026-11-11)
+
+- **F1 (low), predictable seed: fixed.** Runs take 128 bits from `crypto.getRandomValues` into a 128-bit generator (sfc32); the log writes the seed as 32 hex characters. Regression test: `tests/regression/seed-unpredictable.test.ts`. sfc32 is not cryptographic; that limit is accepted (NOTES.md 2026-11-11).
+- **F2 (low), 0-HP hero grabs a crate: fixed.** Depleted heroes go down straight after `stepHeroes`, and Mending wave skips heroes on 0 HP. Regression test: `tests/regression/zero-hp-grab.test.ts`.
+- **Flak refresh:** kept as a reset to the full duration (JCCJ), pinned in `tests/unit/server/pickups.test.ts`.
+- **Game nights:** start with `npm run server` or Docker, never `npm run dev` (it sets `CROSSFIRE_DEBUG=1`).

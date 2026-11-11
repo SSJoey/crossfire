@@ -54,7 +54,7 @@ import {
 } from './heroes';
 import { CratePool, ShellPool, type SimShell } from './pickups';
 import { ProjectilePool } from './projectiles';
-import { Rng } from './rng';
+import { lootSeed, Rng, type Seed128 } from './rng';
 import { SpatialGrid } from './spatial';
 import { WaveDirector } from './waves';
 import { ZonePool } from './zones';
@@ -82,7 +82,7 @@ export type WorldEvent =
 export type WorldPhase = 'idle' | 'running' | 'ended';
 
 export interface WorldOptions {
-  seed?: number;
+  seed?: number | Seed128;
   tuning?: Tuning;
 }
 
@@ -136,7 +136,7 @@ export class World {
     this.t = opts.tuning ?? TUNING;
     this.dt = 1 / this.t.tickHz;
     this.rng = new Rng(opts.seed ?? 1);
-    this.lootRng = new Rng(((opts.seed ?? 1) ^ 0x9e3779b9) >>> 0);
+    this.lootRng = new Rng(lootSeed(opts.seed ?? 1));
     this.crates = new CratePool(this.t.pickups.maxCrates + DEBUG_CRATES_EXTRA);
     this.shells = new ShellPool(this.t.pickups.shellCap);
     this.enemies = new EnemyPool(this.t.waves.enemyCap);
@@ -290,6 +290,8 @@ export class World {
     // Shells before heroes: a shell marked this tick starts falling on the next one.
     this.stepShells(dt);
     this.stepHeroes(dt);
+    // Heroes drained to 0 this tick go down before crates, zones or heals see them (audit 2, F2).
+    this.downDepletedHeroes();
     this.stepCrates(dt);
     this.rebuildGrid();
     this.stepZones(dt);
@@ -660,7 +662,8 @@ export class World {
         const u = heroKit('tide', 1, this.t).utility;
         const r2 = u.radius * u.radius;
         for (const o of this.heroList) {
-          if (o.status !== 'standing') continue;
+          // HP 0: drained earlier in this hero loop, going down after it (audit 2, F2).
+          if (o.status !== 'standing' || o.hp <= 0) continue;
           if ((o.x - h.x) ** 2 + (o.z - h.z) ** 2 > r2) continue;
           o.hp = healed(o.hp, o.maxHp, u.healFrac);
         }

@@ -203,6 +203,18 @@ describe('R uses the slot', () => {
     expect(a.flakT).toBe(0);
   });
 
+  it('a second flak vest resets the time to 8 s; it does not add (NOTES.md 2026-11-11)', () => {
+    const s = new Sim([['a', 'ember']]);
+    const a = s.hero('a');
+    a.crate = 'flak';
+    s.tick({ a: { cast: 'r' } });
+    s.run(5);
+    expect(a.flakT).toBeCloseTo(P.flak.durationSec - 5 - DT, 6);
+    a.crate = 'flak';
+    s.tick({ a: { cast: 'r' } });
+    expect(a.flakT).toBeCloseTo(P.flak.durationSec - DT, 6);
+  });
+
   it('R while a gun is armed is refused', () => {
     const s = new Sim([['a', 'ember']]);
     const a = s.hero('a');

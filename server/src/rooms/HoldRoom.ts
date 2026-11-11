@@ -43,6 +43,7 @@ import { logDir, MatchLog } from '../log/MatchLog';
 import { kBps, memoryMB, socketBytesWritten, TickStats } from '../log/perf';
 import { FixedTicker } from '../sim/tick';
 import { World, type WorldOptions } from '../sim/world';
+import { newRunSeed, seedHex, type Seed128 } from '../sim/rng';
 import {
   BoltState,
   ComboState,
@@ -126,7 +127,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   override state = new HoldState();
   /** Created in onCreate, from worldOptions(). */
   world!: World;
-  private seed = 0;
+  private seed: Seed128 = [0, 0, 0, 0];
   private readonly hosts = new Set<string>();
   private readonly net = new Map<string, NetState>();
 
@@ -232,7 +233,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   }
 
   override async onCreate(options: unknown): Promise<void> {
-    this.seed = Date.now() >>> 0;
+    this.seed = newRunSeed();
     this.world = new World({ ...this.worldOptions(options), seed: this.seed });
     this.roomId = await this.generateRoomCode();
 
@@ -779,7 +780,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       ev: 'start',
       at: new Date().toISOString(),
       code: this.roomId,
-      seed: this.seed,
+      seed: seedHex(this.seed),
       players: names,
       bots,
       heroes,

@@ -70,7 +70,7 @@ describe('match log', () => {
     expect(start.code).toBe(code);
     expect(start.players).toEqual(['Ann', 'Bo']);
     expect(typeof start.at).toBe('string');
-    expect(typeof start.seed).toBe('number');
+    expect(start.seed).toMatch(/^[0-9a-f]{32}$/);
     await waitForLine(code, (l) => l.ev === 'waveStarted' && l.wave === 1, 'wave 1');
 
     const text = readFileSync(join(dir, filesFor(code)[0]!), 'utf8');
