@@ -5,6 +5,7 @@ import { el, setText } from '../dom';
 import { lanAddresses, openAsHost, type GameRoom } from '../net/connection';
 import { classifyJoinError } from '../net/joinflow';
 import type { RoomState } from '../net/state';
+import { hostEndLine } from './end';
 
 /**
  * The host control page (only works on the host laptop). It is not a player: the host plays
@@ -171,7 +172,7 @@ export class HostApp {
           ? `Paused by ${s.pausedBy === '' ? 'the host' : s.pausedBy}. Press "Resume" to play on.`
           : phase === 'running'
             ? `Run in progress: wave ${s.wave}.`
-            : `Run over at wave ${s.wave}. Press "Back to lobby" for a new run.`,
+            : hostEndLine(s.result, s.wave),
     );
   }
 }

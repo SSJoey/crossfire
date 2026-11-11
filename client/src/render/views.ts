@@ -118,3 +118,81 @@ export class ViewRegistry<V> {
     for (const d of this.dying) cb(d.view, d.left);
   }
 }
+
+/** One kind's pool for `KindViews`: its factory and hooks. */
+export interface KindPool<V> extends ViewHooks<V> {
+  create(): V;
+}
+
+/**
+ * Per-kind pooled views (stage 1e.2: each enemy kind has its own model). Each id is served from
+ * its kind's pool and stays with that pool until it is killed or released.
+ */
+export class KindViews<K extends string, V> {
+  private readonly pools = new Map<K, ViewRegistry<V>>();
+  private readonly kindOf = new Map<string, K>();
+
+  constructor(kinds: readonly K[], pool: (kind: K) => KindPool<V>) {
+    for (const k of kinds) {
+      const p = pool(k);
+      this.pools.set(k, new ViewRegistry(p.create, p));
+    }
+  }
+
+  get activeCount(): number {
+    let n = 0;
+    for (const p of this.pools.values()) n += p.activeCount;
+    return n;
+  }
+
+  get dyingCount(): number {
+    let n = 0;
+    for (const p of this.pools.values()) n += p.dyingCount;
+    return n;
+  }
+
+  get(id: string): V | undefined {
+    const k = this.kindOf.get(id);
+    return k === undefined ? undefined : this.pools.get(k)!.get(id);
+  }
+
+  /** The view for `id`; a known id keeps its first kind. Null when that kind's pool is exhausted. */
+  acquire(id: string, kind: K): V | null {
+    const known = this.kindOf.get(id);
+    const k = known ?? kind;
+    const v = this.pools.get(k)?.acquire(id) ?? null;
+    if (v && known === undefined) this.kindOf.set(id, k);
+    return v;
+  }
+
+  kill(id: string, seconds: number): void {
+    const k = this.kindOf.get(id);
+    if (k === undefined) return;
+    this.kindOf.delete(id);
+    this.pools.get(k)!.kill(id, seconds);
+  }
+
+  release(id: string): void {
+    const k = this.kindOf.get(id);
+    if (k === undefined) return;
+    this.kindOf.delete(id);
+    this.pools.get(k)!.release(id);
+  }
+
+  releaseAll(): void {
+    for (const p of this.pools.values()) p.releaseAll();
+    this.kindOf.clear();
+  }
+
+  update(dt: number): void {
+    for (const p of this.pools.values()) p.update(dt);
+  }
+
+  forEachActive(cb: (v: V, id: string) => void): void {
+    for (const p of this.pools.values()) p.forEachActive(cb);
+  }
+
+  forEachDying(cb: (v: V, secondsLeft: number) => void): void {
+    for (const p of this.pools.values()) p.forEachDying(cb);
+  }
+}

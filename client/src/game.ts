@@ -14,7 +14,13 @@ import { assistRange, clampCast } from '@crossfire/shared/rules/abilities';
 import { assistTarget, type AimTarget } from '@crossfire/shared/rules/aim';
 import { pauseCooldownLeft } from '@crossfire/shared/rules/pause';
 import { TUNING } from '@crossfire/shared/tuning';
-import { MSG, type HeroStatus, type InputMessage } from '@crossfire/shared/types';
+import {
+  ENEMY_KINDS,
+  MSG,
+  type EnemyKind,
+  type HeroStatus,
+  type InputMessage,
+} from '@crossfire/shared/types';
 import { debugView } from './debug';
 import {
   comboCue,
@@ -25,6 +31,8 @@ import {
   type CueMe,
   type CueZone,
 } from './hud/combo';
+import { bossBarView, type BossBarEnemy } from './hud/boss';
+import { BossBar } from './hud/bossBar';
 import { canSendR, pickupBanner } from './hud/crate';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
 import { el } from './dom';
@@ -41,6 +49,7 @@ import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
 import { ComboMesh, emitCombo, emitFuse } from './render/combos';
 import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
+import { kindAt } from './render/enemyView';
 import { zoneOpacity } from './render/fx';
 import { Stage } from './render/scene';
 import { Particles } from './render/particles';
@@ -49,9 +58,10 @@ import { PowerUps } from './render/powerups';
 import { ringGlowTexture, zoneTexture } from './render/textures';
 import type { Tier } from './render/tiers';
 import { EnemyUnit, HeroUnit, isHeroAct } from './render/units';
-import { ViewRegistry } from './render/views';
+import { KindViews, ViewRegistry } from './render/views';
 
 const TICK = 1 / TUNING.tickHz;
+const BOSS_INDEX = ENEMY_KINDS.indexOf('boss');
 const MAX_BOLTS = 256;
 
 interface HeroEntry {
@@ -72,6 +82,9 @@ interface EnemyEntry {
   unit: EnemyUnit;
   buf: SnapshotBuffer;
   hp: number;
+  maxHp: number;
+  /** Synced kind index (for the boss bar). */
+  kind: number;
   state: EnemyStateName;
   scale: number;
   fx: number;
@@ -127,8 +140,14 @@ export class Game {
   private readonly preview: ZonePreview;
   private readonly pulses = new Pulses();
   private readonly heroes = new Map<string, HeroEntry>();
-  private readonly enemies: ViewRegistry<EnemyEntry>;
+  private readonly enemies: KindViews<EnemyKind, EnemyEntry>;
   private readonly bolts: ViewRegistry<BoltEntry>;
+  /** Ranged skeletons' bolts (stage 1e.2). */
+  private readonly enemyBolts: ViewRegistry<BoltEntry>;
+  private readonly bossBar = new BossBar();
+  /** The boss bar's input, reused every patch. */
+  private readonly bossScan: BossBarEnemy[] = [];
+  private result = '';
   private readonly zones: ViewRegistry<ZoneEntry>;
   private readonly combos: ViewRegistry<ComboEntry>;
   private readonly particles = new Particles(Math.max(...Object.values(TUNING.client.combo.particles)), null);
@@ -149,6 +168,8 @@ export class Game {
   private combosPrimed = false;
   private clock = 0;
   private readonly seenNow = new Set<string>();
+  /** Enemies drawn this frame per kind (debug view), reused. */
+  private readonly kindCount: Record<EnemyKind, number> = { rusher: 0, brute: 0, ranged: 0, boss: 0 };
   private readonly seenBefore = new Set<string>();
   private readonly aimTargets: (AimTarget & { e: EnemyEntry | null })[] = [];
   private readonly input: InputMessage = {
@@ -252,17 +273,21 @@ export class Game {
     this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
     this.root.insertBefore(this.powerUps.tags, this.hud.root);
+    this.root.append(this.bossBar.root);
 
     const enemyMax = TUNING.waves.enemyCap + TUNING.client.deathViewSlack;
-    this.enemies = new ViewRegistry<EnemyEntry>(
-      () => {
-        const unit = new EnemyUnit(models.minion, this.stage.glow);
+    // One pool per kind, created lazily (stage 1e.2); at most two bosses' views (one dying).
+    this.enemies = new KindViews<EnemyKind, EnemyEntry>(ENEMY_KINDS, (kind) => ({
+      create: () => {
+        const unit = new EnemyUnit(models.enemies[kind], kind, this.stage.glow);
         unit.setShadows(this.enemyShadows);
         this.stage.scene.add(unit.holder);
         return {
           unit,
           buf: new SnapshotBuffer(TUNING.client.snapshotBuffer),
           hp: 0,
+          maxHp: 0,
+          kind: 0,
           state: 'spawning',
           scale: 1,
           fx: 0,
@@ -270,16 +295,14 @@ export class Game {
           z: 0,
         };
       },
-      {
-        max: enemyMax,
-        onShow: (v) => {
-          v.buf.clear();
-          v.unit.show();
-        },
-        onHide: (v) => v.unit.hide(),
-        onDie: (v) => v.unit.die(),
+      max: kind === 'boss' ? 2 : enemyMax,
+      onShow: (v) => {
+        v.buf.clear();
+        v.unit.show();
       },
-    );
+      onHide: (v) => v.unit.hide(),
+      onDie: (v) => v.unit.die(),
+    }));
     this.bolts = new ViewRegistry<BoltEntry>(
       () => {
         const sprite = new BoltSprite(this.stage.glow);
@@ -288,6 +311,24 @@ export class Game {
       },
       {
         max: MAX_BOLTS,
+        onShow: (v) => {
+          v.buf.clear();
+          v.sprite.group.visible = true;
+        },
+        onHide: (v) => {
+          v.sprite.group.visible = false;
+        },
+      },
+    );
+    this.enemyBolts = new ViewRegistry<BoltEntry>(
+      () => {
+        const sprite = new BoltSprite(this.stage.glow);
+        sprite.setEnemy();
+        this.stage.scene.add(sprite.group);
+        return { sprite, buf: new SnapshotBuffer(TUNING.client.snapshotBuffer), dirX: 0, dirZ: 1 };
+      },
+      {
+        max: TUNING.enemies.ranged.boltCap,
         onShow: (v) => {
           v.buf.clear();
           v.sprite.group.visible = true;
@@ -392,6 +433,10 @@ export class Game {
   resetRun(): void {
     this.enemies.releaseAll();
     this.bolts.releaseAll();
+    this.enemyBolts.releaseAll();
+    this.bossBar.update(null);
+    this.root.classList.remove('boss-on');
+    this.result = '';
     this.zones.releaseAll();
     this.combos.releaseAll();
     this.particles.clear();
@@ -529,10 +574,12 @@ export class Game {
     this.seenNow.clear();
     s.enemies.forEach((en, id) => {
       this.seenNow.add(id);
-      const v = this.enemies.acquire(id);
+      const v = this.enemies.acquire(id, kindAt(en.kind));
       if (!v) return;
       v.buf.push(now, en.x, en.z, en.facing);
       v.hp = en.hp;
+      v.maxHp = en.maxHp;
+      v.kind = en.kind;
       v.state = en.state;
       v.scale = en.scale;
       v.fx = en.fx;
@@ -562,6 +609,36 @@ export class Game {
     this.bolts.forEachActive((_v, id) => {
       if (!s.bolts.get(id)) this.bolts.release(id);
     });
+
+    // Enemy bolts (stage 1e.2): violet, interpolated like hero bolts.
+    s.enemyBolts.forEach((b, id) => {
+      const known = this.enemyBolts.get(id);
+      const v = known ?? this.enemyBolts.acquire(id);
+      if (!v) return;
+      if (!known) {
+        v.dirX = b.dirX;
+        v.dirZ = b.dirZ;
+      }
+      v.buf.push(now, b.x, b.z, 0);
+    });
+    this.enemyBolts.forEachActive((_v, id) => {
+      if (!s.enemyBolts.get(id)) this.enemyBolts.release(id);
+    });
+
+    // The boss bar (stage 1e.2).
+    this.bossScan.length = 0;
+    this.enemies.forEachActive((e) => {
+      if (e.kind === BOSS_INDEX) this.bossScan.push(e);
+    });
+    const bar = bossBarView(this.bossScan);
+    this.bossBar.update(bar);
+    this.root.classList.toggle('boss-on', bar !== null);
+
+    // A team win: the standing heroes cheer (stage 1e.2).
+    if (s.result !== this.result) {
+      this.result = s.result;
+      if (s.result === 'won') for (const h of this.heroes.values()) h.unit.cheer();
+    }
 
     // Zones do not move: no interpolation, only their time left.
     s.zones.forEach((zn, id) => {
@@ -629,6 +706,8 @@ export class Game {
     dbg.combos = this.combos.activeCount;
     if (lastCombo) dbg.lastCombo = lastCombo;
     dbg.paused = this.paused;
+    dbg.boss = bar ? bar.frac : null;
+    dbg.result = s.result;
 
     const v = this.hudView;
     v.wave = s.wave;
@@ -839,11 +918,22 @@ export class Game {
     }
 
     let n = 0;
+    let telegraphs = 0;
+    const kinds = this.kindCount;
+    kinds.rusher = kinds.brute = kinds.ranged = kinds.boss = 0;
     this.enemies.forEachActive((e) => {
       if (!e.buf.sample(renderTime, this.sample)) return;
       e.x = this.sample.x;
       e.z = this.sample.z;
-      e.unit.update(dt, e.x, e.z, this.sample.facing, e.state, e.hp, e.scale, e.fx);
+      e.unit.update(dt, e.x, e.z, this.sample.facing, e.state, e.hp, e.maxHp, e.scale, e.fx);
+      if (e.unit.slamLanded) {
+        e.unit.slamLanded = false;
+        const k = TUNING.client.enemies.slam;
+        this.pulses.fire(e.x, e.z, k.color, 0.6, TUNING.enemies.boss.slam.radius, k.shockLife);
+        this.stage.shake(k.shake);
+      }
+      if (e.state === 'telegraph') telegraphs++;
+      else kinds[e.unit.kind]++;
       const a = this.aimTargets[n++];
       if (a) {
         a.x = e.x;
@@ -858,6 +948,13 @@ export class Game {
     this.bolts.forEachActive((b) => {
       if (b.buf.sample(renderTime, this.sample)) b.sprite.place(this.sample.x, this.sample.z, b.dirX, b.dirZ);
     });
+    this.enemyBolts.forEachActive((b) => {
+      if (b.buf.sample(renderTime, this.sample)) b.sprite.place(this.sample.x, this.sample.z, b.dirX, b.dirZ);
+    });
+    const dv = debugView();
+    dv.telegraphs = telegraphs;
+    dv.enemyKinds = kinds;
+    dv.enemyBolts = this.enemyBolts.activeCount;
 
     const standingNow = this.myStatus === 'standing';
     let nz = 0;

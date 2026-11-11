@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ViewRegistry } from '../../../client/src/render/views';
+import { KindViews, ViewRegistry } from '../../../client/src/render/views';
 
 interface FakeView {
   n: number;
@@ -102,5 +102,87 @@ describe('pooled entity views', () => {
       reg.update(0.05);
     }
     expect(made()).toBeLessThanOrEqual(20);
+  });
+});
+
+describe('per-kind enemy views (1e.2)', () => {
+  type Kind = 'a' | 'b';
+  function kinds() {
+    const made: Record<Kind, number> = { a: 0, b: 0 };
+    const views = new KindViews<Kind, FakeView & { kind: Kind }>(['a', 'b'], (kind) => ({
+      create: () => ({ n: made[kind]++, visible: false, dying: false, kind }),
+      max: kind === 'a' ? 3 : 1,
+      onShow: (v) => {
+        v.visible = true;
+        v.dying = false;
+      },
+      onHide: (v) => {
+        v.visible = false;
+      },
+      onDie: (v) => {
+        v.dying = true;
+      },
+    }));
+    return { views, made };
+  }
+
+  it('takes each id from its own kind’s pool and keeps it there', () => {
+    const { views, made } = kinds();
+    const a = views.acquire('1', 'a')!;
+    const b = views.acquire('2', 'b')!;
+    expect(a.kind).toBe('a');
+    expect(b.kind).toBe('b');
+    expect(views.get('1')).toBe(a);
+    // Same id again (even with another kind on a bad patch): the same view.
+    expect(views.acquire('1', 'b')).toBe(a);
+    expect(made).toEqual({ a: 1, b: 1 });
+    expect(views.activeCount).toBe(2);
+  });
+
+  it('respects each kind’s own pool size', () => {
+    const { views } = kinds();
+    expect(views.acquire('1', 'b')).not.toBeNull();
+    expect(views.acquire('2', 'b')).toBeNull();
+    expect(views.acquire('3', 'a')).not.toBeNull();
+  });
+
+  it('kills and releases across kinds, and frees the id', () => {
+    const { views } = kinds();
+    const b = views.acquire('1', 'b')!;
+    views.kill('1', 1);
+    expect(b.dying).toBe(true);
+    expect(views.get('1')).toBeUndefined();
+    expect(views.dyingCount).toBe(1);
+    views.update(1.5);
+    expect(b.visible).toBe(false);
+    // The freed view serves the next b.
+    expect(views.acquire('2', 'b')).toBe(b);
+    views.release('2');
+    expect(views.activeCount).toBe(0);
+  });
+
+  it('visits every active and dying view of every kind', () => {
+    const { views } = kinds();
+    views.acquire('1', 'a');
+    views.acquire('2', 'b');
+    views.acquire('3', 'a');
+    views.kill('3', 2);
+    const active: string[] = [];
+    views.forEachActive((v, id) => active.push(`${id}${v.kind}`));
+    expect(active.sort()).toEqual(['1a', '2b']);
+    let dying = 0;
+    views.forEachDying(() => dying++);
+    expect(dying).toBe(1);
+  });
+
+  it('releaseAll clears every kind', () => {
+    const { views } = kinds();
+    views.acquire('1', 'a');
+    views.acquire('2', 'b');
+    views.kill('2', 3);
+    views.releaseAll();
+    expect(views.activeCount).toBe(0);
+    expect(views.dyingCount).toBe(0);
+    expect(views.get('1')).toBeUndefined();
   });
 });

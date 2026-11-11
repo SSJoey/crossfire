@@ -1482,3 +1482,55 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
   - 845 tests pass; lint, Prettier and typecheck are clean.
   - Load test, 2 min: PASS (memory n/a, the run is too short).
   - Load test, 15 min: PASS. Live heap 70.0 → 70.1 MB (limit 82). Info: heap-used 81.1 → 83.7 MB, RSS 190.5 → 205.8 MB (the same one-time step as before).
+
+## 2026-11-11 — Slice 1e.2 planning (client side; answers from JCCJ)
+
+- **Scope:** skeleton models per kind, the spawn telegraph, enemy bolts, the slam ring, the boss bar, the victory screen. No server rule changes; bots and tuning stay in 1e.3.
+- **JCCJ's answers:**
+  1. **Kinds stand out by weapons + tint.** The KayKit skeleton character files have no weapons, so the weapon props (CC0, same pinned commit, `Assets/gltf/`) are fetched and bound to the hand bones by `tools/assets.mjs`. Each kind also gets its own eye-glow colour.
+  2. **The boss is called "Bone King"** (the label over the boss bar).
+  3. **Victory:** the end screen says "Victory!" (the wipe keeps its text), with wave and time; standing heroes play Cheer; the host page says the run was won. End-screen stats stay in 1f.
+  4. **Enemy bolts are violet**, matching the violet telegraph and unlike every hero element.
+- **My defaults (approved with the plan):**
+  - Loadouts: rusher = Minion + Blade; brute = Warrior + Axe + small shield; ranged = Mage + Staff; boss = Warrior + Axe + large shield, in its own file so its material is tinted on its own.
+  - Eye glow: rusher unchanged, brute orange, ranged violet, boss red.
+  - New skeleton clips: `Spellcast_Shoot` (ranged cast), `1H_Melee_Attack_Jump_Chop` (slam), `2H_Melee_Attack_Chop` (boss swing), `Spellcast_Summon` (boss at 66%/33%, cosmetic, from the HP crossing the tuning thresholds).
+  - Telegraph: a violet ground ring sized to the kind, pulsing and filling over `telegraphSec`.
+  - Slam: a red disc of the slam radius filling over the wind-up; a shockwave and camera shake when it lands.
+  - Ranged wind-up: a violet glow at the staff while casting, so the bolt can be dodged.
+  - Boss bar: top centre while the boss is up (not during its telegraph), with ticks at the summon thresholds.
+  - New colours and sizes in `TUNING.client.enemies`.
+- **Testing:** victory, the slam and the boss bar need wave 10, so the browser test covers telegraphs and kinds on the real room; the rest is unit-tested and checked in JCCJ's playtest. No test-room switch is added to the client.
+
+## 2026-11-11 — Slice 1e.2 build notes (client side)
+
+- **Assets:**
+  - `tools/fetch-assets.mjs` also fetches the weapon props (Blade, Axe, Staff, Shield_Small_A, Shield_Large_A, `.gltf` + `.bin`, and their shared texture) into `assets/kaykit/skeletons/weapons/`, same pinned commit.
+  - `tools/assets.mjs`: a job's new `attach` list copies each weapon's mesh node under its hand bone (`mergeDocuments`, then `unpartition` for one GLB buffer). The existing merge binds it rigidly to that bone. The manifest records `attached`.
+  - Four skeleton files: `Skeleton_Minion`, `Skeleton_Warrior`, `Skeleton_Mage`, `Skeleton_Boss` (a Warrior with the large shield). Each is still 2 draw calls: the weapons share the body's material, and `dedup` folds it.
+  - `skeleton-anims.glb` gains the four clips (261 → 406 KB). The whole model set stays under the 2 MB test limit.
+- **Client:**
+  - `render/views.ts`: `KindViews`, one lazily filled pool per kind (boss: 2 views).
+  - `render/units.ts`: `EnemyUnit` takes its kind; draws the telegraph mark, the cast glow and the slam disc; picks clips per kind; scales the walk clip by the kind's own speed. The boss doesn't flinch on every hit.
+  - The pure helpers are in `render/enemyView.ts`, `hud/boss.ts` and `hud/end.ts`. The DOM boss bar is in `hud/bossBar.ts`, so the tested module needs no DOM types.
+  - Enemy bolts reuse `BoltSprite` (`setEnemy()`, violet), in a pool of `boltCap`.
+  - On a win, standing heroes cheer, and the end screen gets a `won` class (lighter background, gold title) so the team shows behind it.
+  - New `TUNING.client.enemies` (heights, eye colours, telegraph, bolt, cast glow, slam).
+- **Small choices made while building:**
+  - The boss bar sits under the wave panel (top 62 px). While the boss is up, the banner moves down below the bar (`.boss-on`). Seen overlapping the wave panel in the first screenshot, then fixed.
+  - Model heights at scale 1: rusher 1.6 m, the others 1.7 m (helmet or hat).
+  - The telegraph ring is 1.8 × the kind's radius.
+- **Tests first:** `unit/client/enemies1e` (new), `unit/client/views` (KindViews) and `unit/tools/assets` (kinds, loadouts, clips) were seen failing first: 5 failing tests and 2 files that couldn't load. Plus the new `e2e/run1e`.
+- **Changed tests** (mechanical): `MODEL_FILES.minion` → `MODEL_FILES.enemies.rusher`; the asset tests now cover all four skeleton files.
+- **Checks:**
+  - 868 tests pass; lint, Prettier and typecheck are clean; 18 Playwright tests pass.
+  - Load test, 2 min: PASS (1.15 ms tick p95, 42.4 kB/s per client).
+- **Seen in screenshots** (a scratch server, not committed, gave the real room a one-wave boss fight):
+  - the four kinds read apart: blades, round shields, hats with staves, and the big boss with its spiked shield;
+  - the violet telegraph rings, with a bigger ring for the boss;
+  - violet bolts, the red slam ring, and the boss bar with its summon ticks;
+  - "Victory!" and the host page line.
+  - No console errors.
+- **For JCCJ's playtest / 1e.3:**
+  - The slam's 4 m knockback can push a hero out of the ring, into the edge drain. This is server tuning from 1e.1 and stays as it is for now; look at it in 1e.3.
+  - On green grass the red slam disc looks orange, close to Ember's Heat ring. Check that it reads as danger.

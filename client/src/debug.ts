@@ -38,6 +38,13 @@ export interface DebugView {
   gunBolts: number;
   /** Stage 1d.3: the aura rings drawn now, by style. */
   auraRings: string[];
+  /** Stage 1e.2: telegraph marks and enemies drawn now (by kind), enemy bolts, the boss bar's
+   * HP fraction (null when hidden), and the run result. */
+  telegraphs: number;
+  enemyKinds: Record<string, number>;
+  enemyBolts: number;
+  boss: number | null;
+  result: string;
 }
 
 const view: DebugView = {
@@ -55,6 +62,11 @@ const view: DebugView = {
   shellsLanded: 0,
   gunBolts: 0,
   auraRings: [],
+  telegraphs: 0,
+  enemyKinds: {},
+  enemyBolts: 0,
+  boss: null,
+  result: '',
 };
 (window as unknown as { __crossfire: DebugView }).__crossfire = view;
 

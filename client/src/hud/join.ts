@@ -1,6 +1,7 @@
 import { ELEMENT_COLOR, HEROES, HERO_IDS, isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, SERVER_MSG, type RunEndedMessage } from '@crossfire/shared/types';
+import { endScreenText } from './end';
 import { debugView } from '../debug';
 import { el, formatTime, setText, show } from '../dom';
 import { Game } from '../game';
@@ -79,6 +80,8 @@ export class JoinApp {
   private readonly endWave = el('div', { id: 'end-wave', className: 'v', text: '0' });
   private readonly endTime = el('div', { id: 'end-time', className: 'v', text: '0:00' });
   private readonly endScreen: HTMLElement;
+  private readonly endEyebrow = el('div', { className: 'eyebrow', text: 'Run over' });
+  private readonly endTitle = el('h1', { text: 'The hold has fallen' });
 
   constructor(root: HTMLElement) {
     this.app = root;
@@ -174,8 +177,8 @@ export class JoinApp {
       el(
         'div',
         { className: 'card' },
-        el('div', { className: 'eyebrow', text: 'Run over' }),
-        el('h1', { text: 'The hold has fallen' }),
+        this.endEyebrow,
+        this.endTitle,
         el(
           'div',
           { className: 'end-stats' },
@@ -251,6 +254,7 @@ export class JoinApp {
     room.onMessage(SERVER_MSG.ended, (m: RunEndedMessage) => {
       setText(this.endWave, String(m.wave));
       setText(this.endTime, formatTime(m.durationSec));
+      this.showResult(m.result);
     });
     room.onLeave((code) => this.onLeft(code));
   }
@@ -302,8 +306,17 @@ export class JoinApp {
       void this.startGame();
     } else if (s.phase === 'ended') {
       show(this.endScreen, true);
+      this.showResult(s.result);
       if (prev === '') setText(this.endWave, String(s.wave));
     }
+  }
+
+  /** Victory or wipe (stage 1e.2). A win lightens the screen so the cheering team shows behind. */
+  private showResult(result: string): void {
+    const t = endScreenText(result);
+    setText(this.endEyebrow, t.eyebrow);
+    setText(this.endTitle, t.title);
+    this.endScreen.classList.toggle('won', result === 'won');
   }
 
   private async startGame(): Promise<void> {

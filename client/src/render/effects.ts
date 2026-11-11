@@ -54,6 +54,15 @@ export class BoltSprite {
     this.trail.scale.setScalar(k.gunSize * 1.6);
   }
 
+  /** A ranged skeleton's bolt (stage 1e.2): violet, unlike every hero element. */
+  setEnemy(): void {
+    const k = TUNING.client.enemies.bolt;
+    this.core.material.color.setHex(k.core);
+    this.trail.material.color.setHex(k.trail);
+    this.core.scale.setScalar(k.size);
+    this.trail.scale.setScalar(k.size * 1.9);
+  }
+
   place(x: number, z: number, dirX: number, dirZ: number): void {
     this.group.position.set(x, 1.1, z);
     this.trail.position.set(-dirX * 0.35, 0, -dirZ * 0.35);

@@ -10,7 +10,15 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, meshopt, prune, resample, weld } from '@gltf-transform/functions';
+import {
+  dedup,
+  mergeDocuments,
+  meshopt,
+  prune,
+  resample,
+  unpartition,
+  weld,
+} from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { mergeSkinnedParts } from './merge-skinned.mjs';
 
@@ -44,10 +52,20 @@ const SKELETON_CLIPS = [
   '1H_Melee_Attack_Chop',
   'Hit_A',
   'Death_A',
+  // Stage 1e.2: the ranged cast, the boss slam, its heavy swing and its summon.
+  'Spellcast_Shoot',
+  '1H_Melee_Attack_Jump_Chop',
+  '2H_Melee_Attack_Chop',
+  'Spellcast_Summon',
 ];
 
+/** KayKit skeleton weapon props (separate files, stage 1e.2), bound to a hand bone. */
+const WEAPONS = join(SRC, 'skeletons', 'weapons');
+const R = 'handslot.r';
+const L = 'handslot.l';
+
 /**
- * The four heroes (stage 1b) and the Skeleton Minion. Hero props must match `props` in
+ * The four heroes (stage 1b) and one skeleton per enemy kind (stage 1e.2). Hero props must match `props` in
  * shared/heroes.ts (tests/unit/tools/assets.test.ts checks it): body parts (named after
  * `body`) always stay, and every prop not listed there is dropped.
  */
@@ -85,9 +103,66 @@ const JOBS = [
     dropParts: ['1H_Crossbow', '2H_Crossbow', 'Throwable'],
   },
   { out: 'hero-anims.glb', src: 'adventurers/Mage.glb', kind: 'anims', clips: HERO_CLIPS },
-  { out: 'Skeleton_Minion.glb', src: 'skeletons/Skeleton_Minion.glb', kind: 'character' },
+  // Stage 1e.2: one file per enemy kind, each with its weapons (NOTES.md 2026-11-11, 1e.2 planning).
+  {
+    out: 'Skeleton_Minion.glb',
+    src: 'skeletons/Skeleton_Minion.glb',
+    kind: 'character',
+    body: 'Skeleton_Minion_',
+    attach: [{ part: 'Skeleton_Blade', bone: R }],
+  },
+  {
+    out: 'Skeleton_Warrior.glb',
+    src: 'skeletons/Skeleton_Warrior.glb',
+    kind: 'character',
+    body: 'Skeleton_Warrior_',
+    attach: [
+      { part: 'Skeleton_Axe', bone: R },
+      { part: 'Skeleton_Shield_Small_A', bone: L },
+    ],
+  },
+  {
+    out: 'Skeleton_Mage.glb',
+    src: 'skeletons/Skeleton_Mage.glb',
+    kind: 'character',
+    body: 'Skeleton_Mage_',
+    attach: [{ part: 'Skeleton_Staff', bone: R }],
+  },
+  // The boss is a Warrior in its own file, so its material can be tinted on its own.
+  {
+    out: 'Skeleton_Boss.glb',
+    src: 'skeletons/Skeleton_Warrior.glb',
+    kind: 'character',
+    body: 'Skeleton_Warrior_',
+    attach: [
+      { part: 'Skeleton_Axe', bone: R },
+      { part: 'Skeleton_Shield_Large_A', bone: L },
+    ],
+  },
   { out: 'skeleton-anims.glb', src: 'skeletons/Skeleton_Minion.glb', kind: 'anims', clips: SKELETON_CLIPS },
 ];
+
+/**
+ * Copies each weapon's mesh node from its own file under the named bone. The merge then binds it
+ * rigidly to that bone like the heroes' props. Returns what was attached, for the manifest.
+ */
+async function attachParts(io, doc, attach, file) {
+  const root = doc.getRoot();
+  for (const { part, bone } of attach) {
+    const slot = root.listNodes().find((n) => n.getName() === bone);
+    if (!slot) throw new Error(`${file}: no bone named ${bone}`);
+    const src = await io.read(join(WEAPONS, `${part}.gltf`));
+    const map = mergeDocuments(doc, src);
+    const scene = map.get(src.getRoot().listScenes()[0]);
+    const node = scene.listChildren().find((n) => n.getName() === part && n.getMesh());
+    if (!node) throw new Error(`${part}.gltf: no mesh node named ${part}`);
+    slot.addChild(node);
+    scene.dispose();
+  }
+  // One buffer for the GLB.
+  await doc.transform(unpartition());
+  return attach.map(({ part, bone }) => ({ part, bone }));
+}
 
 /** Accessors referenced by nothing but the root (left behind by removed clips). */
 function disposeOrphanAccessors(root) {
@@ -139,6 +214,7 @@ async function main() {
       disposeOrphanAccessors(root);
       const dropped = job.dropParts ?? [];
       const droppedTriangles = dropParts(root, dropped, job.src);
+      const attached = job.attach ? await attachParts(io, doc, job.attach, job.src) : undefined;
       // Props left on the model (not body parts), recorded for the props check.
       const keptProps = job.body
         ? root
@@ -148,7 +224,13 @@ async function main() {
         : [];
       await doc.transform(prune(), dedup());
       // Body parts and bone-attached props become one skinned mesh: fewer draw calls per unit.
-      merge = { dropped, droppedTriangles, keptProps, ...mergeSkinnedParts(doc, basename(job.out, '.glb')) };
+      merge = {
+        dropped,
+        droppedTriangles,
+        keptProps,
+        ...(attached ? { attached } : {}),
+        ...mergeSkinnedParts(doc, basename(job.out, '.glb')),
+      };
       await doc.transform(prune(), weld());
     } else {
       const have = new Set(root.listAnimations().map((a) => a.getName()));

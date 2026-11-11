@@ -1,10 +1,17 @@
 import { HEROES, HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import type { EnemyKind } from '@crossfire/shared/types';
 
 /** Model files written by tools/assets.mjs into client/public/models/. */
 export const MODEL_FILES = {
   heroes: Object.fromEntries(HERO_IDS.map((id) => [id, `${HEROES[id].model}.glb`])) as Record<HeroId, string>,
   heroAnims: 'hero-anims.glb',
-  minion: 'Skeleton_Minion.glb',
+  /** One skeleton per enemy kind, with its weapons (stage 1e.2). */
+  enemies: {
+    rusher: 'Skeleton_Minion.glb',
+    brute: 'Skeleton_Warrior.glb',
+    ranged: 'Skeleton_Mage.glb',
+    boss: 'Skeleton_Boss.glb',
+  } satisfies Record<EnemyKind, string>,
   skeletonAnims: 'skeleton-anims.glb',
 } as const;
 
@@ -61,6 +68,11 @@ export const SKELETON_CLIP = {
   attack: '1H_Melee_Attack_Chop',
   hit: 'Hit_A',
   death: 'Death_A',
+  /** Stage 1e.2: the ranged wind-up, the boss slam, its heavy swing and its summon. */
+  cast: 'Spellcast_Shoot',
+  slam: '1H_Melee_Attack_Jump_Chop',
+  heavy: '2H_Melee_Attack_Chop',
+  summon: 'Spellcast_Summon',
 } as const;
 
 export const HERO_CLIPS: readonly string[] = Object.values(HERO_CLIP);

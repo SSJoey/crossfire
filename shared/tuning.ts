@@ -574,6 +574,24 @@ export const TUNING = {
        */
       pulse: { periodSec: 2.4, low: 0.55, fill: 0.18 },
     },
+    /** Enemy visuals (stage 1e.2, NOTES.md 2026-11-11). Art, not rules. */
+    enemies: {
+      /** Model height at scale 1 (m), per kind; the synced scale multiplies it. */
+      height: { rusher: 1.6, brute: 1.7, ranged: 1.7, boss: 1.7 },
+      /** Eye glow (the `Glow` material's emissive), per kind; null keeps the model's own. */
+      eyes: { rusher: null, brute: 0xff8a2a, ranged: 0xb06cff, boss: 0xff2a2a } as Record<
+        'rusher' | 'brute' | 'ranged' | 'boss',
+        number | null
+      >,
+      /** The spawn telegraph: a violet ground ring, `radiusMul` × the kind's radius, pulsing. */
+      telegraph: { color: 0x9b5cff, radiusMul: 1.8, opacity: 0.85, pulse: 9 },
+      /** Enemy bolts (violet, unlike every hero element): core, trail and core size. */
+      bolt: { core: 0xe2c8ff, trail: 0x8a3cff, size: 0.42 },
+      /** The glow at a ranged skeleton's staff while it casts (m above the ground). */
+      castGlow: { color: 0xb06cff, height: 1.5, size: 0.8 },
+      /** The boss slam: a red disc filling over the wind-up, then a shockwave and a shake (m). */
+      slam: { color: 0xff3a2a, opacity: 0.45, shockLife: 0.45, shake: 0.6 },
+    },
   },
 };
 

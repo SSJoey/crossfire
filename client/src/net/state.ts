@@ -64,6 +64,16 @@ export interface EnemyView {
   state: EnemyStateName;
   /** ENEMY_FX bits. */
   fx: number;
+  /** Index into ENEMY_KINDS (stage 1e); checked with `kindAt` before use. */
+  kind: number;
+}
+
+/** A ranged skeleton's bolt (stage 1e). */
+export interface EnemyBoltView {
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
 }
 
 export interface BoltView {
@@ -127,6 +137,8 @@ export interface RoomState {
   playerCount: number;
   wave: number;
   waveState: WaveState;
+  /** How the run ended (stage 1e): 'won', 'wiped', or '' while it runs. */
+  result: string;
   /** The run is paused (stage 1b.3). */
   paused: boolean;
   /** Who paused: a player's name, or '' for the host page. */
@@ -140,4 +152,6 @@ export interface RoomState {
   /** Stage 1d. */
   crates: SyncMap<CrateView>;
   shells: SyncMap<ShellView>;
+  /** Stage 1e. */
+  enemyBolts: SyncMap<EnemyBoltView>;
 }

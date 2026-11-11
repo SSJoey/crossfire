@@ -5,6 +5,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HEROES, HERO_IDS } from '@crossfire/shared/heroes';
+import { ENEMY_KINDS } from '@crossfire/shared/types';
 import { HERO_CLIPS, MODEL_FILES, SKELETON_CLIPS } from '../../../client/src/render/clips';
 
 /**
@@ -13,8 +14,10 @@ import { HERO_CLIPS, MODEL_FILES, SKELETON_CLIPS } from '../../../client/src/ren
  */
 const OUT = join(import.meta.dirname, '../../../client/public/models');
 const HERO_FILES = HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
-/** Every character file: the four heroes and the minion. */
-const CHARACTERS = [...HERO_FILES, MODEL_FILES.minion];
+/** One skeleton file per enemy kind (stage 1e.2). */
+const ENEMY_FILES = ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]);
+/** Every character file: the four heroes and the four skeleton kinds. */
+const CHARACTERS = [...HERO_FILES, ...ENEMY_FILES];
 /** Every file the client loads. */
 const ALL_FILES = [...CHARACTERS, MODEL_FILES.heroAnims, MODEL_FILES.skeletonAnims];
 
@@ -34,6 +37,8 @@ interface Manifest {
         dropped: string[];
         /** Props (not body parts) that stay on the model. */
         keptProps: string[];
+        /** Weapon props added from separate files (stage 1e.2), with the bone each is bound to. */
+        attached?: { part: string; bone: string }[];
         droppedTriangles: number;
         partsBefore: number;
         drawCallsAfter: number;
@@ -79,7 +84,7 @@ describe('KayKit asset pipeline output', () => {
   it('each character is one skinned mesh with one draw call per material', async () => {
     const limits: [string, number][] = [
       ...HERO_FILES.map((f): [string, number] => [f, 1]),
-      [MODEL_FILES.minion, 2],
+      ...ENEMY_FILES.map((f): [string, number] => [f, 2]),
     ];
     for (const [f, maxDrawCalls] of limits) {
       const root = (await read(f)).getRoot();
@@ -111,7 +116,7 @@ describe('KayKit asset pipeline output', () => {
     expect(m.droppedTriangles).toBeGreaterThan(0);
     // The staff, hat and cape stay: 12 parts minus the 3 dropped props.
     expect(m.partsBefore).toBe(9);
-    expect(manifest.models[MODEL_FILES.minion]!.merge!.dropped).toEqual([]);
+    expect(manifest.models[MODEL_FILES.enemies.rusher]!.merge!.dropped).toEqual([]);
   });
 
   it('each hero keeps exactly its props from shared/heroes.ts (NOTES.md 2026-11-09, 1b.2 default 1)', () => {
@@ -128,6 +133,41 @@ describe('KayKit asset pipeline output', () => {
       expect(m.merge!.droppedTriangles, id).toBeGreaterThan(0);
       // Kept props are recorded by the pipeline and must be the hero's props, nothing more.
       expect([...m.merge!.keptProps].sort(), id).toEqual([...HEROES[id].props].sort());
+    }
+  });
+
+  it('each skeleton kind has its own model and weapons on its hand bones (NOTES.md 2026-11-11, 1e.2)', () => {
+    const expected: Record<string, { source: string; attached: { part: string; bone: string }[] }> = {
+      rusher: {
+        source: 'skeletons/Skeleton_Minion.glb',
+        attached: [{ part: 'Skeleton_Blade', bone: 'handslot.r' }],
+      },
+      brute: {
+        source: 'skeletons/Skeleton_Warrior.glb',
+        attached: [
+          { part: 'Skeleton_Axe', bone: 'handslot.r' },
+          { part: 'Skeleton_Shield_Small_A', bone: 'handslot.l' },
+        ],
+      },
+      ranged: {
+        source: 'skeletons/Skeleton_Mage.glb',
+        attached: [{ part: 'Skeleton_Staff', bone: 'handslot.r' }],
+      },
+      boss: {
+        source: 'skeletons/Skeleton_Warrior.glb',
+        attached: [
+          { part: 'Skeleton_Axe', bone: 'handslot.r' },
+          { part: 'Skeleton_Shield_Large_A', bone: 'handslot.l' },
+        ],
+      },
+    };
+    expect(new Set(ENEMY_FILES).size).toBe(ENEMY_KINDS.length);
+    for (const k of ENEMY_KINDS) {
+      const m = manifest.models[MODEL_FILES.enemies[k]]!;
+      expect(m.source, k).toBe(expected[k]!.source);
+      expect(m.merge!.attached, k).toEqual(expected[k]!.attached);
+      // Attached weapons are props the merge kept (bound rigidly to their bone).
+      for (const a of expected[k]!.attached) expect(m.merge!.keptProps, k).toContain(a.part);
     }
   });
 

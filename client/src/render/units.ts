@@ -3,12 +3,13 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ELEMENT_COLOR, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { auraAttackInterval } from '@crossfire/shared/rules/auras';
 import { TUNING } from '@crossfire/shared/tuning';
-import type { HeroStatus } from '@crossfire/shared/types';
+import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
 import type { EnemyStateName } from '../net/state';
 import type { AuraStyle } from '../hud/auras';
 import type { ModelSet } from './assets';
 import { AuraRing } from './auras';
 import { CRATE_ANIM, HERO_ANIM, HERO_CLIP, SKELETON_CLIP } from './clips';
+import { slamFrac, summonCrossed, telegraphFrac, walkTimeScale } from './enemyView';
 import { statusGlow } from './fx';
 
 interface PlayOptions {
@@ -406,9 +407,39 @@ export class HeroUnit {
   }
 }
 
-/** A skeleton minion; reused from a pool. */
+const telegraphRingGeo = new THREE.RingGeometry(0.82, 1, 40);
+const unitDiscGeo = new THREE.CircleGeometry(1, 40);
+const slamEdgeGeo = new THREE.RingGeometry(0.94, 1, 64);
+
+function groundMesh(
+  geo: THREE.BufferGeometry,
+  color: number,
+  y: number,
+): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  const m = new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = y;
+  m.visible = false;
+  return m;
+}
+
+/**
+ * A skeleton of one kind (stage 1e.2: rusher, brute, ranged or boss); reused from its kind's pool.
+ * Draws the spawn telegraph mark, the ranged cast glow and the boss slam disc.
+ */
 export class EnemyUnit {
   readonly holder: THREE.Group;
+  readonly kind: EnemyKind;
   private readonly anim: Animator;
   private readonly model: THREE.Object3D;
   private readonly baseScale: number;
@@ -420,16 +451,29 @@ export class EnemyUnit {
   private readonly last = new THREE.Vector2();
   private speed = 0;
   private hasPos = false;
+  /** Time in the current state (s): fills the telegraph, the cast glow and the slam disc. */
+  private stateT = 0;
+  private time = 0;
   /** One small glow above the head for the most important status effect (fx bits). */
   private readonly glow: THREE.Sprite;
   private readonly glowMat: THREE.SpriteMaterial;
+  private readonly markRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly markFill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly markR: number;
+  private readonly cast: THREE.Sprite | null = null;
+  private readonly slamDisc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  private readonly slamEdge: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  /** Set when a slam lands (the boss leaves `slamming` alive); the game reads and clears it. */
+  slamLanded = false;
 
-  constructor(set: ModelSet, glow: THREE.Texture) {
+  constructor(set: ModelSet, kind: EnemyKind, glow: THREE.Texture) {
     const u = makeUnit(set);
+    this.kind = kind;
     this.holder = u.holder;
     this.model = u.model;
     this.anim = u.anim;
     this.baseScale = set.scale;
+    const k = TUNING.client.enemies;
     this.glowMat = new THREE.SpriteMaterial({
       map: glow,
       blending: THREE.AdditiveBlending,
@@ -439,9 +483,33 @@ export class EnemyUnit {
     });
     this.glow = new THREE.Sprite(this.glowMat);
     this.glow.scale.setScalar(0.7);
-    this.glow.position.y = 1.95;
     this.glow.visible = false;
-    this.holder.add(this.glow);
+    // The telegraph: a violet ring with a disc filling inside it.
+    this.markR = TUNING.enemies[kind].radius * k.telegraph.radiusMul;
+    this.markRing = groundMesh(telegraphRingGeo, k.telegraph.color, 0.045);
+    this.markRing.scale.setScalar(this.markR);
+    this.markFill = groundMesh(unitDiscGeo, k.telegraph.color, 0.04);
+    this.holder.add(this.glow, this.markRing, this.markFill);
+    if (kind === 'ranged') {
+      this.cast = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glow,
+          color: k.castGlow.color,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      );
+      this.cast.visible = false;
+      this.holder.add(this.cast);
+    }
+    if (kind === 'boss') {
+      const r = TUNING.enemies.boss.slam.radius;
+      this.slamDisc = groundMesh(unitDiscGeo, k.slam.color, 0.05);
+      this.slamEdge = groundMesh(slamEdgeGeo, k.slam.color, 0.055);
+      this.slamEdge.scale.setScalar(r);
+      this.holder.add(this.slamDisc, this.slamEdge);
+    }
     this.holder.visible = false;
   }
 
@@ -453,27 +521,30 @@ export class EnemyUnit {
   show(): void {
     this.holder.visible = true;
     this.holder.position.y = 0;
+    this.model.visible = true;
     this.dying = false;
     this.dieT = 0;
     this.state = 'spawning';
+    this.stateT = 0;
     this.prevHp = 0;
     this.hitCd = 0;
     this.speed = 0;
     this.hasPos = false;
+    this.slamLanded = false;
+    this.hideMarks();
     this.anim.stopAll();
-    const spawnSec = TUNING.enemies.rusher.spawnSec;
-    const d = this.anim.duration(SKELETON_CLIP.spawn);
-    this.anim.play(SKELETON_CLIP.spawn, { once: true, fade: 0, timeScale: d > 0 ? d / spawnSec : 1 });
+    this.playSpawn();
   }
 
   hide(): void {
-    this.glow.visible = false;
+    this.hideMarks();
     this.holder.visible = false;
     this.anim.stopAll();
   }
 
   die(): void {
-    this.glow.visible = false;
+    this.hideMarks();
+    this.model.visible = true;
     this.dying = true;
     this.dieT = 0;
     this.anim.play(SKELETON_CLIP.death, { once: true, fade: 0.1 });
@@ -486,6 +557,27 @@ export class EnemyUnit {
     this.anim.update(dt);
   }
 
+  private hideMarks(): void {
+    this.glow.visible = false;
+    this.markRing.visible = false;
+    this.markFill.visible = false;
+    if (this.cast) this.cast.visible = false;
+    if (this.slamDisc) this.slamDisc.visible = false;
+    if (this.slamEdge) this.slamEdge.visible = false;
+  }
+
+  private playSpawn(): void {
+    const d = this.anim.duration(SKELETON_CLIP.spawn);
+    const spawnSec = TUNING.enemies[this.kind].spawnSec;
+    this.anim.play(SKELETON_CLIP.spawn, { once: true, fade: 0, timeScale: d > 0 ? d / spawnSec : 1 });
+  }
+
+  /** Plays `clip` once so that it lasts `sec`. */
+  private playOver(clip: string, sec: number): void {
+    const d = this.anim.duration(clip);
+    this.anim.play(clip, { once: true, fade: 0.08, timeScale: d > 0 && sec > 0 ? d / sec : 1 });
+  }
+
   update(
     dt: number,
     x: number,
@@ -493,27 +585,40 @@ export class EnemyUnit {
     facing: number,
     state: EnemyStateName,
     hp: number,
+    maxHp: number,
     scale: number,
     fx = 0,
   ): void {
     if (this.dying) return;
-    // Stage 1e.1: a telegraphed enemy isn't there yet (its ground mark comes in 1e.2).
-    this.holder.visible = state !== 'telegraph';
-    if (state === 'telegraph') {
+    const k = TUNING.client.enemies;
+    const kt = TUNING.enemies[this.kind];
+    this.time += dt;
+    this.stateT = state === this.state ? this.stateT + dt : 0;
+    this.holder.position.set(x, this.holder.position.y, z);
+
+    // A telegraphed enemy isn't there yet: only its ground mark shows.
+    const marked = state === 'telegraph';
+    this.model.visible = !marked;
+    this.markRing.visible = marked;
+    this.markFill.visible = marked;
+    if (marked) {
+      const f = telegraphFrac(this.stateT);
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * k.telegraph.pulse);
+      this.markRing.material.opacity = k.telegraph.opacity * (0.55 + 0.45 * pulse);
+      this.markFill.material.opacity = k.telegraph.opacity * 0.45;
+      this.markFill.scale.setScalar(Math.max(0.01, this.markR * f));
       this.glow.visible = false;
       this.state = state;
+      this.hasPos = false;
       return;
     }
-    if (this.state === 'telegraph') {
-      const d = this.anim.duration(SKELETON_CLIP.spawn);
-      const spawnSec = TUNING.enemies.rusher.spawnSec;
-      this.anim.play(SKELETON_CLIP.spawn, { once: true, fade: 0, timeScale: d > 0 ? d / spawnSec : 1 });
-    }
+    if (this.state === 'telegraph') this.playSpawn();
+
     const c = statusGlow(fx);
     this.glow.visible = c !== null;
     if (c !== null) {
       this.glowMat.color.setHex(c);
-      this.glow.position.y = 1.95 * scale;
+      this.glow.position.y = k.height[this.kind] * 1.2 * scale;
     }
     if (this.hasPos && dt > 0) {
       const v = Math.hypot(x - this.last.x, z - this.last.y) / dt;
@@ -521,23 +626,63 @@ export class EnemyUnit {
     }
     this.last.set(x, z);
     this.hasPos = true;
-    this.holder.position.set(x, this.holder.position.y, z);
     this.model.rotation.y = facing;
     this.model.scale.setScalar(this.baseScale * scale);
 
-    this.hitCd -= dt;
-    if (state === 'winding' && this.state !== 'winding') {
-      this.anim.play(SKELETON_CLIP.attack, { once: true, fade: 0.08, timeScale: 1.2 });
-    } else if (hp < this.prevHp && this.hitCd <= 0 && state === 'moving' && !this.anim.busy) {
-      this.anim.play(SKELETON_CLIP.hit, { once: true, fade: 0.08, timeScale: 1.4 });
-      this.hitCd = 0.6;
-    } else if (state === 'moving' && !this.anim.busy) {
-      if (this.speed > 0.3) {
-        const ts = Math.min(2, Math.max(0.6, (this.speed / TUNING.enemies.rusher.speed) * 1.15));
-        this.anim.play(SKELETON_CLIP.walk, { timeScale: ts });
-      } else {
-        this.anim.play(SKELETON_CLIP.idle, { fade: 0.2 });
+    // Ranged wind-up: a growing glow at the staff, so the bolt can be dodged.
+    if (this.cast) {
+      const on = state === 'casting';
+      this.cast.visible = on;
+      if (on) {
+        const f = Math.min(1, this.stateT / kt.swingWindupSec);
+        this.cast.scale.setScalar(k.castGlow.size * (0.4 + 0.6 * f));
+        this.cast.position.set(
+          Math.sin(facing) * 0.45 * scale,
+          k.castGlow.height * scale,
+          Math.cos(facing) * 0.45 * scale,
+        );
       }
+    }
+    // Boss slam: a red disc fills to the slam radius over the wind-up.
+    if (this.slamDisc && this.slamEdge) {
+      const on = state === 'slamming';
+      this.slamDisc.visible = on;
+      this.slamEdge.visible = on;
+      if (on) {
+        const f = slamFrac(this.stateT);
+        this.slamDisc.scale.setScalar(Math.max(0.01, TUNING.enemies.boss.slam.radius * f));
+        this.slamDisc.material.opacity = k.slam.opacity * (0.5 + 0.5 * f);
+        this.slamEdge.material.opacity = 0.6 + 0.4 * Math.sin(this.time * 16);
+      } else if (this.state === 'slamming') {
+        this.slamLanded = true;
+      }
+    }
+
+    this.hitCd -= dt;
+    if (
+      this.kind === 'boss' &&
+      maxHp > 0 &&
+      summonCrossed(this.prevHp / maxHp, hp / maxHp) > 0 &&
+      this.prevHp > 0
+    ) {
+      this.playOver(SKELETON_CLIP.summon, 1);
+    } else if (state === 'winding' && this.state !== 'winding') {
+      if (this.kind === 'boss') this.playOver(SKELETON_CLIP.heavy, kt.swingWindupSec * 1.6);
+      else this.anim.play(SKELETON_CLIP.attack, { once: true, fade: 0.08, timeScale: 1.2 });
+    } else if (state === 'casting' && this.state !== 'casting') {
+      this.playOver(SKELETON_CLIP.cast, kt.swingWindupSec * 1.4);
+    } else if (state === 'slamming' && this.state !== 'slamming') {
+      this.playOver(SKELETON_CLIP.slam, TUNING.enemies.boss.slam.windupSec * 1.25);
+    } else if (hp < this.prevHp && this.hitCd <= 0 && state === 'moving' && !this.anim.busy) {
+      // The boss shrugs off hits: no flinch on every bolt.
+      if (this.kind !== 'boss') {
+        this.anim.play(SKELETON_CLIP.hit, { once: true, fade: 0.08, timeScale: 1.4 });
+        this.hitCd = 0.6;
+      }
+    } else if (state === 'moving' && !this.anim.busy) {
+      if (this.speed > 0.3)
+        this.anim.play(SKELETON_CLIP.walk, { timeScale: walkTimeScale(this.kind, this.speed) });
+      else this.anim.play(SKELETON_CLIP.idle, { fade: 0.2 });
     }
     this.state = state;
     this.prevHp = hp;

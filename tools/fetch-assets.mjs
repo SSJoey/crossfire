@@ -22,6 +22,18 @@ export const PACKS = [
     commit: '15b62b9bad122f72926c10fb14d622c73819fa54',
     base: 'addons/kaykit_character_pack_skeletons/Characters/gltf',
     files: ['Skeleton_Minion.glb', 'Skeleton_Warrior.glb', 'Skeleton_Mage.glb', 'Skeleton_Rogue.glb'],
+    // Stage 1e.2: weapon props (separate .gltf + .bin, sharing one texture), into weapons/.
+    extra: {
+      base: 'addons/kaykit_character_pack_skeletons/Assets/gltf',
+      dir: 'weapons',
+      files: [
+        ...['Blade', 'Axe', 'Staff', 'Shield_Small_A', 'Shield_Large_A'].flatMap((w) => [
+          `Skeleton_${w}.gltf`,
+          `Skeleton_${w}.bin`,
+        ]),
+        'skeleton_texture.png',
+      ],
+    },
   },
 ];
 
@@ -47,6 +59,18 @@ async function main() {
       const buf = await download(`${raw}/${f}`, dest);
       const sha = createHash('sha256').update(buf).digest('hex').slice(0, 12);
       console.log(`got  ${p.dir}/${f.split('/').pop()} (${buf.length} bytes, sha256 ${sha})`);
+    }
+    if (p.extra) {
+      for (const f of p.extra.files) {
+        const dest = join(out, p.extra.dir, f);
+        if (existsSync(dest)) {
+          console.log(`have ${p.dir}/${p.extra.dir}/${f}`);
+          continue;
+        }
+        const buf = await download(`${raw}/${p.extra.base}/${f}`, dest);
+        const sha = createHash('sha256').update(buf).digest('hex').slice(0, 12);
+        console.log(`got  ${p.dir}/${p.extra.dir}/${f} (${buf.length} bytes, sha256 ${sha})`);
+      }
     }
     await writeFile(join(out, 'SOURCE.txt'), `https://github.com/${p.repo}/tree/${p.commit}\n`);
   }
