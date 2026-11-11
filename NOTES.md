@@ -1313,3 +1313,12 @@ The open points from "Hero auras replace the passive picks; slice 1d.3 added", s
 - **Tests first:** `tests/unit/client/auras.test.ts` gained 3 tests for `auraPulse` (the pure function the shader mirrors): the values, peak and trough, and no jump at the wrap. Seen failing first.
 - **Checks:** 800 tests pass; lint, Prettier and typecheck are clean; the aura browser test passes twice in a row. Headless screenshots 1.2 s apart show the peak and the trough.
 - **Still open:** security audit 2 (`audits/audit-2.md`, cold subagent) before stage 1e.
+
+## 2026-11-11: Security audit 2 run; decisions on its findings (JCCJ)
+
+- **Run:** as a cold subagent with only the `audits/audit-2.md` prompt (same deviation as audit 1). Report: `audits/audit-2-findings.md`. 19 of 21 items PASS; two low findings; nothing from audit 1 broken by 1b–1d.
+- **F1 (low), predictable seed:** the seed is `Date.now() >>> 0` and both generators are 32-bit mulberry32, so a client can recover the seed from the first crate and predict crates and spawns. **Decision: fix.** Seed from `crypto.getRandomValues`, use a generator with at least 128 bits of state, keep logging the seed.
+- **F2 (low), 0-HP hero grabs a crate:** the ring drain runs in `stepHeroes`, crates are grabbed in `stepCrates`, and depleted heroes only go down at the end of the tick. **Decision: down depleted heroes right after `stepHeroes`** (a rule change). This also removes the same-tick Mending wave save of a 0-HP hero.
+- **Flak refresh:** a second flak vest used while one runs resets it to the full duration (8 s); it does not add time. **Decision: keep the reset** (now recorded as the rule).
+- **Game nights:** `npm run dev` sets `CROSSFIRE_DEBUG=1`; a game night is started with `npm run server` or Docker only.
+- **Next:** the fixes in this session (plan mode, regression tests first), then stage 1e.
