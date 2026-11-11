@@ -9,6 +9,10 @@ export const PlayerState = schema(
     bot: t.boolean().default(false),
     /** Picked hero id (stage 1b). */
     hero: t.string().default('ember'),
+    /** Stage 1f: index into PLAYER_COLORS (ground ring, name tag), given at join. */
+    color: t.uint8().default(0),
+    /** Stage 1f: false while the player's connection is down and their seat waits. */
+    connected: t.boolean().default(true),
   },
   'PlayerState',
 );
@@ -150,6 +154,21 @@ export const ShellState = schema(
 );
 export type ShellState = SchemaType<typeof ShellState>;
 
+/** A dead player's support flare (stage 1f): a ping, no gameplay effect. */
+export const FlareState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    /** Seconds left. */
+    remaining: t.float32().default(0),
+    name: t.string().default(''),
+    /** The flarer's colour (index into PLAYER_COLORS). */
+    color: t.uint8().default(0),
+  },
+  'FlareState',
+);
+export type FlareState = SchemaType<typeof FlareState>;
+
 /** A ranged skeleton's bolt (stage 1e). */
 export const EnemyBoltState = schema(
   {
@@ -183,6 +202,8 @@ export const HoldState = schema(
     crates: t.map(CrateState),
     shells: t.map(ShellState),
     enemyBolts: t.map(EnemyBoltState),
+    /** Stage 1f. */
+    flares: t.map(FlareState),
   },
   'HoldState',
 );

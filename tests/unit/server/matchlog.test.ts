@@ -98,6 +98,32 @@ describe('log format', () => {
     for (const e of evs) expect(JSON.parse(logLine(100, e))).toEqual({ t: 100, ...e });
   });
 
+  it("stage 1f lines: dropped, reconnected, flare, a timeout leave, and the end line's player rows", () => {
+    const evs = [
+      { ev: 'dropped', name: 'Ann' },
+      { ev: 'reconnected', name: 'Ann', afterSec: 4.2 },
+      { ev: 'flare', name: 'Bo' },
+      { ev: 'left', name: 'Cy', reason: 'timeout' },
+    ] as const;
+    for (const e of evs) expect(JSON.parse(logLine(100, e))).toEqual({ t: 100, ...e });
+    const row = { name: 'Ann', hero: 'tide', color: 2, kills: 7, combos: 1, revives: 2, downs: 1 };
+    const end = JSON.parse(
+      logLine(900, {
+        ev: 'end',
+        reason: 'won',
+        wave: 10,
+        durationSec: 840,
+        pausedSec: 0,
+        kills: 7,
+        tickP95Ms: 1,
+        tickMaxMs: 2,
+        patchP95Ms: 1,
+        players: [row],
+      }),
+    ) as Record<string, unknown>;
+    expect(end.players).toEqual([row]);
+  });
+
   it('file name: ISO start time without colons, then the room code', () => {
     const name = logFileName(new Date('2026-11-02T20:15:03.123Z'), 'ABCD');
     expect(name).toBe('2026-11-02T20-15-03.123Z_ABCD.jsonl');
@@ -156,6 +182,7 @@ describe('MatchLog', () => {
       tickMaxMs: 2,
       patchP95Ms: 0.4,
       pausedSec: 0,
+      players: [],
     });
     await log.close();
 

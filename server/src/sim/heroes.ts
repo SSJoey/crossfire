@@ -63,6 +63,23 @@ export interface SimHero extends ReviveHero {
   // ---- stage 1d.3: auras ----
   /** The ally auras this hero stands in this tick (`AURA_BITS`), worked out at the tick's start. */
   auras: number;
+
+  // ---- stage 1f ----
+  /** The player's colour (index into `PLAYER_COLORS`), set by the room; for the end-screen rows. */
+  color: number;
+  /** Aim assist for this player's basic attacks and gun (the settings panel). Kept across runs. */
+  assist: boolean;
+  /** The wave of this hero's last support flare (0: none this run). */
+  lastFlareWave: number;
+  /** This run's numbers for the end screen. */
+  readonly stats: HeroStats;
+}
+
+export interface HeroStats {
+  kills: number;
+  combos: number;
+  revives: number;
+  downs: number;
 }
 
 export function emptyInput(seq = -1): InputMessage {
@@ -147,6 +164,10 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     armWait: false,
     flakT: 0,
     auras: 0,
+    color: 0,
+    assist: true,
+    lastFlareWave: 0,
+    stats: { kills: 0, combos: 0, revives: 0, downs: 0 },
   };
   applyKit(h, heroId, t);
   h.hp = h.maxHp;
@@ -164,6 +185,11 @@ export function resetHero(h: SimHero, slotCount: number, nowMs: number, t: Tunin
   // A new run: an empty slot.
   clearPickups(h);
   h.auras = 0;
+  h.lastFlareWave = 0;
+  h.stats.kills = 0;
+  h.stats.combos = 0;
+  h.stats.revives = 0;
+  h.stats.downs = 0;
   applyKit(h, h.heroId, t);
   h.hp = h.maxHp;
   h.bleedOut = 0;

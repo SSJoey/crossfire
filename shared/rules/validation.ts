@@ -85,6 +85,25 @@ export function sanitizeBotHero(raw: unknown): { sessionId: string; hero: HeroId
   return isHeroId(hero) ? { sessionId, hero } : null;
 }
 
+/** Validates a flare payload (stage 1f): exactly `{ x, z }`, finite numbers within ±maxAbsNumber. */
+export function sanitizeFlare(raw: unknown, net = TUNING.net): { x: number; z: number } | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length !== 2 || !Object.hasOwn(raw, 'x') || !Object.hasOwn(raw, 'z')) return null;
+  const { x, z } = raw as Record<string, unknown>;
+  if (!finiteInRange(x, net.maxAbsNumber) || !finiteInRange(z, net.maxAbsNumber)) return null;
+  return { x, z };
+}
+
+/** Validates a settings payload (stage 1f): exactly `{ assist: boolean }`. */
+export function sanitizeSettings(raw: unknown): { assist: boolean } | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length !== 1 || keys[0] !== 'assist') return null;
+  const assist = (raw as Record<string, unknown>).assist;
+  return typeof assist === 'boolean' ? { assist } : null;
+}
+
 /** Validates a debug crate payload `{ kind }` (stage 1d.2): exactly that own key, a PickupId. */
 export function sanitizeDebugCrate(raw: unknown): PickupId | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
@@ -485,12 +504,15 @@ export interface MatchmakeRequest {
 
 export type GateResult = { ok: true } | { ok: false; status: number; error: string };
 
-/** Matchmaking methods the game uses: the host page creates, players join by code. */
-const MATCHMAKE_METHODS = new Set(['create', 'joinById']);
+/**
+ * Matchmaking methods the game uses: the host page creates, players join by code, and a reloaded
+ * page takes its seat back with its reconnection token (stage 1f).
+ */
+const MATCHMAKE_METHODS = new Set(['create', 'joinById', 'reconnect']);
 
 /**
  * Decides whether an untrusted matchmaking request may reach Colyseus (audit 1, F2).
- * Only `create` (host laptop only) and `joinById`, with a declared body of at most `maxBodyBytes`.
+ * Only `create` (host laptop only), `joinById` and `reconnect`, with a declared body of at most `maxBodyBytes`.
  */
 export function matchmakeGate(
   req: MatchmakeRequest,

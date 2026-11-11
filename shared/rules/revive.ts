@@ -31,6 +31,14 @@ export function downIfDepleted(h: ReviveHero, t = TUNING.revive): boolean {
 let targetOf: number[] = [];
 
 /**
+ * After a stepRevive call: the index of the body hero `i` worked on in that step, or -1.
+ * Stage 1f counts revives per helper from it.
+ */
+export function reviveTargetOf(i: number): number {
+  return targetOf[i] ?? -1;
+}
+
+/**
  * One step of downed and dead heroes.
  * - Each standing hero holding F works on the nearest body (downed or dead) within the radius.
  * - Downed: one helper is enough; progress resets when nobody helps; bleeds out to dead.

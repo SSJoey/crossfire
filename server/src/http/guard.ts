@@ -65,7 +65,9 @@ export class GuardedServer extends Server {
       loopback,
     });
     if (!verdict.ok) return refuse(req, res, verdict.status, verdict.error);
-    if (m[1] === 'joinById' && !loopback && !this.reservations.allow(ip, performance.now()))
+    // A reconnect takes a seat back the same way, so it shares the per-address limit (stage 1f).
+    const seat = m[1] === 'joinById' || m[1] === 'reconnect';
+    if (seat && !loopback && !this.reservations.allow(ip, performance.now()))
       return refuse(req, res, 429, JOIN_ERRORS.tooManyJoins);
     return true;
   }

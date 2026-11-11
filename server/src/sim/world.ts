@@ -36,7 +36,8 @@ import {
 } from '@crossfire/shared/rules/pickups';
 import { stepHero, type Pos } from '@crossfire/shared/rules/movement';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
-import { downIfDepleted, stepRevive } from '@crossfire/shared/rules/revive';
+import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
+import { downIfDepleted, reviveTargetOf, stepRevive } from '@crossfire/shared/rules/revive';
 import { ringHealth } from '@crossfire/shared/rules/ring';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
@@ -45,6 +46,7 @@ import {
   type EnemyKind,
   type InputMessage,
   type PickupId,
+  type PlayerStats,
   type RunResult,
   type WaveState,
 } from '@crossfire/shared/types';
@@ -52,6 +54,7 @@ import type { ComboId } from '@crossfire/shared/heroes';
 import { ComboPool, type SimCombo } from './combos';
 import { EnemyBoltPool } from './enemyBolts';
 import { EnemyPool, type SimEnemy } from './enemies';
+import { FlarePool } from './flares';
 import {
   applyKit,
   clearKitEffects,
@@ -119,6 +122,10 @@ export class World {
   readonly shells: ShellPool;
   /** Stage 1e: ranged skeletons' bolts. */
   readonly enemyBolts: EnemyBoltPool;
+  /** Stage 1f: support flares from dead players. */
+  readonly flares: FlarePool;
+  /** Stage 1f: end-screen rows of heroes removed during this run (players who left). */
+  private readonly departed: PlayerStats[] = [];
   /** How the run ended (stage 1e); null while it runs. */
   result: RunResult | null = null;
   /** The boss died this run: checked before the wipe, so a same-tick kill is a win. */
@@ -161,6 +168,7 @@ export class World {
     this.shells = new ShellPool(this.t.pickups.shellCap);
     this.enemies = new EnemyPool(this.t.waves.enemyCap);
     this.enemyBolts = new EnemyBoltPool(this.t.enemies.ranged.boltCap);
+    this.flares = new FlarePool(this.t.flare.cap);
     this.projectiles = new ProjectilePool(PROJECTILE_CAP);
     this.zones = new ZonePool(this.t.zones.cap);
     this.combos = new ComboPool(this.t.combos.cap, this.t.waves.enemyCap);
@@ -209,8 +217,44 @@ export class World {
   }
 
   removeHero(id: string): void {
+    const h = this.heroes.get(id);
+    if (h && this.phase !== 'idle') this.departed.push(statsRow(h));
     this.heroes.delete(id);
     this.heroList = [...this.heroes.values()];
+  }
+
+  /** Stage 1f: a row per player for the end screen, those who left this run included. */
+  playerStats(): PlayerStats[] {
+    return [...this.heroList.map(statsRow), ...this.departed.map((r) => ({ ...r }))];
+  }
+
+  /** Stage 1f: aim assist on or off for one player (kept across runs). False if unknown. */
+  setAssist(id: string, on: boolean): boolean {
+    const h = this.heroes.get(id);
+    if (!h) return false;
+    h.assist = on;
+    return true;
+  }
+
+  /**
+   * Stage 1f: a dead hero's support flare (a ping, no effect on the game), once per wave.
+   * The point is clamped to the map. False when refused.
+   */
+  flare(id: string, x: number, z: number, paused = false): boolean {
+    const h = this.heroes.get(id);
+    if (!h) return false;
+    const ok = canFlare({
+      status: h.status,
+      running: this.phase === 'running',
+      paused,
+      wave: this.waves.wave,
+      lastFlareWave: h.lastFlareWave,
+    });
+    if (!ok) return false;
+    const p = clampFlare(x, z, this.tmp, this.t.ring);
+    if (!this.flares.spawn(h.id, h.name, h.color, p.x, p.z, this.t.flare.durationSec)) return false;
+    h.lastFlareWave = this.waves.wave;
+    return true;
   }
 
   /**
@@ -258,6 +302,8 @@ export class World {
     this.combos.clear();
     this.crates.clear();
     this.shells.clear();
+    this.flares.clear();
+    this.departed.length = 0;
     this.crateTimer = this.t.pickups.firstCrateSec;
     this.kills = 0;
     this.simSec = 0;
@@ -287,6 +333,7 @@ export class World {
     this.combos.clear();
     this.crates.clear();
     this.shells.clear();
+    this.flares.clear();
   }
 
   /** Applies a validated input. Returns false if it is out of order or the hero is unknown. */
@@ -337,6 +384,7 @@ export class World {
     this.downDepletedHeroes();
     stepRevive(this.heroList, dt, this.t.revive);
     this.emitStatusChanges();
+    this.stepFlares(dt);
     this.stepWaves(dt);
     this.checkRunEnd();
   }
@@ -416,7 +464,7 @@ export class World {
     const inp = h.input;
     let tx = inp.aimX;
     let tz = inp.aimZ;
-    if (this.t.aim.assistOn) {
+    if (this.t.aim.assistOn && h.assist) {
       const i = assistTarget(
         h.x,
         h.z,
@@ -491,7 +539,7 @@ export class World {
       const dz = e.z - sh.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > r2 + 1e-9) continue;
-      this.damageEnemy(e, m.damage);
+      this.damageEnemy(e, m.damage, sh.ownerId);
       const d = Math.sqrt(d2);
       if (d > 1e-6) {
         e.kvx += (dx / d) * m.knockback;
@@ -504,13 +552,28 @@ export class World {
     for (const h of this.heroList) downIfDepleted(h, this.t.revive);
   }
 
-  /** Damages an enemy; a kill makes it untargetable and counts. */
-  private damageEnemy(e: SimEnemy, amount: number): void {
+  /**
+   * Damages an enemy; a kill makes it untargetable and counts. `by` is the hero whose damage
+   * this is: the last one gets the kill (stage 1f).
+   */
+  private damageEnemy(e: SimEnemy, amount: number, by: string): void {
     if (e.hp <= 0) return;
     e.hp = applyDamage(e.hp, amount);
+    if (by !== '') e.lastHitBy = by;
     if (e.hp <= 0) {
       e.targetable = false;
       this.kills++;
+      const killer = this.heroes.get(e.lastHitBy);
+      if (killer) killer.stats.kills++;
+    }
+  }
+
+  /** Stage 1f: flares count down, then go. */
+  private stepFlares(dt: number): void {
+    for (let i = this.flares.count - 1; i >= 0; i--) {
+      const f = this.flares.items[i]!;
+      f.remaining -= dt;
+      if (f.remaining <= 1e-9) this.flares.release(i);
     }
   }
 
@@ -620,7 +683,7 @@ export class World {
         const e = items[i]!;
         if (!e.targetable || e.hp <= 0) continue;
         if ((e.x - zn.x) ** 2 + (e.z - zn.z) ** 2 > r2) continue;
-        this.damageEnemy(e, zt.earth.impactDamage);
+        this.damageEnemy(e, zt.earth.impactDamage, h.id);
         e.stunT = Math.max(e.stunT, zt.earth.stunSec);
       }
     }
@@ -659,7 +722,12 @@ export class World {
       life,
       nameA: older.ownerName,
       nameB: newer.ownerName,
+      creditId: newer.ownerId,
     });
+    for (const z of [older, newer]) {
+      const owner = this.heroes.get(z.ownerId);
+      if (owner) owner.stats.combos++;
+    }
     for (const z of [older, newer]) {
       z.fused = true;
       z.remaining = Math.min(z.remaining, ct.fusedFadeSec);
@@ -755,7 +823,7 @@ export class World {
       const bolt = kit.bolt;
       let tx = inp.aimX;
       let tz = inp.aimZ;
-      if (this.t.aim.assistOn) {
+      if (this.t.aim.assistOn && h.assist) {
         const i = assistTarget(
           h.x,
           h.z,
@@ -794,7 +862,7 @@ export class World {
     } else {
       const melee = kit.melee;
       const m = this.t.melee;
-      if (this.t.aim.assistOn) {
+      if (this.t.aim.assistOn && h.assist) {
         const i = assistTarget(
           h.x,
           h.z,
@@ -825,7 +893,7 @@ export class World {
       }
       for (let k = 0; k < n; k++) {
         const e = items[this.hitBuf[k]!]!;
-        this.damageEnemy(e, melee.damage * mult);
+        this.damageEnemy(e, melee.damage * mult, h.id);
         const dx = e.x - h.x;
         const dz = e.z - h.z;
         const d = Math.hypot(dx, dz);
@@ -868,7 +936,7 @@ export class World {
         const dz = zn.z - e.z;
         const d2 = dx * dx + dz * dz;
         if (d2 > r2) continue;
-        this.damageEnemy(e, dps * dt);
+        this.damageEnemy(e, dps * dt, zn.ownerId);
         if (el === 'water') {
           e.zoneSlowFrac = e.zoneSlowT > 0 ? Math.max(e.zoneSlowFrac, zt.water.slowFrac) : zt.water.slowFrac;
           e.zoneSlowT = zt.water.slowHoldSec;
@@ -941,7 +1009,7 @@ export class World {
             break;
         }
         const dps = c.effect === 'burn' ? ct.dps.burn : c.effect === 'storm' ? ct.dps.storm : ct.dps.other;
-        this.damageEnemy(e, dps * dt);
+        this.damageEnemy(e, dps * dt, c.creditId);
       }
       if (c.age >= c.life - 1e-9) this.combos.release(ci);
     }
@@ -968,7 +1036,7 @@ export class World {
       default:
         break;
     }
-    this.damageEnemy(e, c.effect === 'burn' || c.effect === 'storm' ? b.burnDamage : b.damage);
+    this.damageEnemy(e, c.effect === 'burn' || c.effect === 'storm' ? b.burnDamage : b.damage, c.creditId);
   }
 
   /** Firestorm's zone drifts toward the nearest risen enemy within reach. */
@@ -1282,16 +1350,18 @@ export class World {
       const e = items[i]!;
       e.heated = false;
       if (e.hp <= 0 || !e.targetable) continue;
+      let ember = '';
       for (const h of this.heroList) {
         if (h.heroId !== 'ember' || h.status !== 'standing') continue;
         if (inAura(e.x - h.x, e.z - h.z, heat.radius)) {
           e.heated = true;
+          ember = h.id;
           break;
         }
       }
-      if (e.heated) this.damageEnemy(e, heat.dps * dt);
+      if (e.heated) this.damageEnemy(e, heat.dps * dt, ember);
       if (e.burnT <= 0 || e.hp <= 0) continue;
-      this.damageEnemy(e, e.burnDps * Math.min(dt, e.burnT));
+      this.damageEnemy(e, e.burnDps * Math.min(dt, e.burnT), e.burnBy);
       e.burnT -= dt;
       if (e.burnT <= 1e-9) e.burnT = 0;
     }
@@ -1315,11 +1385,12 @@ export class World {
         if (!e.targetable || e.hp <= 0) continue;
         const r = e.radius + p.hitRadius;
         if ((e.x - p.x) ** 2 + (e.z - p.z) ** 2 <= r * r) {
-          this.damageEnemy(e, p.damage);
+          this.damageEnemy(e, p.damage, p.ownerId);
           if (e.hp > 0 && !p.gun) {
             if (p.kit === 'ember') {
               e.burnT = kindle.burnSec;
               e.burnDps = kindle.burnDps;
+              e.burnBy = p.ownerId;
             } else if (p.kit === 'tide') {
               e.boltSlowFrac = undertow.slowFrac;
               e.boltSlowT = undertow.slowSec;
@@ -1346,12 +1417,21 @@ export class World {
     }
   }
 
+  /** Events for status changes since the last tick; downs and revives count (stage 1f). */
   private emitStatusChanges(): void {
-    for (const h of this.heroList) {
+    const list = this.heroList;
+    for (let j = 0; j < list.length; j++) {
+      const h = list[j]!;
       if (h.status === h.prevStatus) continue;
-      if (h.status === 'downed') this.events.push({ type: 'heroDowned', id: h.id });
-      else if (h.status === 'dead') this.events.push({ type: 'heroDied', id: h.id });
-      else this.events.push({ type: 'heroRevived', id: h.id });
+      if (h.status === 'downed') {
+        this.events.push({ type: 'heroDowned', id: h.id });
+        h.stats.downs++;
+      } else if (h.status === 'dead') this.events.push({ type: 'heroDied', id: h.id });
+      else {
+        this.events.push({ type: 'heroRevived', id: h.id });
+        // Every hero who worked on this body in the revive step that stood it up.
+        for (let i = 0; i < list.length; i++) if (reviveTargetOf(i) === j) list[i]!.stats.revives++;
+      }
       h.prevStatus = h.status;
     }
   }
@@ -1394,4 +1474,17 @@ export class World {
       result: this.result,
     });
   }
+}
+
+function statsRow(h: SimHero): PlayerStats {
+  const st = h.stats;
+  return {
+    name: h.name,
+    hero: h.heroId,
+    color: h.color,
+    kills: st.kills,
+    combos: st.combos,
+    revives: st.revives,
+    downs: st.downs,
+  };
 }

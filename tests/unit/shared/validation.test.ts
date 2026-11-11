@@ -8,10 +8,12 @@ import {
   sanitizeAddBot,
   sanitizeBotHero,
   sanitizeDebugCrate,
+  sanitizeFlare,
   sanitizeInput,
   sanitizeName,
   sanitizePerfReport,
   sanitizePick,
+  sanitizeSettings,
   uniqueName,
 } from '@crossfire/shared/rules/validation';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -363,5 +365,44 @@ describe('sanitizeAddBot and sanitizeBotHero (stage 1e.3)', () => {
     [[]],
   ])('a bot hero change refuses %j', (raw) => {
     expect(sanitizeBotHero(raw)).toBeNull();
+  });
+});
+
+describe('stage 1f: flare and settings payloads', () => {
+  it('a flare is exactly { x, z }, finite numbers within 1e4', () => {
+    expect(sanitizeFlare({ x: 3, z: -4.5 })).toEqual({ x: 3, z: -4.5 });
+    expect(sanitizeFlare({ x: 1e4, z: -1e4 })).toEqual({ x: 1e4, z: -1e4 });
+  });
+
+  it.each([
+    { x: NaN, z: 0 },
+    { x: 0, z: Infinity },
+    { x: 1e4 + 1, z: 0 },
+    { x: '3', z: 4 },
+    { x: 3 },
+    { x: 3, z: 4, extra: 1 },
+    null,
+    [[3, 4]],
+    3,
+    JSON.parse('{"__proto__":{"x":1,"z":2}}'),
+  ])('a flare refuses %j', (raw) => {
+    expect(sanitizeFlare(raw)).toBeNull();
+  });
+
+  it('settings are exactly { assist: boolean }', () => {
+    expect(sanitizeSettings({ assist: false })).toEqual({ assist: false });
+    expect(sanitizeSettings({ assist: true })).toEqual({ assist: true });
+  });
+
+  it.each([
+    { assist: 'no' },
+    { assist: 0 },
+    {},
+    { assist: true, shake: false },
+    null,
+    [[true]],
+    JSON.parse('{"__proto__":{"assist":false}}'),
+  ])('settings refuse %j', (raw) => {
+    expect(sanitizeSettings(raw)).toBeNull();
   });
 });

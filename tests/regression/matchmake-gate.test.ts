@@ -32,8 +32,13 @@ describe('audit 1 F2: matchmakeGate (pure)', () => {
     expect(matchmakeGate(req({ method: 'create' }))).toMatchObject({ ok: false, status: 403 });
   });
 
+  it('allows reconnect from anywhere (stage 1f: a reloaded page takes its seat back)', () => {
+    expect(matchmakeGate(req({ method: 'reconnect' }))).toEqual({ ok: true });
+    expect(matchmakeGate(req({ method: 'reconnect', loopback: true }))).toEqual({ ok: true });
+  });
+
   it('refuses every other matchmaking method, from anywhere', () => {
-    for (const method of ['join', 'joinOrCreate', 'reconnect', 'consumeSeat', 'x', '']) {
+    for (const method of ['join', 'joinOrCreate', 'consumeSeat', 'x', '']) {
       expect(matchmakeGate(req({ method })), method).toMatchObject({ ok: false, status: 403 });
       expect(matchmakeGate(req({ method, loopback: true })), method).toMatchObject({
         ok: false,

@@ -1,12 +1,15 @@
-import { ROOM_CODE_LETTERS, type PerfReport } from '@crossfire/shared/types';
+import { ROOM_CODE_LETTERS, type PerfReport, type PlayerStats } from '@crossfire/shared/types';
 
 /**
  * Match log events. One JSON object per line, `t` (ms since the run started) and `ev` first.
  * Names only: never an IP address or a session id.
  */
 export type EndReason = 'won' | 'wiped' | 'aborted' | 'empty';
-/** `protocol`: Colyseus cut the client off (over the frame cap or a protocol error). */
-export type LeaveReason = 'left' | 'kicked' | 'flooded' | 'protocol';
+/**
+ * `protocol`: Colyseus cut the client off (over the frame cap or a protocol error).
+ * `timeout`: dropped mid-run and not back within the reconnect window (stage 1f).
+ */
+export type LeaveReason = 'left' | 'kicked' | 'flooded' | 'protocol' | 'timeout';
 
 export type LogEvent =
   | {
@@ -30,6 +33,11 @@ export type LogEvent =
   | { ev: 'died'; name: string }
   | { ev: 'revived'; name: string }
   | { ev: 'left'; name: string; reason: LeaveReason }
+  /** Stage 1f: a player's connection dropped mid-run (the seat waits), and came back. */
+  | { ev: 'dropped'; name: string }
+  | { ev: 'reconnected'; name: string; afterSec: number }
+  /** Stage 1f: a dead player's support flare. */
+  | { ev: 'flare'; name: string }
   /** Stage 1b.3: a player (by name) or the host page paused the run. */
   | { ev: 'paused'; name: string }
   | { ev: 'paused'; host: true }
@@ -69,6 +77,8 @@ export type LogEvent =
       tickP95Ms: number;
       tickMaxMs: number;
       patchP95Ms: number;
+      /** Stage 1f: a row per player (name, hero, colour, kills, combos, revives, downs). */
+      players: PlayerStats[];
     };
 
 /** One log line, newline included. JSON escaping keeps any name on a single line. */

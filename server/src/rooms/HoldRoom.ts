@@ -20,12 +20,15 @@ import {
   sanitizeAddBot,
   sanitizeBotHero,
   sanitizeDebugCrate,
+  sanitizeFlare,
   sanitizeInput,
   sanitizeName,
   sanitizePerfReport,
   sanitizePick,
+  sanitizeSettings,
   uniqueName,
 } from '@crossfire/shared/rules/validation';
+import { nextColor } from '@crossfire/shared/rules/players';
 import { TUNING } from '@crossfire/shared/tuning';
 import {
   CLOSE,
@@ -54,6 +57,7 @@ import {
   ComboState,
   CrateState,
   EnemyState,
+  FlareState,
   HeroState,
   HoldState,
   PlayerState,
@@ -158,6 +162,24 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   }
   private readonly ackTimers = new Map<string, { clear(): void }>();
 
+  // ---- reconnect (stage 1f) ----
+  /** sessionId → when that player's connection dropped (their seat and hero wait). */
+  private readonly droppedAt = new Map<string, number>();
+  /** sessionId → the pending reconnection, so a kick can end the wait. */
+  private readonly waiting = new Map<string, { reject: () => void }>();
+  /** Players who turned aim assist off (the settings panel); kept until they leave. */
+  private readonly assistOff = new Set<string>();
+
+  /** How long a dropped player's seat waits (s). A test room shortens it. */
+  protected get reconnectSec(): number {
+    return TUNING.lobby.reconnectSec;
+  }
+
+  /** Host pages connected (for tests). */
+  get hostCount(): number {
+    return this.hosts.size;
+  }
+
   constructor() {
     super();
     // Every frame a client sends passes our gate before Colyseus sees it (audit 1, R1).
@@ -179,6 +201,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private readonly comboStates = new Map<number, ComboState>();
   private readonly crateStates = new Map<number, CrateState>();
   private readonly shellStates = new Map<number, ShellState>();
+  private readonly flareStates = new Map<number, FlareState>();
   private readonly seen = new Set<number>();
 
   // ---- match log and perf ----
@@ -314,12 +337,15 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       if (typeof id !== 'string') return this.reject(client);
       this.accept(client);
       const target = this.clients.find((c) => c.sessionId === id);
-      if (target && !this.hosts.has(id)) {
+      const wait = this.waiting.get(id);
+      if ((target || wait) && !this.hosts.has(id)) {
         // A kicked LAN laptop cannot come straight back (audit 1, R2).
         const ip = this.seatIps.get(id);
         if (this.isLanAddress(ip)) this.kicks.block(ip, now());
         this.leaveReasons.set(id, 'kicked');
-        target.leave(CLOSE.kicked);
+        // A dropped player (stage 1f): end the wait, which removes them at once.
+        if (wait) wait.reject();
+        else target!.leave(CLOSE.kicked);
       }
     });
 
@@ -357,6 +383,29 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       if (prev && t - prev.atMs < this.clientReportMinGapMs) return this.reject(client);
       this.accept(client);
       this.reports.set(id, { report, atMs: t });
+    });
+
+    // Stage 1f: a player's settings the server needs (any phase).
+    this.onMessage(MSG.settings, (client, payload: unknown) => {
+      const id = client.sessionId;
+      const set = sanitizeSettings(payload);
+      if (!set || !this.state.players.has(id)) return this.reject(client);
+      this.accept(client);
+      if (set.assist) this.assistOff.delete(id);
+      else this.assistOff.add(id);
+      this.world.setAssist(id, set.assist);
+    });
+
+    // Stage 1f: a dead player's support flare, once per wave.
+    this.onMessage(MSG.flare, (client, payload: unknown) => {
+      const id = client.sessionId;
+      const p = this.state.players.get(id);
+      const f = sanitizeFlare(payload);
+      if (!f || !p || this.state.phase !== 'running') return this.reject(client);
+      if (!this.world.flare(id, f.x, f.z, this.state.paused)) return this.reject(client);
+      this.accept(client);
+      this.log?.write(now(), { ev: 'flare', name: p.name });
+      this.syncState();
     });
 
     this.onMessage(MSG.pause, (client) => {
@@ -424,14 +473,63 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     player.name = uniqueName(auth.name ?? '', names);
     player.bot = auth.bot === true;
     if (auth.hero) player.hero = auth.hero;
+    player.color = nextColor([...this.state.players.values()].map((p) => p.color));
     this.state.players.set(client.sessionId, player);
     this.state.playerCount = this.state.players.size;
   }
 
+  /**
+   * Stage 1f: a connection dropped without a goodbye. A human player in a run keeps their seat and
+   * hero for `reconnectSec` (the hero stands still: the stale-input rule). Everyone else, and a
+   * client the server itself closed (kick, flood, protocol), leaves as before: Colyseus calls
+   * onLeave next when no reconnection is allowed here.
+   */
+  override onDrop(client: Client, code?: number): void {
+    const id = client.sessionId;
+    const p = this.state.players.get(id);
+    const wait =
+      p !== undefined &&
+      !p.bot &&
+      !this.hosts.has(id) &&
+      this.state.phase !== 'lobby' &&
+      !this.leaveReasons.has(id) &&
+      code !== FORCED_CLOSE;
+    if (!wait) return;
+    const t = now();
+    p.connected = false;
+    this.droppedAt.set(id, t);
+    this.ackTimers.get(id)?.clear();
+    this.ackTimers.delete(id);
+    this.log?.write(t, { ev: 'dropped', name: p.name });
+    const pending = this.allowReconnection(client, this.reconnectSec);
+    this.waiting.set(id, { reject: () => void pending.reject(false) });
+    // A timeout or a kick rejects it; Colyseus then calls onLeave.
+    pending.catch(() => undefined);
+  }
+
+  /** Stage 1f: the same player is back within the window, in the same seat with the same hero. */
+  override onReconnect(client: Client): void {
+    const id = client.sessionId;
+    const p = this.state.players.get(id);
+    const at = this.droppedAt.get(id);
+    this.droppedAt.delete(id);
+    this.waiting.delete(id);
+    if (p) p.connected = true;
+    this.armAckTimer(client);
+    this.bytesAtPerf.set(id, socketBytesWritten(client.ref));
+    if (p && at !== undefined)
+      this.log?.write(now(), { ev: 'reconnected', name: p.name, afterSec: round1((now() - at) / 1000) });
+  }
+
   override onLeave(client: Client, code?: number): void {
     const id = client.sessionId;
-    const reason = this.leaveReasons.get(id) ?? (code === FORCED_CLOSE ? 'protocol' : 'left');
+    const timedOut = this.droppedAt.has(id);
+    const reason =
+      this.leaveReasons.get(id) ?? (timedOut ? 'timeout' : code === FORCED_CLOSE ? 'protocol' : 'left');
     this.leaveReasons.delete(id);
+    this.droppedAt.delete(id);
+    this.waiting.delete(id);
+    this.assistOff.delete(id);
     this.net.delete(id);
     this.seatIps.delete(id);
     this.ackTimers.get(id)?.clear();
@@ -496,8 +594,16 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       frames: 0,
       framesSince: now(),
     });
-    // A client that never acknowledges JOIN holds a seat and makes Colyseus queue its
-    // replies; it gets joinAckSec to do so (audit 1, R1).
+    this.armAckTimer(client);
+  }
+
+  /**
+   * A client that never acknowledges JOIN holds a seat and makes Colyseus queue its replies; it
+   * gets joinAckSec to do so (audit 1, R1). Armed again on a reconnect (stage 1f).
+   */
+  private armAckTimer(client: Client): void {
+    const id = client.sessionId;
+    this.ackTimers.get(id)?.clear();
     const timer = this.clock.setTimeout(() => {
       this.ackTimers.delete(id);
       if (client.state === ClientState.JOINING) this.forceClose(client);
@@ -675,7 +781,9 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.heroes.clear();
     for (const [id, p] of players) {
       const heroId = isHeroId(p.hero) ? p.hero : 'ember';
-      this.world.addHero(id, p.name, heroId);
+      const h = this.world.addHero(id, p.name, heroId);
+      h.color = p.color;
+      h.assist = !this.assistOff.has(id);
       const hs = new HeroState();
       hs.name = p.name;
       hs.hero = heroId;
@@ -710,6 +818,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.combos.clear();
     this.state.crates.clear();
     this.state.shells.clear();
+    this.state.flares.clear();
+    this.flareStates.clear();
     this.crateStates.clear();
     this.shellStates.clear();
     this.enemyStates.clear();
@@ -748,7 +858,12 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         case 'runEnded': {
           this.state.result = ev.result;
           this.setPhase('ended');
-          const msg: RunEndedMessage = { wave: ev.wave, durationSec: ev.durationSec, result: ev.result };
+          const msg: RunEndedMessage = {
+            wave: ev.wave,
+            durationSec: ev.durationSec,
+            result: ev.result,
+            players: this.world.playerStats(),
+          };
           this.broadcast(SERVER_MSG.ended, msg);
           ended = true;
           break;
@@ -878,6 +993,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       tickP95Ms: round2(this.runTicks.percentile(0.95)),
       tickMaxMs: round2(this.runTicks.max),
       patchP95Ms: round2(this.runPatches.percentile(0.95)),
+      players: this.world.playerStats(),
     });
     return log.close();
   }
@@ -1094,6 +1210,29 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         this.state.shells.delete(String(uid));
       }
     }
+
+    this.seen.clear();
+    for (let i = 0; i < w.flares.count; i++) {
+      const f = w.flares.items[i]!;
+      this.seen.add(f.uid);
+      let s = this.flareStates.get(f.uid);
+      if (!s) {
+        s = new FlareState();
+        s.x = f.x;
+        s.z = f.z;
+        s.name = f.name;
+        s.color = f.color;
+        this.flareStates.set(f.uid, s);
+        this.state.flares.set(String(f.uid), s);
+      }
+      s.remaining = Math.max(0, f.remaining);
+    }
+    for (const uid of this.flareStates.keys()) {
+      if (!this.seen.has(uid)) {
+        this.flareStates.delete(uid);
+        this.state.flares.delete(String(uid));
+      }
+    }
   }
 
   // ---- room code ----
@@ -1172,5 +1311,16 @@ export class BossHoldRoom extends HoldRoom {
     t.enemies.ranged.speed = 6;
     t.pickups.firstCrateSec = 1e9;
     return { tuning: t };
+  }
+}
+
+/** Test-only room name (createApp({ testRooms })): see ReconnectHoldRoom. */
+export const RECONNECT_ROOM = 'hold_reconnect';
+
+/** Test-only (stage 1f): the quick room with a short reconnect window. */
+export class ReconnectHoldRoom extends QuickHoldRoom {
+  static windowSec = 2;
+  protected override get reconnectSec(): number {
+    return ReconnectHoldRoom.windowSec;
   }
 }

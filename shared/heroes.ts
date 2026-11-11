@@ -18,6 +18,22 @@ export const ELEMENT_COLOR: Readonly<Record<Element, number>> = {
   air: 0xbdf5ff,
 };
 
+/**
+ * Player colours (stage 1f): ground ring, name tag and team panel. One per seat, given in join
+ * order (`nextColor`). None is gold (my own ring's outline), an element colour or enemy violet.
+ * Art, not tuning.
+ */
+export const PLAYER_COLORS: readonly number[] = [
+  0xff4d6d, // red
+  0x3ddc84, // green
+  0x4f6bff, // royal blue
+  0xff8fd0, // pink
+  0xb8f040, // lime
+  0x22c7b8, // teal
+  0xf5f5f5, // white
+  0xd65cff, // magenta
+];
+
 /** An element as the byte synced in `BoltState.element`. */
 export function elementIndex(el: Element): number {
   return ELEMENT_IDS.indexOf(el);

@@ -45,6 +45,9 @@ export interface SimEnemy {
   burnDps: number;
   /** Inside a standing Ember's Heat this tick (stage 1d.3; shown as burning). */
   heated: boolean;
+  /** Stage 1f: the hero (id) whose damage last touched it (gets the kill), and Kindle's owner. */
+  lastHitBy: string;
+  burnBy: string;
   /** Slow from a zone (refreshed while inside) and from a bolt (Undertow); the strongest wins. */
   zoneSlowFrac: number;
   zoneSlowT: number;
@@ -89,6 +92,8 @@ function blank(): SimEnemy {
     burnT: 0,
     burnDps: 0,
     heated: false,
+    lastHitBy: '',
+    burnBy: '',
     zoneSlowFrac: 0,
     zoneSlowT: 0,
     boltSlowFrac: 0,
@@ -158,6 +163,8 @@ export class EnemyPool {
     e.burnT = 0;
     e.burnDps = 0;
     e.heated = false;
+    e.lastHitBy = '';
+    e.burnBy = '';
     e.zoneSlowFrac = 0;
     e.zoneSlowT = 0;
     e.boltSlowFrac = 0;

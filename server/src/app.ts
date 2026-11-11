@@ -14,6 +14,8 @@ import {
   LoadHoldRoom,
   QUICK_ROOM,
   QuickHoldRoom,
+  RECONNECT_ROOM,
+  ReconnectHoldRoom,
   RemoteOnlyHoldRoom,
 } from './rooms/HoldRoom';
 
@@ -48,6 +50,7 @@ export function createApp(opts: AppOptions = {}) {
             hold_remote: defineRoom(RemoteOnlyHoldRoom),
             [QUICK_ROOM]: defineRoom(QuickHoldRoom),
             [BOSS_ROOM]: defineRoom(BossHoldRoom),
+            [RECONNECT_ROOM]: defineRoom(ReconnectHoldRoom),
           }
         : {}),
       ...(opts.loadRooms ? { [LOAD_ROOM_NAME]: defineRoom(LoadHoldRoom) } : {}),

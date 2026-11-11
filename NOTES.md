@@ -1610,3 +1610,115 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 - **Decision:** move on to stage 1f; the client fps check stays open and is run later by JCCJ (steps in the 1e.3 notes above).
 - **Deviation from BRIEF.md** ("Performance budget" and the 1a acceptance): the by-hand client fps check hasn't been done since it was deferred on 2026-11-09. Client fps reports from playtests keep flowing into the match logs meanwhile.
 - **Every test passes** and lint is clean, so the brief's "never start a stage on a failing test" rule is met.
+
+## 2026-11-12 — Stage 1f planning (answers from JCCJ)
+
+- **Two slices, each its own session (plan mode, tests first):**
+  - **1f.1 server:** reconnect, player colours, per-player stats, the flare, the aim-assist setting, the guard change. Headless.
+  - **1f.2 client:** rings, name tags, team panel, end-screen table, spectate, flare UI, settings panel, reconnect UI, host page, QR flow, Playwright.
+  - **By hand after 1f.2:** the 10-minute run (from 1a), the client fps check (open since 1e), the 30-second QR timing with a first-time player, the trackpad check, the game-night playtest.
+- **JCCJ's answers:**
+  1. **Support flare = ping only:** a visible marker for teammates, no gameplay effect. One per wave, dead players only. This settles the open point from 2026-11-02 (full-death rule).
+  2. **A dropped hero stays on the field and stands still** (the stale-input rule): it can be hit, go down and be revived.
+  3. **Reconnect covers a Wi-Fi drop and a page reload** (or a closed and reopened tab) on the same laptop, within 30 s.
+  4. **Settings panel:** graphics tier, aim assist on/off (per player; the server needs it), an auto-fire toggle (the trackpad workaround from 1a), camera shake on/off.
+  5. **Spectate:** a dead player's camera follows a standing teammate; Tab or a click cycles. Downed players keep their own view.
+  6. **End screen:** a team line plus one row per player: name, hero, kills, combos, revives, downs.
+  7. **Rings:** every hero gets its player-colour ring; my own also keeps a thin gold outer ring.
+- **Superseded brief text:** "reconnect keeps hero and passives" means the hero only (passives were removed in 1d.3; auras are fixed per hero).
+- **My defaults (approved with the plan):** the 30 s window is wall-clock (a pause doesn't stop it); reconnect only during a run (a lobby drop leaves as today); bots and host pages never reconnect; kill credit goes to the last hero to damage the enemy (combo: the newer caster; Heat: the first Ember in range; Kindle: the bolt's owner; mortar: the marker), so player kills add up to the team kills; combos count for both casters, revives for each helper.
+
+## 2026-11-12 — Slice 1f.1 build notes (server side)
+
+### Versions (installed vs npm registry, 2026-11-12)
+
+- `@colyseus/core` 0.18.25 (registry 0.18.28), `@colyseus/sdk` 0.18.9 (registry 0.18.10). Not upgraded in this slice. The reconnection API was checked in the installed source:
+  - `onDrop(client, code)` runs on any close that isn't a consented leave, including closes the server makes itself (kick, flood, protocol).
+  - `allowReconnection(client, seconds)` returns a deferred. A timeout or `reject()` makes Colyseus call `onLeave`; a successful reconnect calls `onReconnect` and binds `_onMessage` again for the new socket, so our frame gate still applies.
+  - Without `allowReconnection` in `onDrop`, Colyseus calls `onLeave` right after.
+- **Two client paths:**
+  - **SDK automatic reconnection** (a Wi-Fi drop) goes straight to the WebSocket with the token. Defaults: 15 tries, 100 ms–5 s backoff, and **`minUptime` 5 s**: a room joined less than 5 s ago doesn't auto-reconnect. The 1f.2 client decides whether to change it.
+  - **`client.reconnect(token)`** (a reloaded page) goes through `POST /matchmake/reconnect/<room>`, so the guard now allows `reconnect`.
+
+### How it works
+
+- **Shared:**
+  - `TUNING.lobby.reconnectSec` 30, `TUNING.flare` `{ durationSec: 6, cap: 8 }`;
+  - `PLAYER_COLORS` (8; art, in `shared/heroes.ts`);
+  - `shared/rules/players.ts`: `nextColor`, `canFlare`, `clampFlare`;
+  - `sanitizeFlare`, `sanitizeSettings`;
+  - `MSG.flare`, `MSG.settings`, `PlayerStats`, `RunEndedMessage.players`;
+  - `reviveTargetOf(i)` in `shared/rules/revive.ts` (which body each hero worked on in the last `stepRevive`).
+- **Reconnect (`HoldRoom`):**
+  - **`onDrop`** keeps a human player's seat during a run: anything but the lobby, including the end screen. It sets `PlayerState.connected = false`, logs `dropped` and calls `allowReconnection(client, reconnectSec)`. Bots, host pages, lobby drops and server-made closes (kick, flood, protocol) leave as before.
+  - **`onReconnect`**:
+    - `connected = true`;
+    - a new JOIN ack timer;
+    - the perf byte counter restarts on the new socket;
+    - log `reconnected { name, afterSec }`.
+  - **A timeout** goes through `onLeave` with the new log reason `timeout`.
+  - **A kick of a dropped player** rejects its wait (log reason `kicked`, and the LAN kick cooldown as usual).
+  - **While dropped:** the hero stays in the World and stands still (the stale-input rule). The net stats and the seat's address stay too, so the one-seat-per-address rule doesn't block the reconnect.
+- **Guard:** `matchmakeGate` allows `reconnect`. It shares the per-address reservation limiter with `joinById`.
+- **Colours:** `PlayerState.color` is given at join with `nextColor`, bots included. It's freed when the player leaves and kept through a reconnect. `SimHero.color` gets it at run start.
+- **Stats:**
+  - `SimHero.stats` (`kills`, `combos`, `revives`, `downs`) are reset by `resetHero`.
+  - `damageEnemy(e, amount, by)` keeps `lastHitBy`, and the hero in it gets the kill.
+  - Sources:
+    - bolt, gun and melee: the shooter or swinger;
+    - zone and Quake impact: the zone's owner;
+    - combo: the newer caster (`SimCombo.creditId`);
+    - Kindle: `burnBy`, the bolt's owner;
+    - Heat: the first standing Ember in range;
+    - mortar: the marker.
+  - Combos count for both owners at the fuse. Downs and revives are counted in `emitStatusChanges`; every helper of a revive gets one.
+  - `World.playerStats()` gives the rows. Heroes removed mid-run keep their row (`departed`). The rows go into `RunEndedMessage.players` and the log's `end` line.
+- **Flare:**
+  - `World.flare(id, x, z, paused)` runs `canFlare` and clamps the point.
+  - `FlarePool` (`server/src/sim/flares.ts`), counted down in `step`, synced as `HoldState.flares` (`FlareState`: x, z, remaining, name, color).
+  - Log `flare { name }`.
+- **Settings:** `MSG.settings { assist }` from a player in any phase. It's kept per session id (`assistOff`) and copied to `SimHero.assist` at run start and at once mid-run. With assist off, the basic attack, the melee facing and the gun use the aim point.
+- **Test hooks:** `HoldRoom.hostCount` (read-only), the `reconnectSec` getter, and the test-only `ReconnectHoldRoom` (`hold_reconnect`, a 2 s window; registered only with `testRooms`).
+
+### Implementation choices (not in the brief; for review)
+
+1. The seat also waits on the **end screen** (phase `ended`), not only while running. A player who drops just as the run ends can come back to see the end screen.
+2. If the host goes back to the lobby while someone is dropped, their wait goes on, and a reconnect lands in the lobby. Until they're back (or 30 s pass), the run can't start: their `ready` was cleared like everyone's.
+3. **Kill credit goes to the last hero to deal damage,** not the one who dealt the most.
+   - A kill whose hero has already left (for example a burn after the Ember left) still counts for the team but for no player. In that rare case the player kills add up to a little less than the team kills.
+4. The flare is refused while paused. The per-wave limit counts wave numbers, so a flare in a break counts for the wave that just ended.
+5. Player colours: red, green, royal blue, pink, lime, teal, white, magenta. To judge on screen in 1f.2.
+6. **One test file instead of two:** "the host tab in the background keeps the game running" is checked inside the 30 s reconnect test (the host page sends nothing for 31 s and the run goes on), instead of a separate 20 s `host-idle` file. The browser version (frozen host page) is for 1f.2.
+
+### Changed existing tests
+
+- `tests/regression/matchmake-gate.test.ts`: `reconnect` moved from "refused" to a new "allowed from anywhere" case (approved with the plan).
+- `tests/unit/server/matchlog.test.ts`: the `end` fixture gains `players: []` (now a required field).
+
+### Test-first record
+
+- **Written first and seen failing:**
+  - `unit/shared/players` (the module didn't exist), the validation additions, the gate change;
+  - `unit/server/stats`, `assist` and `flare`;
+  - `integration/players1f`, `reconnect-edge` (couldn't load: no test room) and `reconnect`.
+  - 50 failed in the first batch.
+- **Passed at once (expected):** the matchlog line test, whose shapes only the typecheck enforces (as in 1b.3).
+- **Fixed in my own tests after the first code run:**
+  - The SDK resolves `leave(false)` on the client before the server has handled the drop, so two edge tests raced: a restart, and a reconnect against a seat not yet released. `drop()` now waits until the server marks the player.
+  - With automatic reconnection on, `leave(false)` never settles (the room carries on), so the Wi-Fi test no longer awaits it.
+
+### Checks (2026-11-12)
+
+- **Tests:** 1013 unit, integration and regression tests pass (943 before). `reconnect.test.ts` takes about 31 s (real 30 s timing). 19 Playwright tests pass (no client change). Lint, Prettier and the typecheck are clean.
+- **One intermittent failure:** in the first full run, `integration/run1e` ("the boss kill ends the run as won") failed once. Its error text wasn't captured (my output filter dropped it).
+  - Since then it passed 6 runs on its own, plus the second full run (1013/1013).
+  - That test polls every 50 ms against a 1 HP boss, so it's timing-sensitive under load.
+  - Not changed; noted in case it shows up again.
+- **Server smoke run** (port 2599): lobby → running → ended after 18.0 s. The `ended` message and the log's `end` line carry the player rows (Alice 1 kill, Bob 2, team 3, one down each).
+- **Load test,** 2 minutes, 8 bots, 120 enemies: PASSED. Tick 1.3 + patch 0.9 = **2.2 ms**; **41.7 kB/s** per client (1e.3: 1.5 ms, 41.3 kB/s).
+
+### For JCCJ's review / next
+
+- Nothing to see in the browser yet: rings, tags, the team panel, the end-screen table, spectate, the flare marker, the settings panel and the reconnect UI are slice **1f.2** ("Read CLAUDE.md and NOTES.md. We are doing stage 1f.2.").
+- For 1f.2 to decide: the SDK's `minUptime` (5 s), and storing the reconnection token across a reload (localStorage per room code).
+- Still open by hand after 1f.2: the 10-minute run, the client fps check, the 30-second QR timing, the trackpad check, the game-night playtest.

@@ -442,6 +442,18 @@ export const TUNING = {
     maxMarksPerGrapheme: 4,
     /** Hard cap on a name's length in UTF-16 units, whatever it is made of. */
     maxNameUnits: 64,
+    /**
+     * A player who drops mid-run keeps their seat and hero this long (s, wall clock: a pause
+     * doesn't stop it). Stage 1f.
+     */
+    reconnectSec: 30,
+  },
+
+  /** Stage 1f: the support flare, a ping a dead player can send once per wave. */
+  flare: {
+    durationSec: 6,
+    /** Pool size: one per player is enough. */
+    cap: 8,
   },
 
   pause: {

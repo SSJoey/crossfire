@@ -109,6 +109,10 @@ export const MSG = {
   pause: 'pause',
   /** Host only, while paused. */
   resume: 'resume',
+  /** Stage 1f: a dead player's support flare (a ping), once per wave: `{ x, z }`. */
+  flare: 'flare',
+  /** Stage 1f: a player's settings the server needs, any phase: `{ assist: boolean }`. */
+  settings: 'settings',
 } as const;
 
 /** Bits of `EnemyState.fx`: status effects the client shows. */
@@ -127,11 +131,25 @@ export const SERVER_MSG = {
   ended: 'ended',
 } as const;
 
+/** One player's row on the end screen (stage 1f). */
+export interface PlayerStats {
+  name: string;
+  hero: string;
+  /** Index into `PLAYER_COLORS`. */
+  color: number;
+  kills: number;
+  combos: number;
+  revives: number;
+  downs: number;
+}
+
 export interface RunEndedMessage {
   wave: number;
   durationSec: number;
   /** Stage 1e. */
   result: RunResult;
+  /** Stage 1f: a row per player, those who left mid-run included. */
+  players: PlayerStats[];
 }
 
 /** Messages shown to a player whose join is refused. */
