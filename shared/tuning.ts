@@ -457,6 +457,12 @@ export const TUNING = {
     aura: {
       /** Peak opacity of a ring (additive). */
       opacity: 0.32,
+      /**
+       * Soft pulse over the whole aura (NOTES.md 2026-11-11): brightness breathes from 1 down to
+       * `low` and back every `periodSec` (1200 s must be a whole number of periods), and a faint
+       * `fill` across the disc, strongest toward the edge, breathes with it.
+       */
+      pulse: { periodSec: 2.4, low: 0.55, fill: 0.18 },
     },
   },
 };

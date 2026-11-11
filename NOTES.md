@@ -1299,3 +1299,17 @@ The open points from "Hero auras replace the passive picks; slice 1d.3 added", s
 - **The 1d.2 hand-review items still open:** the crate look and tag, the mortar rings and shake on impact, the flak shell.
 - **Then security audit 2** (`audits/audit-2.md`, as a cold subagent), before stage 1e.
 - **Left running, not mine:** a `tsx src/index.ts` with `PORT=2690` from an earlier session (2026-11-09). Left alone.
+
+## 2026-11-11: Soft aura pulse; hand review of 1d.3 done (JCCJ)
+
+- **Hand review:** JCCJ played the build and checked the auras and the power drops (mortar, gun, etc.): "look good". This covers the 1d.3 review and the open 1d.2 hand-review items.
+- **Request:** "a soft pulsing action for the auras, either for the whole aura or radiating out from the hero."
+- **Built: the whole aura pulses** (my pick from the two; Wellspring already ripples outward, so an outward wave on every aura would blur it with Wellspring).
+  - Every aura ring breathes from full brightness down to 55% and back, every 2.4 s.
+  - A faint fill across the disc breathes with it. It is strongest toward the edge, so the hero stays clear. This makes the pulse read over the whole area, not just the edge.
+  - Each style keeps its own motion on top (Heat flicker, Bulwark blocks, Wellspring ripples, Gust dashes).
+  - Starting values in `shared/tuning.ts`, `client.aura.pulse`: `periodSec` 2.4, `low` 0.55, `fill` 0.18. 1200 s (the shader clock wrap) is a whole number of periods, so there is no jump.
+  - All heroes pulse in step (one shared phase per page). Art, not rules: the server is unchanged.
+- **Tests first:** `tests/unit/client/auras.test.ts` gained 3 tests for `auraPulse` (the pure function the shader mirrors): the values, peak and trough, and no jump at the wrap. Seen failing first.
+- **Checks:** 800 tests pass; lint, Prettier and typecheck are clean; the aura browser test passes twice in a row. Headless screenshots 1.2 s apart show the peak and the trough.
+- **Still open:** security audit 2 (`audits/audit-2.md`, cold subagent) before stage 1e.

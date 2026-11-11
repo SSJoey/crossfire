@@ -9,13 +9,21 @@ import { auraRadius, auraStyle, type AuraStyle } from '../hud/auras';
  * per-player pattern on top. No particles.
  */
 
-/** The shader clock wraps here: a whole number of every style's period (1.2 s ripples, 8 s turn). */
+/** The shader clock wraps here: a whole number of every period (1.2 s ripples, 2.4 s pulse, 8 s turn). */
 const WRAP_SEC = 1200;
 
 /** The next shader time: `dt` is 0 while paused, so the rings freeze with everything else. */
 export function auraTime(t: number, dt: number): number {
   const n = t + dt;
   return n >= WRAP_SEC ? n - WRAP_SEC : n;
+}
+
+const PULSE = TUNING.client.aura.pulse;
+
+/** The pulse factor at shader time `t`: 1 at each period start, `low` halfway. The shader mirrors this. */
+export function auraPulse(t: number, p: typeof PULSE = PULSE): number {
+  const c = 0.5 + 0.5 * Math.cos((2 * Math.PI * t) / p.periodSec);
+  return p.low + (1 - p.low) * c;
 }
 
 const STYLE_INDEX: Readonly<Record<AuraStyle, number>> = { heat: 0, bulwark: 1, wellspring: 2, gust: 3 };
@@ -36,6 +44,9 @@ uniform float time;
 uniform float opacity;
 uniform int style;
 uniform vec3 color;
+uniform float pulsePeriod;
+uniform float pulseLow;
+uniform float pulseFill;
 const float TAU = 6.28318530718;
 
 // 1 on a band of width w just inside the radius r, soft at both edges.
@@ -65,6 +76,9 @@ void main() {
     float f = fract((a + time * TAU / 8.0) / TAU * 16.0);
     k = band(d, radius, 0.15) * step(0.45, f);
   }
+  // Soft pulse over the whole aura (auraPulse in auras.ts): a faint fill plus the style, breathing.
+  float pulse = pulseLow + (1.0 - pulseLow) * (0.5 + 0.5 * cos(TAU * time / pulsePeriod));
+  k = (k + pulseFill * smoothstep(0.0, radius, d)) * pulse;
   float alpha = k * opacity;
   if (alpha < 0.004) discard;
   gl_FragColor = vec4(color, alpha);
@@ -87,6 +101,9 @@ export class AuraRing {
         opacity: { value: TUNING.client.aura.opacity },
         style: { value: STYLE_INDEX[this.style] },
         color: { value: new THREE.Color(ELEMENT_COLOR[HEROES[hero].element]) },
+        pulsePeriod: { value: PULSE.periodSec },
+        pulseLow: { value: PULSE.low },
+        pulseFill: { value: PULSE.fill },
       },
       vertexShader: VERT,
       fragmentShader: FRAG,
