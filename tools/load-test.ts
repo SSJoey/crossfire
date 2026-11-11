@@ -6,13 +6,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { Client } from '@colyseus/sdk';
 import { TUNING } from '@crossfire/shared/tuning';
 import { LOAD_ROOM_NAME, MSG } from '@crossfire/shared/types';
 import type { RoomState } from '../client/src/net/state';
 import { Bot } from '../server/src/bots/bot';
-import { verdict, type LogRecord } from './load/verdict';
+import { parseTraceGc, verdict, type GcSample, type LogRecord } from './load/verdict';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({
@@ -48,8 +49,10 @@ async function waitFor(cond: () => boolean | Promise<boolean>, ms: number, label
 }
 
 let server: ChildProcess | null = null;
+/** Full GCs of the server we started, from its --trace-gc output (memory is judged on these). */
+const gcSamples: GcSample[] = [];
 function startServer(): ChildProcess {
-  const child = spawn(process.execPath, ['--import', 'tsx', 'server/src/index.ts'], {
+  const child = spawn(process.execPath, ['--trace-gc', '--import', 'tsx', 'server/src/index.ts'], {
     cwd: ROOT,
     env: {
       ...process.env,
@@ -58,7 +61,12 @@ function startServer(): ChildProcess {
       CROSSFIRE_LOAD_ROOM: '1',
       LOG_DIR: logDir,
     },
-    stdio: ['ignore', 'inherit', 'inherit'],
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  createInterface({ input: child.stdout! }).on('line', (line) => {
+    const liveMB = parseTraceGc(line);
+    if (liveMB !== null) gcSamples.push({ atMs: Date.now(), liveMB });
+    else console.log(line);
   });
   child.on('exit', (code) => {
     if (code !== null && code !== 0) console.error(`Server exited with code ${code}`);
@@ -151,6 +159,7 @@ try {
     bots: botCount,
     botsConnected,
     warmupSec: Math.min(TUNING.loadTest.warmupSec, minutes * 60 * 0.25),
+    gc: gcSamples,
   });
 
   console.log(`\nMatch log: ${file}`);

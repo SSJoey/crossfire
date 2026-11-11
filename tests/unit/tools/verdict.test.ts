@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { verdict, type LogRecord } from '../../../tools/load/verdict';
+import { parseTraceGc, verdict, type GcSample, type LogRecord } from '../../../tools/load/verdict';
 
 interface RunShape {
   minutes?: number;
@@ -16,7 +16,7 @@ interface RunShape {
 function run(shape: RunShape = {}): LogRecord[] {
   const minutes = shape.minutes ?? 15;
   const cap = shape.cap ?? 120;
-  const lines: LogRecord[] = [{ t: 0, ev: 'start', players: ['Bot 1', 'Bot 2'] }];
+  const lines: LogRecord[] = [{ t: 0, ev: 'start', at: START_AT, players: ['Bot 1', 'Bot 2'] }];
   for (let sec = 10; sec <= minutes * 60; sec += 10) {
     lines.push({
       t: sec * 1000,
@@ -48,7 +48,17 @@ function run(shape: RunShape = {}): LogRecord[] {
   return lines;
 }
 
-const OPTS = { cap: 120, bots: 2, botsConnected: 2 };
+const START_AT = '2026-11-11T10:00:00.000Z';
+
+/** Full-GC samples from the server's --trace-gc output, one every 30 s (wall clock). */
+function gcs(live: (sec: number) => number = () => 70, minutes = 15): GcSample[] {
+  const out: GcSample[] = [];
+  for (let sec = 15; sec <= minutes * 60; sec += 30)
+    out.push({ atMs: Date.parse(START_AT) + sec * 1000, liveMB: live(sec) });
+  return out;
+}
+
+const OPTS = { cap: 120, bots: 2, botsConnected: 2, gc: gcs() };
 
 function check(r: ReturnType<typeof verdict>, name: string) {
   const c = r.checks.find((x) => x.name === name);
@@ -77,25 +87,46 @@ describe('load-test verdict', () => {
     expect(check(r, 'tick').pass).toBe(false);
   });
 
-  it('fails on steady heap growth', () => {
-    const r = verdict(run({ heap: (s) => 60 + s * 0.05 }), OPTS);
+  it('judges the live heap after GC: one-time heap and RSS steps pass (NOTES.md 2026-11-11)', () => {
+    const r = verdict(run({ heap: (s) => (s < 340 ? 60 : 90), rss: (s) => (s < 340 ? 190 : 206) }), OPTS);
+    expect(check(r, 'memory').pass).toBe(true);
+    expect(check(r, 'memory').detail).toContain('live heap 70 → 70');
+  });
+
+  it('fails on steady live-heap growth', () => {
+    const r = verdict(run(), { ...OPTS, gc: gcs((s) => 60 + s * 0.05) });
     expect(check(r, 'memory').pass).toBe(false);
     expect(r.pass).toBe(false);
   });
 
-  it('fails on steady RSS growth', () => {
-    const r = verdict(run({ rss: (s) => 180 + s * 0.1 }), OPTS);
-    expect(check(r, 'memory').pass).toBe(false);
+  it('heap-used and RSS growth alone no longer fail the run (info only)', () => {
+    const r = verdict(run({ heap: (s) => 60 + s * 0.05, rss: (s) => 180 + s * 0.1 }), OPTS);
+    expect(check(r, 'memory').pass).toBe(true);
+    expect(check(r, 'memory').detail).toMatch(/heapMB .* rssMB/);
   });
 
-  it('allows 10% + 5 MB above the early median', () => {
-    // Early median 60 MB, late median 70 MB: limit is 60 * 1.1 + 5 = 71.
-    const r = verdict(run({ heap: (s) => (s < 600 ? 60 : 70) }), OPTS);
-    expect(check(r, 'memory').pass).toBe(true);
+  it('allows 10% + 5 MB above the early median of the live heap', () => {
+    // Early median 60 MB: limit 60 * 1.1 + 5 = 71.
+    expect(check(verdict(run(), { ...OPTS, gc: gcs((s) => (s < 600 ? 60 : 70)) }), 'memory').pass).toBe(true);
+    expect(check(verdict(run(), { ...OPTS, gc: gcs((s) => (s < 600 ? 60 : 72)) }), 'memory').pass).toBe(
+      false,
+    );
+  });
+
+  it('without GC samples (a server started with --url) memory is not measured, not failed', () => {
+    for (const gc of [undefined, []]) {
+      const r = verdict(run(), { ...OPTS, gc });
+      expect(check(r, 'memory').pass).toBeNull();
+      expect(check(r, 'memory').detail).toContain('no GC samples');
+      expect(r.pass).toBe(true);
+    }
   });
 
   it('ignores the first two minutes (warm-up) for memory and load', () => {
-    const r = verdict(run({ heap: (s) => (s < 120 ? 400 : 60), enemies: (s) => (s < 120 ? 10 : 120) }), OPTS);
+    const r = verdict(run({ enemies: (s) => (s < 120 ? 10 : 120) }), {
+      ...OPTS,
+      gc: gcs((s) => (s < 120 ? 400 : 70)),
+    });
     expect(r.pass).toBe(true);
   });
 
@@ -118,5 +149,23 @@ describe('load-test verdict', () => {
     const r = verdict(run({ minutes: 1 }), { ...OPTS, warmupSec: 15 });
     expect(check(r, 'memory').pass).toBeNull();
     expect(r.pass).toBe(true);
+  });
+});
+
+describe('parseTraceGc', () => {
+  it('takes the live heap after a full GC from a Node 22 --trace-gc line', () => {
+    const line =
+      '[2414584:0xce85000]      219 ms: Mark-Compact 141.2 (176.0) -> 23.1 (57.5) MB, pooled: 92 MB, 3.62 / 0.00 ms  (+ 0.1 ms in 0 steps since start of marking, biggest step 0.0 ms, walltime since start of marking 12 ms) (average mu = 0.966, current mu = 0.956) finalize incremental marking via task; GC in old space requested';
+    expect(parseTraceGc(line)).toBe(23.1);
+  });
+
+  it('ignores scavenges and every other line', () => {
+    expect(
+      parseTraceGc(
+        '[2414584:0xce85000]       40 ms: Scavenge 9.8 (12.0) -> 9.1 (17.0) MB, pooled: 0 MB, 1.20 / 0.00 ms  (average mu = 1.000, current mu = 1.000) allocation failure;',
+      ),
+    ).toBeNull();
+    expect(parseTraceGc('Crossfire server listening on 127.0.0.1:2599')).toBeNull();
+    expect(parseTraceGc('')).toBeNull();
   });
 });

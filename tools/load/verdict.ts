@@ -11,6 +11,25 @@ export interface VerdictOptions {
   botsConnected: number;
   /** Override the warm-up for short runs (s). */
   warmupSec?: number;
+  /**
+   * Live heap after each full GC, from the server's `--trace-gc` output (NOTES.md 2026-11-11:
+   * memory is judged on these). Absent when the load test did not start the server (`--url`).
+   */
+  gc?: GcSample[];
+}
+
+/** One full GC: when its trace line arrived (epoch ms) and the live heap it left (MB). */
+export interface GcSample {
+  atMs: number;
+  liveMB: number;
+}
+
+const MARK_COMPACT = /Mark-Compact [\d.]+ \([\d.]+\) -> ([\d.]+) \([\d.]+\) MB/;
+
+/** The live heap (MB) a `--trace-gc` full-GC line reports, or null for any other line. */
+export function parseTraceGc(line: string): number | null {
+  const m = MARK_COMPACT.exec(line);
+  return m ? Number(m[1]) : null;
 }
 
 export interface Check {
@@ -60,24 +79,39 @@ export function verdict(lines: LogRecord[], opts: VerdictOptions): Verdict {
     detail: `p95 tick ${num(end?.tickP95Ms)} ms + patch ${num(end?.patchP95Ms)} ms = ${r1(tick)} ms (budget ${b.tickBudgetMs})`,
   });
 
-  // Memory: late median vs early median, heap and RSS.
+  // Memory: late median vs early median of the live heap after GC (NOTES.md 2026-11-11).
+  // Heap-used and RSS are reported as info only: V8 growing its reservation once is not a leak.
+  const startAt = Date.parse(String(lines.find((l) => l.ev === 'start')?.at ?? ''));
   const lastT = perf.at(-1)?.t ?? 0;
   const lateFrom = lastT - b.lateSec * 1000;
-  const early = perf.filter((l) => l.t >= warmupMs && l.t <= b.earlyEndSec * 1000);
-  const late = perf.filter((l) => l.t > lateFrom);
-  if (lateFrom < b.earlyEndSec * 1000 || early.length === 0 || late.length === 0) {
+  const inEarly = (t: number) => t >= warmupMs && t <= b.earlyEndSec * 1000;
+  const gc = Number.isFinite(startAt)
+    ? (opts.gc ?? []).map((g) => ({ t: g.atMs - startAt, mb: g.liveMB }))
+    : [];
+  const early = gc.filter((g) => inEarly(g.t));
+  const late = gc.filter((g) => g.t > lateFrom && g.t <= lastT);
+  const info = (['heapMB', 'rssMB'] as const).map((key) => {
+    const e = median(perf.filter((l) => inEarly(l.t)).map((l) => num(l[key])));
+    const lt = median(perf.filter((l) => l.t > lateFrom).map((l) => num(l[key])));
+    return `${key} ${r1(e)} → ${r1(lt)}`;
+  });
+  if (lateFrom < b.earlyEndSec * 1000) {
     checks.push({ name: 'memory', pass: null, detail: 'run too short to judge memory growth' });
+  } else if (early.length === 0 || late.length === 0) {
+    checks.push({
+      name: 'memory',
+      pass: null,
+      detail: `no GC samples in the early or late window (needs the server started by the load test); info: ${info.join(', ')}`,
+    });
   } else {
-    const parts: string[] = [];
-    let ok = true;
-    for (const key of ['heapMB', 'rssMB'] as const) {
-      const e = median(early.map((l) => num(l[key])));
-      const lt = median(late.map((l) => num(l[key])));
-      const limit = e * b.memoryGrowthFactor + b.memorySlackMB;
-      if (lt > limit) ok = false;
-      parts.push(`${key} ${r1(e)} → ${r1(lt)} (limit ${r1(limit)})`);
-    }
-    checks.push({ name: 'memory', pass: ok, detail: parts.join(', ') });
+    const e = median(early.map((g) => g.mb));
+    const lt = median(late.map((g) => g.mb));
+    const limit = e * b.memoryGrowthFactor + b.memorySlackMB;
+    checks.push({
+      name: 'memory',
+      pass: lt <= limit,
+      detail: `live heap ${r1(e)} → ${r1(lt)} MB (limit ${r1(limit)}); info: ${info.join(', ')}`,
+    });
   }
 
   // Load held: the field stayed near the cap.

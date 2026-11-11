@@ -1449,6 +1449,7 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
   - **Proposal for JCCJ:** judge memory on the live heap after GC (or on the heap only) instead of RSS, or allow one RSS step. The rule stays unchanged until JCCJ decides.
 
 ## 2026-11-11 — First playtest of 1e.1 (JCCJ, match log AFTP)
+
 - Solo Ember: wiped on wave 9 after 573 s of play (pause time excluded), 194 kills.
   - Wave clear times: 21, 30, ~55, 46, 60, 57, 86 and 85 s; wave 9 ended with the down after 91 s.
 - Performance:
@@ -1459,3 +1460,25 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
   - This is expected in 1e.1, because every kind is drawn with the Minion model at its scale.
   - It makes the skeleton models (Warrior = brute, Mage = ranged, scaled-up Warrior = boss) the first priority of 1e.2.
   - Telling the kinds apart at a glance is part of that slice's acceptance check.
+
+## 2026-11-11 — Load-test memory rule: the live heap after GC (decided by JCCJ)
+
+- **Decision:** the load test judges memory on the live heap after full GCs, not on heap-used or RSS.
+  - The limit is unchanged: the late median must be ≤ the early median × 1.1 + 5 MB.
+  - Heap-used and RSS are still printed, as info only.
+  - Reason: the RSS step was V8 reserving more heap once, not the game's data growing (see the 1e.1 notes above).
+- **Method:**
+  - The load test starts the server with `--trace-gc` and pipes its stdout.
+  - `parseTraceGc` (`tools/load/verdict.ts`) takes the "after" size of each `Mark-Compact A (B) -> L (C) MB` line.
+  - Each sample is stamped with its arrival time and aligned to the match through the log's `start.at`.
+  - Other stdout lines are printed as before.
+- **Rejected:** reading the heap in a `PerformanceObserver('gc')` callback inside the server. The callback runs late; a check on Node 22.21 read 106 MB where the live heap was about 30 MB.
+- **With `--url`** (a server the load test didn't start) there are no GC samples, so memory shows "n/a" and doesn't fail the run.
+- **Tests:**
+  - written first, 7 seen failing;
+  - "fails on steady heap growth" and "fails on steady RSS growth" are replaced by "fails on steady live-heap growth" and "heap-used and RSS growth alone no longer fail the run", as decided;
+  - added: the slack edge (71 passes, 72 fails), one-time heap/RSS steps passing, no GC samples → n/a, and `parseTraceGc` on real Node 22 lines (a scavenge line is ignored).
+- **Checks:**
+  - 845 tests pass; lint, Prettier and typecheck are clean.
+  - Load test, 2 min: PASS (memory n/a, the run is too short).
+  - Load test, 15 min: PASS. Live heap 70.0 → 70.1 MB (limit 82). Info: heap-used 81.1 → 83.7 MB, RSS 190.5 → 205.8 MB (the same one-time step as before).
