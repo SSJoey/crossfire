@@ -1,3 +1,4 @@
+import { TUNING } from '@crossfire/shared/tuning';
 import { DEFAULT_TIER, resolveTier, saveTier, type Store, type Tier } from './render/tiers';
 
 /**
@@ -12,6 +13,9 @@ export interface Settings {
   autoFire: boolean;
   /** Camera shake on a combo fuse and the boss slam. */
   shake: boolean;
+  /** Sound volume 0–1, and mute (stage 1g.2; M toggles it in game). */
+  volume: number;
+  muted: boolean;
 }
 
 export const SETTINGS_KEY = 'crossfire.settings';
@@ -21,6 +25,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   assist: true,
   autoFire: false,
   shake: true,
+  volume: TUNING.client.sound.defaultVolume,
+  muted: false,
 });
 
 function flag(v: unknown, fallback: boolean): boolean {
@@ -37,6 +43,9 @@ export function loadSettings(search: string, store: Store | undefined): Settings
       s.assist = flag(o.assist, s.assist);
       s.autoFire = flag(o.autoFire, s.autoFire);
       s.shake = flag(o.shake, s.shake);
+      s.muted = flag(o.muted, s.muted);
+      if (typeof o.volume === 'number' && Number.isFinite(o.volume))
+        s.volume = Math.max(0, Math.min(1, o.volume));
     }
   } catch {
     // Corrupt or blocked: the defaults apply.
@@ -47,7 +56,16 @@ export function loadSettings(search: string, store: Store | undefined): Settings
 export function saveSettings(store: Store | undefined, s: Settings): void {
   saveTier(store, s.tier);
   try {
-    store?.setItem(SETTINGS_KEY, JSON.stringify({ assist: s.assist, autoFire: s.autoFire, shake: s.shake }));
+    store?.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        assist: s.assist,
+        autoFire: s.autoFire,
+        shake: s.shake,
+        volume: s.volume,
+        muted: s.muted,
+      }),
+    );
   } catch {
     // Not saved; the defaults apply next time.
   }

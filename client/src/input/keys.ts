@@ -24,6 +24,11 @@ export function isPauseKey(code: string, repeat: boolean): boolean {
   return code === 'Escape' && !repeat;
 }
 
+/** M toggles the sound (stage 1g.2), once per press. */
+export function isMuteKey(code: string, repeat: boolean): boolean {
+  return code === 'KeyM' && !repeat;
+}
+
 /**
  * Held keys and the move vector they make. The camera never rotates and looks towards −Z,
  * so "up" on screen (W) is −Z and "right" (D) is +X.

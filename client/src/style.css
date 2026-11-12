@@ -727,6 +727,24 @@ dialog.settings small {
   font-size: 12px;
   line-height: 1.35;
 }
+/* Stage 1g.2: the volume slider with its percentage. */
+dialog.settings label.volume {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+dialog.settings label.volume .k {
+  grid-column: 1 / -1;
+}
+dialog.settings label.volume input {
+  width: 100%;
+  accent-color: var(--gold);
+}
+dialog.settings output.vol {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
 
 .team {
   top: 10px;
@@ -854,6 +872,17 @@ dialog.settings small {
   color: var(--danger);
   border-color: rgba(255, 90, 78, 0.5);
   z-index: 5;
+}
+
+/* Stage 1g.2: "Sound off (M)" for a moment after M. */
+.sound-toast {
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px 4px;
+  font: 500 20px/1.1 var(--display);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .end-table {

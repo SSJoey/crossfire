@@ -34,10 +34,11 @@ export function emitZone(
   dt: number,
   scale: number,
   rng: () => number,
-): void {
-  if (!(dt > 0) || !(scale > 0)) return;
+): number {
+  if (!(dt > 0) || !(scale > 0)) return 0;
   const want = Z.perSec * scale * dt;
   let n = Math.floor(want) + (rng() < want - Math.floor(want) ? 1 : 0);
+  const count = n;
   const R = TUNING.zones.radius;
   const rand = (a: number, b: number) => a + rng() * (b - a);
   while (n-- > 0) {
@@ -111,6 +112,7 @@ export function emitZone(
       }
     }
   }
+  return count;
 }
 
 export interface ZoneAnim {

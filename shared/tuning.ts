@@ -669,7 +669,207 @@ export const TUNING = {
      * turns). `opacity` multiplies the ring's own `aura.opacity` (0.8 was too faint on screen).
      */
     auraMotif: { count: 6, at: 0.6, size: 0.5, turnSec: 12, opacity: 1.8 },
+    /**
+     * Stage 1g.2: placeholder sound, synthesized with Web Audio (NOTES.md 2026-11-12).
+     * My own actions and team cues play at full volume; other sounds fade from `near` to `far` (m)
+     * from the camera focus and pan over `panWidth` (m). At most `voices` sounds at once.
+     */
+    sound: {
+      defaultVolume: 0.7,
+      near: 8,
+      far: 30,
+      panWidth: 15,
+      voices: 24,
+      /** Mute / unmute line shown this long (s). */
+      bannerSec: 1.2,
+      /**
+       * One recipe per sound. `src`: an oscillator wave or white noise. `f0` → `f1` (Hz): the
+       * pitch sweep (noise: the filter sweep). `dur`, `attack` (s); `gain` (0–1). `filter`: an
+       * optional fixed filter on a wave. `notes`: semitone steps from `f0`, played in turn
+       * (`chord`: together). `cap`: most of this sound at once; `gap`: least time between two (ms).
+       */
+      recipes: {
+        'attack.fire': {
+          src: 'noise',
+          f0: 1800,
+          f1: 600,
+          dur: 0.18,
+          attack: 0.005,
+          gain: 0.25,
+          cap: 4,
+          gap: 60,
+        },
+        'attack.water': {
+          src: 'sine',
+          f0: 700,
+          f1: 300,
+          dur: 0.14,
+          attack: 0.005,
+          gain: 0.25,
+          cap: 4,
+          gap: 60,
+        },
+        'attack.earth': {
+          src: 'triangle',
+          f0: 160,
+          f1: 70,
+          dur: 0.16,
+          attack: 0.005,
+          gain: 0.4,
+          cap: 4,
+          gap: 60,
+        },
+        'attack.air': {
+          src: 'noise',
+          f0: 3000,
+          f1: 1500,
+          dur: 0.12,
+          attack: 0.005,
+          gain: 0.2,
+          cap: 4,
+          gap: 60,
+        },
+        gun: { src: 'square', f0: 900, f1: 200, dur: 0.07, attack: 0.002, gain: 0.12, cap: 4, gap: 40 },
+        'q.fire': { src: 'noise', f0: 400, f1: 2400, dur: 0.5, attack: 0.08, gain: 0.35, cap: 2, gap: 100 },
+        'q.water': { src: 'sine', f0: 200, f1: 600, dur: 0.5, attack: 0.08, gain: 0.3, cap: 2, gap: 100 },
+        'q.earth': { src: 'triangle', f0: 90, f1: 40, dur: 0.6, attack: 0.02, gain: 0.5, cap: 2, gap: 100 },
+        'q.air': { src: 'noise', f0: 800, f1: 3200, dur: 0.5, attack: 0.08, gain: 0.3, cap: 2, gap: 100 },
+        e: { src: 'noise', f0: 1200, f1: 400, dur: 0.25, attack: 0.01, gain: 0.3, cap: 2, gap: 100 },
+        enemyHit: { src: 'square', f0: 1400, f1: 900, dur: 0.04, attack: 0.002, gain: 0.07, cap: 6, gap: 40 },
+        enemyDeath: {
+          src: 'noise',
+          f0: 2500,
+          f1: 800,
+          dur: 0.22,
+          attack: 0.005,
+          gain: 0.15,
+          cap: 4,
+          gap: 60,
+        },
+        spawn: { src: 'noise', f0: 300, f1: 120, dur: 0.4, attack: 0.05, gain: 0.15, cap: 3, gap: 150 },
+        bossSlam: { src: 'sine', f0: 70, f1: 30, dur: 0.9, attack: 0.005, gain: 0.8, cap: 1, gap: 300 },
+        heroHurt: { src: 'triangle', f0: 220, f1: 110, dur: 0.12, attack: 0.003, gain: 0.3, cap: 3, gap: 80 },
+        mortar: { src: 'noise', f0: 900, f1: 80, dur: 0.8, attack: 0.005, gain: 0.6, cap: 3, gap: 80 },
+        crate: {
+          src: 'square',
+          f0: 660,
+          f1: 660,
+          dur: 0.16,
+          attack: 0.005,
+          gain: 0.12,
+          notes: [0, 7],
+          cap: 1,
+          gap: 200,
+        },
+        fuse: {
+          src: 'triangle',
+          f0: 440,
+          f1: 440,
+          dur: 0.6,
+          attack: 0.01,
+          gain: 0.25,
+          notes: [0, 4, 7],
+          chord: true,
+          cap: 2,
+          gap: 150,
+        },
+        downed: { src: 'sine', f0: 520, f1: 260, dur: 0.6, attack: 0.01, gain: 0.3, cap: 2, gap: 200 },
+        revived: {
+          src: 'sine',
+          f0: 520,
+          f1: 520,
+          dur: 0.5,
+          attack: 0.005,
+          gain: 0.25,
+          notes: [0, 4, 7, 12],
+          cap: 2,
+          gap: 200,
+        },
+        waveStart: {
+          src: 'sawtooth',
+          f0: 220,
+          f1: 220,
+          dur: 0.7,
+          attack: 0.02,
+          gain: 0.16,
+          filter: 1200,
+          notes: [0, 0, 7],
+          cap: 1,
+          gap: 1000,
+        },
+        waveClear: {
+          src: 'triangle',
+          f0: 660,
+          f1: 660,
+          dur: 0.45,
+          attack: 0.005,
+          gain: 0.2,
+          notes: [0, 4, 7],
+          cap: 1,
+          gap: 1000,
+        },
+        boss: {
+          src: 'sawtooth',
+          f0: 55,
+          f1: 50,
+          dur: 1.5,
+          attack: 0.2,
+          gain: 0.3,
+          filter: 400,
+          cap: 1,
+          gap: 2000,
+        },
+        flare: {
+          src: 'sine',
+          f0: 1320,
+          f1: 1320,
+          dur: 0.3,
+          attack: 0.005,
+          gain: 0.2,
+          notes: [0, 5],
+          cap: 1,
+          gap: 300,
+        },
+        won: {
+          src: 'triangle',
+          f0: 523,
+          f1: 523,
+          dur: 0.9,
+          attack: 0.005,
+          gain: 0.25,
+          notes: [0, 4, 7, 12],
+          cap: 1,
+          gap: 2000,
+        },
+        lost: {
+          src: 'triangle',
+          f0: 392,
+          f1: 392,
+          dur: 1,
+          attack: 0.005,
+          gain: 0.25,
+          notes: [0, -2, -5, -9],
+          cap: 1,
+          gap: 2000,
+        },
+      } as Record<string, SoundRecipe>,
+    },
   },
 };
+
+/** One synthesized sound (stage 1g.2; see `TUNING.client.sound.recipes`). */
+export interface SoundRecipe {
+  src: 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
+  f0: number;
+  f1: number;
+  dur: number;
+  attack: number;
+  gain: number;
+  filter?: number;
+  notes?: number[];
+  chord?: boolean;
+  cap: number;
+  gap: number;
+}
 
 export type Tuning = typeof TUNING;

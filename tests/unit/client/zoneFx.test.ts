@@ -68,8 +68,15 @@ describe('zone particles (1g.1, look test)', () => {
 
   it('nothing while paused (dt 0)', () => {
     const p = recorder();
-    for (let i = 0; i < 100; i++) emitZone(p, 'fire', 0, 0, 0, 1, Math.random);
+    for (let i = 0; i < 100; i++) expect(emitZone(p, 'fire', 0, 0, 0, 1, Math.random)).toBe(0);
     expect(p.shots).toHaveLength(0);
+  });
+
+  it('returns how many it emitted', () => {
+    const p = recorder();
+    let n = 0;
+    for (let i = 0; i < 60; i++) n += emitZone(p, 'air', 0, 0, 1 / 60, 1, seededRng(i));
+    expect(n).toBe(p.shots.length);
   });
 });
 

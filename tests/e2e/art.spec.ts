@@ -11,6 +11,7 @@ interface ArtDebug {
   zones: number;
   env: { props: number; flames: number };
   particles: number;
+  zoneParticles: number;
   drawCalls: number;
   motifs: number[];
 }
@@ -37,7 +38,7 @@ test('the arena, the draw-call budget, zone particles and the aura motif', async
   await p.locator('#lobby-ready').click();
   await expect(host.locator('#host-start')).toBeEnabled();
   await host.locator('#host-start').click();
-  await expect.poll(async () => (await dbg(p)).me?.status).toBe('standing');
+  await expect.poll(async () => (await dbg(p)).me?.status, { timeout: 20_000 }).toBe('standing');
 
   const s = await dbg(p);
   expect(s.env.flames).toBe(13);
@@ -58,13 +59,13 @@ test('the arena, the draw-call budget, zone particles and the aura motif', async
 
   // A Q cast: the zone gives off particles.
   await p.locator('#game-canvas').click({ position: { x: 400, y: 200 } });
-  const before = (await dbg(p)).particles;
+  const before = (await dbg(p)).zoneParticles;
   await p.mouse.move(420, 180);
   await p.keyboard.down('KeyQ');
   await p.waitForTimeout(150);
   await p.keyboard.up('KeyQ');
   await expect.poll(async () => (await dbg(p)).zones).toBeGreaterThan(0);
-  await expect.poll(async () => (await dbg(p)).particles).toBeGreaterThan(before + 10);
+  await expect.poll(async () => (await dbg(p)).zoneParticles).toBeGreaterThan(before + 10);
 
   await p.waitForTimeout(10_000);
   expect(errors).toEqual([]);

@@ -14,6 +14,7 @@ import type { RoomState } from '../net/state';
 import { loadModels, type Models } from '../render/assets';
 import { heroText } from './abilities';
 import { loadSettings, type Settings } from '../settings';
+import { Sfx } from '../sound/audio';
 
 function storage(): ResumeStore | undefined {
   try {
@@ -33,6 +34,8 @@ export class JoinApp {
   private readonly app: HTMLElement;
   private readonly settings: Settings;
   private readonly panel: SettingsPanel;
+  /** Stage 1g.2: placeholder sound; it starts on the first click or key (browsers need a gesture). */
+  private readonly sfx = new Sfx();
   private code = '';
   /** The page is being unloaded (a reload or a closed tab): keep the reconnect token. */
   private unloading = false;
@@ -100,6 +103,14 @@ export class JoinApp {
     this.panel = new SettingsPanel(this.settings, store);
     this.panel.onChange = (st) => this.onSettings(st);
     this.panel.onOpen = (open) => this.game?.setInputEnabled(!open);
+    this.sfx.setVolume(this.settings.volume, this.settings.muted);
+    const unlock = () => {
+      this.sfx.unlock();
+      debugView().sound.state = this.sfx.state;
+    };
+    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
+    document.addEventListener('visibilitychange', () => this.sfx.setHidden(document.hidden));
     this.publishSettings();
     try {
       this.nameInput.value = store?.getItem(NAME_KEY) ?? '';
@@ -219,6 +230,7 @@ export class JoinApp {
   // ---- stage 1f.2: settings and reconnect ----
 
   private onSettings(st: Settings): void {
+    this.sfx.setVolume(st.volume, st.muted);
     this.game?.applySettings(st);
     this.room?.send(MSG.settings, { assist: st.assist });
     this.publishSettings();
@@ -227,6 +239,9 @@ export class JoinApp {
   private publishSettings(): void {
     const st = this.settings;
     debugView().settings = { tier: st.tier, assist: st.assist, autoFire: st.autoFire, shake: st.shake };
+    const snd = debugView().sound;
+    snd.volume = st.volume;
+    snd.muted = st.muted;
   }
 
   /** A reloaded page with a fresh token for this room takes its seat back before the join form. */
@@ -432,8 +447,9 @@ export class JoinApp {
     if (!this.room || !this.models) return;
     const models = await this.models;
     if (!this.game) {
-      this.game = new Game(models, this.room, this.settings);
+      this.game = new Game(models, this.room, this.settings, this.sfx);
       this.game.setInputEnabled(!this.panel.isOpen);
+      this.game.onMute = () => this.game?.showMute(this.panel.toggleMute());
       this.app.prepend(this.game.root);
     }
     this.game.root.hidden = false;

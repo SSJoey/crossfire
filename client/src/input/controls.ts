@@ -3,7 +3,7 @@ import type { PickupId } from '@crossfire/shared/types';
 import type { HeroStatus } from '@crossfire/shared/types';
 import { isCycleKey, pointerAction } from '../hud/spectate';
 import { CastLatch, debugCrateKey, debugHeroKey } from './cast';
-import { AttackLatch, isGameKey, isPauseKey, KeyState } from './keys';
+import { AttackLatch, isGameKey, isMuteKey, isPauseKey, KeyState } from './keys';
 
 /**
  * Keyboard and mouse listeners. Everything is released when the window loses focus or the tab
@@ -23,6 +23,8 @@ export class Controls {
   status: HeroStatus | null = null;
   /** A dead player's click or Tab: the next teammate to watch. */
   onCycle: (() => void) | null = null;
+  /** M (stage 1g.2): toggle the sound. */
+  onMute: (() => void) | null = null;
   /** A dead player's right click: a flare at the mouse (read `ndc`). */
   onFlare: (() => void) | null = null;
   /** Mouse position in normalised device coordinates (−1..1). */
@@ -54,6 +56,7 @@ export class Controls {
       this.keys.down(e.code);
       this.cast.keyDown(e.code, e.repeat);
       if (isPauseKey(e.code, e.repeat)) this.onPause?.();
+      if (isMuteKey(e.code, e.repeat)) this.onMute?.();
       // Tab cycles the spectate camera only while dead; otherwise it moves the focus as usual.
       if (e.code === 'Tab' && this.status === 'dead') {
         e.preventDefault();

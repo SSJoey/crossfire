@@ -41,6 +41,13 @@ export class SettingsPanel {
     'Your basic attack keeps firing. Handy on a trackpad that stops while you type.',
   );
   private readonly shake = check('set-shake', 'Camera shake', 'On combos and the boss slam.');
+  /** Stage 1g.2: sound volume (0–100 %) and mute (M in game). */
+  private readonly volume = el('input', {
+    id: 'set-volume',
+    attrs: { type: 'range', min: '0', max: '100', step: '5', 'aria-label': 'Sound volume' },
+  });
+  private readonly volumeOut = el('output', { className: 'vol' });
+  private readonly mute = check('set-mute', 'Mute', 'M switches the sound off and on in game.');
 
   constructor(
     readonly settings: Settings,
@@ -62,6 +69,14 @@ export class SettingsPanel {
       this.assist.row,
       this.autoFire.row,
       this.shake.row,
+      el(
+        'label',
+        { className: 'volume' },
+        el('span', { className: 'k', text: 'Sound volume' }),
+        this.volume,
+        this.volumeOut,
+      ),
+      this.mute.row,
       el('div', { className: 'row' }, close),
     );
     this.sync();
@@ -80,12 +95,26 @@ export class SettingsPanel {
       [this.assist, 'assist'],
       [this.autoFire, 'autoFire'],
       [this.shake, 'shake'],
+      [this.mute, 'muted'],
     ] as const) {
       c.box.addEventListener('change', () => {
         this.settings[key] = c.box.checked;
         this.changed();
       });
     }
+    this.volume.addEventListener('input', () => {
+      this.settings.volume = Number(this.volume.value) / 100;
+      this.volumeOut.textContent = `${this.volume.value}%`;
+      this.changed();
+    });
+  }
+
+  /** M in game (stage 1g.2): flips mute, saves, and shows it in the panel. Returns the new state. */
+  toggleMute(): boolean {
+    this.settings.muted = !this.settings.muted;
+    this.sync();
+    this.changed();
+    return this.settings.muted;
   }
 
   get isOpen(): boolean {
@@ -104,6 +133,10 @@ export class SettingsPanel {
     this.assist.box.checked = this.settings.assist;
     this.autoFire.box.checked = this.settings.autoFire;
     this.shake.box.checked = this.settings.shake;
+    this.mute.box.checked = this.settings.muted;
+    const pct = Math.round(this.settings.volume * 100);
+    this.volume.value = String(pct);
+    this.volumeOut.textContent = `${pct}%`;
   }
 
   private changed(): void {

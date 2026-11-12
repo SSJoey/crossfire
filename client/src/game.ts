@@ -52,6 +52,7 @@ import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
 import { ComboMesh, emitCombo, emitFuse } from './render/combos';
 import { emitBrazier } from './render/env';
+import type { Sfx } from './sound/audio';
 import { HitFx, hpDropped } from './render/hitFx';
 import { emitZone, zoneAnim } from './render/zoneFx';
 import { Flares } from './render/flares';
@@ -172,6 +173,20 @@ export class Game {
     className: 'hud panel drop',
     attrs: { role: 'status', 'aria-live': 'polite' },
   });
+  /** Stage 1g.2: "Sound off" / "Sound on" after M, for a moment. */
+  private readonly soundEl = el('div', {
+    id: 'hud-sound',
+    className: 'hud panel sound-toast',
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  });
+  private soundUntil = 0;
+  /** M pressed in game (stage 1g.2): the join screen flips the saved setting and calls `showMute`. */
+  onMute: (() => void) | null = null;
+  /** Stage 1g.2: what the last patch saw, to hear changes (wave, boss, shells, flares). */
+  private soundWave = '';
+  private soundBoss = false;
+  private soundShells = 0;
+  private soundFlares = 0;
   private readonly spectatePool: SpectateCandidate[] = [];
   /** The hero my camera follows while I am dead, or null. */
   private spectateId: string | null = null;
@@ -191,6 +206,8 @@ export class Game {
   private readonly hitFx = new HitFx(this.particles, Math.random);
   /** Zone and hit particles × this on the current tier (stage 1g.1). */
   private fxScale = 1;
+  /** Zone particles emitted since the page opened (debug view). */
+  private zoneEmitted = 0;
   private readonly zoneAnimOut = { scale: 1, spin: 0, shimmer: 1 };
   /** Zones as the combo cue sees them, rebuilt each frame into this fixed pool (stage 1c.2). */
   private readonly cueZones: CueZone[] = [];
@@ -298,6 +315,7 @@ export class Game {
     private readonly models: Models,
     private readonly room: GameRoom,
     private readonly settings: Settings,
+    private readonly sfx: Sfx,
   ) {
     this.canvas = el('canvas', { id: 'game-canvas', attrs: { tabindex: '0', 'aria-label': 'Game view' } });
     this.root = el('div', { className: 'game' }, this.canvas, this.hud.root);
@@ -312,6 +330,7 @@ export class Game {
     // The server also needs CROSSFIRE_DEBUG=1; otherwise it ignores this.
     this.controls.onDebugHero = (hero) => this.room.send(MSG.debugHero, { hero });
     this.controls.onPause = () => this.requestPause();
+    this.controls.onMute = () => this.onMute?.();
     this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
     this.root.insertBefore(this.powerUps.tags, this.hud.root);
@@ -326,7 +345,8 @@ export class Game {
     this.flares = new Flares(this.stage.scene);
     this.spectateEl.hidden = true;
     this.dropEl.hidden = true;
-    this.root.append(this.team.root, this.spectateEl, this.dropEl);
+    this.soundEl.hidden = true;
+    this.root.append(this.team.root, this.spectateEl, this.dropEl, this.soundEl);
     for (let i = 0; i < TUNING.lobby.maxPlayers; i++)
       this.spectatePool.push({ id: '', name: '', color: 0, x: 0, z: 0, standing: false });
     this.controls.onCycle = () => this.cycleSpectate();
@@ -455,6 +475,7 @@ export class Game {
     if (s.tier !== this.tierName || !this.tierSet) this.setTier(s.tier);
     this.tierSet = true;
     this.controls.attack.autoFire = s.autoFire;
+    this.sfx.setVolume(s.volume, s.muted);
     this.stage.shakeOn = s.shake;
     if (!s.shake) this.stage.clearShake();
   }
@@ -645,7 +666,16 @@ export class Game {
         e.lastActSeq = h.actSeq;
         if (isHeroAct(h.act)) this.onAct(e, h, id === myId);
       }
-      if (s.phase === 'running' && hpDropped(e.hp, h.hp)) this.hitFx.heroHit(h.x, h.z);
+      if (s.phase === 'running' && hpDropped(e.hp, h.hp)) {
+        this.hitFx.heroHit(h.x, h.z);
+        if (id === myId) this.sfx.play('heroHurt');
+        else this.sfx.play('heroHurt', h.x, h.z);
+      }
+      // Stage 1g.2: a teammate (or I) went down or got back up: a team cue.
+      if (s.phase === 'running') {
+        if (e.status === 'standing' && h.status === 'downed') this.sfx.play('downed');
+        else if (e.status !== 'standing' && h.status === 'standing') this.sfx.play('revived');
+      }
       e.hp = h.hp;
       const pl = s.players.get(id);
       e.name = h.name;
@@ -683,8 +713,14 @@ export class Game {
       if (s.phase === 'running') {
         const known = this.seenBefore.has(id);
         // The dirt puff when it starts climbing out (after the telegraph).
-        if (en.state === 'spawning' && (!known || v.state !== 'spawning')) this.hitFx.spawn(en.x, en.z);
-        if (known && hpDropped(v.hp, en.hp)) this.hitFx.enemyHit(en.x, en.z);
+        if (en.state === 'spawning' && (!known || v.state !== 'spawning')) {
+          this.hitFx.spawn(en.x, en.z);
+          this.sfx.play('spawn', en.x, en.z);
+        }
+        if (known && hpDropped(v.hp, en.hp)) {
+          this.hitFx.enemyHit(en.x, en.z);
+          this.sfx.play('enemyHit', en.x, en.z);
+        }
       }
       v.hp = en.hp;
       v.maxHp = en.maxHp;
@@ -697,7 +733,10 @@ export class Game {
       if (this.seenNow.has(id)) continue;
       if (s.phase === 'running') {
         const dying = this.enemies.get(id);
-        if (dying) this.hitFx.death(dying.x, dying.z);
+        if (dying) {
+          this.hitFx.death(dying.x, dying.z);
+          this.sfx.play('enemyDeath', dying.x, dying.z);
+        }
         this.enemies.kill(id, TUNING.client.deathAnimSec);
       } else this.enemies.release(id);
     }
@@ -743,6 +782,9 @@ export class Game {
       if (e.kind === BOSS_INDEX) this.bossScan.push(e);
     });
     const bar = bossBarView(this.bossScan);
+    const bossNow = this.bossScan.length > 0;
+    if (bossNow && !this.soundBoss && s.phase === 'running') this.sfx.play('boss');
+    this.soundBoss = bossNow;
     this.bossBar.update(bar);
     this.root.classList.toggle('boss-on', bar !== null);
 
@@ -750,6 +792,8 @@ export class Game {
     if (s.result !== this.result) {
       this.result = s.result;
       if (s.result === 'won') for (const h of this.heroes.values()) h.unit.cheer();
+      if (s.result === 'won') this.sfx.play('won');
+      else if (s.result === 'lost') this.sfx.play('lost');
     }
 
     // Zones do not move: no interpolation, only their time left.
@@ -847,12 +891,33 @@ export class Game {
     this.team.update(s.players, s.heroes, myId);
     this.flares.onPatch(s, now);
     this.wave = s.wave;
+    this.patchSounds(s);
     this.controls.status = this.myStatus;
     this.updateSpectate(s, myId, 0);
     const mine = s.players.get(myId);
     dbg.myColor = mine ? mine.color : null;
     dbg.team = this.team.count;
     dbg.flares = this.flares.count;
+  }
+
+  /** Team cues from changes between patches (stage 1g.2): waves, mortar shells, flares. */
+  private patchSounds(s: RoomState): void {
+    const running = s.phase === 'running';
+    const wave = running ? `${s.wave}:${s.waveState}` : '';
+    if (running && wave !== this.soundWave && this.soundWave !== '') {
+      if (s.waveState === 'break') this.sfx.play('waveClear');
+      else if (s.waveState === 'spawning') this.sfx.play('waveStart');
+    } else if (running && this.soundWave === '' && s.waveState === 'spawning') this.sfx.play('waveStart');
+    this.soundWave = wave;
+    if (this.flares.count > this.soundFlares && running) this.sfx.play('flare');
+    this.soundFlares = this.flares.count;
+  }
+
+  /** M in game (stage 1g.2): shows "Sound off" / "Sound on" for a moment. */
+  showMute(muted: boolean): void {
+    this.soundEl.textContent = muted ? 'Sound off (M)' : 'Sound on (M)';
+    this.soundEl.hidden = false;
+    this.soundUntil = performance.now() + TUNING.client.sound.bannerSec * 1000;
   }
 
   /** Who my camera follows while I am dead (stage 1f.2); `step` 1 is a click or Tab. */
@@ -922,6 +987,7 @@ export class Game {
   private onMyPowerUps(me: HeroView, now: number): void {
     const v = this.hudView;
     if (me.crate !== '' && this.myCrate === '') {
+      this.sfx.play('crate');
       v.pickupMsg = pickupBanner(me.crate);
       this.pickupUntil = now + TUNING.client.pickups.bannerSec * 1000;
     }
@@ -945,6 +1011,7 @@ export class Game {
     v.popGlow = COMBOS[kind].colors[0];
     v.popT = 0;
     emitFuse(this.particles, x, z, kind, Math.random);
+    this.sfx.play('fuse');
     this.stage.shake(TUNING.client.combo.shake);
     // Names are unique in a room (the duplicate suffix); a caster who left simply doesn't cheer.
     s.heroes.forEach((h, id) => {
@@ -957,6 +1024,22 @@ export class Game {
     if (!isHeroAct(h.act)) return;
     const act = h.act;
     e.unit.act(act);
+    // Stage 1g.2: my own act at full volume, another hero's by distance.
+    const el = HEROES[h.hero].element;
+    const snd =
+      act === 'attack'
+        ? (`attack.${el}` as const)
+        : act === 'q'
+          ? (`q.${el}` as const)
+          : act === 'e'
+            ? 'e'
+            : act === 'gun'
+              ? 'gun'
+              : null;
+    if (snd) {
+      if (mine) this.sfx.play(snd);
+      else this.sfx.play(snd, h.x, h.z);
+    }
     if (act === 'r' && h.hp > e.hp + 1e-3) {
       // Steroids: a green pulse and sparks (stage 1d.2).
       const k = TUNING.client.pickups;
@@ -1057,6 +1140,11 @@ export class Game {
     const paused = this.paused;
     const dt = paused ? 0 : frameDt;
     this.hitFx.beginFrame(this.fxScale, paused);
+    this.sfx.setPaused(paused);
+    this.sfx.setListener(this.stage.focusX, this.stage.focusZ);
+    if (!this.soundEl.hidden && now >= this.soundUntil) this.soundEl.hidden = true;
+    if (this.powerUps.landed > this.soundShells) this.sfx.play('mortar');
+    this.soundShells = this.powerUps.landed;
     if (this.hudView.pickupMsg && now >= this.pickupUntil) this.hudView.pickupMsg = '';
     const renderTime = now - TUNING.client.interpDelayMs;
     const myId = this.room.sessionId;
@@ -1129,6 +1217,7 @@ export class Game {
         const k = TUNING.client.enemies.slam;
         this.pulses.fire(e.x, e.z, k.color, 0.6, TUNING.enemies.boss.slam.radius, k.shockLife);
         this.stage.shake(k.shake);
+        this.sfx.play('bossSlam', e.x, e.z);
       }
       if (e.state === 'telegraph') telegraphs++;
       else kinds[e.unit.kind]++;
@@ -1163,7 +1252,8 @@ export class Game {
       const za = zoneAnim(TUNING.zones.durationSec - left, this.clock, this.zoneAnimOut);
       const op = zoneOpacity(left, TUNING.zones.durationSec, z.fused);
       z.disc.place(z.x, z.z, z.el, op * za.shimmer, za.scale, za.spin);
-      if (op > 0) emitZone(this.particles, z.el, z.x, z.z, dt, this.fxScale * op, Math.random);
+      if (op > 0)
+        this.zoneEmitted += emitZone(this.particles, z.el, z.x, z.z, dt, this.fxScale * op, Math.random);
       const c = this.cueZones[nz];
       if (!c) return;
       c.id = id;
@@ -1267,6 +1357,10 @@ export class Game {
     const dbg = debugView();
     dbg.drawCalls = this.stage.drawCalls;
     dbg.particles = this.particles.alive();
+    dbg.zoneParticles = this.zoneEmitted;
+    const snd = dbg.sound;
+    snd.state = this.sfx.state;
+    snd.played = this.sfx.played;
   }
 
   /** Where the hold point is on the canvas, for the Playwright tests (read-only). */

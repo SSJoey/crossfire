@@ -58,8 +58,12 @@ export interface DebugView {
    * and the aura motif of each hero drawn (-1 before the player's colour is known). */
   env: { props: number; flames: number };
   particles: number;
+  /** Zone particles emitted so far (a steadier signal than the live count, which hits also fill). */
+  zoneParticles: number;
   drawCalls: number;
   motifs: number[];
+  /** Stage 1g.2: the audio state ('none' before the first gesture), volume, mute, sounds started. */
+  sound: { state: string; volume: number; muted: boolean; played: Record<string, number> };
 }
 
 const view: DebugView = {
@@ -84,8 +88,10 @@ const view: DebugView = {
   result: '',
   env: { props: 0, flames: 0 },
   particles: 0,
+  zoneParticles: 0,
   drawCalls: 0,
   motifs: [],
+  sound: { state: 'none', volume: 0, muted: false, played: {} },
   myColor: null,
   tags: 0,
   team: 0,

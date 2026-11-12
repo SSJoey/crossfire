@@ -1926,3 +1926,75 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
   - If Low misses, the first levers are `env.trees.count` and `fxScale.low`.
 - **Whether the aura motifs read in play:** they can only be seen with several players. `auraMotif.opacity` and `size` are the knobs.
 - The 1f hand checks listed above.
+
+## 2026-11-12 — Slice 1g.2 planning (placeholder sound; answers from JCCJ)
+
+- **Synthesized with Web Audio** (settled in the 1g planning): no files, no packages.
+- **Mix: "mine + nearby".** My own actions play at full volume. Other heroes' and enemies' sounds fade with distance from my camera (full within 8 m, silent at 30 m) and pan left and right. A voice cap stops a combo through 120 skeletons from playing 120 ticks. Team cues always play: waves, the combo fuse, the boss, a teammate downed or revived, the flare, and the end of the run.
+- **Controls:** a volume slider in the settings panel, starting at 70% and saved. **M** toggles mute in game (also a checkbox in the panel, saved too).
+- **Defaults approved with the plan:**
+  - The sound starts on the Join click, since browsers need a gesture first.
+  - The audio is suspended while the tab is hidden, so the host tab in the background is silent.
+  - Nothing new plays while the game is paused.
+  - The sounds and their numbers live in `TUNING.client.sound`.
+  - The client works the events out from the patches it already compares; the server is unchanged.
+- **API check (MDN):**
+  - `createOscillator`, `createGain`, `createBiquadFilter`, `createBuffer`, `createBufferSource` and `createStereoPanner` are current `BaseAudioContext` methods.
+  - `StereoPannerNode` has been "Baseline: widely available" since April 2021.
+  - `suspend()` and `resume()` return promises, and `suspend()` rejects on a closed context.
+
+## 2026-11-12 — Slice 1g.2 build notes (placeholder sound)
+
+### What was built
+
+- **`client/src/sound/`:**
+  - `mix.ts` (pure): distance gain from the camera focus, stereo pan, effective volume, `Voices` (24 at once, a cap and a minimum gap per sound).
+  - `recipes.ts`: the 26 sound names, and `noteFreq`.
+  - `audio.ts` (`Sfx`): one `AudioContext`, a master gain and a 1 s noise buffer made once. Each `play` builds a few one-shot nodes: an oscillator or filtered noise with a pitch sweep and an envelope, and a stereo panner for sounds with a place.
+  - It uses small structural types instead of the DOM's, so the unit tests typecheck in Node with a fake context.
+- **Recipes:** all in `TUNING.client.sound.recipes`.
+- **Events** (in `game.ts`, from the patches and hooks already there; the server is unchanged):
+  - Hero acts: attack per element, gun, Q per element, E.
+  - The combo fuse.
+  - Enemy hit, death and spawn; a hero hurt (mine at full volume).
+  - Downed and revived.
+  - Wave start and wave clear, the boss appearing, the boss slam.
+  - A mortar shell landing (no position: the shell view has none, so it plays at full volume).
+  - A crate picked up, a flare, won and lost.
+- **When it's silent:**
+  - until the first click or key press (capture listeners on the window, so a reload straight back into a run also unlocks on the first input);
+  - while the tab is hidden (`suspend`);
+  - while paused, and when muted.
+- **Settings:**
+  - A "Sound volume" slider (0–100%, step 5) and a "Mute" checkbox in the panel, both saved in `crossfire.settings` and checked one by one.
+  - **M** toggles mute in game: it saves, updates the panel and shows "Sound off (M)" or "Sound on (M)" for 1.2 s.
+  - **M is ignored while the settings panel is open**, because the game's keys are off then.
+- **Debug view:** `sound {state, volume, muted, played}` and `zoneParticles`, a total count that replaced the live particle count in the art test. Hit bursts made the live count too noisy.
+
+### Tests (written first, seen failing first)
+
+- **Unit:**
+  - `soundMix.test.ts`, `soundRecipes.test.ts`;
+  - `sfx.test.ts`, with a fake `AudioContext`; its `connect` throws if it loses its `this`, as a real node does;
+  - additions to `settings.test.ts`, `input.test.ts` and `zoneFx.test.ts`.
+- **Browser:** `tests/e2e/sound.spec.ts`:
+  - the sound starts on Join;
+  - my attack plays;
+  - M mutes (no new sounds) and unmutes;
+  - the slider at 0 survives a reload.
+
+### Checks
+
+- **Vitest:** 1109 tests pass. **Lint, Prettier, typecheck:** clean.
+- **Playwright:** 28 tests pass (6.2 min).
+  - The first three full runs each had 2 different timing failures (the art test's live particle count, the sound test's 5 s run start, mortar shells landed, the bot list order, the Gale dash in 1 s).
+  - Every one passed when run alone (pickups and smoke twice each).
+  - The machine was loaded: a load average of about 7, and two game servers left running from older sessions (stopped at JCCJ's request).
+  - **Sound isn't the cause:** in headless Chrome the frame rate was the same with sound on and muted (11.9 / 10.5 / 11.6 fps on software GL).
+  - Fixes: the art test now counts zone particles directly; the art and sound tests wait up to 20 s for the run to start.
+- **60 s with 4 heroes (me holding attack, 3 bots):** about 5 sounds a second in all. My own held attack is the most frequent (111 in 60 s); 53 enemy hits, 31 deaths, 28 spawns, 2 wave starts, 1 wave clear.
+
+### Hand check for JCCJ
+
+- Listen in a real game: is anything grating or too loud, is 70% right, is M easy?
+- Tuning is in `TUNING.client.sound` (recipes, near and far, caps and gaps).

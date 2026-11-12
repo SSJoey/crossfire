@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
 import { clampToMap, rayToGround } from '../../../client/src/input/aim';
 import { CastLatch, debugCrateKey, debugEnabled, debugHeroKey } from '../../../client/src/input/cast';
-import { AttackLatch, InputSeq, isGameKey, KeyState } from '../../../client/src/input/keys';
+import { AttackLatch, InputSeq, isGameKey, isMuteKey, KeyState } from '../../../client/src/input/keys';
 
 const move = { x: 0, z: 0 };
 
@@ -303,5 +303,13 @@ describe('auto-fire (1f.2, the trackpad workaround)', () => {
     a.down();
     a.up();
     expect(a.take()).toBe(true);
+  });
+});
+
+describe('mute key (1g.2)', () => {
+  it('M toggles mute once per press, not on key repeat; other keys do not', () => {
+    expect(isMuteKey('KeyM', false)).toBe(true);
+    expect(isMuteKey('KeyM', true)).toBe(false);
+    expect(isMuteKey('KeyN', false)).toBe(false);
   });
 });

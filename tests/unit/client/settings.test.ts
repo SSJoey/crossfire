@@ -24,14 +24,29 @@ const throwing: Store = {
 
 describe('player settings (1f.2)', () => {
   it('defaults: Medium, aim assist on, auto-fire off, camera shake on', () => {
-    expect(DEFAULT_SETTINGS).toEqual({ tier: 'medium', assist: true, autoFire: false, shake: true });
+    expect(DEFAULT_SETTINGS).toEqual({
+      tier: 'medium',
+      assist: true,
+      autoFire: false,
+      shake: true,
+      volume: 0.7,
+      muted: false,
+    });
     expect(loadSettings('', memStore())).toEqual(DEFAULT_SETTINGS);
   });
 
   it('saved settings come back', () => {
     const s = memStore();
-    saveSettings(s, { tier: 'low', assist: false, autoFire: true, shake: false });
-    expect(loadSettings('', s)).toEqual({ tier: 'low', assist: false, autoFire: true, shake: false });
+    const v = {
+      tier: 'low',
+      assist: false,
+      autoFire: true,
+      shake: false,
+      volume: 0.25,
+      muted: true,
+    } as const;
+    saveSettings(s, { ...v });
+    expect(loadSettings('', s)).toEqual(v);
   });
 
   it('the tier keeps its old key, so a tier saved before 1f.2 still applies', () => {
@@ -63,5 +78,16 @@ describe('player settings (1f.2)', () => {
     const a = loadSettings('', memStore());
     a.assist = false;
     expect(DEFAULT_SETTINGS.assist).toBe(true);
+  });
+
+  it('sound (1g.2): volume 0–1 (out of range clamped, junk ignored), mute a boolean', () => {
+    const at = (o: object) => loadSettings('', memStore({ [SETTINGS_KEY]: JSON.stringify(o) }));
+    expect(at({ volume: 0.3 }).volume).toBeCloseTo(0.3, 9);
+    expect(at({ volume: 2 }).volume).toBe(1);
+    expect(at({ volume: -1 }).volume).toBe(0);
+    expect(at({ volume: 'x' }).volume).toBe(DEFAULT_SETTINGS.volume);
+    expect(at({ volume: null }).volume).toBe(DEFAULT_SETTINGS.volume);
+    expect(at({ muted: true }).muted).toBe(true);
+    expect(at({ muted: 1 }).muted).toBe(false);
   });
 });
