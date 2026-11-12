@@ -13,9 +13,24 @@ function sdk(): Client {
   return client;
 }
 
+/**
+ * Automatic reconnection after a Wi-Fi drop (stage 1f.2): the SDK's defaults (15 tries,
+ * 100 ms–5 s backoff, about 56 s) outlast the server's 30 s window. `minUptime` drops to 0 so a
+ * room just rejoined after a reload still retries (the default 5 s would give up at once).
+ */
+function withReconnection(room: GameRoom): GameRoom {
+  room.reconnection.minUptime = 0;
+  return room;
+}
+
 /** Joins a lobby as a player. Throws the SDK's error on refusal (see joinflow.ts). */
 export async function joinAsPlayer(code: string, name: string): Promise<GameRoom> {
-  return sdk().joinById<RoomState>(code, { name });
+  return withReconnection(await sdk().joinById<RoomState>(code, { name }));
+}
+
+/** Takes my seat back after a page reload (stage 1f.2). Throws if the seat is gone. */
+export async function reconnectAsPlayer(token: string): Promise<GameRoom> {
+  return withReconnection(await sdk().reconnect<RoomState>(token));
 }
 
 /** Opens a new room as the host page (only allowed from the host laptop). */

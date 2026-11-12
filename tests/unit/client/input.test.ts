@@ -279,3 +279,29 @@ describe('the attack button (1d.2)', () => {
     expect(a.take()).toBe(false);
   });
 });
+
+describe('auto-fire (1f.2, the trackpad workaround)', () => {
+  it('on: every input attacks without a press', () => {
+    const a = new AttackLatch();
+    a.autoFire = true;
+    expect(a.take()).toBe(true);
+    expect(a.take()).toBe(true);
+  });
+
+  it('a blur does not turn it off (it is a setting, not a held button)', () => {
+    const a = new AttackLatch();
+    a.autoFire = true;
+    a.release();
+    expect(a.take()).toBe(true);
+  });
+
+  it('off again: back to presses only', () => {
+    const a = new AttackLatch();
+    a.autoFire = true;
+    a.autoFire = false;
+    expect(a.take()).toBe(false);
+    a.down();
+    a.up();
+    expect(a.take()).toBe(true);
+  });
+});

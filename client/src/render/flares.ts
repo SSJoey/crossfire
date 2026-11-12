@@ -1,0 +1,117 @@
+import * as THREE from 'three';
+import { TUNING } from '@crossfire/shared/tuning';
+import { playerColor } from '../hud/colors';
+import type { RoomState } from '../net/state';
+import type { NameTags } from './tags';
+import { ViewRegistry } from './views';
+
+const K = TUNING.client.flare;
+const beamGeo = new THREE.CylinderGeometry(K.beamWidth / 2, K.beamWidth, K.beamHeight, 16, 1, true);
+beamGeo.translate(0, K.beamHeight / 2, 0);
+const ringGeo = new THREE.RingGeometry(K.ringRadius * 0.82, K.ringRadius, 48);
+ringGeo.rotateX(-Math.PI / 2);
+
+function mat(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+}
+
+/** One support flare (stage 1f.2): a light beam and a pulsing ground ring in the flarer's colour. */
+class FlareMarker {
+  readonly group = new THREE.Group();
+  private readonly beamMat = mat();
+  private readonly ringMat = mat();
+  x = 0;
+  z = 0;
+  name = '';
+  color = 0;
+  /** Seconds left at the last patch, and when it arrived (ms). */
+  remaining = 0;
+  at = 0;
+
+  constructor() {
+    const ring = new THREE.Mesh(ringGeo, this.ringMat);
+    ring.position.y = 0.06;
+    this.group.add(new THREE.Mesh(beamGeo, this.beamMat), ring);
+    this.group.visible = false;
+  }
+
+  show(x: number, z: number, color: number): void {
+    this.group.position.set(x, 0, z);
+    this.beamMat.color.setHex(color);
+    this.ringMat.color.setHex(color);
+    this.group.visible = true;
+  }
+
+  /** Fades over the last second; the ring pulses. */
+  update(left: number, clock: number): void {
+    const fade = Math.min(1, Math.max(0, left));
+    const pulse = 0.5 + 0.5 * Math.sin(clock * K.pulseHz * Math.PI * 2);
+    this.beamMat.opacity = 0.45 * fade;
+    this.ringMat.opacity = (0.5 + 0.4 * pulse) * fade;
+    const s = 0.9 + 0.2 * pulse;
+    this.group.children[1]!.scale.set(s, 1, s);
+  }
+
+  hide(): void {
+    this.group.visible = false;
+  }
+}
+
+/** The flares in the synced state, pooled (one per player is the server's cap). */
+export class Flares {
+  private readonly views: ViewRegistry<FlareMarker>;
+
+  constructor(scene: THREE.Scene) {
+    this.views = new ViewRegistry<FlareMarker>(
+      () => {
+        const m = new FlareMarker();
+        scene.add(m.group);
+        return m;
+      },
+      { max: TUNING.flare.cap, onShow: () => {}, onHide: (m) => m.hide() },
+    );
+  }
+
+  get count(): number {
+    return this.views.activeCount;
+  }
+
+  onPatch(s: RoomState, now: number): void {
+    s.flares.forEach((f, id) => {
+      const known = this.views.get(id);
+      const m = known ?? this.views.acquire(id);
+      if (!m) return;
+      if (!known) {
+        m.x = f.x;
+        m.z = f.z;
+        m.name = f.name;
+        m.color = playerColor(f.color);
+        m.show(f.x, f.z, m.color);
+      }
+      m.remaining = f.remaining;
+      m.at = now;
+    });
+    this.views.forEachActive((_m, id) => {
+      if (!s.flares.get(id)) this.views.release(id);
+    });
+  }
+
+  /** Draws the markers and puts their name tags into `tags` (between its begin and end). */
+  update(now: number, paused: boolean, clock: number, tags: NameTags): void {
+    this.views.forEachActive((m) => {
+      if (paused) m.at = now;
+      m.update(m.remaining - (now - m.at) / 1000, clock);
+      tags.place(m.x, K.tagHeight, m.z, m.name, m.color, false);
+    });
+  }
+
+  clear(): void {
+    this.views.releaseAll();
+  }
+}

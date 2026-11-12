@@ -78,6 +78,8 @@ export class InputSeq {
  */
 export class AttackLatch {
   held = false;
+  /** Stage 1f.2: the auto-fire setting (a setting, not a button: a blur keeps it). */
+  autoFire = false;
   private pressed = false;
 
   down(): void {
@@ -91,7 +93,7 @@ export class AttackLatch {
 
   /** The attack flag for the next input. */
   take(): boolean {
-    const a = this.held || this.pressed;
+    const a = this.autoFire || this.held || this.pressed;
     this.pressed = false;
     return a;
   }

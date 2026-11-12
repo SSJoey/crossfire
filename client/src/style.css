@@ -656,3 +656,244 @@ select {
 #end-screen.won h1 {
   color: var(--gold);
 }
+
+/* Stage 1f.2: player colours, settings, team panel, name tags, spectate, drop, end table. */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+.players .rc {
+  color: var(--danger);
+  font-size: 0.85em;
+}
+
+.gear {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  z-index: 20;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font: 22px/1 var(--body);
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--text);
+}
+.gear:hover,
+.gear:focus-visible {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+dialog.settings {
+  max-width: min(420px, calc(100% - 32px));
+  padding: 20px;
+  color: var(--text);
+  background: #15181d;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* .card sets display: grid, which would show a closed dialog. */
+dialog.settings:not([open]) {
+  display: none;
+}
+dialog.settings::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+dialog.settings label {
+  display: grid;
+  gap: 4px;
+}
+dialog.settings label.check {
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: start;
+  cursor: pointer;
+}
+dialog.settings label.check input {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gold);
+}
+dialog.settings label.check span {
+  display: grid;
+}
+dialog.settings small {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.team {
+  top: 10px;
+  left: 10px;
+  width: 210px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.team li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: 'dot nm hr' 'bar bar st';
+  column-gap: 6px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 3px 6px 4px;
+  border-radius: 4px;
+  border-left: 2px solid transparent;
+}
+.team li.me {
+  border-left-color: var(--gold);
+  background: rgba(242, 193, 78, 0.08);
+}
+.team .dot {
+  grid-area: dot;
+}
+.team .nm {
+  grid-area: nm;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.team .hr {
+  grid-area: hr;
+  color: var(--muted);
+  font-size: 12px;
+}
+.team .st {
+  grid-area: st;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.team .hpbar {
+  grid-area: bar;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.team .hpbar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--ok);
+}
+.team li.downed .st {
+  color: var(--danger);
+}
+.team li.downed .hpbar i {
+  background: var(--danger);
+}
+.team li.dead,
+.team li.reconnecting {
+  opacity: 0.55;
+}
+.team li.reconnecting .st {
+  color: var(--gold);
+}
+@media (max-width: 720px) {
+  .team {
+    width: 160px;
+    font-size: 12px;
+  }
+  .team .hr {
+    display: none;
+  }
+}
+
+.name-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(13, 15, 18, 0.66);
+  border-bottom: 2px solid var(--pc, var(--gold));
+  border-radius: 3px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+}
+.name-tag.dim {
+  opacity: 0.5;
+}
+
+.spectate {
+  /* Above the ability bar, clear of the "You died" panel. */
+  bottom: 178px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px 5px;
+  font-size: 14px;
+  text-align: center;
+  max-width: calc(100% - 32px);
+}
+.drop {
+  top: 38%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 18px 8px;
+  font: 500 24px/1.1 var(--display);
+  letter-spacing: 0.04em;
+  color: var(--danger);
+  border-color: rgba(255, 90, 78, 0.5);
+  z-index: 5;
+}
+
+.end-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.end-table th {
+  font: 500 12px/1 var(--body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: right;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.end-table td {
+  text-align: right;
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(236, 231, 218, 0.06);
+}
+.end-table th:first-child,
+.end-table td.nm,
+.end-table th:nth-child(2),
+.end-table td:nth-child(2) {
+  text-align: left;
+}
+.end-table td.nm {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.end-table td.nm .dot {
+  margin-right: 6px;
+}
+@media (max-width: 520px) {
+  .end-table th:nth-child(2),
+  .end-table td:nth-child(2) {
+    display: none;
+  }
+}

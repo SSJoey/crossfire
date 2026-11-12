@@ -1,0 +1,54 @@
+import { DEFAULT_TIER, resolveTier, saveTier, type Store, type Tier } from './render/tiers';
+
+/**
+ * The player's settings (stage 1f.2), saved in the browser. The tier keeps its own key from
+ * stage 1a (`crossfire.gfx`), so a tier saved before 1f.2 still applies.
+ */
+export interface Settings {
+  tier: Tier;
+  /** Aim assist; the server needs it too (`MSG.settings`). */
+  assist: boolean;
+  /** The basic attack repeats while standing (the trackpad workaround, 1a). */
+  autoFire: boolean;
+  /** Camera shake on a combo fuse and the boss slam. */
+  shake: boolean;
+}
+
+export const SETTINGS_KEY = 'crossfire.settings';
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  tier: DEFAULT_TIER,
+  assist: true,
+  autoFire: false,
+  shake: true,
+});
+
+function flag(v: unknown, fallback: boolean): boolean {
+  return typeof v === 'boolean' ? v : fallback;
+}
+
+export function loadSettings(search: string, store: Store | undefined): Settings {
+  const s: Settings = { ...DEFAULT_SETTINGS, tier: resolveTier(search, store) };
+  try {
+    const raw = store?.getItem(SETTINGS_KEY);
+    const v: unknown = raw ? JSON.parse(raw) : null;
+    if (typeof v === 'object' && v !== null) {
+      const o = v as Record<string, unknown>;
+      s.assist = flag(o.assist, s.assist);
+      s.autoFire = flag(o.autoFire, s.autoFire);
+      s.shake = flag(o.shake, s.shake);
+    }
+  } catch {
+    // Corrupt or blocked: the defaults apply.
+  }
+  return s;
+}
+
+export function saveSettings(store: Store | undefined, s: Settings): void {
+  saveTier(store, s.tier);
+  try {
+    store?.setItem(SETTINGS_KEY, JSON.stringify({ assist: s.assist, autoFire: s.autoFire, shake: s.shake }));
+  } catch {
+    // Not saved; the defaults apply next time.
+  }
+}

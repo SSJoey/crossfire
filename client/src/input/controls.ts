@@ -1,5 +1,7 @@
 import type { HeroId } from '@crossfire/shared/heroes';
 import type { PickupId } from '@crossfire/shared/types';
+import type { HeroStatus } from '@crossfire/shared/types';
+import { isCycleKey, pointerAction } from '../hud/spectate';
 import { CastLatch, debugCrateKey, debugHeroKey } from './cast';
 import { AttackLatch, isGameKey, isPauseKey, KeyState } from './keys';
 
@@ -17,11 +19,18 @@ export class Controls {
   onPause: (() => void) | null = null;
   /** Debug mode: 5–8 drop a crate (stage 1d.2). */
   onDebugCrate: ((kind: PickupId) => void) | null = null;
+  /** Stage 1f.2: my hero's status, so a dead player's clicks cycle the camera and flare. */
+  status: HeroStatus | null = null;
+  /** A dead player's click or Tab: the next teammate to watch. */
+  onCycle: (() => void) | null = null;
+  /** A dead player's right click: a flare at the mouse (read `ndc`). */
+  onFlare: (() => void) | null = null;
   /** Mouse position in normalised device coordinates (−1..1). */
   readonly ndc = { x: 0, y: 0 };
   /** The attack button: held, plus a press latched until the next input (stage 1d.2). */
   readonly attack = new AttackLatch();
   private readonly off: (() => void)[] = [];
+  private on = true;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -37,12 +46,19 @@ export class Controls {
     };
 
     on(window, 'keydown', (e: KeyboardEvent) => {
+      // The settings panel is open (stage 1f.2): its keys (Esc closes it) are not the game's.
+      if (!this.on) return;
       // Ctrl/Cmd shortcuts stay the browser's: Ctrl+R / Ctrl+Shift+R reload the page (1d.2).
       if (e.ctrlKey || e.metaKey) return;
       if (isGameKey(e.code)) e.preventDefault();
       this.keys.down(e.code);
       this.cast.keyDown(e.code, e.repeat);
       if (isPauseKey(e.code, e.repeat)) this.onPause?.();
+      // Tab cycles the spectate camera only while dead; otherwise it moves the focus as usual.
+      if (e.code === 'Tab' && this.status === 'dead') {
+        e.preventDefault();
+        if (isCycleKey(e.code, e.repeat)) this.onCycle?.();
+      }
       if (e.repeat) return;
       const hero = debugHeroKey(e.code, this.debug);
       if (hero) this.onDebugHero?.(hero);
@@ -57,15 +73,23 @@ export class Controls {
     on(document, 'visibilitychange', () => {
       if (document.hidden) this.releaseAll();
     });
-    on(canvas, 'pointermove', (e: PointerEvent) => {
+    const toNdc = (e: PointerEvent): void => {
       const r = canvas.getBoundingClientRect();
       this.ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
       this.ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
-    });
+    };
+    on(canvas, 'pointermove', toNdc);
     on(canvas, 'pointerdown', (e: PointerEvent) => {
-      if (e.button !== 0) return;
+      const act = pointerAction(e.button, this.status);
+      if (act === 'none') return;
       canvas.focus();
-      this.attack.down();
+      if (act === 'attack') this.attack.down();
+      else if (act === 'cycle') this.onCycle?.();
+      else {
+        // A flare lands where the click was, even without a move before it.
+        toNdc(e);
+        this.onFlare?.();
+      }
     });
     on(window, 'pointerup', (e: PointerEvent) => {
       if (e.button === 0) this.attack.up();
@@ -75,6 +99,12 @@ export class Controls {
 
   get reviveHeld(): boolean {
     return this.keys.isDown('KeyF');
+  }
+
+  /** Off while the settings panel is open; everything held is released. */
+  set enabled(on: boolean) {
+    this.on = on;
+    if (!on) this.releaseAll();
   }
 
   releaseAll(): void {

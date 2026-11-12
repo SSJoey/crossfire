@@ -6,6 +6,7 @@ import { el, setText } from '../dom';
 import { lanAddresses, openAsHost, type GameRoom } from '../net/connection';
 import { classifyJoinError } from '../net/joinflow';
 import type { RoomState } from '../net/state';
+import { cssColor, playerColor } from './colors';
 import { hostEndLine } from './end';
 
 /**
@@ -138,7 +139,9 @@ export class HostApp {
     setText(this.count, `${s.playerCount} / ${TUNING.lobby.maxPlayers}`);
     const rows: string[] = [];
     s.players.forEach((p, id) =>
-      rows.push(`${id}|${p.ready ? 1 : 0}|${p.bot ? 1 : 0}|${p.bot ? p.hero : ''}|${p.name}`),
+      rows.push(
+        `${id}|${p.ready ? 1 : 0}|${p.bot ? 1 : 0}|${p.bot ? p.hero : ''}|${p.color}|${p.connected ? 1 : 0}|${p.name}`,
+      ),
     );
     const key = `${s.phase}\n${rows.join('\n')}`;
     if (this.list.dataset.key !== key) {
@@ -160,11 +163,15 @@ export class HostApp {
             this.room?.send(MSG.botHero, { sessionId: id, hero: heroPick!.value as HeroId }),
           );
         }
+        const dot = el('i', { className: 'dot' });
+        dot.style.background = cssColor(playerColor(p.color));
         this.list.append(
           el(
             'li',
             {},
+            dot,
             el('span', { className: 'nm', text: p.name }),
+            ...(p.connected ? [] : [el('span', { className: 'rc', text: 'reconnecting…' })]),
             ...(p.bot ? [el('span', { className: 'bot', text: '(bot)' })] : []),
             heroPick,
             el('span', { className: `rd${p.ready ? ' on' : ''}`, text: p.ready ? 'Ready' : 'Not ready' }),

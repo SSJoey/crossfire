@@ -608,6 +608,12 @@ export const TUNING = {
       /** The boss slam: a red disc filling over the wind-up, then a shockwave and a shake (m). */
       slam: { color: 0xff3a2a, opacity: 0.45, shockLife: 0.45, shake: 0.6 },
     },
+    /** Stage 1f.2: the player-colour ground ring under every hero, and my gold ring outside it (m). */
+    rings: { colorInner: 0.62, colorOuter: 0.78, colorOpacity: 0.9, youInner: 0.8, youOuter: 0.88 },
+    /** Stage 1f.2: name tags float this high above a hero's feet (m); a downed hero's sits lower. */
+    tags: { height: 2.3, downHeight: 1.1 },
+    /** Stage 1f.2: the support flare marker: beam height, ground ring radius (m), pulse rate (Hz). */
+    flare: { beamHeight: 7, beamWidth: 0.5, ringRadius: 1.4, pulseHz: 2, tagHeight: 3 },
   },
 };
 

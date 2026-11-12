@@ -1722,3 +1722,88 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 - Nothing to see in the browser yet: rings, tags, the team panel, the end-screen table, spectate, the flare marker, the settings panel and the reconnect UI are slice **1f.2** ("Read CLAUDE.md and NOTES.md. We are doing stage 1f.2.").
 - For 1f.2 to decide: the SDK's `minUptime` (5 s), and storing the reconnection token across a reload (localStorage per room code).
 - Still open by hand after 1f.2: the 10-minute run, the client fps check, the 30-second QR timing, the trackpad check, the game-night playtest.
+
+## 2026-11-12 — Slice 1f.2 planning (client side; answers from JCCJ)
+
+- **Flare:** right-click drops it at the cursor (dead players only). Left click or Tab cycles the spectate camera.
+- **Auto-fire:** when on, the basic attack repeats as if the button were held, while standing. Aim assist picks the target, as now. No server change.
+- **Settings panel:** one panel, opened by a gear button on the join screen, in the lobby and in the game HUD. The four settings are graphics tier, aim assist, auto-fire and camera shake. Changes apply at once and are saved in the browser. The graphics picker moves from the join form into the panel.
+- **Name tags:** above every hero, my own too, in the player colour.
+- **Team panel:** everyone, with colour dot, name, hero, HP bar and status (standing, downed with bleed-out, dead, reconnecting).
+
+### My defaults (approved with the plan)
+
+- **Reload reconnect:** the token is kept in localStorage (`crossfire.resume`: code, token, savedAt). On load with the same `?code=` and a token younger than `reconnectSec`, the page tries `client.reconnect(token)` before the join form. On failure the token is cleared and the normal form shows with no error. The token is cleared on a normal leave, a kick and in the lobby, and saved again after every reconnect (the SDK issues a new one).
+- **SDK automatic reconnection:** `minUptime` set to 0 (default 5 s), so a second drop soon after a reload-reconnect still retries. Other defaults kept: 15 tries, 100 ms–5 s backoff, about 56 s in all, which covers the 30 s window.
+- **Drop banner:** "Connection lost, reconnecting… N s" counting down from 30 while the SDK retries. No input is sent while dropped.
+- **End-screen team line:** wave, time, kills (sum of rows), revives (sum), combos (sum ÷ 2: each combo counts for both casters).
+- **Spectate:** order follows the colour index. It starts on the nearest standing teammate; with nobody standing, the camera holds. A help line shows the target and the flare state. The client remembers which wave it last flared in (cosmetic; the server decides).
+- **Flare marker:** a pooled beam and ground ring in the flarer's colour with a name tag, fading out.
+- **Rings:** every hero gets a player-colour ring; my own keeps the gold ring as a thin outer ring.
+- **Host page:** a colour dot per player and "reconnecting" for a dropped player.
+- **QR flow:** with a saved name, the focus goes to Join. A Playwright test times link → lobby (budget 5 s on localhost); the real 30 s check with a first-time player stays by hand.
+
+### Versions (installed vs npm registry, 2026-11-12)
+
+- three 0.187.0 (0.187.0), `@colyseus/sdk` 0.18.9 (0.18.10), `@playwright/test` 1.64.1 (1.65.0), qrcode 1.5.4 (1.5.4), vite 8.3.5 (8.3.8). Not upgraded. The reconnection API was checked in the installed SDK source (`Room.ts` `handleReconnection`, `Reconnection.ts` defaults).
+
+## 2026-11-12 — Slice 1f.2 build notes (client side)
+
+### How it works
+
+- **Colours:** `hud/colors.ts` (`playerColor`, `cssColor`). Every hero gets a player-colour ground ring (`HeroUnit.setColor`); my gold ring is now a thin ring outside it (`TUNING.client.rings`). Colour dots appear in the lobby list, the host page, the team panel and the end table.
+- **Name tags:** `render/tags.ts` (`NameTags`), a pooled DOM layer placed each frame over every hero (mine too) and every flare. Text only; greyed for a dead hero or a dropped player.
+- **Team panel** (top left): `hud/team.ts` (pure `teamRows`, pooled, colour order) and `hud/teamPanel.ts` (DOM). It shows dot, name, hero, HP bar and status: downed with bleed-out seconds, dead, or reconnecting.
+- **Spectate and flare:** `hud/spectate.ts` (pure).
+  - A dead player follows a standing teammate: the nearest first, then click or Tab steps through them in colour order. With nobody standing, the camera holds. Downed players keep their own view.
+  - Right-click sends `MSG.flare` at the cursor, once per wave (the client copy of `canFlare` only drives the hint).
+  - `render/flares.ts` draws each flare as a beam and a pulsing ring in the flarer's colour, with a name tag.
+  - A line above the ability bar names the target and the flare state.
+- **Settings:** `settings.ts` (pure load/save; the tier keeps its 1a key `crossfire.gfx`, the rest is `crossfire.settings`) and `hud/settings.ts` (a gear button fixed top right on every screen, opening a `<dialog>`).
+  - Changes apply at once: tier, auto-fire (`AttackLatch.autoFire`), shake (`Stage.shakeOn`). The reticle's assist target follows the setting.
+  - `MSG.settings { assist }` is sent on join, on reconnect and on change.
+  - While the dialog is open the game ignores keys (`Controls.enabled`), so Esc closes the dialog without pausing.
+- **Reconnect:**
+  - **Wi-Fi drop:** the SDK retries on its own. `minUptime` is 0 (`net/connection.ts`). The HUD shows "Connection lost, reconnecting… N s"; no input or perf reports go out while dropped. `onReconnect` clears the banner, restarts prediction and resends the settings.
+  - **Reload or reopened tab:** `net/resume.ts` keeps the token per room code. On load with `?code=` and a fresh token, the page tries `client.reconnect` first ("Rejoining your game…"). On failure it clears the token and shows the normal form.
+- **End screen:** the team line and a row per player (`endRows`, `teamLine` in `hud/end.ts`), from `RunEndedMessage.players`.
+- **QR flow:** with a remembered name, Join has the focus, so the second visit is code-free and one key.
+- **Host page:** a colour dot per player and "reconnecting…" for a dropped one.
+
+### Implementation choices (not in the brief; for review)
+
+1. **Token freshness:** the server's 30 s starts at the drop, so the saved time is renewed every 5 s during a run and on `pagehide`. A close during unload doesn't clear it (`unloading` flag). A normal leave, a kick or the lobby clears it.
+2. **Click position:** the right-click flare takes the click's own position. The left-click attack still uses the last mouse move, as before (taking the click position for attacks broke the gun test, because a click without a move aimed at the corner).
+3. **Spectate line position:** above the ability bar (bottom 178 px). At first it sat over the "You died" panel (seen in the screenshots).
+4. **Team panel and the `?fps=1` overlay** share the top-left corner. Debug only; left as is.
+5. **No server change** was needed.
+
+### Changed existing tests
+
+- `tests/e2e/smoke.spec.ts`: the end-screen part also checks the new table (one row, the name as text with no HTML) and the team line.
+- `tests/unit/client/input.test.ts`: three auto-fire cases added.
+
+### Test-first record
+
+- **Written first and seen failing:** unit tests `resume`, `settings`, `team` (with colours), `endTable` and `spectate` (spectate, pointer, Tab, flare gate, line), plus the auto-fire cases (9 failing tests and 4 files that couldn't load). `tests/e2e/f1.spec.ts` was also written before the code.
+- **Bugs found by the tests:**
+  - **`TUNING.lobby.reconnectSec`:** the module and the test both used `TUNING.net…`, and the module's try/catch hid it.
+  - **A closed `<dialog>` stayed on screen:** `.card { display: grid }` beats the browser's `display: none`, so the CSS now sets `dialog.settings:not([open]) { display: none }`.
+- **My own test bugs, fixed:** the remembered name is checked in the same browser context; pooled hidden team rows are excluded from the count.
+- **Browser coverage:** spectate and the flare are tested in the browser (a human plus a bot; the human walks out and bleeds out, about 50 s).
+
+### Checks (2026-11-12)
+
+- **Tests:** 1061 unit, integration and regression tests pass (1013 before). 26 Playwright tests pass (19 before, plus 7 in `f1.spec.ts`). Lint, Prettier and the typecheck are clean.
+- **One intermittent failure:** in the first full Playwright run, `combos.spec` "Ember + Tide fuse…" failed at its start (`me` never standing within 5 s, two software-WebGL pages). It passed in both later runs. Noted in case it comes back.
+- **Load test,** 2 minutes, 8 bots, 120 enemies: PASSED. Tick 1.5 + patch 0.95 = 2.5 ms (1f.1: 2.2 ms); 41.8 kB/s per client.
+- **Link → lobby on localhost:** about 1 s in the test (budget 5 s).
+
+### Still open by hand (stage 1f stays open until these are done)
+
+- The 30-second QR timing with a first-time player.
+- The trackpad check, now with the auto-fire toggle.
+- The 10-minute run.
+- The client fps check (open since 1e).
+- The game-night playtest.
+- Judging the player colours on screen (1f.1 choice 5).

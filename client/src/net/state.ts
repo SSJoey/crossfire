@@ -18,6 +18,10 @@ export interface PlayerView {
   bot: boolean;
   /** Picked hero (stage 1b). */
   hero: HeroId;
+  /** Stage 1f: index into PLAYER_COLORS (ground ring, name tag). */
+  color: number;
+  /** Stage 1f: false while the connection is down and the seat waits. */
+  connected: boolean;
 }
 
 export interface HeroView {
@@ -132,6 +136,17 @@ export interface ShellView {
   remaining: number;
 }
 
+/** A dead player's support flare (stage 1f): a ping, no gameplay effect. */
+export interface FlareView {
+  x: number;
+  z: number;
+  /** Seconds left. */
+  remaining: number;
+  name: string;
+  /** Index into PLAYER_COLORS. */
+  color: number;
+}
+
 export interface RoomState {
   phase: Phase;
   playerCount: number;
@@ -154,4 +169,6 @@ export interface RoomState {
   shells: SyncMap<ShellView>;
   /** Stage 1e. */
   enemyBolts: SyncMap<EnemyBoltView>;
+  /** Stage 1f. */
+  flares: SyncMap<FlareView>;
 }

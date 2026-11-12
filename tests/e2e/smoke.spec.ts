@@ -91,6 +91,11 @@ test('host, join, play, go down, end screen, restart', async ({ browser }) => {
   await expect(player.locator('#end-screen')).toBeVisible({ timeout: 45_000 });
   await expect(player.locator('#end-wave')).toHaveText(/^\d+$/);
   await expect(player.locator('#end-time')).toHaveText(/^\d+:\d\d$/);
+  // Stage 1f.2: a row per player (the name as text, never HTML) and the team line.
+  await expect(player.locator('#end-table tbody tr')).toHaveCount(1);
+  await expect(player.locator('#end-table tbody td.nm')).toHaveText(evil.slice(0, 16));
+  expect(await player.locator('#end-table img').count()).toBe(0);
+  await expect(player.locator('#end-team')).toContainText('kills');
 
   // The browser reported its tier and fps; the perf lines carry it under the player's name.
   const reported = logLines(code)

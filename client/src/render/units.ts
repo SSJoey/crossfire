@@ -158,6 +158,9 @@ export class HeroUnit {
   private readonly anim: Animator;
   private readonly model: THREE.Object3D;
   private readonly youRing: THREE.Mesh;
+  /** Stage 1f.2: the player-colour ring (every hero). */
+  private readonly colorRing: THREE.Mesh;
+  private readonly colorMat: THREE.MeshBasicMaterial;
   private readonly downRing: THREE.Mesh;
   private readonly downMat: THREE.MeshBasicMaterial;
   private readonly arc: THREE.Mesh;
@@ -188,8 +191,17 @@ export class HeroUnit {
     this.holder = u.holder;
     this.model = u.model;
     this.anim = u.anim;
-    this.youRing = flatRing(0.62, 0.8, youMat);
+    const rk = TUNING.client.rings;
+    this.youRing = flatRing(rk.youInner, rk.youOuter, youMat);
     this.youRing.visible = false;
+    this.colorMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: rk.colorOpacity,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.colorRing = flatRing(rk.colorInner, rk.colorOuter, this.colorMat);
     this.downMat = new THREE.MeshBasicMaterial({
       color: 0xff3a2a,
       transparent: true,
@@ -261,6 +273,7 @@ export class HeroUnit {
     this.holder.add(
       this.auraRing.mesh,
       this.aura,
+      this.colorRing,
       this.youRing,
       this.downRing,
       this.arc,
@@ -333,6 +346,17 @@ export class HeroUnit {
 
   setMine(mine: boolean): void {
     this.youRing.visible = mine;
+  }
+
+  /** The player's colour (stage 1f.2): the ground ring. */
+  setColor(hex: number): void {
+    if (this.colorMat.color.getHex() !== hex) this.colorMat.color.setHex(hex);
+  }
+
+  /** Where the name tag goes (stage 1f.2): above the head, lower when the hero lies down. */
+  get tagHeight(): number {
+    const k = TUNING.client.tags;
+    return this.status === 'standing' ? k.height : k.downHeight;
   }
 
   setShadows(on: boolean): void {

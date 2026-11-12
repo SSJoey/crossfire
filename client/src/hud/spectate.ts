@@ -1,0 +1,107 @@
+import { canFlare } from '@crossfire/shared/rules/players';
+import type { HeroStatus } from '@crossfire/shared/types';
+
+/**
+ * Spectate and the support flare (stage 1f.2). A dead player's camera follows a standing
+ * teammate; a click or Tab steps to the next one. Downed players keep their own view.
+ */
+export interface SpectateCandidate {
+  id: string;
+  name: string;
+  /** Colour index: the cycling order. */
+  color: number;
+  x: number;
+  z: number;
+  standing: boolean;
+}
+
+export function spectating(status: HeroStatus | null): boolean {
+  return status === 'dead';
+}
+
+function nearest(c: readonly SpectateCandidate[], n: number, x: number, z: number): string | null {
+  let best: string | null = null;
+  let bestD = Infinity;
+  for (let i = 0; i < n; i++) {
+    const s = c[i]!;
+    if (!s.standing) continue;
+    const d = (s.x - x) ** 2 + (s.z - z) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = s.id;
+    }
+  }
+  return best;
+}
+
+/**
+ * Who to follow. `step` 0 keeps the current target while it stands, else takes the nearest
+ * standing one to (x, z). `step` 1 moves to the next standing one in colour order, wrapping.
+ * Null: nobody is standing (the camera holds). Only the first `n` candidates count.
+ */
+export function nextSpectate(
+  c: readonly SpectateCandidate[],
+  n: number,
+  current: string | null,
+  step: 0 | 1,
+  x: number,
+  z: number,
+): string | null {
+  let cur: SpectateCandidate | undefined;
+  for (let i = 0; i < n; i++) if (c[i]!.id === current) cur = c[i];
+  if (step === 0) return cur?.standing ? cur.id : nearest(c, n, x, z);
+  if (!cur) return nearest(c, n, x, z);
+  // The next colour after the current one, else the lowest colour (wrap).
+  let next: SpectateCandidate | undefined;
+  let first: SpectateCandidate | undefined;
+  for (let i = 0; i < n; i++) {
+    const s = c[i]!;
+    if (!s.standing) continue;
+    if (!first || s.color < first.color) first = s;
+    if (s.color > cur.color && (!next || s.color < next.color)) next = s;
+  }
+  return (next ?? first)?.id ?? null;
+}
+
+export type PointerAction = 'attack' | 'cycle' | 'flare' | 'none';
+
+/** What a mouse button does: left attacks (or cycles when dead), right is the flare when dead. */
+export function pointerAction(button: number, status: HeroStatus | null): PointerAction {
+  const dead = status === 'dead';
+  if (button === 0) return dead ? 'cycle' : 'attack';
+  if (button === 2 && dead) return 'flare';
+  return 'none';
+}
+
+export function isCycleKey(code: string, repeat: boolean): boolean {
+  return code === 'Tab' && !repeat;
+}
+
+export interface FlareGate {
+  status: HeroStatus | null;
+  phase: string;
+  paused: boolean;
+  wave: number;
+  lastFlareWave: number;
+}
+
+/** The client's copy of the server rule (cosmetic: hides the hint; the server decides). */
+export function canSendFlare(g: FlareGate): boolean {
+  return (
+    g.status !== null &&
+    canFlare({
+      status: g.status,
+      running: g.phase === 'running',
+      paused: g.paused,
+      wave: g.wave,
+      lastFlareWave: g.lastFlareWave,
+    })
+  );
+}
+
+export function spectateLine(target: string | null, flareLeft: boolean): string {
+  const flare = flareLeft ? 'right-click: flare (1 per wave)' : 'flare used this wave';
+  return target === null
+    ? `Nobody is standing · ${flare}`
+    : `Spectating ${target} · click or Tab to switch · ${flare}`;
+}

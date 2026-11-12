@@ -45,6 +45,15 @@ export interface DebugView {
   enemyBolts: number;
   boss: number | null;
   result: string;
+  /** Stage 1f.2: my colour index, name tags on screen, team panel rows, who I spectate (''),
+   * flares drawn, the connection is down and retrying, and my settings. */
+  myColor: number | null;
+  tags: number;
+  team: number;
+  spectating: string;
+  flares: number;
+  dropped: boolean;
+  settings: { tier: string; assist: boolean; autoFire: boolean; shake: boolean };
 }
 
 const view: DebugView = {
@@ -67,6 +76,13 @@ const view: DebugView = {
   enemyBolts: 0,
   boss: null,
   result: '',
+  myColor: null,
+  tags: 0,
+  team: 0,
+  spectating: '',
+  flares: 0,
+  dropped: false,
+  settings: { tier: '', assist: true, autoFire: false, shake: true },
 };
 (window as unknown as { __crossfire: DebugView }).__crossfire = view;
 

@@ -35,7 +35,10 @@ import { bossBarView, type BossBarEnemy } from './hud/boss';
 import { BossBar } from './hud/bossBar';
 import { canSendR, pickupBanner } from './hud/crate';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
-import { el } from './dom';
+import { playerColor } from './hud/colors';
+import { canSendFlare, nextSpectate, spectateLine, spectating, type SpectateCandidate } from './hud/spectate';
+import { TeamPanel } from './hud/teamPanel';
+import { el, setText, show } from './dom';
 import { Hud, type HudView } from './hud/hud';
 import { clampToMap, rayToGround } from './input/aim';
 import { debugEnabled } from './input/cast';
@@ -48,6 +51,8 @@ import { Predictor } from './net/prediction';
 import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
 import { ComboMesh, emitCombo, emitFuse } from './render/combos';
+import { Flares } from './render/flares';
+import { NameTags } from './render/tags';
 import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
 import { kindAt } from './render/enemyView';
 import { zoneOpacity } from './render/fx';
@@ -57,6 +62,7 @@ import { emitSteroids } from './render/pickups';
 import { PowerUps } from './render/powerups';
 import { ringGlowTexture, zoneTexture } from './render/textures';
 import type { Tier } from './render/tiers';
+import type { Settings } from './settings';
 import { EnemyUnit, HeroUnit, isHeroAct } from './render/units';
 import { KindViews, ViewRegistry } from './render/views';
 
@@ -76,6 +82,14 @@ interface HeroEntry {
   dashing: boolean;
   /** Last synced HP (steroids show when an R raises it). */
   hp: number;
+  /** Stage 1f.2: the name tag's text and colour, and where the hero was drawn this frame. */
+  name: string;
+  color: number;
+  /** Dead, or the player's connection is down: the tag is greyed. */
+  dim: boolean;
+  drawX: number;
+  drawZ: number;
+  drawn: boolean;
 }
 
 interface EnemyEntry {
@@ -145,6 +159,25 @@ export class Game {
   /** Ranged skeletons' bolts (stage 1e.2). */
   private readonly enemyBolts: ViewRegistry<BoltEntry>;
   private readonly bossBar = new BossBar();
+  // ---- stage 1f.2: team panel, name tags, flares, spectate, drop ----
+  private readonly team = new TeamPanel();
+  private readonly tags: NameTags;
+  private readonly flares: Flares;
+  private readonly spectateEl = el('div', { id: 'hud-spectate', className: 'hud panel spectate' });
+  private readonly dropEl = el('div', {
+    id: 'hud-drop',
+    className: 'hud panel drop',
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  });
+  private readonly spectatePool: SpectateCandidate[] = [];
+  /** The hero my camera follows while I am dead, or null. */
+  private spectateId: string | null = null;
+  /** The wave of my last flare (cosmetic; the server keeps its own). */
+  private lastFlareWave = 0;
+  private wave = 0;
+  /** The connection is down and the SDK is retrying (stage 1f.2), until this time (ms). */
+  private droppedUntil = 0;
+  private dropped = false;
   /** The boss bar's input, reused every patch. */
   private readonly bossScan: BossBarEnemy[] = [];
   private result = '';
@@ -256,7 +289,7 @@ export class Game {
   constructor(
     private readonly models: Models,
     private readonly room: GameRoom,
-    tier: Tier,
+    private readonly settings: Settings,
   ) {
     this.canvas = el('canvas', { id: 'game-canvas', attrs: { tabindex: '0', 'aria-label': 'Game view' } });
     this.root = el('div', { className: 'game' }, this.canvas, this.hud.root);
@@ -274,6 +307,21 @@ export class Game {
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
     this.root.insertBefore(this.powerUps.tags, this.hud.root);
     this.root.append(this.bossBar.root);
+    this.tags = new NameTags(
+      this.stage.camera,
+      this.canvas,
+      TUNING.lobby.maxPlayers + TUNING.flare.cap,
+      'name-tag',
+    );
+    this.root.insertBefore(this.tags.root, this.hud.root);
+    this.flares = new Flares(this.stage.scene);
+    this.spectateEl.hidden = true;
+    this.dropEl.hidden = true;
+    this.root.append(this.team.root, this.spectateEl, this.dropEl);
+    for (let i = 0; i < TUNING.lobby.maxPlayers; i++)
+      this.spectatePool.push({ id: '', name: '', color: 0, x: 0, z: 0, standing: false });
+    this.controls.onCycle = () => this.cycleSpectate();
+    this.controls.onFlare = () => this.sendFlare();
 
     const enemyMax = TUNING.waves.enemyCap + TUNING.client.deathViewSlack;
     // One pool per kind, created lazily (stage 1e.2); at most two bosses' views (one dying).
@@ -381,7 +429,7 @@ export class Game {
     );
     for (let i = 0; i < enemyMax; i++) this.aimTargets.push({ x: 0, z: 0, targetable: false, e: null });
 
-    this.setTier(tier);
+    this.applySettings(settings);
     room.onStateChange((s) => this.onPatch(s));
   }
 
@@ -392,6 +440,32 @@ export class Game {
   /** Tier and fps report for the match log, sent every 10 s during a run. */
   private readonly perf = new PerfReporter();
   private phase = '';
+
+  /** Applies the settings panel's choices at once (stage 1f.2; the assist flag is read per frame). */
+  applySettings(s: Settings): void {
+    if (s.tier !== this.tierName || !this.tierSet) this.setTier(s.tier);
+    this.tierSet = true;
+    this.controls.attack.autoFire = s.autoFire;
+    this.stage.shakeOn = s.shake;
+    if (!s.shake) this.stage.clearShake();
+  }
+
+  private tierSet = false;
+
+  /** The settings panel is open: the game ignores its keys. */
+  setInputEnabled(on: boolean): void {
+    this.controls.enabled = on;
+  }
+
+  /** The connection dropped (the SDK retries) or came back (stage 1f.2). */
+  setDropped(on: boolean): void {
+    this.dropped = on;
+    this.droppedUntil = on ? performance.now() + TUNING.lobby.reconnectSec * 1000 : 0;
+    if (on) this.controls.releaseAll();
+    else this.myStatus = null; // restart prediction from the server's position
+    show(this.dropEl, on);
+    debugView().dropped = on;
+  }
 
   /** Enemies cast shadows on High only (as in the look test); the arena and heroes on Medium too. */
   setTier(tier: Tier): void {
@@ -451,6 +525,11 @@ export class Game {
     this.pickupUntil = 0;
     this.gunBolts = 0;
     this.hudView.auras = 0;
+    this.flares.clear();
+    this.tags.hideAll();
+    this.spectateId = null;
+    this.lastFlareWave = 0;
+    show(this.spectateEl, false);
     for (const [id, h] of this.heroes) {
       this.stage.scene.remove(h.unit.holder);
       this.heroes.delete(id);
@@ -526,6 +605,12 @@ export class Game {
       lastZ: h.z,
       dashing: false,
       hp: h.hp,
+      name: h.name,
+      color: 0,
+      dim: false,
+      drawX: h.x,
+      drawZ: h.z,
+      drawn: false,
     };
   }
 
@@ -551,6 +636,11 @@ export class Game {
         if (isHeroAct(h.act)) this.onAct(e, h, id === myId);
       }
       e.hp = h.hp;
+      const pl = s.players.get(id);
+      e.name = h.name;
+      e.color = playerColor(pl?.color ?? 0);
+      e.dim = h.status === 'dead' || pl?.connected === false;
+      e.unit.setColor(e.color);
       e.unit.setFlak(h.flakT > 0);
       e.unit.setAuras(h.auras);
       e.buf.push(now, h.x, h.z, h.facing);
@@ -730,6 +820,80 @@ export class Game {
     });
     v.standing = standing;
     this.findReviveTarget(s, myId);
+
+    // Stage 1f.2: the team panel, flares, spectate.
+    this.team.update(s.players, s.heroes, myId);
+    this.flares.onPatch(s, now);
+    this.wave = s.wave;
+    this.controls.status = this.myStatus;
+    this.updateSpectate(s, myId, 0);
+    const mine = s.players.get(myId);
+    dbg.myColor = mine ? mine.color : null;
+    dbg.team = this.team.count;
+    dbg.flares = this.flares.count;
+  }
+
+  /** Who my camera follows while I am dead (stage 1f.2); `step` 1 is a click or Tab. */
+  private updateSpectate(s: RoomState, myId: string, step: 0 | 1): void {
+    const dead = spectating(this.myStatus) && s.phase === 'running';
+    if (!dead) {
+      this.spectateId = null;
+      show(this.spectateEl, false);
+      debugView().spectating = '';
+      return;
+    }
+    let n = 0;
+    s.heroes.forEach((h, id) => {
+      const c = this.spectatePool[n];
+      if (!c || id === myId) return;
+      n++;
+      const e = this.heroes.get(id);
+      c.id = id;
+      c.name = h.name;
+      c.color = s.players.get(id)?.color ?? 0;
+      c.x = e?.drawn ? e.drawX : h.x;
+      c.z = e?.drawn ? e.drawZ : h.z;
+      c.standing = h.status === 'standing';
+    });
+    this.spectateId = nextSpectate(
+      this.spectatePool,
+      n,
+      this.spectateId,
+      step,
+      this.stage.focusX,
+      this.stage.focusZ,
+    );
+    const target = this.spectateId ? (s.heroes.get(this.spectateId)?.name ?? null) : null;
+    const flareLeft = canSendFlare({
+      status: this.myStatus,
+      phase: s.phase,
+      paused: this.paused,
+      wave: s.wave,
+      lastFlareWave: this.lastFlareWave,
+    });
+    setText(this.spectateEl, spectateLine(target, flareLeft));
+    show(this.spectateEl, true);
+    debugView().spectating = target ?? '';
+  }
+
+  private cycleSpectate(): void {
+    this.updateSpectate(this.room.state, this.room.sessionId, 1);
+  }
+
+  /** A right click while dead: a flare where the mouse points (the server checks it again). */
+  private sendFlare(): void {
+    const ok = canSendFlare({
+      status: this.myStatus,
+      phase: this.phase,
+      paused: this.paused,
+      wave: this.wave,
+      lastFlareWave: this.lastFlareWave,
+    });
+    if (!ok || this.dropped) return;
+    this.updateAim();
+    this.room.send(MSG.flare, { x: this.aim.x, z: this.aim.z });
+    this.lastFlareWave = this.wave;
+    this.updateSpectate(this.room.state, this.room.sessionId, 0);
   }
 
   /** My Crate slot and flak (stage 1d.2). */
@@ -863,7 +1027,7 @@ export class Game {
       this.canvas.height,
       this.stage.renderer.getPixelRatio(),
     );
-    if (report) this.room.send(MSG.perf, report);
+    if (report && !this.dropped) this.room.send(MSG.perf, report);
     const frameDt = Math.min(0.1, (t - this.lastFrame) / 1000);
     const now = performance.now();
     this.lastFrame = t;
@@ -882,7 +1046,7 @@ export class Game {
     let sends = 0;
     while (this.sendAcc >= TICK && sends < 3) {
       this.sendAcc -= TICK;
-      if (this.myStatus && !paused) this.sendInput();
+      if (this.myStatus && !paused && !this.dropped) this.sendInput();
       sends++;
     }
     if (this.sendAcc > TICK) this.sendAcc = 0;
@@ -900,9 +1064,15 @@ export class Game {
         h.unit.update(dt, this.drawPos.x, this.drawPos.z, this.predictor.facing, h.status, h.reviveProgress);
         meX = this.drawPos.x;
         meZ = this.drawPos.z;
+        h.drawX = meX;
+        h.drawZ = meZ;
+        h.drawn = true;
       } else if (h.buf.sample(id === myId ? Infinity : renderTime, this.sample)) {
         h.unit.setDashing(h.dashing);
         h.unit.update(dt, this.sample.x, this.sample.z, this.sample.facing, h.status, h.reviveProgress);
+        h.drawX = this.sample.x;
+        h.drawZ = this.sample.z;
+        h.drawn = true;
         if (id === myId) {
           meX = this.sample.x;
           meZ = this.sample.z;
@@ -1014,9 +1184,10 @@ export class Game {
     if (standing) {
       const range = this.myArmed === 'gun' ? TUNING.pickups.gun.range : assistRange(this.myHero);
       this.reticle.update(meX, meZ, this.aim.x, this.aim.z, range);
-      const i = TUNING.aim.assistOn
-        ? assistTarget(meX, meZ, this.aim.x, this.aim.z, range, TUNING.aim.assistCone, this.aimTargets, n)
-        : -1;
+      const i =
+        TUNING.aim.assistOn && this.settings.assist
+          ? assistTarget(meX, meZ, this.aim.x, this.aim.z, range, TUNING.aim.assistCone, this.aimTargets, n)
+          : -1;
       const tgt = i >= 0 ? this.aimTargets[i] : undefined;
       this.reticle.setTarget(!!tgt, tgt?.x, tgt?.z);
     }
@@ -1034,8 +1205,24 @@ export class Game {
     } else this.preview.hide();
     debugView().qPreview = this.preview.visible;
 
-    if (this.myStatus) this.stage.follow(meX, meZ, frameDt);
+    // Dead: follow the spectated teammate; with nobody standing the camera holds (1f.2).
+    const spec = this.spectateId ? this.heroes.get(this.spectateId) : undefined;
+    if (spec?.drawn) this.stage.follow(spec.drawX, spec.drawZ, frameDt);
+    else if (this.myStatus && !spectating(this.myStatus)) this.stage.follow(meX, meZ, frameDt);
     this.projectHold();
+
+    // Name tags over every hero and flare (after the camera moved).
+    this.tags.begin();
+    for (const h of this.heroes.values()) {
+      if (h.drawn) this.tags.place(h.drawX, h.unit.tagHeight, h.drawZ, h.name, h.color, h.dim);
+    }
+    this.flares.update(now, paused, this.clock, this.tags);
+    this.tags.end();
+    debugView().tags = this.tags.shown;
+    if (this.dropped) {
+      const left = Math.max(0, Math.ceil((this.droppedUntil - now) / 1000));
+      setText(this.dropEl, `Connection lost, reconnecting… ${left} s`);
+    }
     const v = this.hudView;
     v.outsideRing = Math.hypot(meX, meZ) > TUNING.ring.radius;
     v.qHeld = qHeld;

@@ -217,9 +217,21 @@ export class Stage {
     this.follow(x, z, 1);
   }
 
+  /** The point the camera looks at (spectate picks the nearest teammate to it, 1f.2). */
+  get focusX(): number {
+    return this.camTarget.x;
+  }
+
+  get focusZ(): number {
+    return this.camTarget.z;
+  }
+
+  /** The camera-shake setting (stage 1f.2). Off: shakes are ignored. */
+  shakeOn = true;
+
   /** Shakes the camera (a combo fuse, 1c.2). Paused frames (dt 0) hold the shake. */
   shake(amount: number): void {
-    this.shaker.add(amount);
+    if (this.shakeOn) this.shaker.add(amount);
   }
 
   clearShake(): void {

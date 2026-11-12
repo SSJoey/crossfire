@@ -1,18 +1,21 @@
 import { ELEMENT_COLOR, HEROES, HERO_IDS, isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, SERVER_MSG, type RunEndedMessage } from '@crossfire/shared/types';
-import { endScreenText } from './end';
+import { cssColor, playerColor } from './colors';
+import { endRows, endScreenText, teamLine } from './end';
+import { SettingsPanel } from './settings';
 import { debugView } from '../debug';
 import { el, formatTime, setText, show } from '../dom';
 import { Game } from '../game';
-import { joinAsPlayer, type GameRoom } from '../net/connection';
+import { joinAsPlayer, reconnectAsPlayer, type GameRoom } from '../net/connection';
+import { clearResume, loadResume, saveResume, type ResumeStore } from '../net/resume';
 import { classifyJoinError, closeMessage, normaliseRoomCode, parseRoomCode } from '../net/joinflow';
 import type { RoomState } from '../net/state';
 import { loadModels, type Models } from '../render/assets';
 import { heroText } from './abilities';
-import { isTier, resolveTier, saveTier, TIERS, type Store, type Tier } from '../render/tiers';
+import { loadSettings, type Settings } from '../settings';
 
-function storage(): Store | undefined {
+function storage(): ResumeStore | undefined {
   try {
     return window.localStorage;
   } catch {
@@ -28,7 +31,12 @@ const NAME_KEY = 'crossfire.name';
  */
 export class JoinApp {
   private readonly app: HTMLElement;
-  private tier: Tier;
+  private readonly settings: Settings;
+  private readonly panel: SettingsPanel;
+  private code = '';
+  /** The page is being unloaded (a reload or a closed tab): keep the reconnect token. */
+  private unloading = false;
+  private resumeTimer = 0;
   private models: Promise<Models> | null = null;
   private room: GameRoom | null = null;
   private game: Game | null = null;
@@ -57,7 +65,6 @@ export class JoinApp {
     id: 'join-name',
     attrs: { type: 'text', maxlength: '64', autocomplete: 'nickname', placeholder: 'Your name' },
   });
-  private readonly tierSelect = el('select', { id: 'join-tier' });
   private readonly joinBtn = el('button', {
     id: 'join-btn',
     className: 'primary',
@@ -82,24 +89,18 @@ export class JoinApp {
   private readonly endScreen: HTMLElement;
   private readonly endEyebrow = el('div', { className: 'eyebrow', text: 'Run over' });
   private readonly endTitle = el('h1', { text: 'The hold has fallen' });
+  /** Stage 1f.2: the team line and a row per player. */
+  private readonly endTeam = el('div', { id: 'end-team', className: 'muted' });
+  private readonly endBody = el('tbody');
 
   constructor(root: HTMLElement) {
     this.app = root;
     const store = storage();
-    this.tier = resolveTier(location.search, store);
-    for (const [k, t] of Object.entries(TIERS)) {
-      const o = el('option', { text: t.label, attrs: { value: k } });
-      this.tierSelect.append(o);
-    }
-    this.tierSelect.value = this.tier;
-    this.tierSelect.addEventListener('change', () => {
-      const v = this.tierSelect.value;
-      if (isTier(v)) {
-        this.tier = v;
-        saveTier(store, v);
-        this.game?.setTier(v);
-      }
-    });
+    this.settings = loadSettings(location.search, store);
+    this.panel = new SettingsPanel(this.settings, store);
+    this.panel.onChange = (st) => this.onSettings(st);
+    this.panel.onOpen = (open) => this.game?.setInputEnabled(!open);
+    this.publishSettings();
     try {
       this.nameInput.value = store?.getItem(NAME_KEY) ?? '';
     } catch {
@@ -120,7 +121,6 @@ export class JoinApp {
       el('p', { text: 'Defend the hold point with your friends. Stay inside the orange ring.' }),
       this.codeLabel,
       el('label', {}, el('span', { className: 'k', text: 'Name' }), this.nameInput),
-      el('label', {}, el('span', { className: 'k', text: 'Graphics' }), this.tierSelect),
       el('div', { className: 'row' }, this.joinBtn),
       this.joinError,
       this.joinStatus,
@@ -185,14 +185,77 @@ export class JoinApp {
           el('div', {}, el('div', { className: 'k', text: 'Wave reached' }), this.endWave),
           el('div', {}, el('div', { className: 'k', text: 'Time held' }), this.endTime),
         ),
+        this.endTeam,
+        el(
+          'table',
+          { id: 'end-table', className: 'end-table' },
+          el(
+            'thead',
+            {},
+            el(
+              'tr',
+              {},
+              ...['Player', 'Hero', 'Kills', 'Combos', 'Revives', 'Downs'].map((h) => el('th', { text: h })),
+            ),
+          ),
+          this.endBody,
+        ),
         el('div', { className: 'muted', text: 'Waiting for the host to start a new run.' }),
       ),
     );
 
     this.lobbyScreen.hidden = true;
     this.endScreen.hidden = true;
-    this.app.append(this.joinScreen, this.lobbyScreen, this.endScreen);
-    (code ? this.nameInput : this.codeInput).focus();
+    this.app.append(this.joinScreen, this.lobbyScreen, this.endScreen, this.panel.button, this.panel.dialog);
+    // From the QR link: the code is in, so the name (or Join, with a remembered name) has the focus.
+    (code ? (this.nameInput.value ? this.joinBtn : this.nameInput) : this.codeInput).focus();
+    window.addEventListener('pagehide', () => {
+      this.unloading = true;
+      this.keepResume();
+    });
+    if (code) void this.tryResume(code);
+  }
+
+  // ---- stage 1f.2: settings and reconnect ----
+
+  private onSettings(st: Settings): void {
+    this.game?.applySettings(st);
+    this.room?.send(MSG.settings, { assist: st.assist });
+    this.publishSettings();
+  }
+
+  private publishSettings(): void {
+    const st = this.settings;
+    debugView().settings = { tier: st.tier, assist: st.assist, autoFire: st.autoFire, shake: st.shake };
+  }
+
+  /** A reloaded page with a fresh token for this room takes its seat back before the join form. */
+  private async tryResume(code: string): Promise<void> {
+    const token = loadResume(storage(), code, Date.now());
+    if (!token) return;
+    this.joinBtn.disabled = true;
+    setText(this.joinStatus, 'Rejoining your game…');
+    try {
+      const room = await reconnectAsPlayer(token);
+      this.code = code;
+      this.onJoined(room);
+    } catch {
+      // The seat is gone (too late, or another room): join as usual.
+      clearResume(storage());
+      setText(this.joinStatus, '');
+    } finally {
+      this.joinBtn.disabled = false;
+    }
+  }
+
+  /**
+   * Keeps the reconnect token fresh during a run: the server's window starts at the drop, so
+   * the saved time is renewed every few seconds and when the page goes away.
+   */
+  private keepResume(): void {
+    const room = this.room;
+    if (!room || !this.code || this.phase === 'lobby' || this.phase === '') return;
+    saveResume(storage(), this.code, room.reconnectionToken, Date.now());
   }
 
   private clearTimers(): void {
@@ -218,6 +281,7 @@ export class JoinApp {
     this.joinBtn.disabled = true;
     try {
       const room = await joinAsPlayer(code, name);
+      this.code = code;
       this.onJoined(room);
     } catch (err) {
       const f = classifyJoinError(err);
@@ -255,25 +319,66 @@ export class JoinApp {
       setText(this.endWave, String(m.wave));
       setText(this.endTime, formatTime(m.durationSec));
       this.showResult(m.result);
+      this.showTable(m);
     });
     room.onLeave((code) => this.onLeft(code));
+    // Stage 1f.2: a Wi-Fi drop. The SDK retries on its own; the seat waits 30 s on the server.
+    room.onDrop(() => this.game?.setDropped(true));
+    room.onReconnect(() => {
+      this.game?.setDropped(false);
+      this.keepResume();
+      room.send(MSG.settings, { assist: this.settings.assist });
+    });
+    room.send(MSG.settings, { assist: this.settings.assist });
+    clearInterval(this.resumeTimer);
+    this.resumeTimer = window.setInterval(() => this.keepResume(), 5000);
+  }
+
+  /** The end-screen table (stage 1f.2): names as text only. */
+  private showTable(m: RunEndedMessage): void {
+    const t = teamLine(m);
+    setText(
+      this.endTeam,
+      `Team: ${t.kills} kills · ${t.combos} combos · ${t.revives} revives · ${t.downs} downs`,
+    );
+    this.endBody.replaceChildren(
+      ...endRows(m.players).map((r) => {
+        const dot = el('i', { className: 'dot' });
+        dot.style.background = cssColor(r.color);
+        return el(
+          'tr',
+          {},
+          el('td', { className: 'nm' }, dot, r.name),
+          el('td', { text: r.hero }),
+          el('td', { text: String(r.kills) }),
+          el('td', { text: String(r.combos) }),
+          el('td', { text: String(r.revives) }),
+          el('td', { text: String(r.downs) }),
+        );
+      }),
+    );
   }
 
   private onState(s: RoomState): void {
     // Lobby list: rebuilt only when it changes (names as text only).
     const names: string[] = [];
     s.players.forEach((p, id) =>
-      names.push(`${id === this.room?.sessionId ? '1' : '0'}${p.ready ? '1' : '0'}${p.hero}:${p.name}`),
+      names.push(
+        `${id === this.room?.sessionId ? '1' : '0'}${p.ready ? '1' : '0'}${p.color}${p.hero}:${p.name}`,
+      ),
     );
     const key = names.join('\n');
     if (this.lobbyList.dataset.key !== key) {
       this.lobbyList.dataset.key = key;
       this.lobbyList.replaceChildren();
       s.players.forEach((p, id) => {
+        const dot = el('i', { className: 'dot' });
+        dot.style.background = cssColor(playerColor(p.color));
         this.lobbyList.append(
           el(
             'li',
             {},
+            dot,
             el('span', { className: 'nm', text: p.name }),
             id === this.room?.sessionId ? el('span', { className: 'k', text: 'you' }) : null,
             el('span', { className: 'hero', text: isHeroId(p.hero) ? HEROES[p.hero].name : '' }),
@@ -292,8 +397,12 @@ export class JoinApp {
     const prev = this.phase;
     this.phase = s.phase;
     debugView().phase = s.phase;
+    if (s.phase === 'lobby') clearResume(storage());
+    else this.keepResume();
     if (s.phase === 'lobby') {
       show(this.lobbyScreen, true);
+      setText(this.endTeam, '');
+      this.endBody.replaceChildren();
       show(this.endScreen, false);
       if (this.game) {
         this.game.stop();
@@ -323,7 +432,8 @@ export class JoinApp {
     if (!this.room || !this.models) return;
     const models = await this.models;
     if (!this.game) {
-      this.game = new Game(models, this.room, this.tier);
+      this.game = new Game(models, this.room, this.settings);
+      this.game.setInputEnabled(!this.panel.isOpen);
       this.app.prepend(this.game.root);
     }
     this.game.root.hidden = false;
@@ -331,6 +441,9 @@ export class JoinApp {
   }
 
   private onLeft(code: number): void {
+    clearInterval(this.resumeTimer);
+    // A reload closes the socket too: keep the token so the new page can take the seat back.
+    if (!this.unloading) clearResume(storage());
     this.game?.dispose();
     this.game = null;
     this.room = null;

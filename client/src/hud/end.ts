@@ -1,5 +1,8 @@
-/** End-of-run text (stage 1e.2): a team win or a wipe. Anything but 'won' reads as a wipe. */
+import { HEROES, isHeroId } from '@crossfire/shared/heroes';
+import type { PlayerStats, RunEndedMessage } from '@crossfire/shared/types';
+import { playerColor } from './colors';
 
+/** End-of-run text (stage 1e.2): a team win or a wipe. Anything but 'won' reads as a wipe. */
 export interface EndScreenText {
   eyebrow: string;
   title: string;
@@ -16,4 +19,55 @@ export function hostEndLine(result: string, wave: number): string {
   return result === 'won'
     ? `Run won: the Bone King fell on wave ${wave}. Press "Back to lobby" for a new run.`
     : `Run over at wave ${wave}. Press "Back to lobby" for a new run.`;
+}
+
+/** One row of the end-screen table (stage 1f.2). */
+export interface EndRow {
+  name: string;
+  /** The hero's display name, or '' for an unknown id. */
+  hero: string;
+  color: number;
+  kills: number;
+  combos: number;
+  revives: number;
+  downs: number;
+}
+
+/** The table rows: most kills first, ties by name. The message is not changed. */
+export function endRows(players: readonly PlayerStats[]): EndRow[] {
+  return players
+    .map((p) => ({
+      name: p.name,
+      hero: isHeroId(p.hero) ? HEROES[p.hero].name : '',
+      color: playerColor(p.color),
+      kills: p.kills,
+      combos: p.combos,
+      revives: p.revives,
+      downs: p.downs,
+    }))
+    .sort((a, b) => b.kills - a.kills || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+export interface TeamLine {
+  wave: number;
+  durationSec: number;
+  kills: number;
+  /** Each combo counts for both casters in the rows, so the team total is half their sum. */
+  combos: number;
+  revives: number;
+  downs: number;
+}
+
+export function teamLine(m: RunEndedMessage): TeamLine {
+  let kills = 0;
+  let combos = 0;
+  let revives = 0;
+  let downs = 0;
+  for (const p of m.players) {
+    kills += p.kills;
+    combos += p.combos;
+    revives += p.revives;
+    downs += p.downs;
+  }
+  return { wave: m.wave, durationSec: m.durationSec, kills, combos: Math.floor(combos / 2), revives, downs };
 }
