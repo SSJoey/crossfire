@@ -54,6 +54,12 @@ export interface DebugView {
   flares: number;
   dropped: boolean;
   settings: { tier: string; assist: boolean; autoFire: boolean; shake: boolean };
+  /** Stage 1g.1: the arena (props placed, flame points), live particles, draw calls last frame,
+   * and the aura motif of each hero drawn (-1 before the player's colour is known). */
+  env: { props: number; flames: number };
+  particles: number;
+  drawCalls: number;
+  motifs: number[];
 }
 
 const view: DebugView = {
@@ -76,6 +82,10 @@ const view: DebugView = {
   enemyBolts: 0,
   boss: null,
   result: '',
+  env: { props: 0, flames: 0 },
+  particles: 0,
+  drawCalls: 0,
+  motifs: [],
   myColor: null,
   tags: 0,
   team: 0,

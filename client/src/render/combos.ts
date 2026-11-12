@@ -3,7 +3,7 @@ import { COMBOS, type ComboEffect, type ComboId } from '@crossfire/shared/heroes
 import { burstRadius, type ComboShape } from '@crossfire/shared/rules/combos';
 import { TUNING } from '@crossfire/shared/tuning';
 import { comboAge, comboOpacity, linePlacement, type Placement } from './fx';
-import type { Particles } from './particles';
+import type { Emitter } from './zoneFx';
 
 const C = TUNING.combos;
 const K = TUNING.client.combo;
@@ -121,7 +121,7 @@ function rand(rng: () => number, a: number, b: number): number {
 }
 
 /** The fuse flash (look test): two bursts in the combo's colours at the fuse centre. */
-export function emitFuse(p: Particles, x: number, z: number, kind: ComboId, rng: () => number): void {
+export function emitFuse(p: Emitter, x: number, z: number, kind: ComboId, rng: () => number): void {
   const [a, b] = COMBOS[kind].colors;
   const [na, nb] = K.fuseBurst;
   particleBurst(p, x, z, a, na, 7, 1.0, 0.9, 0.7, 4, rng);
@@ -129,7 +129,7 @@ export function emitFuse(p: Particles, x: number, z: number, kind: ComboId, rng:
 }
 
 export function particleBurst(
-  p: Particles,
+  p: Emitter,
   x: number,
   z: number,
   color: number,
@@ -164,7 +164,7 @@ export function particleBurst(
  * The particles a live combo gives off this frame (look test): steam, embers, mud, outward
  * streaks or a swirl over a line or zone, and sparks along a growing burst ring. dt 0 emits nothing.
  */
-export function emitCombo(p: Particles, c: ComboMesh, dt: number, rng: () => number): void {
+export function emitCombo(p: Emitter, c: ComboMesh, dt: number, rng: () => number): void {
   if (!(dt > 0) || c.remaining <= 0) return;
   if (c.shape === 'burst') {
     const age = comboAge('burst', c.remaining);

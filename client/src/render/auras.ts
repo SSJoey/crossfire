@@ -5,8 +5,8 @@ import { auraRadius, auraStyle, type AuraStyle } from '../hud/auras';
 
 /**
  * Aura rings (stage 1d.3, NOTES.md 2026-11-11): a faint ground ring at each hero's aura radius
- * in its element colour, one animated style per aura. Placeholders; the 1g art pass puts a
- * per-player pattern on top. No particles.
+ * in its element colour, one animated style per aura, and (stage 1g.1) the player's own motif
+ * on top. No particles.
  */
 
 /** The shader clock wraps here: a whole number of every period (1.2 s ripples, 2.4 s pulse, 8 s turn). */
@@ -24,6 +24,21 @@ const PULSE = TUNING.client.aura.pulse;
 export function auraPulse(t: number, p: typeof PULSE = PULSE): number {
   const c = 0.5 + 0.5 * Math.cos((2 * Math.PI * t) / p.periodSec);
   return p.low + (1 - p.low) * c;
+}
+
+const MOTIF = TUNING.client.auraMotif;
+
+/**
+ * The per-player motif (stage 1g.1, NOTES.md 2026-11-12): one per colour slot, in colour order
+ * dots, chevrons, crosses, triangles, diamonds, waves, stars, crescents. Out of range: the first.
+ */
+export function auraMotif(colorIndex: number): number {
+  return Number.isInteger(colorIndex) && colorIndex >= 0 && colorIndex < 8 ? colorIndex : 0;
+}
+
+/** How far the motifs have turned at shader time `t` (rad). The shader mirrors this. */
+export function motifAngle(t: number): number {
+  return (2 * Math.PI * t) / MOTIF.turnSec;
 }
 
 const STYLE_INDEX: Readonly<Record<AuraStyle, number>> = { heat: 0, bulwark: 1, wellspring: 2, gust: 3 };
@@ -47,7 +62,35 @@ uniform vec3 color;
 uniform float pulsePeriod;
 uniform float pulseLow;
 uniform float pulseFill;
+uniform int motif;
+uniform float motifCount;
+uniform float motifAt;
+uniform float motifSize;
+uniform float motifTurn;
+uniform float motifOpacity;
 const float TAU = 6.28318530718;
+
+// Signed distance to one motif, in its own cell (x along the ring, y outward; about ±1).
+float motifSdf(vec2 q, int m) {
+  vec2 a = abs(q);
+  if (m == 0) return length(q) - 0.5;
+  if (m == 1) return max(abs(q.y + 0.2 - a.x * 0.9) - 0.16, a.x - 0.65);
+  if (m == 2) return min(max(a.x - 0.62, a.y - 0.16), max(a.x - 0.16, a.y - 0.62));
+  if (m == 3) {
+    // Equilateral triangle pointing outward.
+    const float k = 1.7320508;
+    vec2 p = vec2(a.x, -q.y + 0.1);
+    p.x = p.x - 0.6;
+    p.y = p.y + 0.6 / k;
+    if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+    p.x -= clamp(p.x, -1.2, 0.0);
+    return -length(p) * sign(p.y);
+  }
+  if (m == 4) return (a.x + a.y - 0.62) * 0.7071;
+  if (m == 5) return max(abs(q.y - 0.25 * sin(q.x * 5.0)) - 0.13, a.x - 0.75);
+  if (m == 6) return sqrt(a.x) + sqrt(a.y) - 0.78;
+  return max(length(q) - 0.55, -(length(q - vec2(0.24, 0.12)) - 0.45));
+}
 
 // 1 on a band of width w just inside the radius r, soft at both edges.
 float band(float d, float r, float w) {
@@ -75,6 +118,15 @@ void main() {
     // Gust: 16 dashes turning once every 8 s.
     float f = fract((a + time * TAU / 8.0) / TAU * 16.0);
     k = band(d, radius, 0.15) * step(0.45, f);
+  }
+  // The player's motif (1g.1): a ring of small shapes turning round the hero.
+  if (motif >= 0) {
+    float sector = TAU / motifCount;
+    float rel = a - time * TAU / motifTurn;
+    float ac = (floor(rel / sector) + 0.5) * sector;
+    float da = rel - ac;
+    vec2 q = vec2(d * sin(da), d * cos(da) - motifAt * radius) / motifSize;
+    k += motifOpacity * (1.0 - smoothstep(0.0, 0.12, motifSdf(q, motif)));
   }
   // Soft pulse over the whole aura (auraPulse in auras.ts): a faint fill plus the style, breathing.
   float pulse = pulseLow + (1.0 - pulseLow) * (0.5 + 0.5 * cos(TAU * time / pulsePeriod));
@@ -104,6 +156,12 @@ export class AuraRing {
         pulsePeriod: { value: PULSE.periodSec },
         pulseLow: { value: PULSE.low },
         pulseFill: { value: PULSE.fill },
+        motif: { value: -1 },
+        motifCount: { value: MOTIF.count },
+        motifAt: { value: MOTIF.at },
+        motifSize: { value: MOTIF.size },
+        motifTurn: { value: MOTIF.turnSec },
+        motifOpacity: { value: MOTIF.opacity },
       },
       vertexShader: VERT,
       fragmentShader: FRAG,
@@ -117,6 +175,16 @@ export class AuraRing {
     // Under the hero's own glow and the ground rings.
     this.mesh.position.y = 0.025;
     this.mesh.renderOrder = -1;
+  }
+
+  /** The player's motif from their colour slot (stage 1g.1). */
+  setMotif(colorIndex: number): void {
+    (this.mat.uniforms.motif as { value: number }).value = auraMotif(colorIndex);
+  }
+
+  /** The motif drawn, or -1 before the player's colour is known (debug view). */
+  get motif(): number {
+    return (this.mat.uniforms.motif as { value: number }).value;
   }
 
   /** Advances the animation (`dt` = 0 while paused). */

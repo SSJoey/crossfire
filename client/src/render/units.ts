@@ -353,6 +353,15 @@ export class HeroUnit {
     if (this.colorMat.color.getHex() !== hex) this.colorMat.color.setHex(hex);
   }
 
+  /** The player's colour slot (stage 1g.1): picks the motif on the aura. */
+  setMotif(colorIndex: number): void {
+    this.auraRing.setMotif(colorIndex);
+  }
+
+  get motif(): number {
+    return this.auraRing.motif;
+  }
+
   /** Where the name tag goes (stage 1f.2): above the head, lower when the hero lies down. */
   get tagHeight(): number {
     const k = TUNING.client.tags;

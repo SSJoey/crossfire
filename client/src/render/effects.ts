@@ -239,9 +239,13 @@ export class ZoneDisc {
     if (on) this.cueMat.opacity = 0.55 + 0.45 * Math.sin(time * TUNING.client.combo.cuePulse);
   }
 
-  place(x: number, z: number, el: Element, opacity: number): void {
+  /** `scale` and `spin` (rad) animate the disc (stage 1g.1, zoneAnim in zoneFx.ts). */
+  place(x: number, z: number, el: Element, opacity: number, scale = 1, spin = 0): void {
     this.mesh.position.x = x;
     this.mesh.position.z = z;
+    this.mesh.scale.setScalar(scale);
+    // The disc is turned flat, so a turn about its local Z is a turn on the ground.
+    this.mesh.rotation.z = spin;
     this.mat.color.setHex(ELEMENT_COLOR[el]);
     this.mat.opacity = opacity * 0.9;
   }

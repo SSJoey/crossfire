@@ -51,6 +51,9 @@ import { Predictor } from './net/prediction';
 import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
 import { ComboMesh, emitCombo, emitFuse } from './render/combos';
+import { emitBrazier } from './render/env';
+import { HitFx, hpDropped } from './render/hitFx';
+import { emitZone, zoneAnim } from './render/zoneFx';
 import { Flares } from './render/flares';
 import { NameTags } from './render/tags';
 import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
@@ -184,6 +187,11 @@ export class Game {
   private readonly zones: ViewRegistry<ZoneEntry>;
   private readonly combos: ViewRegistry<ComboEntry>;
   private readonly particles = new Particles(Math.max(...Object.values(TUNING.client.combo.particles)), null);
+  /** Hit, death, spawn and hurt bursts (stage 1g.1). */
+  private readonly hitFx = new HitFx(this.particles, Math.random);
+  /** Zone and hit particles × this on the current tier (stage 1g.1). */
+  private fxScale = 1;
+  private readonly zoneAnimOut = { scale: 1, spin: 0, shimmer: 1 };
   /** Zones as the combo cue sees them, rebuilt each frame into this fixed pool (stage 1c.2). */
   private readonly cueZones: CueZone[] = [];
   private readonly cueDiscs: ZoneDisc[] = [];
@@ -299,6 +307,7 @@ export class Game {
     this.preview = new ZonePreview(zoneTex);
     this.particles.setTexture(this.stage.glow);
     this.stage.scene.add(this.reticle.group, this.preview.mesh, this.pulses.group, this.particles.points);
+    debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
     this.controls = new Controls(this.canvas, this.debug);
     // The server also needs CROSSFIRE_DEBUG=1; otherwise it ignores this.
     this.controls.onDebugHero = (hero) => this.room.send(MSG.debugHero, { hero });
@@ -473,6 +482,7 @@ export class Game {
     this.tierName = tier;
     this.enemyShadows = tier === 'high';
     this.particles.setCap(TUNING.client.combo.particles[tier]);
+    this.fxScale = TUNING.client.fxScale[tier];
     const heroShadows = this.stage.shadows;
     for (const h of this.heroes.values()) h.unit.setShadows(heroShadows);
     this.powerUps?.setShadows(heroShadows);
@@ -635,12 +645,14 @@ export class Game {
         e.lastActSeq = h.actSeq;
         if (isHeroAct(h.act)) this.onAct(e, h, id === myId);
       }
+      if (s.phase === 'running' && hpDropped(e.hp, h.hp)) this.hitFx.heroHit(h.x, h.z);
       e.hp = h.hp;
       const pl = s.players.get(id);
       e.name = h.name;
       e.color = playerColor(pl?.color ?? 0);
       e.dim = h.status === 'dead' || pl?.connected === false;
       e.unit.setColor(e.color);
+      if (pl) e.unit.setMotif(pl.color);
       e.unit.setFlak(h.flakT > 0);
       e.unit.setAuras(h.auras);
       e.buf.push(now, h.x, h.z, h.facing);
@@ -667,6 +679,13 @@ export class Game {
       const v = this.enemies.acquire(id, kindAt(en.kind));
       if (!v) return;
       v.buf.push(now, en.x, en.z, en.facing);
+      // Stage 1g.1: bursts from the patches (the server is unchanged).
+      if (s.phase === 'running') {
+        const known = this.seenBefore.has(id);
+        // The dirt puff when it starts climbing out (after the telegraph).
+        if (en.state === 'spawning' && (!known || v.state !== 'spawning')) this.hitFx.spawn(en.x, en.z);
+        if (known && hpDropped(v.hp, en.hp)) this.hitFx.enemyHit(en.x, en.z);
+      }
       v.hp = en.hp;
       v.maxHp = en.maxHp;
       v.kind = en.kind;
@@ -676,8 +695,11 @@ export class Game {
     });
     for (const id of this.seenBefore) {
       if (this.seenNow.has(id)) continue;
-      if (s.phase === 'running') this.enemies.kill(id, TUNING.client.deathAnimSec);
-      else this.enemies.release(id);
+      if (s.phase === 'running') {
+        const dying = this.enemies.get(id);
+        if (dying) this.hitFx.death(dying.x, dying.z);
+        this.enemies.kill(id, TUNING.client.deathAnimSec);
+      } else this.enemies.release(id);
     }
     this.seenBefore.clear();
     for (const id of this.seenNow) this.seenBefore.add(id);
@@ -1034,6 +1056,7 @@ export class Game {
     // Paused: the camera and the page keep working, but every animation and effect is frozen.
     const paused = this.paused;
     const dt = paused ? 0 : frameDt;
+    this.hitFx.beginFrame(this.fxScale, paused);
     if (this.hudView.pickupMsg && now >= this.pickupUntil) this.hudView.pickupMsg = '';
     const renderTime = now - TUNING.client.interpDelayMs;
     const myId = this.room.sessionId;
@@ -1081,10 +1104,15 @@ export class Game {
     }
 
     const rings = debugView().auraRings;
+    const motifs = debugView().motifs;
     rings.length = 0;
+    motifs.length = 0;
     for (const h of this.heroes.values()) {
       const style = h.unit.auraShown;
-      if (style) rings.push(style);
+      if (style) {
+        rings.push(style);
+        motifs.push(h.unit.motif);
+      }
     }
 
     let n = 0;
@@ -1132,7 +1160,10 @@ export class Game {
       // Paused: the time left stays at the last patch's value.
       if (paused) z.at = now;
       const left = z.remaining - (now - z.at) / 1000;
-      z.disc.place(z.x, z.z, z.el, zoneOpacity(left, TUNING.zones.durationSec, z.fused));
+      const za = zoneAnim(TUNING.zones.durationSec - left, this.clock, this.zoneAnimOut);
+      const op = zoneOpacity(left, TUNING.zones.durationSec, z.fused);
+      z.disc.place(z.x, z.z, z.el, op * za.shimmer, za.scale, za.spin);
+      if (op > 0) emitZone(this.particles, z.el, z.x, z.z, dt, this.fxScale * op, Math.random);
       const c = this.cueZones[nz];
       if (!c) return;
       c.id = id;
@@ -1168,6 +1199,7 @@ export class Game {
       c.mesh.update(dt, this.sample.x, this.sample.z, c.dirX, c.dirZ, left);
       emitCombo(this.particles, c.mesh, dt, Math.random);
     });
+    emitBrazier(this.particles, dt, this.fxScale, Math.random);
     this.particles.setViewHeight(this.canvas.height);
     this.particles.update(dt);
     if (this.hudView.popT >= 0) {
@@ -1232,6 +1264,9 @@ export class Game {
     v.pauseHintSec = now < this.pauseHintUntil ? pauseCooldownLeft(now, this.pauseBlockedUntil) : 0;
     this.hud.update(v);
     this.stage.render(dt);
+    const dbg = debugView();
+    dbg.drawCalls = this.stage.drawCalls;
+    dbg.particles = this.particles.alive();
   }
 
   /** Where the hold point is on the canvas, for the Playwright tests (read-only). */

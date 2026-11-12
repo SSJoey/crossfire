@@ -1829,3 +1829,100 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
   - the 8-player 10-minute run;
   - the client fps check;
   - judging the player colours on screen.
+
+## 2026-11-12 — Stage 1g planning (art pass; answers from JCCJ)
+
+- **Started with 1f's hand checks open (deviation):** JCCJ asked to go on with 1g today and can only test on the LAN tomorrow. The 1f hand checks (see the entry above) still need doing before game night.
+- **Two stages in one session (deviation from "one stage per session"):** this session built 1f.2 and then planned and built 1g.1, at JCCJ's request.
+- **1g is split into three slices:** **1g.1** visuals (environment, lighting and glow, zone and hit effects, aura motifs); **1g.2** placeholder sound; **1g.3** security audit 3 (`audits/audit-3.md`, cold subagent, fixes with regression tests). Audit 3 must pass before any game night outside JCCJ's home.
+- **Sound (1g.2): synthesized in the browser with Web Audio**, no sound files.
+- **The per-player aura pattern (booked 2026-11-10): a shape motif per colour slot**, drawn in the element colour on top of the aura style and pulse.
+
+### 1g.1 defaults approved with the plan
+
+1. **The layout follows the look test and is decoration only.** The server doesn't know about the props, so nothing blocks; heroes and skeletons walk through the columns at 9–11.5 m. "Obstacles within the zone" stays on the ideas-for-later list.
+2. **A fixed seed:** every laptop and every reload shows the same arena.
+3. **Few draw calls:** the static props are merged per material; all the flames are one `THREE.Points`. The columns, rocks, torches and the hold point cast shadows (Medium and High); the trees don't.
+4. **Flag:** waves in its vertex shader (no CPU vertex loop).
+5. **Brazier:** the light flickers 20 ± 7, embers at about 14/s; the ring-edge glow breathes between 0.28 and 0.38.
+6. **Zones:** scale in from 0.7, turn at 0.6 rad/s, shimmer; per-element particles at about 30/s (fire embers rise, water drops and earth chips fall back, air swirls).
+7. **Hit effects** from comparing patches (no server change): bone chips on an enemy hit, a burst on a death, a dirt puff on a spawn, red sparks on a hero hit, each capped per frame.
+8. **One particle pool**, caps High 4000, Medium 2500, Low 1000 (were 3000, 2000, 800). Low emits half the zone and hit particles.
+9. **Aura motifs** in colour order: dots, chevrons, crosses, triangles, diamonds, waves, stars, crescents; 6 per aura at about 60% of its radius, turning once every 12 s.
+10. **Lighting:** the look test's lights, fog and bloom are already matched; no new lights apart from the brazier flicker. Without bloom (Medium, Low) the flames are drawn a little larger.
+
+## 2026-11-12 — Slice 1g.1 build notes (visuals)
+
+### Versions
+
+- No new packages. three.js 0.187.0 is installed, and it's also the registry's latest. `mergeGeometries` is exported by `three/addons/utils/BufferGeometryUtils.js` in the installed source. It needs every geometry to be either indexed or non-indexed, so each placed shape is converted with `toNonIndexed()` before merging.
+
+### What was built
+
+- **The arena** (`client/src/render/env.ts`, `flag.ts`):
+  - **Layout:** `envLayout(seed)` is pure, with mulberry32 on `TUNING.client.env.seed`. It places:
+    - 12 torches;
+    - 7 columns with caps, and 3 fallen drums;
+    - 8 small rocks inside the ring and 38 outside it;
+    - 70 pines.
+  - **Merging:** everything is merged into 6 meshes (stone, dark stone, wood, trunks, two pine greens), plus the flag.
+  - **Flames:** the 12 torch flames and the brazier flame are one `THREE.Points` (the brazier's old sprite is gone). The point size is set so a flame of size S draws S metres across (`setView`: buffer height / 2·tan(fov/2)).
+  - **Flag:** waves in its vertex shader (`onBeforeCompile` on a `MeshStandardMaterial`); `flagWave` is the same formula in TypeScript, for the tests. Its shadow doesn't wave (the depth material isn't patched), which is too small to notice.
+  - **Animation:** the brazier light flickers 20 ± 7, the ring-edge glow breathes 0.28–0.38 and the flames flicker. Everything runs on the stage clock, which stops while paused.
+- **Zones:**
+  - The disc scales in from 0.7 over 0.2 s, turns at 0.6 rad/s and shimmers (×0.7–1). The existing fade (`zoneOpacity`) is unchanged.
+  - Element particles come at about 30/s × the fade × the tier factor (`emitZone`, `render/zoneFx.ts`).
+- **Hit effects** (`render/hitFx.ts`), all worked out from the patches; the server is unchanged:
+  - Bone chips when an enemy's HP drops.
+  - A burst where an enemy vanishes during a run.
+  - A dirt puff when an enemy enters `spawning`. The plan said `rising`, but the synced state is called `spawning`.
+  - Red sparks when a hero's HP drops.
+  - At most 24 bursts a frame, and none while paused.
+- **Brazier embers:** about 14/s into the shared pool.
+- **Particles:** one pool for everything; the caps are now High 4000, Medium 2500, Low 1000. `TUNING.client.fxScale` gives Low half the zone, hit and ember particles. Combos aren't scaled.
+- **Aura motifs:**
+  - Each colour slot gets its own shape in the aura shader (signed-distance shapes, 6 around the hero at 60% of the aura radius, a turn every 12 s), in the element colour, under the same pulse.
+  - **Tuning change after the first screenshot:** `auraMotif.opacity` went from 0.8 to 1.8. It multiplies the ring's 0.32, and at 0.8 the dots barely showed.
+  - All 8 shapes were drawn offscreen from a Python copy of the shader's shape formulas and checked by eye.
+- **Debug view:** `env {props, flames}`, `particles`, `drawCalls`, `motifs`.
+- **Draw calls:** now counted over a whole frame (`renderer.info.autoReset = false`, reset in `Stage.render`), so the bloom passes count too.
+
+### Tests (written first, seen failing first)
+
+- **Unit:**
+  - `tests/unit/client/env.test.ts`: the layout, the build in Node (at most 8 meshes and 1 Points), shadows, the flicker, glow and flag bounds.
+  - `zoneFx.test.ts`: rate, tier scale, direction per element, paused, the animation.
+  - `hitFx.test.ts`: the HP-drop rule, counts, the per-frame cap, the Low scale, paused.
+  - `auras.test.ts`: two motif tests.
+- **Browser:** `tests/e2e/art.spec.ts` checks:
+  - the arena is built (13 flames, more than 100 props);
+  - my aura shows my colour slot's motif;
+  - the draw-call budget;
+  - a Q cast gives off particles;
+  - no page errors.
+- **Draw-call budget:** 48 measured on Low with one hero in the first wave, so the test budget is 100. Headless screenshots on High at 1280×720 showed 28–32 calls with a few skeletons.
+
+### Checks
+
+- **Vitest:** 1089 tests pass (28 new).
+- **Playwright:** 27 tests pass (the new art spec, and the smoke test of join, play and end screen).
+- **Lint, Prettier, typecheck:** clean.
+- **15-minute load test (the brief's 1g test): PASS.**
+  - Tick p95 1.05 ms + patch 0.9 ms = 2 ms.
+  - Live heap 95.5 → 95.5 MB.
+  - 41.5 kB/s per client.
+  - The server is unchanged, so this is a regression guard.
+  - It ran alongside the unit tests, so the tick numbers err high.
+- **Screenshots** (High, Medium, Low, plus a zoom on the aura) are in the session scratchpad, for JCCJ's side-by-side with the look test.
+
+### Still open for 1g.1 (hand checks by JCCJ)
+
+- **Side by side with the look test:** "nothing looks worse".
+- **fps on the reference laptop with the arena:**
+  - Low: 60 fps at 120 enemies.
+  - Medium: 45 fps at 120 enemies.
+  - High: 30 fps at 80 enemies.
+  - Host on Low while serving 8 clients: 60 fps.
+  - If Low misses, the first levers are `env.trees.count` and `fxScale.low`.
+- **Whether the aura motifs read in play:** they can only be seen with several players. `auraMotif.opacity` and `size` are the knobs.
+- The 1f hand checks listed above.

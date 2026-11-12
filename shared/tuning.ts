@@ -541,7 +541,8 @@ export const TUNING = {
       meshFadeIn: 0.15,
       meshFadeOut: 0.5,
       /** Combo particles alive at once, per graphics tier. */
-      particles: { high: 3000, medium: 2000, low: 800 },
+      /** Raised from 3000 / 2000 / 800 in 1g.1: zones, hits and the brazier share the pool. */
+      particles: { high: 4000, medium: 2500, low: 1000 },
       /** Particles per second from one line or zone shape. */
       emitPerSec: 120,
       /** Particles in the fuse flash, in the combo's first and second colour. */
@@ -614,6 +615,60 @@ export const TUNING = {
     tags: { height: 2.3, downHeight: 1.1 },
     /** Stage 1f.2: the support flare marker: beam height, ground ring radius (m), pulse rate (Hz). */
     flare: { beamHeight: 7, beamWidth: 0.5, ringRadius: 1.4, pulseHz: 2, tagHeight: 3 },
+    /**
+     * Stage 1g.1: the arena around the hold point (look-test layout, NOTES.md 2026-11-12).
+     * Decoration only: the server doesn't know about it, nothing blocks. A fixed seed, so every
+     * laptop shows the same arena. Radii in m from the centre.
+     */
+    env: {
+      seed: 20261112,
+      /** Torches just outside the ring edge; the flame flickers around `flameScale`. */
+      torches: { count: 12, offset: 0.35, angle: 0.13, flameY: 1.85, flameScale: 0.9 },
+      /** Ruined columns (height range) with a cap; every `fallenEvery`-th has a fallen drum. */
+      columns: { count: 7, rMin: 9, rMax: 11.5, hMin: 1, hMax: 3.2, fallenEvery: 3 },
+      /** Small rocks inside the ring, bigger ones outside it. `s`: size range. */
+      rocks: {
+        inner: { count: 8, rMin: 6.5, rMax: 12.5, sMin: 0.25, sMax: 0.55 },
+        outer: { count: 38, rMin: 16, rMax: 55, sMin: 0.4, sMax: 1.8 },
+      },
+      trees: { count: 70, rMin: 34, rMax: 66, sMin: 1.2, sMax: 2.4 },
+      /** The flag on its pole (m), and its wave: amplitude (m), rate (rad/s), ripples per m. */
+      flag: { width: 1.6, height: 1, amp: 0.14, rate: 5, ripple: 3.2 },
+      /** The brazier: its light flickers around `light` (±`lightA` ± `lightB`); embers per second. */
+      brazier: { light: 20, lightA: 5, lightB: 2, flameScale: 1.1, flameY: 1.35, embersPerSec: 14 },
+      /** The ring-edge glow breathes between `mid − amp` and `mid + amp` at `rate` (rad/s). */
+      edgeGlow: { mid: 0.33, amp: 0.05, rate: 3 },
+      /** Without bloom (Medium, Low) the flames are drawn this much larger, in place of glow. */
+      noBloomFlameMul: 1.25,
+    },
+    /** Stage 1g.1: zone animation and particles (look test). */
+    zoneFx: {
+      /** The disc grows from `scaleFrom` to full size over the fade-in (s), and turns (rad/s). */
+      scaleFrom: 0.7,
+      fadeInSec: 0.2,
+      spin: 0.6,
+      /** Opacity shimmer: × (1 − shimmer + shimmer · sin(rate · t)). */
+      shimmer: 0.15,
+      shimmerRate: 8,
+      /** Particles per second from one zone. */
+      perSec: 30,
+    },
+    /** Stage 1g.1: hit, death, spawn and hurt bursts. Particle counts, and the most bursts per frame. */
+    hitFx: {
+      enemyHit: 4,
+      death: 12,
+      spawn: 10,
+      heroHit: 5,
+      maxPerFrame: 24,
+    },
+    /** Stage 1g.1: zone and hit particles are scaled by this per graphics tier (combos are not). */
+    fxScale: { high: 1, medium: 1, low: 0.5 },
+    /**
+     * Stage 1g.1: per-player aura motifs (one per colour slot), `count` of them at `at` × the aura
+     * radius, `size` m across-ish, turning once every `turnSec` (1200 s must be a whole number of
+     * turns). `opacity` multiplies the ring's own `aura.opacity` (0.8 was too faint on screen).
+     */
+    auraMotif: { count: 6, at: 0.6, size: 0.5, turnSec: 12, opacity: 1.8 },
   },
 };
 

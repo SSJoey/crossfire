@@ -5,14 +5,15 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { TUNING } from '@crossfire/shared/tuning';
 import { dirtTexture, glowTexture, groundTexture, ringGlowTexture } from './textures';
+import { brazierLight, edgeGlow, envLayout, Environment } from './env';
 import { Shake } from './shake';
 import { pixelRatioFor, TIERS, type Tier } from './tiers';
 
 const SKY = 0x1c2622;
 
 /**
- * Renderer, camera, lights and the static arena: ground, the hold platform and the range ring.
- * Props, torches and the flag are the art pass (stage 1g).
+ * Renderer, camera, lights and the static arena: ground, the hold platform and the range ring,
+ * plus (stage 1g.1) the torches, ruins, rocks, trees and the flag (env.ts).
  */
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -26,7 +27,9 @@ export class Stage {
   private readonly sun: THREE.DirectionalLight;
   private readonly shadowCasters: THREE.Object3D[] = [];
   private tier: Tier = 'medium';
-  private readonly brazierFlame: THREE.Sprite;
+  readonly env: Environment;
+  private readonly brazierLight: THREE.PointLight;
+  private readonly edgeGlowMat: THREE.MeshBasicMaterial;
   private readonly camOffset = new THREE.Vector3(
     TUNING.client.cameraOffset.x,
     TUNING.client.cameraOffset.y,
@@ -41,6 +44,8 @@ export class Stage {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Draw calls are counted over a whole frame (bloom renders several passes): reset in render().
+    this.renderer.info.autoReset = false;
 
     this.scene.background = new THREE.Color(SKY);
     this.scene.fog = new THREE.Fog(SKY, 30, 72);
@@ -62,10 +67,15 @@ export class Stage {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
-    this.brazierFlame = this.buildArena();
+    const arena = this.buildArena();
+    this.brazierLight = arena.light;
+    this.edgeGlowMat = arena.edgeGlow;
+    this.env = new Environment(envLayout(), this.glow);
+    this.scene.add(this.env.group);
+    this.shadowCasters.push(...this.env.shadowCasters);
   }
 
-  private buildArena(): THREE.Sprite {
+  private buildArena(): { light: THREE.PointLight; edgeGlow: THREE.MeshBasicMaterial } {
     const ringR = TUNING.ring.radius;
     const gtex = groundTexture();
     gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping;
@@ -115,18 +125,16 @@ export class Stage {
     );
     edge.rotation.x = -Math.PI / 2;
     edge.position.y = 0.03;
-    const edgeGlow = new THREE.Mesh(
-      new THREE.RingGeometry(ringR - 0.9, ringR + 0.9, 180),
-      new THREE.MeshBasicMaterial({
-        color: 0xff8a2a,
-        map: ringGlowTexture(),
-        transparent: true,
-        opacity: 0.35,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
+    const edgeGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xff8a2a,
+      map: ringGlowTexture(),
+      transparent: true,
+      opacity: 0.35,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const edgeGlow = new THREE.Mesh(new THREE.RingGeometry(ringR - 0.9, ringR + 0.9, 180), edgeGlowMat);
     edgeGlow.rotation.x = -Math.PI / 2;
     edgeGlow.position.y = 0.025;
     this.scene.add(edge, edgeGlow);
@@ -147,22 +155,12 @@ export class Stage {
       m.receiveShadow = true;
       this.shadowCasters.push(m);
     }
-    const flame = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.glow,
-        color: 0xff5a10,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
-    flame.scale.setScalar(1.1);
-    flame.position.y = 1.35;
+    // The brazier's flame is one of the arena's flame points (env.ts).
     const light = new THREE.PointLight(0xff8a3a, 22, 16, 2);
     light.position.y = 1.7;
-    hold.add(tier1, tier2, brazier, flame, light);
+    hold.add(tier1, tier2, brazier, light);
     this.scene.add(hold);
-    return flame;
+    return { light, edgeGlow: edgeGlowMat };
   }
 
   applyTier(tier: Tier): void {
@@ -195,6 +193,7 @@ export class Stage {
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1 ? 58 : TUNING.client.cameraFov;
     this.camera.updateProjectionMatrix();
+    this.env.setView(h * pr, this.camera.fov);
   }
 
   /** Keeps the camera over the followed point, with a little easing. */
@@ -244,12 +243,22 @@ export class Stage {
     this.shaker.step(dt, this.shakeOff);
     this.camera.position.x += this.shakeOff.x;
     this.camera.position.z += this.shakeOff.z;
-    this.brazierFlame.scale.setScalar(1.05 + Math.sin(this.time * 9) * 0.08);
+    // Paused frames (dt 0) freeze the flames, the flag and the glow with everything else.
+    this.env.update(this.time, TIERS[this.tier].bloom);
+    this.brazierLight.intensity = brazierLight(this.time);
+    this.edgeGlowMat.opacity = edgeGlow(this.time);
+    this.renderer.info.reset();
     if (TIERS[this.tier].bloom) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }
 
+  /** Draw calls in the last frame, every pass included (stage 1g.1 budget). */
+  get drawCalls(): number {
+    return this.renderer.info.render.calls;
+  }
+
   dispose(): void {
+    this.env.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }

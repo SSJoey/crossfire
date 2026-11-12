@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
 import { AURA_BITS } from '@crossfire/shared/types';
 import { auraChips, auraLine, auraRadius, auraStyle } from '../../../client/src/hud/auras';
-import { auraPulse, auraTime } from '../../../client/src/render/auras';
+import { auraMotif, auraPulse, auraTime, motifAngle } from '../../../client/src/render/auras';
 
 describe('the HUD aura line (1d.3)', () => {
   it('names my aura and what it does, with the tuning numbers', () => {
@@ -74,5 +74,26 @@ describe('the soft aura pulse (1d.3 follow-up, NOTES.md 2026-11-11)', () => {
     }
     expect(Math.abs(1200 / P.periodSec - Math.round(1200 / P.periodSec))).toBeLessThan(1e-6);
     expect(auraPulse(1200)).toBeCloseTo(auraPulse(0), 6);
+  });
+});
+
+describe('per-player aura motifs (1g.1)', () => {
+  it('one motif per colour slot, 0–7; out of range falls back to the first', () => {
+    for (let i = 0; i < 8; i++) expect(auraMotif(i)).toBe(i);
+    expect(auraMotif(8)).toBe(0);
+    expect(auraMotif(-1)).toBe(0);
+    expect(auraMotif(2.5)).toBe(0);
+    expect(auraMotif(Number.NaN)).toBe(0);
+  });
+
+  it('the motifs turn once every turnSec, with no jump at the 1200 s clock wrap', () => {
+    const M = TUNING.client.auraMotif;
+    expect(1200 % M.turnSec).toBe(0);
+    expect(motifAngle(0)).toBeCloseTo(0, 9);
+    expect(motifAngle(M.turnSec / 4)).toBeCloseTo(Math.PI / 2, 9);
+    const before = motifAngle(1200 - 1e-6);
+    const after = motifAngle(auraTime(1200 - 1e-6, 2e-6));
+    const d = Math.abs(Math.atan2(Math.sin(before - after), Math.cos(before - after)));
+    expect(d).toBeLessThan(1e-4);
   });
 });
