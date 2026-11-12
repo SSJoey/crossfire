@@ -1807,3 +1807,25 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 - The client fps check (open since 1e).
 - The game-night playtest.
 - Judging the player colours on screen (1f.1 choice 5).
+
+## 2026-11-12 — Docker check and first 3-player match on 1f.2 (JCCJ)
+
+- **Docker check passed** (`bash tools/docker-check.sh`, all checks, run by JCCJ). The image was rebuilt with the 1f code. The smoke run's log (`UBUV`) ends with per-player rows and colours, and the log file belongs to the host user.
+- **3-player match on the LAN** (log `FUZN`, 18:18–18:43 local): Joey (Gale), shubham (Ember) and "I want double si" (Tide) **won on wave 10 in 25 min**, with no pauses.
+  - Per player (kills/combos/revives/downs): Joey 281/20/3/2, shubham 280/22/1/4, "I want double si" 289/24/6/0. The player kills add up to the team's 850.
+  - **Server:** tick p95 at most 2.15 ms, patch p95 at most 1.95 ms, tick max 8.1 ms. Enemies up to 120, RSS at most 126 MB, at most 47.4 kB/s per client.
+  - **Client fps** (10 s samples):
+    - shubham, High at 1920×999: average 75, lowest 72.6.
+    - "I want double si", Medium at 1859×962: average 75, lowest 64.
+    - Joey (the host laptop, also running the server in Docker), High at 1920×965: average 54, lowest 31.1 at 120 enemies.
+  - **Not the formal fps check:** that needs Low and Medium at 120 enemies, plus the host on Low serving 8 clients. It stays open.
+  - **Not exercised:** no `dropped`/`reconnected` events (nobody reloaded or lost Wi-Fi) and no flares (5 deaths, 0 flares). The right-click hint may be easy to miss: to watch at the next playtest.
+- **The 10-minute run (1a):** this 25-minute run had 3 players, not 8. It counts as a long-run data point, not as the check itself.
+- **Still open by hand for stage 1f:**
+  - the 30 s QR timing with a first-time player;
+  - the trackpad check with auto-fire;
+  - a reload mid-run with real players;
+  - a flare in a real game;
+  - the 8-player 10-minute run;
+  - the client fps check;
+  - judging the player colours on screen.
