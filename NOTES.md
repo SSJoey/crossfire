@@ -2084,3 +2084,9 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
    - `sudo ufw disable` if you like;
    - restart the services you stopped once you're home;
    - copy out the match logs you want, then `rm logs/*.jsonl`.
+
+## 2026-11-13 — Docker check after the audit 3 fixes (JCCJ)
+
+- `bash tools/docker-check.sh`: every check passed with the image rebuilt on the digest-pinned base. The smoke run's log (`XPWX`) ran lobby → running → ended and belongs to the host user.
+- `docker inspect` on the container printed `1073741824 256 no`: the 1 GB memory limit, the 256-process cap and no restart policy are applied.
+- **Audit 3 passed.** Stage 1's build work is complete. Still open before a game night away from home: the host checklist above (stop the other services, ufw on, `npm run lan-check`), and JCCJ's hand checks from 1f, 1g.1 and 1g.2.
