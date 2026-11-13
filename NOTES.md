@@ -1998,3 +1998,23 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 
 - Listen in a real game: is anything grating or too loud, is 70% right, is M easy?
 - Tuning is in `TUNING.client.sound` (recipes, near and far, caps and gaps).
+
+## 2026-11-13 — Slice 1g.3 planning: security audit 3 (answers from JCCJ)
+
+- **Networks away from home:** a friend's home Wi-Fi, or JCCJ's own phone hotspot or travel router. Hostile: other laptops, the household's devices (phones, TVs, IoT) and a guest who isn't playing. Public or venue Wi-Fi is out of scope; the audit notes what would change there.
+- **Run mode away from home:** Docker. `npm run server` is checked lightly.
+- **Host checks:** the audit may look at the real laptop read-only (`ss`, `ufw status`, `docker compose config`, `docker ps`/`inspect`). Anything that needs sudo is written down for JCCJ to run.
+- **Checklist and prompt:** `audits/audit-3.md` (20 items: LAN exposure and ports, Docker config, logs, regressions, a game-night host checklist). It includes the items parked for audit 3: O2–O4, P2–P4, P7, P8 and the missing `no-new-privileges`.
+- **Deviations:** 1g.3 runs in the same session as 1g.1 and 1g.2, at JCCJ's request; the audit itself runs as a cold subagent (same deviation as audits 1 and 2), so it has no build context. The report goes to `audits/audit-3-findings.md`; JCCJ decides on each finding before any fix.
+
+## 2026-11-13 — Security audit 3 run; decisions on its findings (JCCJ)
+
+- **Run:** cold subagent with only the `audits/audit-3.md` prompt. Report: `audits/audit-3-findings.md`. Audits 1 and 2 still hold; the one regression is A3 (reconnect, 1f). I checked A3's cause against the code: `HoldRoom.onDrop` refuses to wait on close code 4002, which Colyseus also uses when a reconnect replaces a live socket.
+- **A1 (high), a web page in the host's browser becomes host (O2, DNS rebinding):** **full fix.** A `Host` allow-list (loopback names and the laptop's LAN addresses, with the server port), an `Origin` check on every request and WebSocket upgrade (absent is allowed for bots and scripts; present must match the `Host`; host-only actions need a loopback origin), no CORS echo, and the pages can't be framed.
+- **A2 (high, host setup):** a `tools/lan-check.sh` script that fails on any LAN-facing listener other than the game port, and a game-night host checklist in NOTES.md. JCCJ stops the other services and turns ufw on by hand.
+- **A3 (medium), a reconnect that replaces a live socket removes the player:** **resume them.** A token-replaced client is treated as a normal drop. No same-address rule (a player's Wi-Fi address may change).
+- **A4 (medium) + A6 (low), lobby griefing:** **fix both.** Kicked addresses are refused at the HTTP gate; pending reservations no longer lock the room (`maxClients` raised), with at most 1 pending reservation per LAN address and 8 in total; at most 16 open connections per LAN address (loopback exempt), a total cap, shorter header and request timeouts. A device with dozens of addresses is an accepted limit.
+- **A5 (low), Docker:** log rotation (10 MB × 3), `mem_limit` 1 GB, `pids_limit` 256, 2 CPUs, the base image pinned by digest, and `restart: 'no'` (the host starts the server on purpose each night).
+- **A7 (low), `/api/lan`:** loopback callers only; Docker, VPN and virtual interfaces left out.
+- **A8 (low), emoji tag characters in names:** **accepted**, not fixed (no injection; text only; the duplicate check strips them).
+- **Accepted (from the report):** plain HTTP and WS on a shared-password Wi-Fi; the game-night checklist says to play only on networks whose members you trust.
