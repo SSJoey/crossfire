@@ -2,8 +2,9 @@
 
 Browser LAN co-op: up to 8 heroes defend a hold point against skeleton waves.
 The hook: two different players' elemental zones overlapping within 1.6 s fuse into a combo.
-Full brief: BRIEF.md in this repo (the master copy). Visual reference: the look test artifact.
-If this file and the brief disagree, stop and ask.
+Full brief: BRIEF.md in this repo (the master copy for Phase 1). Visual reference: the look test artifact.
+Phase 2's scope and spec: the NOTES.md entry "2026-11-13: Phase 2 plan", until a Phase 2 brief exists.
+If this file and the brief disagree, stop and ask. A later dated decision by JCCJ in NOTES.md replaces the brief's text on that point.
 
 ## Non-negotiable rules
 - Follow the current stage exactly. Do not build later-stage features early.
@@ -55,8 +56,15 @@ Esc pause, M mute, 1 to 4 debug hero switch (only with CROSSFIRE_DEBUG=1).
 Aim assist is on by default: basic attacks snap to the nearest enemy in a cone around the aim direction.
 
 ## Status
-Phase 1 (stages 1a–1g) is built and security audit 3 has passed (2026-11-13). Stage 2 is not planned yet.
+Phase 1 (stages 1a–1g) is built and security audit 3 has passed (2026-11-13).
+Phase 2 (stages 2a–2g) is scoped and specced with JCCJ but not built, and its critique, scope freeze and test plan are not done yet.
+The first Phase 2 session is a planning session, not a build session: read NOTES.md "2026-11-13: Phase 2 plan", check it against the code, ask about its open points, record the answers, then plan stage 2a.
 Read the latest NOTES.md entries for open hand checks and decisions before planning anything.
+
+## Phase 2 at a glance (planned, not built)
+Order: 2a polish bundle · 2b map v2 (bigger ring, solid obstacles) · 2c four new heroes (8 in all) · 2d hero levels 1–3 and XP · 2e ultimates · 2f hero cards · 2g endless mode and mode picker, then the load test and security audit 4.
+Not in Phase 2: Citadel mode and its abilities, new maps, new crates (magnet or lasso), better sounds, anything that carries over between runs.
+Everything in this file above "Status" describes the game as built today. Change it only when a Phase 2 stage lands.
 
 ## Working style
 - Explain each setup step in one or two plain sentences.

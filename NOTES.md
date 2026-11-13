@@ -2112,3 +2112,249 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
   - Game nights run in Docker, with the lan-check.
   - The HTTP guard is the LAN boundary.
   - A short status section.
+
+## 2026-11-13: Phase 2 plan (worked out by JCCJ with Claude on claude.ai, outside this repo)
+
+"Stage 2" in the entries above means this: **Phase 2, stages 2a–2g**.
+
+### Where the planning stands
+
+- **Approved by JCCJ:** the Phase 2 scope (7 must-haves and the out-of-scope list) and the spec below.
+- **Not done:** the adversarial critique of the spec, the scope freeze, the test plan and a Phase 2 brief. JCCJ chose to carry on in the repo from here.
+- **So the first Phase 2 session is a planning session** (plan mode, no code): read this entry, check it against the code and `shared/tuning.ts`, critique it, ask JCCJ about the open points at the end, record the answers here, then plan stage 2a with its tests.
+- **Nothing in this entry was checked against the code.** It was written from CLAUDE.md, BRIEF.md and NOTES.md only. Every number is a starting value and none is in `shared/tuning.ts` yet.
+- **BRIEF.md is not edited** (the same way as the full-death rule and the auras). This entry replaces its parked list where the two differ.
+
+### Phase 2 must-haves (7)
+
+1. **Game-night polish bundle:** shorter wave breaks, health as a percentage, teammates' crates in the team panel, a controls toggle, the flare for everyone, a quit option, the host page shows hero picks.
+2. **Four new heroes**, making 8: one ranged and one melee per element.
+3. **Hero levels 1 to 3 within a run**, with per-player XP and a catch-up rule.
+4. **Ultimates** at level 3, one per hero, on a very long cooldown.
+5. **Hero cards** on the pick screen: animated model, backstory, abilities and what each level adds.
+6. **Endless mode**, plus a mode picker on the host page.
+7. **Map v2:** a bigger ring with solid obstacles, on the one existing map.
+
+### Out of scope for Phase 2
+
+- Citadel mode and citadel abilities (Phase 3).
+- New maps and a map picker (Phase 3).
+- The magnet or lasso crate and any other new crate (Phase 3). What it pulls is undecided: crates, enemies or a downed teammate.
+- Better sounds (Phase 3).
+- XP or unlocks that carry over between runs.
+- The follow and overview cameras ("Ideas for later", 2026-11-11).
+- Everything Phase 1 excluded: mobile and touch, internet play, PvP, more than 8 players.
+- **Rule, unchanged:** adding to Phase 2 means removing something of equal size. Citadel mode left to make room for map v2.
+
+### JCCJ's answers (2026-11-13)
+
+- **Crate preference, best first:** mortar strike, gun, steroids, flak vest. No new crates in Phase 2.
+- **The "empty" time between rounds is the 5 s wave break.**
+- **Levelling:** each player earns their own XP. When the second-to-last player reaches a level, the last player is lifted to it automatically. The healer earns XP for healing.
+- **XP sources (approved):** kills, combos (both casters), healing actually done, revives, and damage soaked while taunting.
+- **Hero levels:** 3 levels of rising hit points and attack, including abilities, passive and aura. The highest level unlocks an ultimate with a very long cooldown.
+- **Game modes wanted:** the current 10 waves (default), endless, and protect the Citadel (in the middle of the ring, with its own hit points). Citadel mode and its abilities are Phase 3.
+- **Models:** the free Barbarian for one new hero; the others reuse the free bodies with swapped weapons and tints. No paid tier for now.
+
+### Spec: polish bundle (2a)
+
+- **Wave break:** 5 s down to about 2 s, with the next wave's spawn telegraphs already showing.
+- **Team panel (top left):** health percentage, the crate held, and (from 2d) the level, for every player.
+- **Flare:** right-click in any state (standing, downed or dead), 10 s cooldown per player. This replaces "dead players only, one per wave" (2026-11-12). Still a ping with no gameplay effect.
+- **Controls list:** a toggle at the bottom right of the screen.
+- **Leave game:** in the Esc menu, with a confirm step built into the page. The hero is removed, the seat is freed, and the player can join again at the next run.
+- **Host page:** shows each player's hero pick.
+
+### Spec: map v2 (2b)
+
+- **Ring radius** 14 m to about 20 m, tuned in play. Cast range stays 11 m.
+- **Obstacles** are round (columns and rocks), defined once in `shared/` and used by the server and the client. Today's props are decoration only (1g.1 default 1).
+- **Heroes and enemies slide around them.** Round shapes are meant to avoid pathfinding.
+- **Bolts and gun shots are blocked.** Mortar shells, zones and combos are not.
+- **Dashes and blinks stop at an obstacle.** Crates never spawn inside one.
+- **Aim assist ignores enemies hidden behind an obstacle.**
+- **Bots steer around obstacles.**
+
+### Spec: the four new heroes (2c)
+
+Each is the opposite attack style of the existing hero for its element. Each gets a basic attack, Q zone, E, passive and aura like the first four.
+
+| Hero | Element, style | Q zone | E | Passive | Aura |
+|---|---|---|---|---|---|
+| Brand | Fire, melee | Scorch: a hit on cast, then a burn | Charge: rush 6 m through enemies | Heals a little from hitting burning enemies | Fury: nearby allies' basic attacks deal 10% more |
+| Quarry | Earth, ranged | Rockfall: enemies inside take 20% more damage | Spike line: damage and a 1 s stun | Every 3rd bolt knocks back | Quicksand: nearby enemies move 15% slower |
+| Surge | Water, melee | Healing rain: heals allies inside, light damage to enemies | Tidal guard: a shield on himself | Basic hits heal him slightly | Mist: nearby allies' cooldowns run 10% faster |
+| Zephyr | Air, ranged | Updraft: pushes enemies out from the centre | Wind wall: blocks enemy bolts for 4 s | Bolts bounce to a second enemy | Farsight: nearby allies get 15% more range and reach |
+
+- **Surge** replaces the parked name "Undertow", which is Tide's passive.
+- **Combos need no new rule:** different elements and different owners still fuse, and the two heroes' styles still set the shape.
+- **Looks** (no two heroes share both a body and an element):
+
+| Hero | Body | Tint | Props |
+|---|---|---|---|
+| Ember | Mage | none | staff (as now) |
+| Zephyr | Mage | pale | wand and open spellbook |
+| Bastion | Knight | none | sword and round shield (as now) |
+| Surge | Knight | blue | two-handed axe, no shield |
+| Gale | Rogue | none | two knives (as now) |
+| Quarry | Rogue | sandy | two-handed crossbow |
+| Tide | Rogue_Hooded | blue | one-handed crossbow (as now) |
+| Brand | Barbarian | none | one-handed axe and spiked shield |
+
+- A tint colours the whole model, skin included (one atlas material), as Tide's does today.
+
+### Spec: levels and XP (2d)
+
+- **Levels 1 to 3 within a run.** Level 2 = +15%, level 3 = +30%, on health, basic attack, Q, passive and aura. Kit numbers already go through `heroKit(id, level)`.
+- **XP is per player and server-only.** Healing XP counts only health actually restored.
+- **Catch-up:** when the second-to-last player reaches a level, the last player is lifted to it. With two players, both level together.
+- **Target pace in the default mode:** level 2 around wave 3 or 4, level 3 around wave 6 or 7.
+- **Shown as** pips on the name tag and in the team panel.
+- **Kept through** downs and deaths. No XP while dead.
+- **The 10-wave table is retuned in this stage,** because stronger heroes make it easier.
+
+### Spec: ultimates (2e)
+
+- Unlock at level 3. Cast with **Space**. 90 s cooldown.
+- **They carry no element and never fuse,** so combos stay the hook. An ultimate shouldn't out-damage a well-timed combo.
+- **The boss keeps its immunities** (stun, blind, root, knockback).
+
+| Hero | Ultimate | What it does |
+|---|---|---|
+| Ember | Meteor | A marked spot, then heavy damage in a wide area |
+| Brand | Rampage | 6 s of double attack speed and strong self-healing |
+| Bastion | Fortress | A 5 s dome where allies take far less damage |
+| Quarry | Earthquake | Stuns every enemy inside the ring for 2.5 s |
+| Tide | High tide | Revives downed allies nearby and heals the standing ones |
+| Surge | Maelstrom | Pulls nearby enemies to him and roots them |
+| Gale | Hurricane | 4 s of spinning damage around him while he moves |
+| Zephyr | Jet stream | Resets every nearby ally's Q and E at once |
+
+### Spec: hero cards (2f) and endless mode (2g)
+
+- **Hero cards:** 8 cards on the pick screen. The selected one shows the animated model, a short backstory, and each ability with its level 1 to 3 values, read from the kit data so the text can't drift from the game.
+- **Endless mode:** the wave table continues by formula after wave 10, with a tougher boss every 10th wave. It ends only on a wipe. The end screen shows the wave reached.
+- **Mode picker:** on the host page, lobby only, host only. The mode goes into the match log's `start` line.
+
+### Data, security and process
+
+- **New synced state:** hero level, XP and ultimate cooldown; the room's mode.
+- **New messages:** cast ultimate, flare from any state, leave, set mode. Each goes through the frame gate and validation and gets a regression test in `tests/regression/`.
+- **Security audit 4** after 2g, as a cold subagent like audits 1 to 3. Then the 15-minute load test.
+- **Stages, in order,** each split into a server slice and a client slice, tests first:
+  - **2a** polish bundle (usable at a game night on its own);
+  - **2b** map v2;
+  - **2c** the four new heroes (kits, auras, models, bots);
+  - **2d** levels and XP;
+  - **2e** ultimates;
+  - **2f** hero cards (after 2e, so the cards list everything);
+  - **2g** endless mode and the mode picker.
+
+### Open points for the planning session (ask JCCJ; nothing here is decided)
+
+1. **Bigger ring against the hook and the run length.** Combos need two zones on one spot, and a wider field spreads the team out. The 3-player win already took 25 minutes against a 15-minute target.
+2. **Exact numbers** for the four new kits, the XP values per source, the level thresholds and every ultimate.
+3. **Is Space free,** and does the ultimate need its own input field or a new `cast` id?
+4. **Props across models.** Surge (a Knight with a two-handed axe), Brand's spiked shield and Zephyr's wand and spellbook: check which props each KayKit file carries. A prop from another character's file needs a change to `tools/merge-skinned.mjs`.
+5. **Animation clips** for melee swings on the Barbarian, two-handed weapons and the ultimates. The KayKit Adventurers 2.0 download mentions a separate "KayKit Character Animations" pack; the repo is pinned to 1.0. Price and rig fit are unchecked.
+6. **Leave game against reconnect:** a deliberate leave shouldn't hold the seat for 30 s. What happens to that player's stats on the end screen?
+7. **Aura and ultimate edge cases:**
+   - does Mist speed up ultimate cooldowns (suggested: no);
+   - does Jet stream reset ultimates (suggested: no);
+   - High tide revives downed heroes only, so the full-death rule stands;
+   - Farsight for melee heroes is reach;
+   - Wind wall against the boss and enemy melee;
+   - Fury and Gust stacking on one hero.
+8. **Enemy steering:** do round obstacles really avoid pathfinding with 120 enemies, the boss's radius and ranged enemies that keep their distance? Measure tick time.
+9. **Own-hero prediction** with obstacles, Charge and the level-based speeds.
+10. **Level-up moment:** does the extra max health also heal (the removed +10% max HP passive did)? What does a level-up look and sound like?
+11. **Bots:** playing the four new heroes, levelling, using ultimates, and how the catch-up rule treats bots.
+12. **Endless mode:** the formula after wave 10 and whether the enemy cap of 120 holds.
+13. **Performance:** 8 hero models and the hero-card preview on Low; the load test with obstacles.
+14. **Still open from Phase 1:** the hand checks listed under "Where things stand" (2026-11-13), including the 8-player 10-minute run and the client fps check. An 8-player game night hasn't happened yet.
+
+## 2026-11-13 — Phase 2 planning session (answers from JCCJ)
+
+The first Phase 2 session: a planning session, no game code. The "Phase 2 plan" entry above was checked against the code and its open points were put to JCCJ.
+
+### Checked against the code: what differs from the Phase 2 entry
+
+1. **The wave break is 30 s, not 5 s** (`TUNING.waves.breakSec`; JCCJ chose 30 s on 2026-11-11 to meet the run-length targets). The "5 s" in the entry above is out of date. 2a cuts the break from 30 s.
+2. **Cutting the break fails the run-length regression.** `tools/sim/summary.ts` wants 8-bot wins to take a median 13–17 min. 2 s breaks remove about 4.2 min from each run (9 breaks × 28 s).
+3. **Esc is a team pause, not a menu:** anyone pauses, only the host resumes, 10 s cooldown per player. "Leave in the Esc menu" needs a new menu.
+4. **The controls list already exists and is always shown** at the bottom right (`hud/hud.ts`, `.help`). 2a adds a way to collapse it.
+5. **Already in place:**
+   - the held crate is synced per hero (`HeroState.crate`);
+   - `PlayerState.hero` is synced for every player, but the host page only shows it for bots;
+   - players who leave mid-run already keep an end-screen row (`World.departed`).
+6. **Space isn't bound anywhere,** so it's free for ultimates (open point 3, partly).
+7. **Flare today:** dead players only, once per wave number (`canFlare`, `lastFlareWave`, `pointerAction`).
+
+### JCCJ's answers
+
+- **Wave break:** 30 → 2 s. The next wave's spawn telegraphs show during the break, and crates still drop.
+- **Run-length band:** lower the 8-bot band to match the 2 s breaks, since humans play far slower than bots (the 3-player win took 25 min). The wave table retune stays in 2d. **Deviation** from the 1e.3 targets; 2a.1 records the measured numbers.
+- **Esc opens a menu:** "Pause for everyone" (the pause as today, cooldown included) and "Leave game" with a confirm step.
+- **Deliberate leave mid-run:** the seat is freed at once, with no 30 s reconnect hold, and the hero is removed. The player's end-screen row stays, greyed and marked "left". Log reason `quit`.
+- **Controls toggle:** open by default. It collapses to a "? Controls" tab, and the choice is remembered per browser (localStorage; the page works without it).
+- **Ring (2b): 20 m,** chosen over measuring first. Cast range stays 11 m. The risk is recorded: a wider field spreads the team, which can make combos rarer and runs longer. 2b reports combos per run and run length with bots.
+- **Level-up (2d):** current HP goes up by the same amount as max HP (100/200 → 115/230). No full heal.
+- **Bots (2d):** they earn XP and count for the catch-up rule like players.
+- **Edge cases (2c/2e), the suggestions accepted:**
+  - Mist doesn't speed up ultimate cooldowns;
+  - Jet stream doesn't reset ultimates;
+  - High tide revives downed heroes only, so the full-death rule stands;
+  - Farsight is reach for melee heroes;
+  - Fury and Gust stack by multiplying;
+  - Wind wall blocks enemy bolts only, not the boss or enemy melee hits.
+- **Left for each stage's own planning session:**
+  - exact numbers (open point 2) → 2c, 2d, 2e;
+  - props and animation clips (4, 5) → 2c, which starts with the asset check;
+  - enemy steering and prediction with obstacles (8, 9) → 2b, which measures tick time;
+  - the endless formula and the enemy cap (12) → 2g;
+  - performance with 8 models and the card preview (13) → 2c and 2f;
+  - the ultimate's own input field or a new `cast` id (3) → 2e;
+  - the Phase 1 hand checks (14) stay open.
+
+### Scope freeze
+
+The 7 must-haves and the out-of-scope list in "Phase 2 plan" are frozen, with the answers above. The rule stands: adding something means removing something of equal size.
+
+### Stage 2a plan (polish bundle)
+
+Two slices, each its own session, tests written first and seen failing.
+
+- **2a.1 server (headless):**
+  - `waves.breakSec` 30 → 2; the next wave's first spawns start their telegraph during the break, so enemies rise as it ends;
+  - flare: new `flare.cooldownSec: 10`. `canFlare` = any status (standing, downed or dead), a running run, not paused, and 10 s of sim time since this hero's last flare. `lastFlareWave` becomes `lastFlareAt`;
+  - leave: a consented `room.leave()` mid-run skips the reconnect hold and goes straight to `onLeave` with reason `quit` (check the Colyseus 0.18 docs first). No new message type if the consented close is enough;
+  - `PlayerStats.left: boolean` on the departed rows;
+  - `npm run sim` with 2 s breaks, then set the 8-bot `medianWinMinutes` band to the measured median ± 2 min (check the 1- and 4-bot bands too);
+  - **tests:**
+    - `canFlare` in every status, the cooldown and pause;
+    - a standing hero's flare and its cooldown in sim time;
+    - the 2 s break with telegraphs inside it;
+    - the `left` row;
+    - `tests/regression/leave-quit.test.ts`: the seat is freed at once, the old reconnect token is refused, and the player can rejoin from the lobby;
+    - the run-length regression with the new band.
+- **2a.2 client:**
+  - team panel: health % beside the bar, plus the held crate's icon and name, for every player;
+  - right-click flare in any state, with a cooldown hint (spectate cycling stays dead-only);
+  - controls toggle;
+  - Esc menu (new `hud/menu.ts`): Pause for everyone / Leave game → "Leave this run? You can join again at the next run." → "You left the run" screen with a way back to the join flow;
+  - host page: every player's hero pick, humans included;
+  - end screen: the "left" row;
+  - CLAUDE.md Controls line updated when the stage lands;
+  - **tests:**
+    - unit tests for team rows, `pointerAction`, the menu state, the toggle's storage fallback and the end-table row;
+    - `tests/e2e/2a.spec.ts`;
+    - updates to `pause.spec.ts` and `f1.spec.ts`.
+- **Each slice closes with:**
+  - `npm test` and lint green;
+  - `npm run sim`;
+  - Playwright;
+  - a 2-minute load test with 8 bots and 120 enemies;
+  - build notes here, and a commit.
+- **2a also closes with:** a Docker check, plus a hand check by JCCJ of the Esc menu, leave and rejoin, and the flare while standing.
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2a.1."
