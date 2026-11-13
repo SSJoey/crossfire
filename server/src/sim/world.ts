@@ -218,14 +218,14 @@ export class World {
 
   removeHero(id: string): void {
     const h = this.heroes.get(id);
-    if (h && this.phase !== 'idle') this.departed.push(statsRow(h));
+    if (h && this.phase !== 'idle') this.departed.push(statsRow(h, true));
     this.heroes.delete(id);
     this.heroList = [...this.heroes.values()];
   }
 
   /** Stage 1f: a row per player for the end screen, those who left this run included. */
   playerStats(): PlayerStats[] {
-    return [...this.heroList.map(statsRow), ...this.departed.map((r) => ({ ...r }))];
+    return [...this.heroList.map((h) => statsRow(h)), ...this.departed.map((r) => ({ ...r }))];
   }
 
   /** Stage 1f: aim assist on or off for one player (kept across runs). False if unknown. */
@@ -237,23 +237,21 @@ export class World {
   }
 
   /**
-   * Stage 1f: a dead hero's support flare (a ping, no effect on the game), once per wave.
+   * The support flare (a ping, no effect on the game). Stage 2a: any state, one per cooldown.
    * The point is clamped to the map. False when refused.
    */
   flare(id: string, x: number, z: number, paused = false): boolean {
     const h = this.heroes.get(id);
     if (!h) return false;
     const ok = canFlare({
-      status: h.status,
       running: this.phase === 'running',
       paused,
-      wave: this.waves.wave,
-      lastFlareWave: h.lastFlareWave,
+      cooldownLeft: h.flareCd,
     });
     if (!ok) return false;
     const p = clampFlare(x, z, this.tmp, this.t.ring);
     if (!this.flares.spawn(h.id, h.name, h.color, p.x, p.z, this.t.flare.durationSec)) return false;
-    h.lastFlareWave = this.waves.wave;
+    h.flareCd = this.t.flare.cooldownSec;
     return true;
   }
 
@@ -602,6 +600,7 @@ export class World {
       // attack while the click is held (stage 1d.3). An idle cooldown stays at 0.
       h.attackCd = h.attackCd > 0 ? h.attackCd - dt : 0;
       h.qCd = Math.max(0, h.qCd - dt);
+      h.flareCd = Math.max(0, h.flareCd - dt);
       h.eCd = Math.max(0, h.eCd - dt);
       h.switchCd = Math.max(0, h.switchCd - dt);
       if (h.status !== 'standing') {
@@ -1476,7 +1475,7 @@ export class World {
   }
 }
 
-function statsRow(h: SimHero): PlayerStats {
+function statsRow(h: SimHero, left = false): PlayerStats {
   const st = h.stats;
   return {
     name: h.name,
@@ -1486,5 +1485,6 @@ function statsRow(h: SimHero): PlayerStats {
     combos: st.combos,
     revives: st.revives,
     downs: st.downs,
+    left,
   };
 }

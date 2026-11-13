@@ -108,7 +108,8 @@ describe('match log', () => {
     const { code, players } = await startRun(colyseus, ['Ann', 'Bo']);
     await players[0]!.leave();
     const left = await waitForLine(code, (l) => l.ev === 'left', 'left line');
-    expect(left).toMatchObject({ name: 'Ann', reason: 'left' });
+    // A consented leave is "Leave game" (stage 2a).
+    expect(left).toMatchObject({ name: 'Ann', reason: 'quit' });
     await players[1]!.leave();
     const end = await waitForLine(code, (l) => l.ev === 'end', 'end line');
     expect(end.reason).toBe('empty');

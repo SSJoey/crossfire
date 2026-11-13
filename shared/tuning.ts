@@ -378,8 +378,11 @@ export const TUNING = {
     /** Extra share of a wave per player beyond the first. 0.5 → 1.0 (1e.3 bot runs). */
     perExtraPlayer: 1,
     maxPlayers: 8,
-    /** 5 → 30 s (1e.3 bot runs, JCCJ): the run length; crates still drop during breaks. */
-    breakSec: 30,
+    /**
+     * 5 → 30 s (1e.3 bot runs, JCCJ) → 2 s (stage 2a, JCCJ 2026-11-13). The next wave's first
+     * spawn telegraphs show during the break, so they rise as it ends. Crates still drop.
+     */
+    breakSec: 2,
     enemyCap: 120,
     /** Divided by the player factor (`spawnInterval`, slice 1e.3). */
     spawnIntervalSec: 0.3,
@@ -468,9 +471,11 @@ export const TUNING = {
     reconnectSec: 30,
   },
 
-  /** Stage 1f: the support flare, a ping a dead player can send once per wave. */
+  /** The support flare, a ping with no gameplay effect. Stage 2a: any state, once per cooldown. */
   flare: {
     durationSec: 6,
+    /** Per player, in sim time (JCCJ, 2026-11-13; replaces "dead players only, once per wave"). */
+    cooldownSec: 10,
     /** Pool size: one per player is enough. */
     cap: 8,
   },

@@ -77,13 +77,10 @@ describe('player colours', () => {
 });
 
 describe('the flare', () => {
-  it('a dead player flares once per wave; it is synced with name and colour, and logged', async () => {
+  it('any player flares, once per cooldown (stage 2a); it is synced with name and colour, and logged', async () => {
     const l = await lobbyWith(['Ann', 'Bo']);
     await start(l);
     const [ann, bo] = l.players as [ClientRoom, ClientRoom];
-    // Bo is standing: refused.
-    bo.send(MSG.flare, { x: 1, z: 1 });
-    await until(() => rejected(l, bo.sessionId) === 1, 3000, 'standing flare refused');
     const h = l.room.world.heroes.get(ann.sessionId)!;
     h.hp = 0;
     h.status = 'dead';
@@ -93,19 +90,23 @@ describe('the flare', () => {
     const f = [...l.room.state.flares.values()][0]!;
     expect(f).toMatchObject({ x: 4, z: -3, name: 'Ann', color: 0 });
     expect(f.remaining).toBeGreaterThan(0);
-    // Same wave again: refused (or a malformed payload: refused too).
+    // Bo is standing: allowed since 2a.
+    bo.send(MSG.flare, { x: 1, z: 1 });
+    await until(() => l.room.state.flares.size === 2, 3000, 'standing flare synced');
+    // Within the cooldown: refused (and a malformed payload: refused too).
     const before = rejected(l, ann.sessionId);
     ann.send(MSG.flare, { x: 1, z: 1 });
     ann.send(MSG.flare, { x: 'a', z: 1 });
     await until(() => rejected(l, ann.sessionId) === before + 2, 3000, 'second flare refused');
-    expect(lines(l.code).filter((x) => x.ev === 'flare')).toEqual([
-      expect.objectContaining({ ev: 'flare', name: 'Ann' }),
-    ]);
-    // The quick room's next wave (1 s breaks) allows another.
-    const w = l.room.state.wave;
-    await until(() => l.room.state.wave > w, 5000, 'next wave');
+    expect(
+      lines(l.code)
+        .filter((x) => x.ev === 'flare')
+        .map((x) => x.name),
+    ).toEqual(['Ann', 'Bo']);
+    // After the cooldown (sim time): allowed again.
+    l.room.world.heroes.get(ann.sessionId)!.flareCd = 0;
     ann.send(MSG.flare, { x: 2, z: 2 });
-    await until(() => lines(l.code).filter((x) => x.ev === 'flare').length === 2, 3000, 'second flare');
+    await until(() => lines(l.code).filter((x) => x.ev === 'flare').length === 3, 3000, 'third flare');
   });
 
   it('the host page cannot flare', async () => {
@@ -177,6 +178,7 @@ describe('end-of-run stats', () => {
       combos: 1,
       revives: 0,
       downs: 0,
+      left: false,
     });
     expect(rows.find((r) => r.name === 'Bo')).toMatchObject({ hero: 'ember', color: 1 });
     await until(() => lines(l.code).some((x) => x.ev === 'end'), 3000, 'end line');

@@ -24,27 +24,25 @@ describe('player colours (stage 1f)', () => {
   });
 });
 
-describe('the support flare (stage 1f): a ping, dead players only, once per wave', () => {
-  const ok: FlareCheck = { status: 'dead', running: true, paused: false, wave: 3, lastFlareWave: 2 };
+describe('the support flare (stage 2a): a ping in any state, one per cooldown', () => {
+  const ok: FlareCheck = { running: true, paused: false, cooldownLeft: 0 };
 
-  it('a dead player in a running run, not yet flared this wave, may flare', () => {
+  it('allowed in a running unpaused run once the cooldown is over', () => {
     expect(canFlare(ok)).toBe(true);
-    expect(canFlare({ ...ok, lastFlareWave: 0 })).toBe(true);
   });
 
-  it('standing and downed players may not', () => {
-    expect(canFlare({ ...ok, status: 'standing' })).toBe(false);
-    expect(canFlare({ ...ok, status: 'downed' })).toBe(false);
-  });
-
-  it('only once per wave number', () => {
-    expect(canFlare({ ...ok, lastFlareWave: 3 })).toBe(false);
-    expect(canFlare({ ...ok, wave: 4, lastFlareWave: 3 })).toBe(true);
+  it('refused while the cooldown runs', () => {
+    expect(canFlare({ ...ok, cooldownLeft: 0.05 })).toBe(false);
+    expect(canFlare({ ...ok, cooldownLeft: TUNING.flare.cooldownSec })).toBe(false);
   });
 
   it('not while paused, and not outside a run', () => {
     expect(canFlare({ ...ok, paused: true })).toBe(false);
     expect(canFlare({ ...ok, running: false })).toBe(false);
+  });
+
+  it('the cooldown is 10 s (JCCJ, 2026-11-13)', () => {
+    expect(TUNING.flare.cooldownSec).toBe(10);
   });
 
   it('clampFlare keeps the point on the map', () => {

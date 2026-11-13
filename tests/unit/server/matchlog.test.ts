@@ -106,7 +106,16 @@ describe('log format', () => {
       { ev: 'left', name: 'Cy', reason: 'timeout' },
     ] as const;
     for (const e of evs) expect(JSON.parse(logLine(100, e))).toEqual({ t: 100, ...e });
-    const row = { name: 'Ann', hero: 'tide', color: 2, kills: 7, combos: 1, revives: 2, downs: 1 };
+    const row = {
+      name: 'Ann',
+      hero: 'tide',
+      color: 2,
+      kills: 7,
+      combos: 1,
+      revives: 2,
+      downs: 1,
+      left: false,
+    };
     const end = JSON.parse(
       logLine(900, {
         ev: 'end',

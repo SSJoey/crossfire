@@ -9,7 +9,8 @@ export type EndReason = 'won' | 'wiped' | 'aborted' | 'empty';
  * `protocol`: Colyseus cut the client off (over the frame cap or a protocol error).
  * `timeout`: dropped mid-run and not back within the reconnect window (stage 1f).
  */
-export type LeaveReason = 'left' | 'kicked' | 'flooded' | 'protocol' | 'timeout';
+/** `quit`: the player chose "Leave game" (a consented leave, stage 2a). */
+export type LeaveReason = 'left' | 'quit' | 'kicked' | 'flooded' | 'protocol' | 'timeout';
 
 export type LogEvent =
   | {

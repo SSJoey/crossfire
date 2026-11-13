@@ -4,7 +4,7 @@ import type { PlayerStats, RunEndedMessage } from '@crossfire/shared/types';
 import { endRows, teamLine } from '../../../client/src/hud/end';
 
 function row(name: string, extra: Partial<PlayerStats> = {}): PlayerStats {
-  return { name, hero: 'ember', color: 0, kills: 0, combos: 0, revives: 0, downs: 0, ...extra };
+  return { name, hero: 'ember', color: 0, kills: 0, combos: 0, revives: 0, downs: 0, left: false, ...extra };
 }
 
 function ended(players: PlayerStats[]): RunEndedMessage {

@@ -90,14 +90,15 @@ describe('dead-player mouse and keys (1f.2)', () => {
   });
 });
 
-describe('client flare gate (1f.2, cosmetic: the server decides)', () => {
-  const base = { status: 'dead' as const, phase: 'running', paused: false, wave: 3, lastFlareWave: 2 };
+describe('client flare gate (cosmetic: the server decides; stage 2a: any state, 10 s cooldown)', () => {
+  const base = { status: 'dead' as const, phase: 'running', paused: false, cooldownLeft: 0 };
 
-  it('a dead player can flare once per wave in a running unpaused run', () => {
+  it('any state may flare in a running unpaused run once the cooldown is over', () => {
     expect(canSendFlare(base)).toBe(true);
-    expect(canSendFlare({ ...base, lastFlareWave: 3 })).toBe(false);
-    expect(canSendFlare({ ...base, status: 'downed' })).toBe(false);
-    expect(canSendFlare({ ...base, status: 'standing' })).toBe(false);
+    expect(canSendFlare({ ...base, status: 'downed' })).toBe(true);
+    expect(canSendFlare({ ...base, status: 'standing' })).toBe(true);
+    expect(canSendFlare({ ...base, cooldownLeft: 3 })).toBe(false);
+    expect(canSendFlare({ ...base, status: null })).toBe(false);
     expect(canSendFlare({ ...base, paused: true })).toBe(false);
     expect(canSendFlare({ ...base, phase: 'ended' })).toBe(false);
     expect(canSendFlare({ ...base, phase: 'lobby' })).toBe(false);
@@ -105,9 +106,9 @@ describe('client flare gate (1f.2, cosmetic: the server decides)', () => {
 
   it('the spectate line names the target and the flare state', () => {
     expect(spectateLine('Ann', true)).toBe(
-      'Spectating Ann · click or Tab to switch · right-click: flare (1 per wave)',
+      'Spectating Ann · click or Tab to switch · right-click: flare (every 10 s)',
     );
-    expect(spectateLine('Ann', false)).toBe('Spectating Ann · click or Tab to switch · flare used this wave');
-    expect(spectateLine(null, true)).toBe('Nobody is standing · right-click: flare (1 per wave)');
+    expect(spectateLine('Ann', false)).toBe('Spectating Ann · click or Tab to switch · flare recharging');
+    expect(spectateLine(null, true)).toBe('Nobody is standing · right-click: flare (every 10 s)');
   });
 });

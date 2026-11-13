@@ -44,11 +44,13 @@ function median(xs: number[]): number {
 /**
  * The run-length targets agreed for bot teams (JCCJ, NOTES.md 2026-11-11, slice 1e.3). They
  * judge the tool's output, not the game, so they live here and not in `shared/tuning.ts`.
+ * Stage 2a.1 (JCCJ, 2026-11-13): 2 s breaks, so the 8-bot win band went from 13-17 to 8-12 min
+ * (measured median 9.7 min); humans play much slower than bots.
  */
 export const TARGETS = {
   1: { medianWave: [6, 8], maxWinRate: 0.2 },
   4: { minMedianWave: 9, winRate: [0.2, 0.6] },
-  8: { minWinRate: 0.6, medianWinMinutes: [13, 17] },
+  8: { minWinRate: 0.6, medianWinMinutes: [8, 12] },
 } as const;
 
 export interface Verdict {

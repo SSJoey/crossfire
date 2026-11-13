@@ -1,17 +1,21 @@
-/** Stage 1f: the support flare, a ping for teammates (dead players only, once per wave). */
+/** The support flare: a ping for teammates. Stage 2a: any state, one per 10 s cooldown. */
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
 import { DT, Sim, quietTuning } from './sim1d';
 
-/** Two heroes; `a` is dead, `b` stands. */
-function deadA(t = quietTuning()): Sim {
-  const s = new Sim(
+function two(t = quietTuning()): Sim {
+  return new Sim(
     [
       ['a', 'ember'],
       ['b', 'tide'],
     ],
     t,
   );
+}
+
+/** Two heroes; `a` is dead, `b` stands. */
+function deadA(t = quietTuning()): Sim {
+  const s = two(t);
   const a = s.hero('a');
   a.hp = 0;
   s.tick();
@@ -34,38 +38,47 @@ describe('World.flare', () => {
     expect(s.w.flares.count).toBe(0);
   });
 
-  it('only one per wave: a second one in the same wave is refused', () => {
-    const s = deadA();
+  it('standing and downed heroes can flare too (stage 2a)', () => {
+    const s = two();
+    expect(s.hero('a').status).toBe('standing');
     expect(s.w.flare('a', 1, 1)).toBe(true);
-    expect(s.w.flare('a', 2, 2)).toBe(false);
-    s.run(TUNING.flare.durationSec + 1);
-    expect(s.w.flare('a', 2, 2)).toBe(false);
-  });
-
-  it('the next wave allows another', () => {
-    const t = quietTuning();
-    // Empty waves: each clears at once, and the next follows a 5 s break.
-    t.waves.table = Array.from({ length: 100 }, () => ({}));
-    t.waves.breakSec = 5;
-    const s = deadA(t);
-    const w0 = s.w.wave;
-    expect(s.w.flare('a', 1, 1)).toBe(true);
-    let guard = 0;
-    while (s.w.wave === w0 && guard++ < 400) s.tick();
-    expect(s.w.wave).toBe(w0 + 1);
-    expect(s.w.flare('a', 1, 1)).toBe(true);
-  });
-
-  it('standing and downed heroes cannot flare', () => {
-    const s = new Sim([
-      ['a', 'ember'],
-      ['b', 'tide'],
-    ]);
-    expect(s.w.flare('a', 1, 1)).toBe(false);
-    s.hero('a').hp = 0;
+    s.hero('b').hp = 0;
     s.tick();
-    expect(s.hero('a').status).toBe('downed');
-    expect(s.w.flare('a', 1, 1)).toBe(false);
+    expect(s.hero('b').status).toBe('downed');
+    expect(s.w.flare('b', 2, 2)).toBe(true);
+    expect(s.w.flares.count).toBe(2);
+  });
+
+  it('a second flare within the cooldown is refused; after it, accepted', () => {
+    const s = two();
+    expect(s.w.flare('a', 1, 1)).toBe(true);
+    expect(s.w.flare('a', 2, 2)).toBe(false);
+    s.run(TUNING.flare.cooldownSec - 0.5);
+    expect(s.w.flare('a', 2, 2)).toBe(false);
+    s.run(0.6);
+    expect(s.w.flare('a', 2, 2)).toBe(true);
+  });
+
+  it('the cooldown is per hero', () => {
+    const s = two();
+    expect(s.w.flare('a', 1, 1)).toBe(true);
+    expect(s.w.flare('b', 1, 1)).toBe(true);
+  });
+
+  it('the cooldown counts sim time only: without steps (a pause) it does not run', () => {
+    const s = two();
+    expect(s.w.flare('a', 1, 1)).toBe(true);
+    const cd = s.hero('a').flareCd;
+    expect(cd).toBeCloseTo(TUNING.flare.cooldownSec, 9);
+    // A paused room doesn't step the world; time passing outside step changes nothing.
+    s.now += 60_000;
+    expect(s.hero('a').flareCd).toBe(cd);
+    expect(s.w.flare('a', 1, 1, true)).toBe(false);
+  });
+
+  it('refused while paused', () => {
+    const s = two();
+    expect(s.w.flare('a', 1, 1, true)).toBe(false);
     expect(s.w.flares.count).toBe(0);
   });
 
@@ -76,11 +89,12 @@ describe('World.flare', () => {
     expect(s.w.flare('nobody', 0, 0)).toBe(false);
   });
 
-  it('a new run clears flares and the per-wave limit', () => {
-    const s = deadA();
+  it('a new run clears flares and the cooldown', () => {
+    const s = two();
     s.w.flare('a', 1, 1);
     s.w.start(s.now);
     expect(s.w.flares.count).toBe(0);
-    expect(s.hero('a').lastFlareWave).toBe(0);
+    expect(s.hero('a').flareCd).toBe(0);
+    expect(s.w.flare('a', 1, 1)).toBe(true);
   });
 });

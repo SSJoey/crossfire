@@ -2179,27 +2179,27 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 
 Each is the opposite attack style of the existing hero for its element. Each gets a basic attack, Q zone, E, passive and aura like the first four.
 
-| Hero | Element, style | Q zone | E | Passive | Aura |
-|---|---|---|---|---|---|
-| Brand | Fire, melee | Scorch: a hit on cast, then a burn | Charge: rush 6 m through enemies | Heals a little from hitting burning enemies | Fury: nearby allies' basic attacks deal 10% more |
-| Quarry | Earth, ranged | Rockfall: enemies inside take 20% more damage | Spike line: damage and a 1 s stun | Every 3rd bolt knocks back | Quicksand: nearby enemies move 15% slower |
-| Surge | Water, melee | Healing rain: heals allies inside, light damage to enemies | Tidal guard: a shield on himself | Basic hits heal him slightly | Mist: nearby allies' cooldowns run 10% faster |
-| Zephyr | Air, ranged | Updraft: pushes enemies out from the centre | Wind wall: blocks enemy bolts for 4 s | Bolts bounce to a second enemy | Farsight: nearby allies get 15% more range and reach |
+| Hero   | Element, style | Q zone                                                     | E                                     | Passive                                     | Aura                                                 |
+| ------ | -------------- | ---------------------------------------------------------- | ------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
+| Brand  | Fire, melee    | Scorch: a hit on cast, then a burn                         | Charge: rush 6 m through enemies      | Heals a little from hitting burning enemies | Fury: nearby allies' basic attacks deal 10% more     |
+| Quarry | Earth, ranged  | Rockfall: enemies inside take 20% more damage              | Spike line: damage and a 1 s stun     | Every 3rd bolt knocks back                  | Quicksand: nearby enemies move 15% slower            |
+| Surge  | Water, melee   | Healing rain: heals allies inside, light damage to enemies | Tidal guard: a shield on himself      | Basic hits heal him slightly                | Mist: nearby allies' cooldowns run 10% faster        |
+| Zephyr | Air, ranged    | Updraft: pushes enemies out from the centre                | Wind wall: blocks enemy bolts for 4 s | Bolts bounce to a second enemy              | Farsight: nearby allies get 15% more range and reach |
 
 - **Surge** replaces the parked name "Undertow", which is Tide's passive.
 - **Combos need no new rule:** different elements and different owners still fuse, and the two heroes' styles still set the shape.
 - **Looks** (no two heroes share both a body and an element):
 
-| Hero | Body | Tint | Props |
-|---|---|---|---|
-| Ember | Mage | none | staff (as now) |
-| Zephyr | Mage | pale | wand and open spellbook |
-| Bastion | Knight | none | sword and round shield (as now) |
-| Surge | Knight | blue | two-handed axe, no shield |
-| Gale | Rogue | none | two knives (as now) |
-| Quarry | Rogue | sandy | two-handed crossbow |
-| Tide | Rogue_Hooded | blue | one-handed crossbow (as now) |
-| Brand | Barbarian | none | one-handed axe and spiked shield |
+| Hero    | Body         | Tint  | Props                            |
+| ------- | ------------ | ----- | -------------------------------- |
+| Ember   | Mage         | none  | staff (as now)                   |
+| Zephyr  | Mage         | pale  | wand and open spellbook          |
+| Bastion | Knight       | none  | sword and round shield (as now)  |
+| Surge   | Knight       | blue  | two-handed axe, no shield        |
+| Gale    | Rogue        | none  | two knives (as now)              |
+| Quarry  | Rogue        | sandy | two-handed crossbow              |
+| Tide    | Rogue_Hooded | blue  | one-handed crossbow (as now)     |
+| Brand   | Barbarian    | none  | one-handed axe and spiked shield |
 
 - A tint colours the whole model, skin included (one atlas material), as Tide's does today.
 
@@ -2219,16 +2219,16 @@ Each is the opposite attack style of the existing hero for its element. Each get
 - **They carry no element and never fuse,** so combos stay the hook. An ultimate shouldn't out-damage a well-timed combo.
 - **The boss keeps its immunities** (stun, blind, root, knockback).
 
-| Hero | Ultimate | What it does |
-|---|---|---|
-| Ember | Meteor | A marked spot, then heavy damage in a wide area |
-| Brand | Rampage | 6 s of double attack speed and strong self-healing |
-| Bastion | Fortress | A 5 s dome where allies take far less damage |
-| Quarry | Earthquake | Stuns every enemy inside the ring for 2.5 s |
-| Tide | High tide | Revives downed allies nearby and heals the standing ones |
-| Surge | Maelstrom | Pulls nearby enemies to him and roots them |
-| Gale | Hurricane | 4 s of spinning damage around him while he moves |
-| Zephyr | Jet stream | Resets every nearby ally's Q and E at once |
+| Hero    | Ultimate   | What it does                                             |
+| ------- | ---------- | -------------------------------------------------------- |
+| Ember   | Meteor     | A marked spot, then heavy damage in a wide area          |
+| Brand   | Rampage    | 6 s of double attack speed and strong self-healing       |
+| Bastion | Fortress   | A 5 s dome where allies take far less damage             |
+| Quarry  | Earthquake | Stuns every enemy inside the ring for 2.5 s              |
+| Tide    | High tide  | Revives downed allies nearby and heals the standing ones |
+| Surge   | Maelstrom  | Pulls nearby enemies to him and roots them               |
+| Gale    | Hurricane  | 4 s of spinning damage around him while he moves         |
+| Zephyr  | Jet stream | Resets every nearby ally's Q and E at once               |
 
 ### Spec: hero cards (2f) and endless mode (2g)
 
@@ -2358,3 +2358,64 @@ Two slices, each its own session, tests written first and seen failing.
 - **2a also closes with:** a Docker check, plus a hand check by JCCJ of the Esc menu, leave and rejoin, and the flare while standing.
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2a.1."
+
+## 2026-11-14 — Slice 2a.1 build notes (server side)
+
+- **Wave break: 30 → 2 s** (`TUNING.waves.breakSec`).
+- **Telegraphs during the break** (`WaveDirector`, `server/src/sim/waves.ts`):
+  - when a wave clears and another follows, the next wave's queue is prepared at once;
+  - for the last `telegraphSec` of the break (2 s, so the whole break), the director already spawns from it at the next wave's level, telegraphed, at the normal interval;
+  - the state stays `break` and `wave` stays N until the break ends, so the "Wave N cleared" banner and the wave sounds work as before;
+  - at the end: `wave` N+1, `spawning`, and the queue carries on (no enemy spawned twice). The first enemies rise as the break ends;
+  - no early spawns with nobody standing, after the last wave, or with `telegraphSec` 0. While nobody stands, the break timer doesn't run (the run is ending anyway);
+  - **side effects:** the boss of wave 10 (and its `bossSpawned` event) appears as a mark during the break before it. A wipe in the break can leave wave 2's marks on the field at the end (none rise; `run1e` checks this).
+- **Flare:**
+  - any state (standing, downed or dead), in a running unpaused run, with a 10 s cooldown per player (`TUNING.flare.cooldownSec`);
+  - `canFlare({ running, paused, cooldownLeft })` replaces the status and wave check;
+  - `SimHero.lastFlareWave` is now `flareCd`, counted down in sim time beside `qCd` (it doesn't run while paused, since the world isn't stepped) and reset on a new run.
+- **Client touched only to stay in step with the shared rule** (no visible change apart from the text):
+  - `canSendFlare` takes a wall-clock `cooldownLeft` (`flareCooldownLeft` in `hud/spectate.ts`; `game.ts` remembers `lastFlareAt`);
+  - the spectate line now says "right-click: flare (every 10 s)" and "flare recharging" (it said "1 per wave" and "flare used this wave");
+  - right-click still flares only while dead: **any state is slice 2a.2**;
+  - `game.ts` lost its now-unused `wave` field.
+  - **Why:** the client imports `canFlare`, so the build breaks without this. A refused flare only counts in `rejected` (no strike), so the client's clock running on during a pause is harmless.
+- **Leave:**
+  - Colyseus 0.18.25 (`Room.mjs`) sends a consented close (4000, the SDK's `room.leave()`) straight to `onLeave`, never `onDrop`. So "Leave game" already skipped the 30 s hold, and **no new message was needed** (a deviation from the Phase 2 entry's "new messages: leave");
+  - `onLeave` now logs that close as `left { reason: 'quit' }` (new `LeaveReason`). Server kicks also close with 4000 but set `kicked` first;
+  - a dropped socket (1001, 1006, or `leave(false)`) still goes to `onDrop` and holds the seat;
+  - a join mid-run is still refused (409), and the player joins again from the lobby.
+- **"left" rows:** `PlayerStats.left` (true on the `departed` rows: quit, timeout or kick; false for heroes still in the run), sent in `RunEndedMessage.players` and the log's `end` line. The end screen shows it in 2a.2.
+- **Run length (deviation, JCCJ 2026-11-13):** the 8-bot band in `tools/sim/summary.ts` goes from 13–17 to **8–12 min**.
+
+  | Bots | Before (30 s breaks)                   | After (2a.1 code)                              | Target                                  |
+  | ---- | -------------------------------------- | ---------------------------------------------- | --------------------------------------- |
+  | 1    | median wave 7, 0/5 wins                | median wave 7, 0/5 wins, runs 2.9–4.7 min      | median wave 6–8, at most 1/5 wins: PASS |
+  | 4    | median wave 9, 1/5 wins (win 13.2 min) | median wave 9, 2/5 wins (wins 8.8 and 9.2 min) | median wave 9+, 1–3/5 wins: PASS        |
+  | 8    | 5/5 wins, median 14.2 min              | 5/5 wins, median **9.7 min**                   | 3+/5 wins, median 8–12 min: PASS        |
+
+  Combos per run didn't change (8 bots: about 195–210).
+
+- **Tests written first and seen failing** (15 failing):
+  - `unit/shared/players` (flare);
+  - `unit/server/flare` (rewritten) and `unit/server/waves2a` (new);
+  - `unit/server/stats` (`left`);
+  - `unit/client/spectate`;
+  - `regression/leave-quit` (new: the seat is freed at once, `quit` is logged, the `left` row, the old token is refused, a 409 mid-run and a rejoin in the lobby, and a dropped socket still holds the seat).
+- **Updated for the new rules:**
+  - `unit/server/run1e` (the boss order by enemy level; the wipe-in-the-break marks);
+  - `integration/players1f` (the flare in any state, the cooldown, the `left` field);
+  - `integration/matchlog` (a consented leave logs `quit`);
+  - `unit/tools/sim` (the 8-bot band);
+  - `unit/server/matchlog` and `unit/client/endTable` (the `left` field);
+  - `e2e/f1` ("flare recharging").
+- **Results:**
+  - `npm test`: 1145/1145;
+  - lint and typecheck clean;
+  - Playwright: 28/28 (27 in the full run plus the corrected `f1` test rerun alone);
+  - load test (2 minutes, 8 bots, 120 enemies): PASSED. Tick 1.55 + patch 0.95 = **2.5 ms**; **41.6 kB/s** per client (1f.2: 2.5 ms, 41.8 kB/s).
+- **Seen once:** `integration/run1e` ("syncs kinds, the telegraph and enemy bolts…") failed in one full-suite run. It passed 3 times alone and in the next full run. It waits on wall-clock time for an enemy bolt, so it's likely load timing. To watch.
+- **Lint fix:** NOTES.md failed Prettier since the Phase 2 entry came in (its tables weren't padded). Prettier padded them; no words changed.
+- **Tool note:** `tsx -e … --tsconfig tsconfig.json` hangs with no output. Use `npx tsx -e … < /dev/null`, which finds the tsconfig itself.
+- **Still to do in 2a:** slice 2a.2 (client), then the Docker check and JCCJ's hand check (Esc menu, leave and rejoin, a flare while standing).
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2a.2."

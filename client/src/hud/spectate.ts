@@ -81,26 +81,25 @@ export interface FlareGate {
   status: HeroStatus | null;
   phase: string;
   paused: boolean;
-  wave: number;
-  lastFlareWave: number;
+  /** Seconds left on my flare cooldown, by the client's clock (stage 2a). */
+  cooldownLeft: number;
 }
 
 /** The client's copy of the server rule (cosmetic: hides the hint; the server decides). */
 export function canSendFlare(g: FlareGate): boolean {
   return (
     g.status !== null &&
-    canFlare({
-      status: g.status,
-      running: g.phase === 'running',
-      paused: g.paused,
-      wave: g.wave,
-      lastFlareWave: g.lastFlareWave,
-    })
+    canFlare({ running: g.phase === 'running', paused: g.paused, cooldownLeft: g.cooldownLeft })
   );
 }
 
+/** My flare cooldown left (s), from the time of my last send (ms; -Infinity: none). */
+export function flareCooldownLeft(nowMs: number, lastSentMs: number, cooldownSec: number): number {
+  return Math.max(0, cooldownSec - (nowMs - lastSentMs) / 1000);
+}
+
 export function spectateLine(target: string | null, flareLeft: boolean): string {
-  const flare = flareLeft ? 'right-click: flare (1 per wave)' : 'flare used this wave';
+  const flare = flareLeft ? 'right-click: flare (every 10 s)' : 'flare recharging';
   return target === null
     ? `Nobody is standing · ${flare}`
     : `Spectating ${target} · click or Tab to switch · ${flare}`;

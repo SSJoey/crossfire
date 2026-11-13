@@ -141,6 +141,8 @@ export interface PlayerStats {
   combos: number;
   revives: number;
   downs: number;
+  /** Stage 2a: the player left the run before it ended (quit, timed out or was removed). */
+  left: boolean;
 }
 
 export interface RunEndedMessage {

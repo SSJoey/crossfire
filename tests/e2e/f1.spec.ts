@@ -234,5 +234,5 @@ test('name tags, colour rings and the team panel; a dead player spectates and fl
   // Right-click: one flare, seen by the server (in the synced state) and drawn.
   await p.locator('#game-canvas').click({ button: 'right', position: { x: 400, y: 200 } });
   await expect.poll(async () => (await debugState(p)).flares).toBe(1);
-  await expect(p.locator('#hud-spectate')).toContainText('flare used');
+  await expect(p.locator('#hud-spectate')).toContainText('flare recharging');
 });

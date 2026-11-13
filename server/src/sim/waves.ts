@@ -10,6 +10,11 @@ import { ENEMY_KINDS, type EnemyKind, type WaveState } from '@crossfire/shared/t
  * and none are left, a break starts; after it the next wave begins. After the last wave of a
  * table without a boss (test tunings) the director is `done`. A wave never starts while no hero
  * is standing (the run is ending).
+ *
+ * Stage 2a.1: the next wave's queue is ready when the break starts, and its first spawns begin
+ * `telegraphSec` before the break ends (at the next wave's level), so their telegraph marks show
+ * during the break and they rise as it ends. The state stays `break` and `wave` stays the old
+ * number until then.
  */
 export class WaveDirector {
   wave = 1;
@@ -27,12 +32,13 @@ export class WaveDirector {
   ) {}
 
   start(players: number): void {
-    this.begin(1, players);
+    this.prepare(1, players);
+    this.wave = 1;
+    this.state = 'spawning';
   }
 
-  private begin(wave: number, players: number): void {
-    this.wave = wave;
-    this.state = 'spawning';
+  /** Fills the spawn queue for `wave` (no state change). */
+  private prepare(wave: number, players: number): void {
     const c = waveCounts(wave, players, this.t.waves);
     const q = this.queue;
     q.length = 0;
@@ -50,6 +56,28 @@ export class WaveDirector {
     this.spawnTimer = 0;
   }
 
+  /** Spawns from the queue at the interval, under the cap. */
+  private spawnFromQueue(
+    dt: number,
+    alive: number,
+    players: number,
+    level: number,
+    spawn: (level: number, kind: EnemyKind) => boolean,
+  ): void {
+    if (this.spawned >= this.total) return;
+    this.spawnTimer -= dt;
+    const gap = spawnInterval(players, this.t.waves);
+    let n = alive;
+    while (this.spawnTimer <= 1e-9 && this.spawned < this.total && n < this.t.waves.enemyCap) {
+      if (!spawn(level, this.queue[this.spawned]!)) break;
+      this.spawned++;
+      n++;
+      this.spawnTimer += gap;
+    }
+    // Blocked by the cap or a full pool: no banked burst once there is room again.
+    if (this.spawnTimer < 0) this.spawnTimer = 0;
+  }
+
   /**
    * Advances the director. `alive` is the number of enemies alive now and `standing` the heroes
    * still standing. Calls `spawn` for each enemy to create (false if the pool is full).
@@ -64,32 +92,29 @@ export class WaveDirector {
   ): 'cleared' | 'started' | null {
     if (this.state === 'done') return null;
     if (this.state === 'break') {
+      // Nobody standing: the run ends this tick, so no wave starts (BRIEF.md 1e).
+      if (standing === 0) return null;
       this.breakTimer -= dt;
       if (this.breakTimer <= 1e-9) {
-        // Nobody standing: the run ends this tick, so no wave starts (BRIEF.md 1e).
-        if (standing === 0) return null;
-        this.begin(this.wave + 1, players);
+        this.wave++;
+        this.state = 'spawning';
+        this.spawnFromQueue(dt, alive, players, this.wave, spawn);
         return 'started';
       }
+      // The next wave's first telegraphs, so they rise as the break ends (stage 2a.1).
+      const lead = Math.max(0, this.t.enemies.telegraphSec);
+      if (lead > 0 && this.breakTimer <= lead + 1e-9)
+        this.spawnFromQueue(dt, alive, players, this.wave + 1, spawn);
       return null;
     }
     if (this.spawned < this.total) {
-      this.spawnTimer -= dt;
-      const gap = spawnInterval(players, this.t.waves);
-      let n = alive;
-      while (this.spawnTimer <= 1e-9 && this.spawned < this.total && n < this.t.waves.enemyCap) {
-        if (!spawn(this.wave, this.queue[this.spawned]!)) break;
-        this.spawned++;
-        n++;
-        this.spawnTimer += gap;
-      }
-      // Blocked by the cap or a full pool: no banked burst once there is room again.
-      if (this.spawnTimer < 0) this.spawnTimer = 0;
+      this.spawnFromQueue(dt, alive, players, this.wave, spawn);
       return null;
     }
     if (alive === 0) {
       this.state = this.wave >= this.t.waves.table.length ? 'done' : 'break';
       this.breakTimer = this.t.waves.breakSec;
+      if (this.state === 'break') this.prepare(this.wave + 1, players);
       return 'cleared';
     }
     return null;

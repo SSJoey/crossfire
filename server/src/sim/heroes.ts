@@ -69,8 +69,8 @@ export interface SimHero extends ReviveHero {
   color: number;
   /** Aim assist for this player's basic attacks and gun (the settings panel). Kept across runs. */
   assist: boolean;
-  /** The wave of this hero's last support flare (0: none this run). */
-  lastFlareWave: number;
+  /** Seconds left on the support flare's cooldown (stage 2a; counted down in sim time). */
+  flareCd: number;
   /** This run's numbers for the end screen. */
   readonly stats: HeroStats;
 }
@@ -166,7 +166,7 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     auras: 0,
     color: 0,
     assist: true,
-    lastFlareWave: 0,
+    flareCd: 0,
     stats: { kills: 0, combos: 0, revives: 0, downs: 0 },
   };
   applyKit(h, heroId, t);
@@ -185,7 +185,7 @@ export function resetHero(h: SimHero, slotCount: number, nowMs: number, t: Tunin
   // A new run: an empty slot.
   clearPickups(h);
   h.auras = 0;
-  h.lastFlareWave = 0;
+  h.flareCd = 0;
   h.stats.kills = 0;
   h.stats.combos = 0;
   h.stats.revives = 0;

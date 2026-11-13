@@ -79,7 +79,8 @@ describe('the 10-wave run', () => {
         const e = w.enemies.items[k]!;
         if (!seen.has(e.uid)) {
           seen.add(e.uid);
-          kinds.push(`${w.wave}:${e.kind}`);
+          // By the enemy's own level: since 2a.1 the next wave's first marks appear in the break.
+          kinds.push(`${e.level}:${e.kind}`);
         }
         if (e.state === 'moving' && e.kind !== 'boss') e.hp = 0;
       }
@@ -146,7 +147,8 @@ describe('BRIEF.md 1e: a wave starting while everyone is spectating (NOTES.md 20
     expect(w.result).toBe('wiped');
     expect(w.wave).toBe(1);
     expect(events).not.toContain('wave 2');
-    expect(w.enemies.count).toBe(0);
+    // Since 2a.1 wave 2's first telegraph marks show during the break; none of them rose.
+    for (let i = 0; i < w.enemies.count; i++) expect(w.enemies.items[i]!.state).toBe('telegraph');
   });
 });
 

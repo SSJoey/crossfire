@@ -1,6 +1,5 @@
 import { PLAYER_COLORS } from '../heroes';
 import { TUNING } from '../tuning';
-import type { HeroStatus } from '../types';
 
 /** The lowest colour index (into `PLAYER_COLORS`) nobody uses; 0 if every one is taken. */
 export function nextColor(used: Iterable<number>, n = PLAYER_COLORS.length): number {
@@ -10,18 +9,19 @@ export function nextColor(used: Iterable<number>, n = PLAYER_COLORS.length): num
 }
 
 export interface FlareCheck {
-  status: HeroStatus;
   /** The run is running (not lobby, not ended). */
   running: boolean;
   paused: boolean;
-  wave: number;
-  /** The wave of this hero's last flare (0: none this run). */
-  lastFlareWave: number;
+  /** Seconds left on this player's flare cooldown (0: ready). */
+  cooldownLeft: number;
 }
 
-/** The support flare (stage 1f): a dead hero, in a running unpaused run, once per wave number. */
+/**
+ * The support flare: a ping in any state (standing, downed or dead), in a running unpaused run,
+ * once per `TUNING.flare.cooldownSec` (stage 2a, JCCJ 2026-11-13; was dead only, once per wave).
+ */
 export function canFlare(f: FlareCheck): boolean {
-  return f.status === 'dead' && f.running && !f.paused && f.wave > f.lastFlareWave;
+  return f.running && !f.paused && f.cooldownLeft <= 1e-9;
 }
 
 /** Clamps a flare point to the map (like the aim point). */

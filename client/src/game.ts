@@ -36,7 +36,14 @@ import { BossBar } from './hud/bossBar';
 import { canSendR, pickupBanner } from './hud/crate';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
 import { playerColor } from './hud/colors';
-import { canSendFlare, nextSpectate, spectateLine, spectating, type SpectateCandidate } from './hud/spectate';
+import {
+  canSendFlare,
+  flareCooldownLeft,
+  nextSpectate,
+  spectateLine,
+  spectating,
+  type SpectateCandidate,
+} from './hud/spectate';
 import { TeamPanel } from './hud/teamPanel';
 import { el, setText, show } from './dom';
 import { Hud, type HudView } from './hud/hud';
@@ -191,8 +198,8 @@ export class Game {
   /** The hero my camera follows while I am dead, or null. */
   private spectateId: string | null = null;
   /** The wave of my last flare (cosmetic; the server keeps its own). */
-  private lastFlareWave = 0;
-  private wave = 0;
+  /** When I last sent a flare (performance.now ms; -Infinity: not this run). */
+  private lastFlareAt = -Infinity;
   /** The connection is down and the SDK is retrying (stage 1f.2), until this time (ms). */
   private droppedUntil = 0;
   private dropped = false;
@@ -559,7 +566,7 @@ export class Game {
     this.flares.clear();
     this.tags.hideAll();
     this.spectateId = null;
-    this.lastFlareWave = 0;
+    this.lastFlareAt = -Infinity;
     show(this.spectateEl, false);
     for (const [id, h] of this.heroes) {
       this.stage.scene.remove(h.unit.holder);
@@ -890,7 +897,6 @@ export class Game {
     // Stage 1f.2: the team panel, flares, spectate.
     this.team.update(s.players, s.heroes, myId);
     this.flares.onPatch(s, now);
-    this.wave = s.wave;
     this.patchSounds(s);
     this.controls.status = this.myStatus;
     this.updateSpectate(s, myId, 0);
@@ -955,8 +961,7 @@ export class Game {
       status: this.myStatus,
       phase: s.phase,
       paused: this.paused,
-      wave: s.wave,
-      lastFlareWave: this.lastFlareWave,
+      cooldownLeft: flareCooldownLeft(performance.now(), this.lastFlareAt, TUNING.flare.cooldownSec),
     });
     setText(this.spectateEl, spectateLine(target, flareLeft));
     show(this.spectateEl, true);
@@ -973,13 +978,12 @@ export class Game {
       status: this.myStatus,
       phase: this.phase,
       paused: this.paused,
-      wave: this.wave,
-      lastFlareWave: this.lastFlareWave,
+      cooldownLeft: flareCooldownLeft(performance.now(), this.lastFlareAt, TUNING.flare.cooldownSec),
     });
     if (!ok || this.dropped) return;
     this.updateAim();
     this.room.send(MSG.flare, { x: this.aim.x, z: this.aim.z });
-    this.lastFlareWave = this.wave;
+    this.lastFlareAt = performance.now();
     this.updateSpectate(this.room.state, this.room.sessionId, 0);
   }
 

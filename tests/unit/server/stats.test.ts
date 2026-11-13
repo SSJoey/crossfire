@@ -197,9 +197,10 @@ describe('the stats rows', () => {
     s.w.removeHero('a');
     const rows = s.w.playerStats();
     expect(rows.map((r) => r.name).sort()).toEqual(['a', 'b']);
-    expect(rows.find((r) => r.name === 'a')).toMatchObject({ hero: 'ember', kills: 1 });
+    expect(rows.find((r) => r.name === 'a')).toMatchObject({ hero: 'ember', kills: 1, left: true });
     expect(rows.find((r) => r.name === 'b')).toMatchObject({
       hero: 'tide',
+      left: false,
       kills: 0,
       combos: 0,
       revives: 0,
@@ -207,7 +208,7 @@ describe('the stats rows', () => {
     });
     s.w.start(s.now);
     expect(s.w.playerStats()).toEqual([
-      { name: 'b', hero: 'tide', color: 0, kills: 0, combos: 0, revives: 0, downs: 0 },
+      { name: 'b', hero: 'tide', color: 0, kills: 0, combos: 0, revives: 0, downs: 0, left: false },
     ]);
   });
 });

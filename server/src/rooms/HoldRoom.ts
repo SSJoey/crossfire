@@ -563,8 +563,17 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const id = client.sessionId;
     this.replaced.delete(id);
     const timedOut = this.droppedAt.has(id);
+    // A consented close is "Leave game" (stage 2a): Colyseus sends it to onLeave without onDrop,
+    // so the seat is freed at once. Server kicks also use it, but set their reason first.
     const reason =
-      this.leaveReasons.get(id) ?? (timedOut ? 'timeout' : code === FORCED_CLOSE ? 'protocol' : 'left');
+      this.leaveReasons.get(id) ??
+      (timedOut
+        ? 'timeout'
+        : code === CloseCode.CONSENTED
+          ? 'quit'
+          : code === FORCED_CLOSE
+            ? 'protocol'
+            : 'left');
     this.leaveReasons.delete(id);
     this.droppedAt.delete(id);
     this.waiting.delete(id);
