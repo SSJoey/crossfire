@@ -2090,3 +2090,25 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 - `bash tools/docker-check.sh`: every check passed with the image rebuilt on the digest-pinned base. The smoke run's log (`XPWX`) ran lobby → running → ended and belongs to the host user.
 - `docker inspect` on the container printed `1073741824 256 no`: the 1 GB memory limit, the 256-process cap and no restart policy are applied.
 - **Audit 3 passed.** Stage 1's build work is complete. Still open before a game night away from home: the host checklist above (stop the other services, ufw on, `npm run lan-check`), and JCCJ's hand checks from 1f, 1g.1 and 1g.2.
+
+## 2026-11-13 — Where things stand (end of session)
+
+- **Done:** all of Phase 1 (1a–1g), with security audits 1, 2 and 3 passed. The last commits are `f4e352e` (1g.1 art), `f530552` (1g.2 sound), `6e1ebfb` and `e5326f8` (audit 3 and its fixes), and `d8133fd` (the Docker check).
+- **Open hand checks (JCCJ):**
+  - **1g.2:** listen to the sound mix, the 70% default and M.
+  - **1g.1:** compare side by side with the look test; fps per tier on the reference laptop; are the aura motifs readable?
+  - **1f:**
+    - the 30 s QR join with a first-time player;
+    - trackpad auto-fire;
+    - a reload mid-run (A3 fixed this, so retest it);
+    - a flare;
+    - the 8-player 10-minute run;
+    - the client fps check;
+    - the player colours.
+- **Before a game night away from home:** the host checklist above.
+- **Next:** JCCJ is working out Stage 2 ideas outside this repo (claude.ai). Stage 2 starts with a planning session: bring the ideas, check them against BRIEF.md and the parked list, ask, record the answers here, then plan the stages.
+- **CLAUDE.md updated:**
+  - Controls: R, Esc and M added, and the debug switch is dev-only.
+  - Game nights run in Docker, with the lan-check.
+  - The HTTP guard is the LAN boundary.
+  - A short status section.

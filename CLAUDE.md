@@ -20,7 +20,7 @@ If this file and the brief disagree, stop and ask.
 - Shared: a `shared/` package of types, constants and pure game rules used by both sides.
 - Tests: Vitest (unit + integration), Playwright (browser smoke), headless bot clients (load).
 - Lint: ESLint + Prettier from day one.
-- Runtime: Docker Compose on Ubuntu, LAN only.
+- Runtime: Docker Compose on Ubuntu, LAN only. Game nights run in Docker, never `npm run dev` (it sets `CROSSFIRE_DEBUG=1`); away from home, follow the game-night host checklist in NOTES.md (`npm run lan-check`).
 
 ## Architecture rules
 - The server is authoritative. Clients send input only: move vector, aim point, button states, ability ids.
@@ -31,6 +31,7 @@ If this file and the brief disagree, stop and ask.
 - Simple custom physics on the XZ plane: heroes and enemies are circles, projectiles are points. No physics engine.
 - Reuse objects: enemies, projectiles and effects come from pools. No per-frame allocation in hot loops.
 - Each match writes one JSON Lines event log to `logs/` on the host (names only, no other personal data).
+- `server/src/http/guard.ts` is the LAN boundary, in front of Colyseus and Express: forged IP headers stripped, matchmaking gate, Host/Origin checks (no CORS echo), per-address connection and join limits (audits 1 and 3). New routes or messages go through it and get a regression test in `tests/regression/`.
 
 ## Art and assets
 - Heroes: KayKit Adventurers (CC0). Ember = Mage, Bastion = Knight, Tide = Rogue_Hooded recoloured blue, Gale = Rogue.
@@ -49,8 +50,13 @@ assets/       source KayKit files (not served)
 
 ## Controls (laptop)
 WASD move, mouse aims on the ground, left click basic attack (hold to repeat),
-hold Q to preview the zone and release to cast, E utility, hold F to revive, 1 to 4 debug hero switch.
+hold Q to preview the zone and release to cast, E utility, R use the crate pick-up, hold F to revive,
+Esc pause, M mute, 1 to 4 debug hero switch (only with CROSSFIRE_DEBUG=1).
 Aim assist is on by default: basic attacks snap to the nearest enemy in a cone around the aim direction.
+
+## Status
+Phase 1 (stages 1a–1g) is built and security audit 3 has passed (2026-11-13). Stage 2 is not planned yet.
+Read the latest NOTES.md entries for open hand checks and decisions before planning anything.
 
 ## Working style
 - Explain each setup step in one or two plain sentences.
