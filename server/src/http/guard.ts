@@ -1,6 +1,15 @@
 import { type IncomingMessage, Server, type ServerResponse } from 'node:http';
+import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { isLoopbackAddress, matchmakeGate, ReservationLimiter } from '@crossfire/shared/rules/validation';
+import {
+  hostAllowed,
+  isLoopbackAddress,
+  matchmakeGate,
+  originAllowed,
+  plainV4,
+  ReservationLimiter,
+} from '@crossfire/shared/rules/validation';
+import { TUNING } from '@crossfire/shared/tuning';
 import { JOIN_ERRORS } from '@crossfire/shared/types';
 
 /**
@@ -10,7 +19,7 @@ import { JOIN_ERRORS } from '@crossfire/shared/types';
 export const FORGEABLE_IP_HEADERS = ['x-real-ip', 'x-forwarded-for', 'x-client-ip'] as const;
 
 /** Exactly POST /matchmake/<method>/<room>, the only shape the SDK sends. */
-const MATCHMAKE = /^\/matchmake\/([^/]+)\/[^/]+$/;
+const MATCHMAKE = /^\/matchmake\/([^/]+)\/([^/]+)$/;
 
 /** http.Server's own emit, without its per-event overloads. */
 const baseEmit = Server.prototype.emit as (
@@ -19,9 +28,22 @@ const baseEmit = Server.prototype.emit as (
   ...args: unknown[]
 ) => boolean;
 
+/** A refusal from the room before a seat is reserved: an HTTP status and a JOIN_ERRORS text. */
+export interface SeatRefusal {
+  status: number;
+  error: string;
+}
+
 export interface GuardOptions {
   /** Tests only: treat every caller as a LAN laptop, even over loopback. Never in production. */
   lanClients?: boolean;
+  /** `npm run dev` only (CROSSFIRE_DEBUG=1): also accept the Vite dev client's origin (audit 3, A1). */
+  devClientPort?: number;
+  /**
+   * Asked before a LAN address reserves a seat in room `roomId` (joinById, reconnect): null to
+   * go on, or why not. Lets the room refuse a kicked address before any reservation (audit 3, A4).
+   */
+  seatGate?: (roomId: string, ip: string) => SeatRefusal | null;
 }
 
 /**
@@ -31,16 +53,34 @@ export interface GuardOptions {
  */
 export class GuardedServer extends Server {
   private readonly lanClients: boolean;
+  private readonly devClientPort: number | undefined;
+  private readonly seatGate: GuardOptions['seatGate'];
   private readonly reservations = new ReservationLimiter();
+  /** Open connections per LAN address (audit 3, A6). */
+  private readonly open = new Map<string, number>();
 
   constructor(opts: GuardOptions = {}) {
     super();
     this.lanClients = opts.lanClients === true;
+    this.devClientPort = opts.devClientPort;
+    this.seatGate = opts.seatGate;
+    this.maxConnections = TUNING.net.maxConnections;
+    this.headersTimeout = TUNING.net.headersTimeoutSec * 1000;
+    this.requestTimeout = TUNING.net.requestTimeoutSec * 1000;
   }
 
   override emit(event: string | symbol, ...args: unknown[]): boolean {
-    if (event === 'upgrade') {
-      stripForgedIp(args[0] as IncomingMessage);
+    if (event === 'connection') {
+      if (!this.countConnection(args[0] as Socket)) return true;
+    } else if (event === 'upgrade') {
+      const req = args[0] as IncomingMessage;
+      stripForgedIp(req);
+      if (!this.sameSite(req)) {
+        const socket = args[1] as Duplex;
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        socket.destroy();
+        return true;
+      }
     } else if (event === 'request') {
       const req = args[0] as IncomingMessage;
       stripForgedIp(req);
@@ -49,8 +89,35 @@ export class GuardedServer extends Server {
     return baseEmit.call(this, event, ...args);
   }
 
+  /** At most maxConnectionsPerIp open sockets per LAN address; the host laptop is exempt. */
+  private countConnection(socket: Socket): boolean {
+    const ip = plainV4(socket.remoteAddress ?? '');
+    if (!this.lanClients && isLoopbackAddress(ip)) return true;
+    const n = this.open.get(ip) ?? 0;
+    if (n >= TUNING.net.maxConnectionsPerIp) {
+      socket.destroy();
+      return false;
+    }
+    this.open.set(ip, n + 1);
+    socket.once('close', () => {
+      const left = (this.open.get(ip) ?? 1) - 1;
+      if (left <= 0) this.open.delete(ip);
+      else this.open.set(ip, left);
+    });
+    return true;
+  }
+
+  /** Audit 3, A1: the Host names this machine directly, and a browser Origin is the page itself. */
+  private sameSite(req: IncomingMessage): boolean {
+    const origin = req.headers.origin;
+    return hostAllowed(req.headers.host) && originAllowed(origin, req.headers.host, this.devClientPort);
+  }
+
   /** False when the request was refused (and answered here). */
   private admit(req: IncomingMessage, res: ServerResponse): boolean {
+    if (!hostAllowed(req.headers.host)) return refuse(req, res, 421, JOIN_ERRORS.notAllowed, false);
+    if (!originAllowed(req.headers.origin, req.headers.host, this.devClientPort))
+      return refuse(req, res, 403, JOIN_ERRORS.notAllowed, false);
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return true;
     // The game's only write route is the matchmaking POST, so nothing else gets a body in.
     if (req.method !== 'POST') return refuse(req, res, 405, JOIN_ERRORS.notAllowed);
@@ -69,6 +136,10 @@ export class GuardedServer extends Server {
     const seat = m[1] === 'joinById' || m[1] === 'reconnect';
     if (seat && !loopback && !this.reservations.allow(ip, performance.now()))
       return refuse(req, res, 429, JOIN_ERRORS.tooManyJoins);
+    if (seat && !loopback) {
+      const no = this.seatGate?.(m[2]!, ip);
+      if (no) return refuse(req, res, no.status, no.error);
+    }
     return true;
   }
 }
@@ -81,11 +152,20 @@ function stripForgedIp(req: IncomingMessage): void {
 }
 
 /** Answers like Colyseus' own matchmaking errors ({ code, error }), without reading the body. */
-function refuse(req: IncomingMessage, res: ServerResponse, status: number, error: string): false {
+function refuse(
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  error: string,
+  originChecked = true,
+): false {
   const body = JSON.stringify({ code: status, error });
   res.writeHead(status, {
-    // Same as Colyseus' matchmaking replies, so the dev client (Vite, another port) can read it.
-    'access-control-allow-origin': req.headers.origin ?? '*',
+    // No CORS echo (audit 3, A1). An allowed cross-origin page (the Vite dev client) gets its
+    // own origin back, so it can read the error.
+    ...(originChecked && req.headers.origin !== undefined
+      ? { 'access-control-allow-origin': req.headers.origin, 'access-control-allow-credentials': 'true' }
+      : {}),
     'content-type': 'application/json',
     'content-length': Buffer.byteLength(body),
     connection: 'close',

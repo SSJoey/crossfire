@@ -10,7 +10,18 @@ services:
     network_mode: host
     # Node runs as PID 1 (no `init`): Colyseus shuts down cleanly on SIGTERM, and open match
     # logs get their `end` line.
-    restart: unless-stopped
+    # Never restarted by Docker, so the server doesn't come back after a reboot without the host
+    # knowing; the host starts it on purpose each game night (audit 3, A5).
+    restart: 'no'
+    # Limits, so a fault can't take the whole laptop with it, and a capped console log.
+    mem_limit: 1g
+    pids_limit: 256
+    cpus: 2
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
     read_only: true
     tmpfs:
       - /tmp

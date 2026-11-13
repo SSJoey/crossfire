@@ -20,6 +20,11 @@ interface Service {
   security_opt?: string[];
   cap_drop?: string[];
   user?: string;
+  restart?: string;
+  mem_limit?: string;
+  pids_limit?: number;
+  cpus?: number | string;
+  logging?: { driver?: string; options?: Record<string, string> };
 }
 
 const compose = parse(read('docker-compose.yml')) as { services: Record<string, Service> };
@@ -58,6 +63,29 @@ describe('docker compose', () => {
 
   it('runs with a read-only root filesystem', () => {
     expect(server.read_only).toBe(true);
+  });
+
+  // Audit 3, A5.
+  it('rotates its console log (docker logs) instead of growing without bound', () => {
+    expect(server.logging?.driver).toBe('json-file');
+    expect(server.logging?.options?.['max-size']).toBe('10m');
+    expect(server.logging?.options?.['max-file']).toBe('3');
+  });
+
+  it('has memory, process and CPU limits', () => {
+    expect(server.mem_limit).toBe('1g');
+    expect(server.pids_limit).toBe(256);
+    expect(Number(server.cpus)).toBe(2);
+  });
+
+  it('does not come back by itself after a reboot (the host starts it each game night)', () => {
+    expect(server.restart).toBe('no');
+  });
+
+  it('pins the Node base image by digest, in both stages', () => {
+    const froms = dockerfile.split('\n').filter((l) => l.startsWith('FROM '));
+    expect(froms).toHaveLength(2);
+    for (const f of froms) expect(f).toMatch(/^FROM node:22\.23\.4-bookworm-slim@sha256:[0-9a-f]{64} AS /);
   });
 });
 

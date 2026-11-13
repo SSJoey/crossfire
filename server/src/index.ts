@@ -18,6 +18,6 @@ const debugHeroSwitch = process.env.CROSSFIRE_DEBUG === '1';
 if (debugHeroSwitch)
   console.warn('CROSSFIRE_DEBUG=1: the debug hero switch is enabled. Not for game nights.');
 
-const server = createApp({ loadRooms, botUrl, debugHeroSwitch });
+const server = createApp({ loadRooms, botUrl, debugHeroSwitch, devOrigins: debugHeroSwitch });
 await server.listen(port, host);
 console.log(`Crossfire server listening on ${host}:${port}`);

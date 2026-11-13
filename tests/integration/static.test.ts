@@ -22,7 +22,7 @@ function iface(address: string, family: 'IPv4' | 'IPv6' = 'IPv4', internal = fal
 }
 
 describe('LAN address list', () => {
-  it('keeps private IPv4 addresses only, home Wi-Fi ranges first', () => {
+  it('keeps private IPv4 addresses only, home Wi-Fi ranges first; Docker bridges left out (audit 3, A7)', () => {
     const list = lanAddresses(
       {
         lo: [iface('127.0.0.1', 'IPv4', true)],
@@ -33,7 +33,7 @@ describe('LAN address list', () => {
       },
       {},
     );
-    expect(list).toEqual(['192.168.1.23', '10.8.0.2', '172.17.0.1']);
+    expect(list).toEqual(['192.168.1.23', '10.8.0.2']);
   });
 
   it('LAN_HOST overrides the detected list', () => {

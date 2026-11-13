@@ -419,6 +419,19 @@ export const TUNING = {
     maxMatchmakeBodyBytes: 16 * 1024,
     /** A client with more than this unsent (it stopped reading) is dropped (audit 1, O1). */
     maxSendBacklogBytes: 1024 * 1024,
+    /** Open TCP connections one LAN address may hold; the host laptop is exempt (audit 3, A6). */
+    maxConnectionsPerIp: 16,
+    /** Open TCP connections the server holds in all (audit 3, A6). */
+    maxConnections: 512,
+    /** A request's headers must arrive within this time (s; Node's default is 60) (audit 3, A6). */
+    headersTimeoutSec: 10,
+    /** A whole HTTP request must arrive within this time (s; Node's default is 300). */
+    requestTimeoutSec: 15,
+    /**
+     * The Vite dev client's port. Only with CROSSFIRE_DEBUG=1 (`npm run dev`) may a page on this
+     * port of the same machine talk to the game server cross-origin (audit 3, A1).
+     */
+    devClientPort: 5173,
   },
 
   lobby: {
@@ -426,6 +439,12 @@ export const TUNING = {
     maxNameLength: 16,
     /** Extra connections allowed beyond the players (host pages). */
     maxHostConnections: 4,
+    /**
+     * Colyseus' own client limit for a room (joined + unused seat reservations), kept far above
+     * the real caps (players, host pages; checked in onJoin) so unused reservations from a few
+     * addresses can't lock the lobby (audit 3, A4).
+     */
+    roomClientLimit: 64,
     /** A bot added from the host page must join within this time, or its seat is freed (s). */
     botTicketSec: 10,
     /** A seat reserved over HTTP must be taken by its socket within this time (s). */

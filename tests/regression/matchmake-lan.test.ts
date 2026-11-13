@@ -44,4 +44,9 @@ describe('a LAN laptop on the matchmaking route', () => {
     await sleep(TUNING.lobby.seatReservationSec * 1000 + 100);
     expect((await matchmake(TEST_PORT, 'joinById', code, { name: 'G9' })).status).toBe(200);
   }, 15_000);
+
+  it('cannot read /api/lan: only the host page uses it (audit 3, A7)', async () => {
+    const r = await fetch(`http://127.0.0.1:${TEST_PORT}/api/lan`);
+    expect(r.status).toBe(403);
+  });
 });

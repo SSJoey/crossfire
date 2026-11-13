@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
-import { defineRoom, defineServer } from '@colyseus/core';
+import { defineRoom, defineServer, matchMaker } from '@colyseus/core';
+import { isLoopbackAddress } from '@crossfire/shared/rules/validation';
+import { TUNING } from '@crossfire/shared/tuning';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { LOAD_ROOM_NAME, ROOM_NAME } from '@crossfire/shared/types';
 import express from 'express';
@@ -35,6 +37,30 @@ export interface AppOptions {
   lanClients?: boolean;
   /** Accepts the 1–4 debug hero switch mid-run (CROSSFIRE_DEBUG=1). Never set in Docker. */
   debugHeroSwitch?: boolean;
+  /** Lets the Vite dev client (another port) talk to the server (CROSSFIRE_DEBUG=1). Never in Docker. */
+  devOrigins?: boolean;
+}
+
+/**
+ * Audit 3, A1: Colyseus answered every request with `Access-Control-Allow-Origin: <any origin>`
+ * and credentials. The guard now refuses a foreign Origin before Colyseus sees it, so only
+ * the page itself (or the dev client) gets here: no wildcard, and no permission for anyone else.
+ */
+function lockCors(): void {
+  const c = matchMaker.controller;
+  // Typed with all five keys; the two dropped here are then never sent (no wildcard).
+  const base: Record<string, string> = {
+    'Access-Control-Allow-Headers': c.DEFAULT_CORS_HEADERS['Access-Control-Allow-Headers'],
+    'Access-Control-Allow-Methods': 'GET,HEAD,POST',
+    'Access-Control-Max-Age': c.DEFAULT_CORS_HEADERS['Access-Control-Max-Age'],
+  };
+  c.DEFAULT_CORS_HEADERS = base as typeof c.DEFAULT_CORS_HEADERS;
+  c.getCorsHeaders = (headers: Headers): Record<string, string> => {
+    const origin = headers.get('origin');
+    return origin
+      ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' }
+      : {};
+  };
 }
 
 export function createApp(opts: AppOptions = {}) {
@@ -42,6 +68,7 @@ export function createApp(opts: AppOptions = {}) {
   HoldRoom.botUrl = opts.botUrl;
   HoldRoom.treatLoopbackAsLan = opts.lanClients === true;
   HoldRoom.debugHeroSwitch = opts.debugHeroSwitch === true;
+  lockCors();
   return defineServer({
     rooms: {
       [ROOM_NAME]: defineRoom(HoldRoom),
@@ -57,13 +84,28 @@ export function createApp(opts: AppOptions = {}) {
     },
     // Our own HTTP server guards the LAN boundary before Colyseus sees anything (audit 1).
     transport: new WebSocketTransport({
-      server: new GuardedServer({ lanClients: opts.lanClients === true }),
+      server: new GuardedServer({
+        lanClients: opts.lanClients === true,
+        devClientPort: opts.devOrigins === true ? TUNING.net.devClientPort : undefined,
+        seatGate: (roomId, ip) => HoldRoom.seatRefusal(roomId, ip),
+      }),
       maxPayload: 16 * 1024,
     }),
     greet: false,
     express: (app) => {
       app.disable('x-powered-by');
-      app.get('/api/lan', (_req, res) => {
+      // No other site may frame the game's pages (clickjacking the host's Kick or Start) (audit 3, A1).
+      app.use((_req, res, next) => {
+        res.setHeader('X-Frame-Options', 'DENY');
+        res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+        next();
+      });
+      // Only the host page uses this, on the host laptop (audit 3, A7).
+      app.get('/api/lan', (req, res) => {
+        if (opts.lanClients === true || !isLoopbackAddress(req.socket.remoteAddress)) {
+          res.status(403).json({ error: 'host laptop only' });
+          return;
+        }
         res.json({ addresses: lanAddresses(networkInterfaces(), process.env) });
       });
       if (existsSync(join(clientDir, 'index.html'))) {

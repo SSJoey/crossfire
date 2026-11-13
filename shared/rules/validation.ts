@@ -435,13 +435,14 @@ export class KickCooldown {
     return this.until.size;
   }
 
+  /** `::ffff:a.b.c.d` and `a.b.c.d` are one address (the HTTP gate and the socket may differ). */
   block(ip: string, nowMs: number): void {
-    this.until.set(ip, nowMs + this.ms);
+    this.until.set(plainV4(ip), nowMs + this.ms);
   }
 
   blocked(ip: string, nowMs: number): boolean {
     for (const [k, t] of this.until) if (nowMs >= t) this.until.delete(k);
-    return this.until.has(ip);
+    return this.until.has(plainV4(ip));
   }
 
   clear(): void {
@@ -558,6 +559,55 @@ export class ReservationLimiter {
 }
 
 /** True for loopback addresses (the host laptop itself), including IPv4-mapped IPv6. */
+/** An IPv4-mapped IPv6 address as plain IPv4; anything else unchanged. */
+export function plainV4(ip: string): string {
+  return ip.startsWith('::ffff:') && ip.includes('.') ? ip.slice(7) : ip;
+}
+
+const IPV4_LITERAL = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+
+/** The host name of a `Host` header value (`name`, `name:port`, `[v6]` or `[v6]:port`), lower case. */
+function hostName(host: string): string {
+  const h = host.trim().toLowerCase();
+  if (h.startsWith('[')) {
+    const end = h.indexOf(']');
+    return end > 0 ? h.slice(0, end + 1) : '';
+  }
+  const colon = h.lastIndexOf(':');
+  return colon >= 0 ? h.slice(0, colon) : h;
+}
+
+/**
+ * Audit 3, A1 (DNS rebinding): a request's `Host` must name this machine directly, as
+ * `localhost` or an IP literal, never a DNS name a hostile page could point at it. Absent is
+ * allowed (non-browser tools; every browser sends it).
+ */
+export function hostAllowed(host: string | undefined): boolean {
+  if (host === undefined) return true;
+  const name = hostName(host);
+  if (name === 'localhost') return true;
+  if (IPV4_LITERAL.test(name)) return name.split('.').every((n) => Number(n) <= 255);
+  return /^\[[0-9a-f:.]+\]$/.test(name);
+}
+
+/**
+ * Audit 3, A1: a browser's `Origin` must be the page itself (`http://` + its `Host`): the game's
+ * own pages are served by the game server. With `devPort` (the Vite dev client, CROSSFIRE_DEBUG
+ * only), a page on that port of the same host is allowed too. No Origin (bots, scripts) passes.
+ */
+export function originAllowed(
+  origin: string | undefined,
+  host: string | undefined,
+  devPort?: number,
+): boolean {
+  if (origin === undefined) return true;
+  if (host === undefined) return false;
+  const o = origin.trim().toLowerCase();
+  const h = host.trim().toLowerCase();
+  if (o === `http://${h}`) return true;
+  return devPort !== undefined && o === `http://${hostName(h)}:${devPort}`;
+}
+
 export function isLoopbackAddress(ip: unknown): boolean {
   if (typeof ip !== 'string' || ip === '') return false;
   const v4 = ip.startsWith('::ffff:') ? ip.slice(7) : ip;

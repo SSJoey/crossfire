@@ -2018,3 +2018,69 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 - **A7 (low), `/api/lan`:** loopback callers only; Docker, VPN and virtual interfaces left out.
 - **A8 (low), emoji tag characters in names:** **accepted**, not fixed (no injection; text only; the duplicate check strips them).
 - **Accepted (from the report):** plain HTTP and WS on a shared-password Wi-Fi; the game-night checklist says to play only on networks whose members you trust.
+
+## 2026-11-13 — Audit 3 fixes, build notes
+
+- **A1, cross-origin pages and DNS rebinding (`server/src/http/guard.ts`, pure rules `hostAllowed` and `originAllowed` in `shared/rules/validation.ts`):**
+  - Every request and WebSocket upgrade passes the checks before Colyseus or Express sees it.
+  - **Host:** `localhost` or an IP literal only. A DNS name gets 421 on HTTP; on an upgrade the socket is closed. I used this instead of the audit's list of this laptop's own addresses, because it keeps working when the laptop's address changes at a friend's house, and a rebinding attack always needs a DNS name.
+  - **Origin:** absent (bots, scripts) or exactly `http://` + Host. Anything else gets 403, or a closed socket. Same-origin covers "host-only actions need a loopback origin": a foreign page can't reach 127.0.0.1 with a matching origin.
+  - **Dev:** with `CROSSFIRE_DEBUG=1` (`npm run dev`), the Vite client on the same host and port `TUNING.net.devClientPort` (5173) is allowed too (`createApp({ devOrigins })`).
+  - **CORS** (`lockCors` in `app.ts`): Colyseus' wildcard and its echo of any origin are gone. Only an origin the guard let through gets itself back (with credentials, which the SDK uses).
+  - `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every Express response.
+- **A3, reconnect replacing a live socket (`HoldRoom`):** the constructor wraps Colyseus' `checkReconnectionToken` (as with `_onMessage`). When the token belongs to a live client, its sessionId is marked `replaced` before Colyseus closes it with 4002, and `onDrop` treats that as a normal drop: the player waits and is resumed, logged as `dropped`. Whoever holds the token can take that player's seat (accepted, see the decisions).
+- **A4, seats:**
+  - The guard asks `HoldRoom.seatRefusal(roomId, ip)` (a map of open rooms by code) before a LAN `joinById` or `reconnect`. A kicked address gets 403 `kickedWait` before any reservation.
+  - `KickCooldown` treats `::ffff:a.b.c.d` and `a.b.c.d` as one address.
+  - Colyseus' `maxClients` is now `TUNING.lobby.roomClientLimit` (64). The real caps are checked in `onJoin`: 8 players as before, plus a new cap of 4 host pages (`JOIN_ERRORS.tooManyHosts`).
+  - **Deviation from the decision:** I didn't add the "1 pending reservation per address, 8 in total" caps. A total cap of 8 would let 4 addresses × 2 reservations refuse every friend's join (429), which is the same lockout A4 is about. And the existing limit of 2 joins per address per 5 s window already bounds each address to 2 pending. With limit 64, a lockout needs about 26 addresses on one device: the accepted "dozens of addresses" limit.
+- **A6, connections (guard):** at most `TUNING.net.maxConnectionsPerIp` (16) open TCP connections per LAN address (loopback exempt), `maxConnections` 512, `headersTimeout` 10 s, `requestTimeout` 15 s.
+- **A7, `/api/lan`:** answers loopback only (403 otherwise; also 403 under `lanClients` in tests). `lanAddresses` leaves out virtual interfaces: Docker and other bridges, VMs, VPN tunnels including Cloudflare WARP. On this laptop it now lists only `192.168.1.11`.
+- **A5, Docker:**
+  - `restart: 'no'`, `mem_limit: 1g`, `pids_limit: 256`, `cpus: 2`, and `json-file` logging at 10 MB × 3.
+  - Both `FROM` lines are pinned to `node:22.23.4-bookworm-slim@sha256:5ec23b7c…3d96d`, the index digest fetched from Docker Hub on 2026-11-13. A Node update now changes the tag and the digest together, on purpose.
+- **A2, the host's own setup:** `npm run lan-check` (`tools/lan-check.ts`) lists every TCP listener that isn't bound to loopback, other than the game port, and says whether ufw is on (from `/etc/ufw/ufw.conf`, no sudo). It exits 1 if anything else listens. On this laptop today it lists 3316, 5003, 7070 and 80, and ufw is off.
+- **A8:** accepted, not changed.
+- **Changed existing tests:**
+  - `tests/integration/static.test.ts`: the Docker bridge `docker0` is now left out of the expected list.
+  - `tests/regression/matchmake-lan.test.ts`: a new case, `/api/lan` from LAN gets 403.
+  - `tests/unit/tools/docker.test.ts`: limits, logging, restart and digest cases.
+
+### Tests (written first, all 20 new or changed cases seen failing)
+
+- New in `tests/regression/`: `cross-origin`, `reconnect-replay`, `kicked-reserve`, `connection-cap`, `lan-list`.
+- New in `tests/unit/tools/`: `lan-check`.
+
+### Checks
+
+- **Vitest:** 1133 tests pass. **Lint, Prettier, typecheck:** clean.
+- **Playwright:** 27 of 28 passed in the full run. `combos.spec.ts`' "Steam burst line" hit its 2-minute limit with a load average of about 9, and all 3 combo tests passed when run alone. That's the same load pattern as in 1g.2; nothing in this slice touches the client.
+- **The auditor's scripts against a production server** (port 2690, from 192.168.1.11 and 172.16.0.2):
+  - `o2.mjs`: the preflight gets 403 with no CORS headers, every brute-force try gets 403, and the evil host is refused.
+  - A rebound Host gets 421.
+  - `/api/lan` from the LAN gets 403.
+  - `recon.mjs`: a replayed token now resumes Alice (`connected=true`) instead of removing her.
+  - `p3.mjs`: a kicked address gets 403 on HTTP. Two addresses still mean two seats (accepted).
+  - The server was stopped afterwards.
+
+### For JCCJ (needs sudo)
+
+- Run `bash tools/docker-check.sh` again: the image changes (digest pin) and the container gets its new limits.
+- Then `sudo docker inspect crossfire-crossfire-1 --format '{{.HostConfig.Memory}} {{.HostConfig.PidsLimit}} {{.HostConfig.RestartPolicy.Name}}'` should print `1073741824 256 no`.
+
+## Game-night host checklist (away from home; audit 3)
+
+1. **At home, before leaving:** `npm ci && npm test`, then `bash tools/docker-check.sh` until every check passes.
+2. **At the friend's house, on the host laptop:**
+   - Stop everything else that listens on the network: `sudo systemctl stop apache2 anydesk`, and `docker compose down` in the projects that publish 3316 and 5003.
+   - Don't run `npm run dev`, Vite or `vite preview`, or anything with `CROSSFIRE_DEBUG` or `CROSSFIRE_LOAD_ROOM`.
+3. **Firewall:** `sudo ufw default deny incoming && sudo ufw allow from <subnet>/24 to any port 2567 proto tcp && sudo ufw enable`. Docker-published ports skip ufw, so those containers must be stopped.
+4. **Start:** `sudo docker compose up -d`, not `npm run server`, which lacks `NODE_ENV=production`. Then:
+   - Run `npm run lan-check`. It must say PASS for the port.
+   - Open `http://localhost:2567/host` and check that the QR code shows the Wi-Fi address. If not, set `LAN_HOST`.
+5. **Play only on a network where you trust the other laptops** (the game is plain HTTP). Never forward port 2567, and never play on public or venue Wi-Fi.
+6. **Afterwards:**
+   - `sudo docker compose down`;
+   - `sudo ufw disable` if you like;
+   - restart the services you stopped once you're home;
+   - copy out the match logs you want, then `rm logs/*.jsonl`.

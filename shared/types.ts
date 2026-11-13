@@ -162,6 +162,7 @@ export const JOIN_ERRORS = {
   notAllowed: 'Not allowed.',
   oneSeat: 'This laptop is already in the game.',
   kickedWait: 'You were removed by the host. Try again in a minute.',
+  tooManyHosts: 'The host page is open in too many tabs. Close one and try again.',
 } as const;
 
 /** WebSocket close codes the server uses (Colyseus reserves 4000–4010). */

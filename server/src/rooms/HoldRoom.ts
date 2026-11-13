@@ -77,9 +77,11 @@ interface AuthResult {
   ip?: string;
 }
 
-/** Colyseus' per-client frame handler, which we wrap (see the HoldRoom constructor). */
+/** Colyseus internals we wrap (see the HoldRoom constructor). */
 interface FrameHook {
   _onMessage(client: Client, buffer: Uint8Array): void;
+  checkReconnectionToken(token: string): string | undefined;
+  clients: { find(f: (c: Client) => boolean): Client | undefined };
 }
 
 /** Low bits of a frame's first byte: the protocol code (Colyseus PROTOCOL_CODE_MASK). */
@@ -128,7 +130,11 @@ export class HoldRoom extends Room<{ state: HoldState }> {
    */
   static botUrl: string | undefined;
 
-  override maxClients = TUNING.lobby.maxPlayers + TUNING.lobby.maxHostConnections;
+  /**
+   * Colyseus' limit, which counts unused seat reservations too: far above the real caps (players,
+   * host pages), which onJoin checks, so reservations can't lock the lobby (audit 3, A4).
+   */
+  override maxClients = TUNING.lobby.roomClientLimit;
   /**
    * Colyseus counts every frame here, PING and pre-join frames included, and cuts a client off
    * over the cap (close 4002). Our own token bucket below handles the range under it (audit 1, F3/F4).
@@ -153,6 +159,19 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   /** sessionId → socket address, for players. */
   private readonly seatIps = new Map<string, string>();
   private readonly kicks = new KickCooldown();
+  /** Open rooms by code, so the HTTP gate can ask a room before a seat is reserved (audit 3, A4). */
+  private static readonly live = new Map<string, HoldRoom>();
+
+  /**
+   * Asked by the HTTP gate before a LAN address reserves a seat (joinById, reconnect): a kicked
+   * address is refused here, before any reservation (audit 3, A4; it was only refused at the
+   * socket). Null: go on (an unknown room is left to Colyseus).
+   */
+  static seatRefusal(roomId: string, ip: string): { status: number; error: string } | null {
+    const room = HoldRoom.live.get(roomId);
+    if (!room || !room.isLanAddress(ip) || !room.kicks.blocked(ip, now())) return null;
+    return { status: 403, error: JOIN_ERRORS.kickedWait };
+  }
   /** How long a kicked LAN address waits (tests shorten it). */
   get kickCooldownMs(): number {
     return this.kicks.ms;
@@ -167,6 +186,11 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private readonly droppedAt = new Map<string, number>();
   /** sessionId → the pending reconnection, so a kick can end the wait. */
   private readonly waiting = new Map<string, { reject: () => void }>();
+  /**
+   * Players whose live socket Colyseus is closing because their own reconnection token was used
+   * (a reload before the server noticed the old socket died). onDrop lets them back (audit 3, A3).
+   */
+  private readonly replaced = new Set<string>();
   /** Players who turned aim assist off (the settings panel); kept until they leave. */
   private readonly assistOff = new Set<string>();
 
@@ -190,6 +214,15 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const original = hook._onMessage;
     hook._onMessage = (client, buffer) => {
       if (this.gateFrame(client, buffer)) original.call(this, client, buffer);
+    };
+    // Colyseus closes a live socket whose token is used again with 4002, the same code as a
+    // protocol cut-off, then expects onDrop to allow the reconnection. Mark it first, so onDrop
+    // can tell the two apart (audit 3, A3). tests/regression/reconnect-replay.test.ts.
+    const check = hook.checkReconnectionToken;
+    hook.checkReconnectionToken = (token) => {
+      const live = hook.clients.find((c) => c.reconnectionToken === token);
+      if (live) this.replaced.add(live.sessionId);
+      return check.call(this, token);
     };
   }
   private hostSeen = false;
@@ -267,6 +300,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.seed = newRunSeed();
     this.world = new World({ ...this.worldOptions(options), seed: this.seed });
     this.roomId = await this.generateRoomCode();
+    HoldRoom.live.set(this.roomId, this);
 
     this.onMessage(MSG.input, (client, payload: unknown) => {
       // Inputs while paused are ignored (valid, so not counted as rejected).
@@ -449,6 +483,9 @@ export class HoldRoom extends Room<{ state: HoldState }> {
 
   override onJoin(client: Client, _options: unknown, auth: AuthResult): void {
     if (auth.role === 'host') {
+      // Colyseus' own limit is far above the caps now (audit 3, A4), so host pages are capped here.
+      if (this.hosts.size >= TUNING.lobby.maxHostConnections)
+        throw new ServerError(409, JOIN_ERRORS.tooManyHosts);
       this.trackClient(client);
       this.hosts.add(client.sessionId);
       this.hostSeen = true;
@@ -487,13 +524,14 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   override onDrop(client: Client, code?: number): void {
     const id = client.sessionId;
     const p = this.state.players.get(id);
+    const replaced = this.replaced.delete(id);
     const wait =
       p !== undefined &&
       !p.bot &&
       !this.hosts.has(id) &&
       this.state.phase !== 'lobby' &&
       !this.leaveReasons.has(id) &&
-      code !== FORCED_CLOSE;
+      (code !== FORCED_CLOSE || replaced);
     if (!wait) return;
     const t = now();
     p.connected = false;
@@ -523,6 +561,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
 
   override onLeave(client: Client, code?: number): void {
     const id = client.sessionId;
+    this.replaced.delete(id);
     const timedOut = this.droppedAt.has(id);
     const reason =
       this.leaveReasons.get(id) ?? (timedOut ? 'timeout' : code === FORCED_CLOSE ? 'protocol' : 'left');
@@ -558,6 +597,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   }
 
   override async onDispose(): Promise<void> {
+    if (HoldRoom.live.get(this.roomId) === this) HoldRoom.live.delete(this.roomId);
     this.botTickets.clear();
     this.kicks.clear();
     for (const t of this.ackTimers.values()) t.clear();

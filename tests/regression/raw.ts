@@ -2,6 +2,7 @@
  * Raw-protocol helpers for the audit-1 regression tests: they speak to the server the way a
  * hostile LAN client would, with hand-made Colyseus frames and arbitrary HTTP headers.
  */
+import { type IncomingHttpHeaders, request as httpRequest } from 'node:http';
 import WebSocket from 'ws';
 
 export interface Reply {
@@ -132,4 +133,70 @@ export function flood(ws: WebSocket, frame: () => Buffer, perSec: number): () =>
 /** Resolves with the close code, or -1 if the socket is still open after `ms`. */
 export function closedWithin(c: RawClient, ms: number): Promise<number> {
   return Promise.race([c.closed, new Promise<number>((r) => setTimeout(() => r(-1), ms))]);
+}
+
+/**
+ * A plain HTTP request with full control over the headers (fetch can't set `Host`) and the
+ * source address (`localAddress`, e.g. 127.0.0.2 as a second "device" on Linux loopback).
+ */
+export function rawHttp(
+  port: number,
+  {
+    method = 'GET',
+    path = '/',
+    headers = {},
+    body,
+    localAddress,
+  }: {
+    method?: string;
+    path?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    localAddress?: string;
+  } = {},
+): Promise<{ status: number; headers: IncomingHttpHeaders; text: string }> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        host: '127.0.0.1',
+        port,
+        method,
+        path,
+        localAddress,
+        agent: false,
+        headers: {
+          ...(body !== undefined
+            ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }
+            : {}),
+          ...headers,
+        },
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c: string) => (text += c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text }));
+      },
+    );
+    req.on('error', reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+/** Opens a WebSocket upgrade with the given headers; resolves 'open' or 'refused'. */
+export function rawUpgrade(
+  port: number,
+  path: string,
+  headers: Record<string, string>,
+): Promise<'open' | 'refused'> {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers });
+    ws.on('open', () => {
+      ws.close();
+      resolve('open');
+    });
+    ws.on('error', () => resolve('refused'));
+    ws.on('unexpected-response', () => resolve('refused'));
+  });
 }
