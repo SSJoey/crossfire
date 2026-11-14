@@ -36,22 +36,10 @@ describe('the arena layout (1g.1)', () => {
     for (const t of l.torches) expect(r(t)).toBeCloseTo(TUNING.ring.radius + E.torches.offset, 6);
   });
 
-  it('7 columns at 9–11.5 m within their height range, a fallen drum by every third', () => {
-    const l = envLayout();
-    expect(l.columns).toHaveLength(E.columns.count);
-    for (const c of l.columns) {
-      expect(r(c)).toBeGreaterThanOrEqual(E.columns.rMin);
-      expect(r(c)).toBeLessThanOrEqual(E.columns.rMax);
-      expect(c.h).toBeGreaterThanOrEqual(E.columns.hMin);
-      expect(c.h).toBeLessThanOrEqual(E.columns.hMax);
-    }
-    expect(l.fallen).toHaveLength(Math.ceil(E.columns.count / E.columns.fallenEvery));
-  });
-
   it('nothing on the hold platform; rocks inside the ring are small', () => {
     const l = envLayout();
     const clear = TUNING.ring.holdRadius + 0.5;
-    for (const p of [...l.torches, ...l.columns, ...l.fallen, ...l.rocks, ...l.trees])
+    for (const p of [...l.torches, ...l.obstacles, ...l.rocks, ...l.trees])
       expect(r(p)).toBeGreaterThan(clear);
     const inner = l.rocks.filter((k) => r(k) < TUNING.ring.radius);
     expect(inner.length).toBeGreaterThan(0);
@@ -66,6 +54,58 @@ describe('the arena layout (1g.1)', () => {
       expect(r(t)).toBeGreaterThanOrEqual(E.trees.rMin);
       expect(r(t)).toBeLessThanOrEqual(E.trees.rMax);
     }
+  });
+});
+
+describe('map v2 on the client (stage 2b.2)', () => {
+  const solid = TUNING.arena.obstacles;
+
+  it('draws every solid obstacle from the shared list, one for one', () => {
+    const l = envLayout();
+    expect(l.obstacles).toHaveLength(solid.length);
+    l.obstacles.forEach((o, i) => {
+      const s = solid[i]!;
+      expect([o.x, o.z, o.r, o.kind]).toEqual([s.x, s.z, s.r, s.kind]);
+      const A = E.obstacleArt[o.kind];
+      expect(o.h).toBeGreaterThanOrEqual(A.hMin);
+      expect(o.h).toBeLessThanOrEqual(A.hMax);
+    });
+  });
+
+  it('the old decorative columns and fallen drums are gone', () => {
+    const l = envLayout() as unknown as Record<string, unknown>;
+    expect(l.columns).toBeUndefined();
+    expect(l.fallen).toBeUndefined();
+    expect((E as unknown as Record<string, unknown>).columns).toBeUndefined();
+  });
+
+  it('the pebbles stay small, sit at 6.5–18 m and never touch a solid obstacle', () => {
+    const l = envLayout();
+    const pebbles = l.rocks.slice(0, E.rocks.inner.count);
+    expect(E.rocks.inner.rMin).toBe(6.5);
+    expect(E.rocks.inner.rMax).toBe(18);
+    for (const k of pebbles) {
+      expect(k.s).toBeLessThanOrEqual(E.rocks.inner.sMax);
+      expect(r(k)).toBeGreaterThanOrEqual(E.rocks.inner.rMin);
+      expect(r(k)).toBeLessThanOrEqual(E.rocks.inner.rMax);
+      for (const o of solid)
+        expect(Math.hypot(k.x - o.x, k.z - o.z)).toBeGreaterThan(o.r + k.s + E.rocks.inner.clearance - 1e-9);
+    }
+  });
+
+  it('no torch, outer rock or tree overlaps a solid obstacle', () => {
+    const l = envLayout();
+    for (const p of [...l.torches, ...l.rocks, ...l.trees])
+      for (const o of solid) expect(Math.hypot(p.x - o.x, p.z - o.z)).toBeGreaterThan(o.r);
+  });
+
+  it('the same for every seed: the obstacles never move, only their looks', () => {
+    const a = envLayout(1).obstacles.map((o) => [o.x, o.z, o.r]);
+    expect(envLayout(2).obstacles.map((o) => [o.x, o.z, o.r])).toEqual(a);
+  });
+
+  it('the dirt disc scales with the ring (9 m at 14 m, about 13 m at 20 m)', () => {
+    expect(E.dirtRadius).toBeCloseTo((9 * TUNING.ring.radius) / 14, 0);
   });
 });
 
@@ -86,7 +126,7 @@ describe('building the arena (1g.1)', () => {
     env.dispose();
   });
 
-  it('the trees cast no shadow; columns and rocks do', () => {
+  it('the trees cast no shadow; the obstacles and rocks do', () => {
     const env = buildEnvironment(envLayout(), null);
     const byName = new Map<string, THREE.Mesh>();
     env.group.traverse((o) => {

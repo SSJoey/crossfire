@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Obstacle } from '@crossfire/shared/rules/obstacles';
 import { TUNING } from '@crossfire/shared/tuning';
 import { flagMaterial } from './flag';
 import type { Emitter } from './zoneFx';
 
 /**
  * The arena around the hold point (stage 1g.1, look-test layout, NOTES.md 2026-11-12): torches
- * at the ring edge, ruined columns, rocks, a pine forest and the flag. Decoration only: the server
- * doesn't know about it, so nothing blocks. Static props are merged per material and every flame
- * is one point of a single `THREE.Points`, so the whole arena costs a handful of draw calls.
+ * at the ring edge, rocks, a pine forest and the flag. Stage 2b.2: the solid columns and big rocks
+ * are drawn from the shared `TUNING.arena.obstacles` (the server blocks on the same list); the
+ * rest is decoration you walk over. Static props are merged per material and every flame is one
+ * point of a single `THREE.Points`, so the whole arena costs a handful of draw calls.
  */
 
 const E = TUNING.client.env;
@@ -30,13 +32,11 @@ export interface EnvPoint {
   x: number;
   z: number;
 }
-export interface EnvColumn extends EnvPoint {
+/** A solid obstacle from the shared list, with its looks (height, turn, the column's cap tilt). */
+export interface EnvObstacle extends Obstacle {
   h: number;
   rotY: number;
   cap: [number, number, number];
-}
-export interface EnvFallen extends EnvPoint {
-  rotZ: number;
 }
 export interface EnvRock extends EnvPoint {
   /** The size before the per-axis stretch. */
@@ -51,14 +51,25 @@ export interface EnvTree extends EnvPoint {
 }
 export interface EnvLayout {
   torches: EnvPoint[];
-  columns: EnvColumn[];
-  fallen: EnvFallen[];
+  obstacles: EnvObstacle[];
   rocks: EnvRock[];
   trees: EnvTree[];
 }
 
-/** Where every prop goes, from the seed alone (pure). */
-export function envLayout(seed: number = E.seed): EnvLayout {
+/** True if a prop of radius `s` at (x, z) is within `gap` of a solid obstacle. */
+function nearObstacle(x: number, z: number, s: number, gap: number, obstacles: readonly Obstacle[]): boolean {
+  for (const o of obstacles) if (Math.hypot(x - o.x, z - o.z) <= o.r + s + gap) return true;
+  return false;
+}
+
+/** A pebble re-rolls its spot this many times while it touches a solid obstacle. */
+const PEBBLE_TRIES = 20;
+
+/** Where every prop goes, from the seed and the shared obstacle list (pure). */
+export function envLayout(
+  seed: number = E.seed,
+  solid: readonly Obstacle[] = TUNING.arena.obstacles,
+): EnvLayout {
   const rng = seededRng(seed);
   const rand = (a: number, b: number) => a + rng() * (b - a);
   const ringR = TUNING.ring.radius;
@@ -70,34 +81,40 @@ export function envLayout(seed: number = E.seed): EnvLayout {
     torches.push({ x: Math.cos(a) * (ringR + T.offset), z: Math.sin(a) * (ringR + T.offset) });
   }
 
-  const columns: EnvColumn[] = [];
-  const fallen: EnvFallen[] = [];
-  const C = E.columns;
-  for (let i = 0; i < C.count; i++) {
-    const a = (i / C.count) * TAU + rand(-0.2, 0.2);
-    const r = rand(C.rMin, C.rMax);
-    columns.push({
-      x: Math.cos(a) * r,
-      z: Math.sin(a) * r,
-      h: rand(C.hMin, C.hMax),
+  // The solid obstacles keep their shared spot and size; only their looks come from the seed.
+  const obstacles: EnvObstacle[] = solid.map((o) => {
+    const A = E.obstacleArt[o.kind];
+    return {
+      x: o.x,
+      z: o.z,
+      r: o.r,
+      kind: o.kind,
+      h: rand(A.hMin, A.hMax),
       rotY: rand(0, 3),
-      cap: [rand(-0.15, 0.15), rand(0, 3), rand(-0.15, 0.15)],
-    });
-    if (i % C.fallenEvery === 0)
-      fallen.push({ x: Math.cos(a + 0.3) * (r + 1), z: Math.sin(a + 0.3) * (r + 1), rotZ: rand(0, 3) });
-  }
+      cap: [rand(-0.1, 0.1), rand(0, 3), rand(-0.1, 0.1)],
+    };
+  });
 
   const rocks: EnvRock[] = [];
   const R = E.rocks;
   const total = R.inner.count + R.outer.count;
   for (let i = 0; i < total; i++) {
-    const k = i < R.inner.count ? R.inner : R.outer;
-    const a = rng() * TAU;
-    const r = rand(k.rMin, k.rMax);
+    const pebble = i < R.inner.count;
+    const k = pebble ? R.inner : R.outer;
     const s = rand(k.sMin, k.sMax);
+    let x = 0;
+    let z = 0;
+    // A pebble never sits against a solid obstacle (stage 2b.2); the outer rocks are beyond them.
+    for (let tries = 0; tries < PEBBLE_TRIES; tries++) {
+      const a = rng() * TAU;
+      const r = rand(k.rMin, k.rMax);
+      x = Math.cos(a) * r;
+      z = Math.sin(a) * r;
+      if (!pebble || !nearObstacle(x, z, s, R.inner.clearance, solid)) break;
+    }
     rocks.push({
-      x: Math.cos(a) * r,
-      z: Math.sin(a) * r,
+      x,
+      z,
       s,
       scale: [s * rand(0.8, 1.4), s * rand(0.5, 0.9), s * rand(0.8, 1.3)],
       rot: [rand(0, 3), rand(0, 3), rand(0, 3)],
@@ -112,7 +129,7 @@ export function envLayout(seed: number = E.seed): EnvLayout {
     const r = rand(Tr.rMin, Tr.rMax);
     trees.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, s: rand(Tr.sMin, Tr.sMax), rotY: rand(0, 3) });
   }
-  return { torches, columns, fallen, rocks, trees };
+  return { torches, obstacles, rocks, trees };
 }
 
 /** A torch flame's size factor (look test): two fast sines, within [0.64, 1.06]. */
@@ -192,7 +209,7 @@ export class Environment {
   readonly group = new THREE.Group();
   /** Meshes that cast shadows on Medium and High (the stage turns them off on Low). */
   readonly shadowCasters: THREE.Mesh[] = [];
-  /** Props placed (columns, caps, drums, rocks, torches, trees, the flag and pole). */
+  /** Props placed (obstacles, caps, rocks, torches, trees, the flag and pole). */
   readonly propCount: number;
   readonly flameCount: number;
   private readonly flames: THREE.Points;
@@ -248,13 +265,33 @@ export class Environment {
       props++;
     };
 
-    for (const c of layout.columns) {
-      put(parts.stone, new THREE.CylinderGeometry(0.42, 0.5, c.h, 8), c.x, c.h / 2, c.z, 0, c.rotY);
-      put(parts.stone, new THREE.BoxGeometry(1.15, 0.25, 1.15), c.x, c.h + 0.12, c.z, ...c.cap);
-    }
-    const drum = new THREE.CylinderGeometry(0.42, 0.42, 2.2, 8);
-    for (const f of layout.fallen) put(parts.stone, drum, f.x, 0.38, f.z, Math.PI / 2, 0, f.rotZ);
+    // The solid obstacles (stage 2b.2), today's column and rock shapes sized to the collision
+    // radius. Columns: a 0.5 m base radius at scale 1. Rocks turn about Y only, so the footprint
+    // stays round, and sink a quarter of their height into the ground.
     const rock = new THREE.DodecahedronGeometry(1, 0);
+    for (const o of layout.obstacles) {
+      const foot = o.r * E.obstacleArt[o.kind].foot;
+      if (o.kind === 'column') {
+        const k = foot / 0.5;
+        put(
+          parts.stone,
+          new THREE.CylinderGeometry(0.42, 0.5, o.h, 8),
+          o.x,
+          o.h / 2,
+          o.z,
+          0,
+          o.rotY,
+          0,
+          k,
+          1,
+          k,
+        );
+        put(parts.stone, new THREE.BoxGeometry(1.15, 0.25, 1.15), o.x, o.h + 0.12, o.z, ...o.cap, k, 1, k);
+      } else {
+        const sy = o.h * 0.8;
+        put(parts.dark, rock, o.x, o.h - sy, o.z, 0, o.rotY, 0, foot, sy, foot);
+      }
+    }
     for (const k of layout.rocks)
       put(k.dark ? parts.dark : parts.stone, rock, k.x, k.s * 0.3, k.z, ...k.rot, ...k.scale);
 
@@ -309,7 +346,7 @@ export class Environment {
     merged('env-trunk', parts.trunk, wood, false);
     merged('env-pine-a', parts.pineA, pineA, false);
     merged('env-pine-b', parts.pineB, pineB, false);
-    for (const g of [drum, rock, post, bowl]) g.dispose();
+    for (const g of [rock, post, bowl]) g.dispose();
 
     // The flag: waves in its vertex shader (flag.ts).
     const F = E.flag;

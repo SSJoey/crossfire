@@ -149,7 +149,8 @@ export class Predictor {
       this.dashLeft = Math.max(0, this.dashLeft - this.o.dt);
       if (this.dashLeft <= 1e-9) this.dashLeft = 0;
     } else this.mode[i] = MODE_MOVE;
-    this.stepOne(this, i);
+    // An obstacle ends the dash, as on the server (stage 2b.2); the next input walks.
+    if (this.stepOne(this, i, false)) this.dashLeft = 0;
   }
 
   setFacingFromAim(aimX: number, aimZ: number): void {
@@ -171,9 +172,12 @@ export class Predictor {
     p.x = serverX;
     p.z = serverZ;
     let cd = serverECd ?? this.eCd;
+    // Once a replayed dash hits an obstacle, the rest of that dash walks (stage 2b.2).
+    let cut = false;
     for (let k = 0; k < this.count; k++) {
       const i = (this.head + k) % this.o.cap;
-      this.stepOne(p, i);
+      if (this.mode[i] !== MODE_DASH) cut = false;
+      if (this.stepOne(p, i, cut)) cut = true;
       cd = this.castE[i] ? heroKit(this.hero).utility.cooldownSec : Math.max(0, cd - this.o.dt);
     }
     if (serverECd !== undefined) this.eCd = cd;
@@ -224,18 +228,22 @@ export class Predictor {
     out.z += this.offsetZ;
   }
 
-  /** Moves `p` by pending input `i`, as the server would. */
-  private stepOne(p: Pos, i: number): void {
+  /**
+   * Moves `p` by pending input `i`, as the server would; a dash input walks instead when
+   * `dashCut` (its dash already ended at an obstacle). Returns true when a dash hit an obstacle.
+   */
+  private stepOne(p: Pos, i: number, dashCut: boolean): boolean {
     const m = this.mode[i];
     if (m === MODE_BLINK) {
       blinkTarget(p.x, p.z, this.ax[i]!, this.az[i]!, heroKit('ember').utility.range, p, this.o.ring);
       stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring);
-    } else if (m === MODE_DASH) {
+    } else if (m === MODE_DASH && !dashCut) {
       const u = heroKit('gale').utility;
-      dashStep(p, this.dx[i]!, this.dz[i]!, u.distance / u.durationSec, this.o.dt, this.o.ring);
+      return dashStep(p, this.dx[i]!, this.dz[i]!, u.distance / u.durationSec, this.o.dt, this.o.ring);
     } else {
       stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring);
     }
+    return false;
   }
 
   /** Unit aim direction from (x, z), or the facing when aiming at the hero (server rule). */

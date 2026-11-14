@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
-import { blinkTarget } from '@crossfire/shared/rules/abilities';
+import { blinkTarget, dashStep } from '@crossfire/shared/rules/abilities';
 import { stepHero } from '@crossfire/shared/rules/movement';
 import { TUNING } from '@crossfire/shared/tuning';
 import { Predictor } from '../../../client/src/net/prediction';
@@ -302,5 +302,64 @@ describe('client prediction against obstacles (stage 2b.1)', () => {
     expect(p.z).toBeCloseTo(h.z, 6);
     expect(Math.hypot(h.x - c.x, h.z - c.z)).toBeGreaterThanOrEqual(c.r + h.radius - 1e-9);
     expect(Math.hypot(h.x - sx, h.z - sz)).toBeLessThan(4);
+  });
+});
+
+describe('client prediction: a Gust dash that hits an obstacle (stage 2b.2)', () => {
+  // The same real column, the dash starting 4 m out on the hold side and aimed at its centre.
+  const c = TUNING.arena.obstacles.find((o) => o.kind === 'column')!;
+  const d = Math.hypot(c.x, c.z);
+  const ux = c.x / d;
+  const uz = c.z / d;
+  const sx = c.x - ux * 4;
+  const sz = c.z - uz * 4;
+  // Walking sideways once the dash has ended.
+  const mx = -uz;
+  const mz = ux;
+  const contact = c.r + TUNING.heroes.gale.radius;
+  const H = TUNING.heroes;
+
+  function pair(): { p: Predictor; s: Sim } {
+    const s = new Sim([['a', 'gale']]);
+    const h = s.hero('a');
+    h.x = sx;
+    h.z = sz;
+    const p = new Predictor();
+    p.setHero('gale');
+    p.reset(sx, sz);
+    return { p, s };
+  }
+
+  it('ends at the column like the server, then walks with the move input', () => {
+    const { p, s } = pair();
+    let stoppedAt = 0;
+    for (let i = 1; i <= 8; i++) {
+      const cast = i === 1 ? ('e' as const) : ('none' as const);
+      p.applyInput(i, mx, mz, cast, c.x, c.z);
+      s.tick({ a: { moveX: mx, moveZ: mz, cast, aimX: c.x, aimZ: c.z } });
+      const h = s.hero('a');
+      expect(p.x, `tick ${i}`).toBeCloseTo(h.x, 6);
+      expect(p.z, `tick ${i}`).toBeCloseTo(h.z, 6);
+      if (!stoppedAt && !p.dashing) stoppedAt = i;
+    }
+    // 2.9 m to contact at 1.4 m a tick: the dash stops on its 3rd tick, not its 5th.
+    expect(stoppedAt).toBe(3);
+    expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeGreaterThanOrEqual(contact - 1e-9);
+  });
+
+  it('a replay that hits the column earlier than predicted walks the rest, as the server does', () => {
+    const { p } = pair();
+    for (let i = 1; i <= 6; i++) p.applyInput(i, mx, mz, i === 1 ? 'e' : 'none', c.x, c.z);
+    // The server applied the first dash tick, but stands 1 m nearer the column than predicted.
+    const step = (H.gale.utility.distance / H.gale.utility.durationSec) * DT;
+    const ax = sx + ux * (step + 1);
+    const az = sz + uz * (step + 1);
+    p.reconcile(ax, az, 1, H.gale.utility.cooldownSec - DT);
+    const want = { x: ax, z: az };
+    // Tick 2 reaches the column and ends the dash; ticks 3–6 walk.
+    expect(dashStep(want, ux, uz, step / DT, DT)).toBe(true);
+    for (let i = 3; i <= 6; i++) stepHero(want, mx, mz, H.gale.speed, DT);
+    expect(p.x).toBeCloseTo(want.x, 6);
+    expect(p.z).toBeCloseTo(want.z, 6);
   });
 });

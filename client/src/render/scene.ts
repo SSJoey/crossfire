@@ -90,7 +90,7 @@ export class Stage {
     this.scene.add(ground);
 
     const dirt = new THREE.Mesh(
-      new THREE.CircleGeometry(9, 48),
+      new THREE.CircleGeometry(TUNING.client.env.dirtRadius, 64),
       new THREE.MeshStandardMaterial({
         map: dirtTexture(),
         transparent: true,

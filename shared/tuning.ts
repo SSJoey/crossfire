@@ -668,21 +668,33 @@ export const TUNING = {
     flare: { beamHeight: 7, beamWidth: 0.5, ringRadius: 1.4, pulseHz: 2, tagHeight: 3 },
     /**
      * Stage 1g.1: the arena around the hold point (look-test layout, NOTES.md 2026-11-12).
-     * Decoration only: the server doesn't know about it, nothing blocks. A fixed seed, so every
-     * laptop shows the same arena. Radii in m from the centre.
+     * Decoration, except the solid obstacles, which are drawn from `arena.obstacles` (stage 2b.2).
+     * A fixed seed, so every laptop shows the same arena. Radii in m from the centre.
      */
     env: {
       seed: 20261112,
       /** Torches just outside the ring edge; the flame flickers around `flameScale`. */
       torches: { count: 12, offset: 0.35, angle: 0.13, flameY: 1.85, flameScale: 0.9 },
-      /** Ruined columns (height range) with a cap; every `fallenEvery`-th has a fallen drum. */
-      columns: { count: 7, rMin: 9, rMax: 11.5, hMin: 1, hMax: 3.2, fallenEvery: 3 },
-      /** Small rocks inside the ring, bigger ones outside it. `s`: size range. */
+      /**
+       * Stage 2b.2: how the solid obstacles look (the 1g.1 decorative columns and drums are gone).
+       * Height range (m); `foot`: the drawn footprint over the collision radius, so a hero
+       * stops at the stone, not in the air or inside it.
+       */
+      obstacleArt: {
+        column: { hMin: 2.2, hMax: 3.2, foot: 1 },
+        rock: { hMin: 1.4, hMax: 1.9, foot: 1.05 },
+      },
+      /**
+       * Small rocks (pebbles you walk over) inside the ring, bigger ones outside it. `s`: size
+       * range. Stage 2b.2: the pebbles spread to 18 m and keep `clearance` (m) from every solid
+       * obstacle; outer rMin 16 → 22 came with the 20 m ring (2b.1).
+       */
       rocks: {
-        inner: { count: 8, rMin: 6.5, rMax: 12.5, sMin: 0.25, sMax: 0.55 },
-        /** rMin 16 → 22 with the 20 m ring (stage 2b.1); the rest of the art moves in 2b.2. */
+        inner: { count: 8, rMin: 6.5, rMax: 18, sMin: 0.25, sMax: 0.55, clearance: 0.3 },
         outer: { count: 38, rMin: 22, rMax: 55, sMin: 0.4, sMax: 1.8 },
       },
+      /** Stage 2b.2: the dirt disc around the hold point (m), 9 → 13 with the 20 m ring. */
+      dirtRadius: 13,
       trees: { count: 70, rMin: 34, rMax: 66, sMin: 1.2, sMax: 2.4 },
       /** The flag on its pole (m), and its wave: amplitude (m), rate (rad/s), ripples per m. */
       flag: { width: 1.6, height: 1, amp: 0.14, rate: 5, ripple: 3.2 },

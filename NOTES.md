@@ -2662,3 +2662,57 @@ A planning session, no game code. The 2b spec ("Phase 2 plan", 2026-11-13) was c
 - **Load test** (2 minutes, 8 bots, 120 enemies): PASSED. Tick 1.45 + patch 0.9 = **2.4 ms** (2a: 2.5 ms); **41.9 kB/s** per client.
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2b.2."
+
+## 2026-11-15 — Slice 2b.2 build notes (client; answers from JCCJ)
+
+### JCCJ's answers (2026-11-14, planning this slice), deviations from the 2b plan
+
+- **No e2e case for "a bolt at a column doesn't reach a skeleton behind it".** Nothing can place a skeleton in the browser (waves spawn at random), and the client only interpolates the bolts the server sends. `unit/server/map2b` covers the blocking, and the 2b hand check covers it in play. No debug spawn message was added.
+- **The e2e walk checks "slides around the column, never through it"**, not "stops at it". The hold platform is solid, so the only clean straight walk from the solo start spot (2.55, 2.55) is S toward the column at (2.72, 10.14), 0.17 m off its centre, and the hero slides past.
+
+### Decisions made while building
+
+- **Obstacles drawn from the shared list.** `envLayout` takes `TUNING.arena.obstacles` (a default parameter, like the shared rules), and only their looks come from the seed: height, turn and cap tilt. New `client.env.obstacleArt`:
+  - columns 2.2–3.2 m tall, today's 8-sided cylinder and cap scaled so the base radius equals r;
+  - rocks 1.4–1.9 m tall, today's dodecahedron turned about Y only (the footprint stays round), 1.05 × r across, a fifth of the height sunk into the ground, in the dark stone;
+  - no new draw calls (the stone and dark buckets).
+- **Removed:** the 7 decorative columns, their caps, the 3 fallen drums and `client.env.columns`. Since the seeded generator no longer draws for them, every other decorative rock and tree moved (art only).
+- **Pebbles:** the band is 6.5–**18** m, with sizes kept (default 1 of the 2b plan). A pebble re-rolls its spot (seeded, at most 20 tries) while it is within r + size + 0.3 m (`rocks.inner.clearance`) of an obstacle.
+- **Dirt disc:** 9 → **13 m** (`client.env.dirtRadius`, default 2), with 64 segments.
+- **Prediction:** a Gust dash that hits an obstacle ends there, as `World.stepDash` does; the next input walks. In a reconcile replay, once a dash input hits an obstacle, the rest of that dash's inputs walk with their stored move. Known edge, left to the reconcile: if the prediction stops a dash that the server doesn't, the walk is corrected by the next snapshot.
+- **The reticle's line of sight** needed no change: it came with 2b.1 (`assistTarget`'s default obstacles).
+- **e2e banner margin:** the debug view gives the server's position, while the banner follows the predicted one (a tick or two ahead). So the test checks no banner below 19 m and a banner past 21 m.
+- **CLAUDE.md:** the Status line, and the physics line now names the solid obstacles.
+
+### Tests (written first)
+
+- **`unit/client/env`:**
+  - the obstacles match the shared list one for one, with heights in range;
+  - no columns or drums are left;
+  - the pebbles are at 6.5–18 m, small, and clear of every obstacle;
+  - no torch, rock or tree overlaps an obstacle;
+  - the obstacles are the same for every seed;
+  - the dirt disc scales with the ring;
+  - the platform case now includes the obstacles.
+  - Seen failing: 6 cases (the overlap case passed already).
+- **`unit/client/prediction`:**
+  - a dash at a column matches the server every tick, stops on its 3rd tick and then walks;
+  - a replay that hits the column a tick earlier than predicted walks the rest.
+  - Seen failing: both (the predicted dash ran on).
+- **`e2e/map2b.spec.ts`** (new): sliding around the column, and the banner at 20 m. Both **passed before any client change**, because they guard the browser end of what 2b.1 built (the server's positions and the 20 m ring).
+- `e2e/art` counts: no change needed (props still > 100, 13 flames).
+
+### Checks (2026-11-15)
+
+- `npm test` 1214/1214, typecheck and lint clean, Playwright 35/35.
+- **Sim:** unchanged from 2b.1 (client-only slice):
+  - 1 bot: median wave 7, 0/5 wins;
+  - 4 bots: 4/5 wins, median win 10.7 min, ~95 combos per winning run;
+  - 8 bots: 5/5 wins, median win 12.0 min, ~190 combos per run.
+- **Load test** (2 minutes, 8 bots, 120 enemies): PASSED. Tick 1.6 + patch 0.9 = **2.5 ms** (2b.1: 2.4 ms, the same server code); **42 kB/s** per client.
+- **Still open for 2b (JCCJ):**
+  - the Docker check;
+  - the hand check: sliding around columns, Flame step and Gust dash stopping cleanly, cover against skeleton mages, finding combos on the bigger field, fps on Low;
+  - also: do the obstacles' drawn size match where heroes stop, and is the 13 m dirt disc right?
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are planning stage 2c." (after the 2b hand check)

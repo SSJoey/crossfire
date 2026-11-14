@@ -29,7 +29,7 @@ If this file and the brief disagree, stop and ask. A later dated decision by JCC
 - Clients predict their OWN hero's movement and facing, then reconcile with the server. Everything else interpolates between snapshots.
 - Game rules (damage, scaling, combos, revive, cooldowns, validation) are pure functions in `shared/rules/`, unit-tested without a browser.
 - Every tunable number lives in `shared/tuning.ts`. They are starting values for playtesting.
-- Simple custom physics on the XZ plane: heroes and enemies are circles, projectiles are points. No physics engine.
+- Simple custom physics on the XZ plane: heroes and enemies are circles, projectiles are points, and the map's solid columns and rocks are circles too (`TUNING.arena.obstacles`, shared by the server and the client). No physics engine.
 - Reuse objects: enemies, projectiles and effects come from pools. No per-frame allocation in hot loops.
 - Each match writes one JSON Lines event log to `logs/` on the host (names only, no other personal data).
 - `server/src/http/guard.ts` is the LAN boundary, in front of Colyseus and Express: forged IP headers stripped, matchmaking gate, Host/Origin checks (no CORS echo), per-address connection and join limits (audits 1 and 3). New routes or messages go through it and get a regression test in `tests/regression/`.
@@ -60,7 +60,8 @@ Aim assist is on by default: basic attacks snap to the nearest enemy in a cone a
 ## Status
 Phase 1 (stages 1a–1g) is built and security audit 3 has passed (2026-11-13).
 Phase 2 (stages 2a–2g) is scoped, planned and frozen with JCCJ (NOTES.md 2026-11-13).
-Stage 2a (polish bundle: 2 s wave breaks, flare in any state, Esc menu with Leave game, team panel health % and crates, controls toggle, host page hero picks) is done (2026-11-14). Its Docker check passed. Hand checks still open: the flare and its toast, the team panel with 4+ players, the controls toggle, and the host hero column. Next: plan stage 2b (map v2).
+Stage 2a (polish bundle: 2 s wave breaks, flare in any state, Esc menu with Leave game, team panel health % and crates, controls toggle, host page hero picks) is done (2026-11-14). Its Docker check passed. Hand checks still open: the flare and its toast, the team panel with 4+ players, the controls toggle, and the host hero column.
+Stage 2b (map v2: 20 m ring, spawns 27–32 m, 6 solid columns and 4 rocks that block movement, hero bolts, gun shots and enemy bolts) is built (2b.1 2026-11-14, 2b.2 2026-11-15). Open: its Docker check and JCCJ's hand check (sliding around columns, Flame step and Gust dash stopping, cover against skeleton mages, combos on the bigger field, fps on Low). Next: plan stage 2c (four new heroes).
 Read the latest NOTES.md entries for open hand checks and decisions before planning anything.
 
 ## Phase 2 at a glance (planned, not built)
