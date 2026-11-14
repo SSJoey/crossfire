@@ -39,6 +39,7 @@ import { playerColor } from './hud/colors';
 import {
   canSendFlare,
   flareCooldownLeft,
+  flareRefusedByCooldown,
   nextSpectate,
   spectateLine,
   spectating,
@@ -46,6 +47,7 @@ import {
 } from './hud/spectate';
 import { TeamPanel } from './hud/teamPanel';
 import { el, setText, show } from './dom';
+import { EscMenu } from './hud/escMenu';
 import { Hud, type HudView } from './hud/hud';
 import { clampToMap, rayToGround } from './input/aim';
 import { debugEnabled } from './input/cast';
@@ -189,6 +191,13 @@ export class Game {
   private soundUntil = 0;
   /** M pressed in game (stage 1g.2): the join screen flips the saved setting and calls `showMute`. */
   onMute: (() => void) | null = null;
+  /** Stage 2a.2: "Leave game" was confirmed in the Esc menu (the app leaves the room). */
+  onLeaveGame: (() => void) | null = null;
+  private readonly menu = new EscMenu();
+  /** The settings panel or the Esc menu is open: the game ignores its keys. */
+  private settingsOpen = false;
+  /** Stage 2a.2: the controls list was hidden or shown in the HUD (the app saves it). */
+  onHelpToggle: ((open: boolean) => void) | null = null;
   /** Stage 1g.2: what the last patch saw, to hear changes (wave, boss, shells, flares). */
   private soundWave = '';
   private soundBoss = false;
@@ -197,9 +206,10 @@ export class Game {
   private readonly spectatePool: SpectateCandidate[] = [];
   /** The hero my camera follows while I am dead, or null. */
   private spectateId: string | null = null;
-  /** The wave of my last flare (cosmetic; the server keeps its own). */
   /** When I last sent a flare (performance.now ms; -Infinity: not this run). */
   private lastFlareAt = -Infinity;
+  /** Stage 2a.2: show "Flare in N s" until this time (ms). */
+  private flareHintUntil = 0;
   /** The connection is down and the SDK is retrying (stage 1f.2), until this time (ms). */
   private droppedUntil = 0;
   private dropped = false;
@@ -276,6 +286,7 @@ export class Game {
     pausedBy: '',
     myName: '',
     pauseHintSec: 0,
+    flareHintSec: 0,
     cue: null,
     popTitle: '',
     popLine: '',
@@ -325,7 +336,7 @@ export class Game {
     private readonly sfx: Sfx,
   ) {
     this.canvas = el('canvas', { id: 'game-canvas', attrs: { tabindex: '0', 'aria-label': 'Game view' } });
-    this.root = el('div', { className: 'game' }, this.canvas, this.hud.root);
+    this.root = el('div', { className: 'game' }, this.canvas, this.hud.root, this.menu.dialog);
     if (this.fps) this.root.append(this.fps.root);
     this.stage = new Stage(this.canvas);
     const zoneTex = zoneTexture();
@@ -336,8 +347,16 @@ export class Game {
     this.controls = new Controls(this.canvas, this.debug);
     // The server also needs CROSSFIRE_DEBUG=1; otherwise it ignores this.
     this.controls.onDebugHero = (hero) => this.room.send(MSG.debugHero, { hero });
-    this.controls.onPause = () => this.requestPause();
+    // Stage 2a.2: Esc opens the menu; its "Pause for everyone" is the old Esc pause.
+    this.controls.onPause = () => this.openMenu();
+    this.menu.onPause = () => this.requestPause();
+    this.menu.onLeave = () => this.onLeaveGame?.();
+    this.menu.onOpen = (open) => {
+      this.controls.enabled = !open && !this.settingsOpen;
+      if (!open) this.canvas.focus();
+    };
     this.controls.onMute = () => this.onMute?.();
+    this.hud.onHelpToggle = (open) => this.onHelpToggle?.(open);
     this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
     this.root.insertBefore(this.powerUps.tags, this.hud.root);
@@ -485,13 +504,26 @@ export class Game {
     this.sfx.setVolume(s.volume, s.muted);
     this.stage.shakeOn = s.shake;
     if (!s.shake) this.stage.clearShake();
+    this.hud.setHelpOpen(s.helpOpen);
   }
 
   private tierSet = false;
 
   /** The settings panel is open: the game ignores its keys. */
   setInputEnabled(on: boolean): void {
-    this.controls.enabled = on;
+    this.settingsOpen = !on;
+    this.controls.enabled = on && !this.menu.isOpen;
+  }
+
+  /** Esc during a run (stage 2a.2). */
+  private openMenu(): void {
+    if (this.phase !== 'running') return;
+    this.controls.releaseAll();
+    this.menu.open(this.paused, this.pauseCooldownSec());
+  }
+
+  private pauseCooldownSec(): number {
+    return pauseCooldownLeft(performance.now(), this.pauseBlockedUntil);
   }
 
   /** The connection dropped (the SDK retries) or came back (stage 1f.2). */
@@ -538,6 +570,7 @@ export class Game {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.menu.close();
     this.controls.releaseAll();
   }
 
@@ -567,6 +600,7 @@ export class Game {
     this.tags.hideAll();
     this.spectateId = null;
     this.lastFlareAt = -Infinity;
+    this.flareHintUntil = 0;
     show(this.spectateEl, false);
     for (const [id, h] of this.heroes) {
       this.stage.scene.remove(h.unit.holder);
@@ -972,15 +1006,20 @@ export class Game {
     this.updateSpectate(this.room.state, this.room.sessionId, 1);
   }
 
-  /** A right click while dead: a flare where the mouse points (the server checks it again). */
+  /** A right click, in any state (2a.2): a flare where the mouse points (the server checks it). */
   private sendFlare(): void {
-    const ok = canSendFlare({
+    const now = performance.now();
+    const gate = {
       status: this.myStatus,
       phase: this.phase,
       paused: this.paused,
-      cooldownLeft: flareCooldownLeft(performance.now(), this.lastFlareAt, TUNING.flare.cooldownSec),
-    });
-    if (!ok || this.dropped) return;
+      cooldownLeft: flareCooldownLeft(now, this.lastFlareAt, TUNING.flare.cooldownSec),
+    };
+    if (this.dropped) return;
+    if (!canSendFlare(gate)) {
+      if (flareRefusedByCooldown(gate)) this.flareHintUntil = now + TUNING.pause.hintSec * 1000;
+      return;
+    }
     this.updateAim();
     this.room.send(MSG.flare, { x: this.aim.x, z: this.aim.z });
     this.lastFlareAt = performance.now();
@@ -1143,6 +1182,10 @@ export class Game {
     // Paused: the camera and the page keep working, but every animation and effect is frozen.
     const paused = this.paused;
     const dt = paused ? 0 : frameDt;
+    if (this.menu.isOpen) {
+      if (this.phase !== 'running') this.menu.close();
+      else this.menu.refresh(paused, this.pauseCooldownSec());
+    }
     this.hitFx.beginFrame(this.fxScale, paused);
     this.sfx.setPaused(paused);
     this.sfx.setListener(this.stage.focusX, this.stage.focusZ);
@@ -1356,6 +1399,8 @@ export class Game {
     v.pausedBy = this.pausedBy;
     v.myName = this.myName;
     v.pauseHintSec = now < this.pauseHintUntil ? pauseCooldownLeft(now, this.pauseBlockedUntil) : 0;
+    v.flareHintSec =
+      now < this.flareHintUntil ? flareCooldownLeft(now, this.lastFlareAt, TUNING.flare.cooldownSec) : 0;
     this.hud.update(v);
     this.stage.render(dt);
     const dbg = debugView();

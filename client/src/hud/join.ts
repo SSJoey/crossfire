@@ -3,6 +3,7 @@ import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, SERVER_MSG, type RunEndedMessage } from '@crossfire/shared/types';
 import { cssColor, playerColor } from './colors';
 import { endRows, endScreenText, teamLine } from './end';
+import { LEFT_STATUS } from './menu';
 import { SettingsPanel } from './settings';
 import { debugView } from '../debug';
 import { el, formatTime, setText, show } from '../dom';
@@ -75,7 +76,13 @@ export class JoinApp {
     attrs: { type: 'submit' },
   });
   private readonly joinError = el('div', { id: 'join-error', className: 'err', attrs: { role: 'alert' } });
-  private readonly joinStatus = el('div', { className: 'muted', attrs: { 'aria-live': 'polite' } });
+  private readonly joinStatus = el('div', {
+    id: 'join-status',
+    className: 'muted',
+    attrs: { 'aria-live': 'polite' },
+  });
+  /** Stage 2a.2: I chose "Leave game", so the join form says so. */
+  private quitting = false;
   private readonly joinScreen: HTMLElement;
 
   // Lobby
@@ -362,8 +369,14 @@ export class JoinApp {
         dot.style.background = cssColor(r.color);
         return el(
           'tr',
-          {},
-          el('td', { className: 'nm' }, dot, r.name),
+          { className: r.left ? 'left' : '' },
+          el(
+            'td',
+            { className: 'nm' },
+            dot,
+            r.name,
+            r.left ? el('span', { className: 'muted', text: ' (left)' }) : null,
+          ),
           el('td', { text: r.hero }),
           el('td', { text: String(r.kills) }),
           el('td', { text: String(r.combos) }),
@@ -450,10 +463,19 @@ export class JoinApp {
       this.game = new Game(models, this.room, this.settings, this.sfx);
       this.game.setInputEnabled(!this.panel.isOpen);
       this.game.onMute = () => this.game?.showMute(this.panel.toggleMute());
+      this.game.onHelpToggle = (open) => this.panel.setHelpOpen(open);
+      this.game.onLeaveGame = () => this.leaveGame();
       this.app.prepend(this.game.root);
     }
     this.game.root.hidden = false;
     this.game.start();
+  }
+
+  /** "Leave game" (stage 2a.2): a consented leave, so the server frees the seat at once. */
+  private leaveGame(): void {
+    if (!this.room) return;
+    this.quitting = true;
+    void this.room.leave(true);
   }
 
   private onLeft(code: number): void {
@@ -469,7 +491,9 @@ export class JoinApp {
     show(this.lobbyScreen, false);
     show(this.endScreen, false);
     show(this.joinScreen, true);
-    setText(this.joinError, closeMessage(code) ?? '');
-    setText(this.joinStatus, '');
+    setText(this.joinError, this.quitting ? '' : (closeMessage(code) ?? ''));
+    setText(this.joinStatus, this.quitting ? LEFT_STATUS : '');
+    this.quitting = false;
+    this.joinBtn.focus();
   }
 }

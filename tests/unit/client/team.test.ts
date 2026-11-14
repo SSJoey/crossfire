@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COLORS } from '@crossfire/shared/heroes';
-import { newTeamRows, teamRows } from '../../../client/src/hud/team';
+import { hostHeroText, newTeamRows, teamRows } from '../../../client/src/hud/team';
 import { cssColor, playerColor } from '../../../client/src/hud/colors';
 import type { HeroView, PlayerView } from '../../../client/src/net/state';
 
@@ -139,5 +139,48 @@ describe('team panel rows (1f.2)', () => {
     const out = newTeamRows();
     teamRows(new Map([['a', player('A', 0, { hero: 'nope' as never })]]), new Map(), 'a', out);
     expect(out[0]!.hero).toBe('');
+  });
+});
+
+describe('team panel: health % and the crate held (2a.2)', () => {
+  function one(h: Partial<HeroView>, p: Partial<PlayerView> = {}) {
+    const rows = newTeamRows();
+    teamRows(new Map([['a', player('Ann', 0, p)]]), new Map([['a', hero('Ann', h)]]), 'a', rows);
+    return rows[0]!;
+  }
+
+  it('health as a rounded percentage', () => {
+    expect(one({ hp: 100, maxHp: 100 }).hpText).toBe('100%');
+    expect(one({ hp: 73.4, maxHp: 100 }).hpText).toBe('73%');
+    expect(one({ hp: 1, maxHp: 400 }).hpText).toBe('0%');
+    expect(one({ hp: 0, maxHp: 400, status: 'downed', bleedOut: 9 }).hpText).toBe('0%');
+  });
+
+  it('no percentage for the dead, a dropped player, or a player without a hero yet', () => {
+    expect(one({ hp: 0, status: 'dead' }).hpText).toBe('');
+    expect(one({ hp: 50 }, { connected: false }).hpText).toBe('');
+    const rows = newTeamRows();
+    teamRows(new Map([['a', player('Ann', 0)]]), new Map(), 'a', rows);
+    expect(rows[0]!.hpText).toBe('');
+  });
+
+  it('the crate held, an armed gun or mortar, or nothing', () => {
+    expect(one({ crate: '' }).crate).toBe('');
+    expect(one({ crate: 'steroids' }).crate).toBe('Steroids');
+    expect(one({ crate: 'flak' }).crate).not.toBe('');
+    expect(one({ armed: 'gun', ammo: 12 }).crate).toBe('Gun, 12 left');
+    expect(one({ armed: 'mortar' }).crate).toBe('Mortar: click');
+    expect(one({ crate: 'banana' }).crate).toBe('');
+  });
+});
+
+describe('host page hero column (2a.2)', () => {
+  it("every player's hero by name; a bot in the lobby gets the select instead", () => {
+    expect(hostHeroText('tide', false, 'lobby')).toBe('Tide');
+    expect(hostHeroText('gale', false, 'running')).toBe('Gale');
+    expect(hostHeroText('ember', true, 'running')).toBe('Ember');
+    expect(hostHeroText('ember', true, 'lobby')).toBe('');
+    expect(hostHeroText('', false, 'lobby')).toBe('');
+    expect(hostHeroText('nobody', false, 'running')).toBe('');
   });
 });

@@ -17,6 +17,9 @@ interface RowEls {
   hero: HTMLElement;
   fill: HTMLElement;
   status: HTMLElement;
+  /** Stage 2a.2: health % and the crate held. */
+  pctEl: HTMLElement;
+  crate: HTMLElement;
   /** Last values drawn (-1 / '' = none), so a patch writes only what changed. */
   color: number;
   pct: number;
@@ -37,10 +40,12 @@ export class TeamPanel {
       const hero = el('span', { className: 'hr' });
       const fill = el('i');
       const status = el('span', { className: 'st' });
-      const li = el('li', {}, dot, name, hero, status, el('div', { className: 'hpbar' }, fill));
+      const pctEl = el('span', { className: 'pct' });
+      const crate = el('span', { className: 'cr' });
+      const li = el('li', {}, dot, name, crate, hero, el('div', { className: 'hpbar' }, fill), pctEl, status);
       li.hidden = true;
       this.root.append(li);
-      this.els.push({ li, dot, name, hero, fill, status, color: -1, pct: -1, cls: '' });
+      this.els.push({ li, dot, name, hero, fill, status, pctEl, crate, color: -1, pct: -1, cls: '' });
     }
   }
 
@@ -67,6 +72,8 @@ export class TeamPanel {
       setText(e.name, r.name);
       setText(e.hero, r.hero);
       setText(e.status, r.statusText);
+      setText(e.pctEl, r.hpText);
+      setText(e.crate, r.crate);
       const pct = Math.round(r.hpFrac * 100);
       if (e.pct !== pct) {
         e.pct = pct;

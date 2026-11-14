@@ -7,6 +7,7 @@ import { auraChips, auraLine } from './auras';
 import { popupFrame, type PopupFrame } from './combo';
 import { crateSlotView, flakText } from './crate';
 import { pauseHint, pauseText } from './pause';
+import { flareHint } from './spectate';
 
 export interface HudView {
   wave: number;
@@ -37,6 +38,8 @@ export interface HudView {
   myName: string;
   /** Seconds left on my pause cooldown, shown after an Esc during it; 0 hides the hint. */
   pauseHintSec: number;
+  /** Stage 2a.2: seconds left on my flare cooldown, after a refused right-click; 0 hides it. */
+  flareHintSec: number;
   /** The combo my Q would fuse right now, or null (stage 1c.2). */
   cue: ComboId | null;
   /** The last combo popup: its text, glow colour and seconds since the fuse (< 0: none). */
@@ -137,11 +140,28 @@ export class Hud {
   private popGlow = -1;
   private shownHero: HeroId | null = null;
 
+  /** Stage 2a.2: the controls list was hidden or shown (the caller saves it). */
+  onHelpToggle: ((open: boolean) => void) | null = null;
+  private readonly help: HTMLElement;
+  private readonly helpShow = el('button', {
+    id: 'hud-help-show',
+    className: 'hud panel help-tab',
+    text: '? Controls',
+    attrs: { type: 'button', title: 'Show the controls' },
+  });
+
   /** `debug`: show the 1–4 hero switch in the help panel (?debug=1). */
   constructor(debug = false) {
+    const helpHide = el('button', {
+      id: 'hud-help-hide',
+      className: 'help-hide',
+      text: 'Hide',
+      attrs: { type: 'button', title: 'Hide the controls' },
+    });
     const help = el(
       'div',
-      { className: 'hud panel help' },
+      { id: 'hud-help', className: 'hud panel help' },
+      helpHide,
       el(
         'div',
         {},
@@ -156,7 +176,8 @@ export class Hud {
       el('div', {}, el('kbd', { text: 'E' }), ' utility'),
       el('div', {}, el('kbd', { text: 'R' }), ' use your crate'),
       el('div', {}, el('kbd', { text: 'F' }), ' hold near a fallen teammate to revive'),
-      el('div', {}, el('kbd', { text: 'Esc' }), ' pause (the host resumes)'),
+      el('div', {}, el('kbd', { text: 'Right-click' }), ' flare a ping for your team (every 10 s)'),
+      el('div', {}, el('kbd', { text: 'Esc' }), ' menu: pause for everyone, leave game'),
       el('div', { text: 'Stay inside the orange ring' }),
     );
     if (debug)
@@ -204,7 +225,12 @@ export class Hud {
       this.pause,
       this.pauseHintEl,
       help,
+      this.helpShow,
     );
+    this.help = help;
+    this.helpShow.hidden = true;
+    helpHide.addEventListener('click', () => this.toggleHelp(false));
+    this.helpShow.addEventListener('click', () => this.toggleHelp(true));
     this.crate.setLabel('None');
     this.banner.hidden = true;
     this.status.hidden = true;
@@ -212,6 +238,17 @@ export class Hud {
     this.pauseHintEl.hidden = true;
     this.pop.hidden = true;
     this.flak.hidden = true;
+  }
+
+  /** Stage 2a.2: shows the controls list or its "? Controls" tab. */
+  setHelpOpen(open: boolean): void {
+    this.help.hidden = !open;
+    this.helpShow.hidden = open;
+  }
+
+  private toggleHelp(open: boolean): void {
+    this.setHelpOpen(open);
+    this.onHelpToggle?.(open);
   }
 
   /** One chip per ally aura I stand in (rebuilt only when the bits change). */
@@ -296,9 +333,12 @@ export class Hud {
 
     show(this.pause, v.paused);
     if (v.paused) setText(this.pauseLine, pauseText(v.pausedBy, v.myName));
-    const hint = !v.paused && v.pauseHintSec > 0;
-    show(this.pauseHintEl, hint);
-    if (hint) setText(this.pauseHintEl, pauseHint(v.pauseHintSec));
+    // The pause hint wins; the flare toast (2a.2) shares its spot.
+    const pauseHintOn = !v.paused && v.pauseHintSec > 0;
+    const flareHintOn = !v.paused && !pauseHintOn && v.flareHintSec > 0;
+    show(this.pauseHintEl, pauseHintOn || flareHintOn);
+    if (pauseHintOn) setText(this.pauseHintEl, pauseHint(v.pauseHintSec));
+    else if (flareHintOn) setText(this.pauseHintEl, flareHint(v.flareHintSec));
 
     const vig =
       v.status === 'standing' && v.outsideRing ? 1 : v.status !== 'standing' ? 0.6 : frac < 0.3 ? 0.5 : 0;

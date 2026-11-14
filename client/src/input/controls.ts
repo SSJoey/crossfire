@@ -25,7 +25,7 @@ export class Controls {
   onCycle: (() => void) | null = null;
   /** M (stage 1g.2): toggle the sound. */
   onMute: (() => void) | null = null;
-  /** A dead player's right click: a flare at the mouse (read `ndc`). */
+  /** A right click in any state (stage 2a.2): a flare at the mouse (read `ndc`). */
   onFlare: (() => void) | null = null;
   /** Mouse position in normalised device coordinates (−1..1). */
   readonly ndc = { x: 0, y: 0 };

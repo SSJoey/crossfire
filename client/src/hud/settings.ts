@@ -117,6 +117,13 @@ export class SettingsPanel {
     return this.settings.muted;
   }
 
+  /** Stage 2a.2: the HUD's controls toggle, saved with the other settings. */
+  setHelpOpen(open: boolean): void {
+    if (this.settings.helpOpen === open) return;
+    this.settings.helpOpen = open;
+    this.changed();
+  }
+
   get isOpen(): boolean {
     return this.dialog.open;
   }

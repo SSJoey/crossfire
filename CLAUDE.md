@@ -52,13 +52,15 @@ assets/       source KayKit files (not served)
 ## Controls (laptop)
 WASD move, mouse aims on the ground, left click basic attack (hold to repeat),
 hold Q to preview the zone and release to cast, E utility, R use the crate pick-up, hold F to revive,
-Esc pause, M mute, 1 to 4 debug hero switch (only with CROSSFIRE_DEBUG=1).
+right-click flare (any state, every 10 s), Esc menu (pause for everyone, leave game), M mute,
+1 to 4 debug hero switch (only with CROSSFIRE_DEBUG=1).
+The controls list (bottom right) can be hidden to a "? Controls" tab; the choice is remembered per browser.
 Aim assist is on by default: basic attacks snap to the nearest enemy in a cone around the aim direction.
 
 ## Status
 Phase 1 (stages 1a–1g) is built and security audit 3 has passed (2026-11-13).
-Phase 2 (stages 2a–2g) is scoped and specced with JCCJ but not built, and its critique, scope freeze and test plan are not done yet.
-The first Phase 2 session is a planning session, not a build session: read NOTES.md "2026-11-13: Phase 2 plan", check it against the code, ask about its open points, record the answers, then plan stage 2a.
+Phase 2 (stages 2a–2g) is scoped, planned and frozen with JCCJ (NOTES.md 2026-11-13).
+Stage 2a (polish bundle: 2 s wave breaks, flare in any state, Esc menu with Leave game, team panel health % and crates, controls toggle, host page hero picks) is built (2026-11-14); its Docker check and JCCJ's hand check are open. Next: stage 2b (map v2).
 Read the latest NOTES.md entries for open hand checks and decisions before planning anything.
 
 ## Phase 2 at a glance (planned, not built)

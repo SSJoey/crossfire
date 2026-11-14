@@ -82,7 +82,10 @@ export function judge(players: number, runs: RunStats[]): Verdict {
     const t = TARGETS[8];
     const pass =
       winRate >= t.minWinRate && medWin >= t.medianWinMinutes[0] && medWin <= t.medianWinMinutes[1];
-    return { pass, line: `${facts} (target: 3+ in 5 win, median win 13-17 min)` };
+    return {
+      pass,
+      line: `${facts} (target: 3+ in 5 win, median win ${t.medianWinMinutes[0]}-${t.medianWinMinutes[1]} min)`,
+    };
   }
   return { pass: null, line: `${facts} (no target)` };
 }

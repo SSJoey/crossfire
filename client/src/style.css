@@ -494,6 +494,36 @@ select {
   line-height: 1.75;
   color: var(--muted);
 }
+.help[hidden],
+.help-tab[hidden] {
+  display: none;
+}
+/* Stage 2a.2: the controls list hides to a small tab in the same corner. */
+.help-hide,
+.help-tab {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+}
+.help-hide {
+  float: right;
+  margin: -4px -6px 0 8px;
+  padding: 2px 6px;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.help-tab {
+  bottom: 12px;
+  right: 12px;
+  padding: 6px 10px;
+}
+.help-hide:hover,
+.help-tab:hover {
+  color: var(--text);
+}
 .help kbd {
   font: 500 15px/1 var(--display);
   color: var(--text);
@@ -522,12 +552,14 @@ select {
 }
 /* The ability bar (four slots since 1d.2) and the help panel meet below about 1,200 px: lift the help. */
 @media (max-width: 1280px) {
-  .help {
+  .help,
+  .help-tab {
     bottom: 104px;
   }
 }
 @media (max-width: 760px) {
-  .help {
+  .help,
+  .help-tab {
     display: none;
   }
   .heroid {
@@ -749,7 +781,7 @@ dialog.settings output.vol {
 .team {
   top: 10px;
   left: 10px;
-  width: 210px;
+  width: 240px;
   margin: 0;
   padding: 6px;
   list-style: none;
@@ -759,8 +791,8 @@ dialog.settings output.vol {
 }
 .team li {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: 'dot nm hr' 'bar bar st';
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-areas: 'dot nm cr hr' 'bar bar pct st';
   column-gap: 6px;
   row-gap: 2px;
   align-items: center;
@@ -787,6 +819,23 @@ dialog.settings output.vol {
   grid-area: hr;
   color: var(--muted);
   font-size: 12px;
+}
+.team .cr {
+  grid-area: cr;
+  font-size: 11px;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.team .cr:empty,
+.team .pct:empty {
+  display: none;
+}
+.team .pct {
+  grid-area: pct;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
 }
 .team .st {
   grid-area: st;
@@ -925,4 +974,35 @@ dialog.settings output.vol {
   .end-table td:nth-child(2) {
     display: none;
   }
+}
+
+/* ---- stage 2a.2: the Esc menu and players who left ---- */
+dialog.menu {
+  width: min(320px, calc(100% - 32px));
+  padding: 20px;
+  color: var(--text);
+  background: #15181d;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* .card sets display: grid, which would show a closed dialog. */
+dialog.menu:not([open]) {
+  display: none;
+}
+dialog.menu::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+.menu-main {
+  display: grid;
+  gap: 8px;
+}
+.menu-main[hidden],
+.menu-confirm[hidden] {
+  display: none;
+}
+.menu-confirm p {
+  margin: 0 0 12px;
+}
+.end-table tr.left td {
+  opacity: 0.55;
 }

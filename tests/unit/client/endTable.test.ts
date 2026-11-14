@@ -60,3 +60,13 @@ describe('end-screen team line (1f.2)', () => {
     expect(teamLine(ended([row('A', { combos: 3 })])).combos).toBe(1);
   });
 });
+
+describe('players who left (2a.2)', () => {
+  it('endRows carries the left flag', () => {
+    const rows = endRows([row('A', { kills: 3 }), row('B', { kills: 1, left: true })]);
+    expect(rows.map((r) => [r.name, r.left])).toEqual([
+      ['A', false],
+      ['B', true],
+    ]);
+  });
+});

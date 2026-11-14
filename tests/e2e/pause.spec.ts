@@ -33,8 +33,12 @@ test('Esc pauses the run for everyone; the host page resumes it', async ({ brows
   await expect(hostPage.locator('#host-pause')).toHaveText('Pause');
   await expect(player.locator('#hud-pause')).toBeHidden();
 
+  // Stage 2a.2: Esc opens the menu; "Pause for everyone" pauses.
   await player.locator('#game-canvas').focus();
   await player.keyboard.press('Escape');
+  await expect(player.locator('#esc-menu')).toBeVisible();
+  await player.locator('#menu-pause').click();
+  await expect(player.locator('#esc-menu')).toBeHidden();
   await expect(player.locator('#hud-pause')).toBeVisible();
   await expect(player.locator('#hud-pause')).toContainText('Paused by you');
   await expect.poll(async () => (await debugState(player)).paused).toBe(true);
@@ -46,10 +50,13 @@ test('Esc pauses the run for everyone; the host page resumes it', async ({ brows
   await expect.poll(async () => (await debugState(player)).paused).toBe(false);
   await expect(hostPage.locator('#host-pause')).toHaveText('Pause');
 
-  // Own cooldown: Esc right after the resume only shows the hint.
+  // Own cooldown: right after the resume the menu's pause button is off and counts down.
+  await player.locator('#game-canvas').focus();
   await player.keyboard.press('Escape');
-  await expect(player.locator('#hud-pause-hint')).toContainText('Pause available in');
-  await player.waitForTimeout(300);
+  await expect(player.locator('#menu-pause')).toBeDisabled();
+  await expect(player.locator('#menu-pause')).toContainText('Pause available in');
+  await player.keyboard.press('Escape');
+  await expect(player.locator('#esc-menu')).toBeHidden();
   expect((await debugState(player)).paused).toBe(false);
 
   // The host page pauses too.

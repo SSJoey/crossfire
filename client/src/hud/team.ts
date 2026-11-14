@@ -2,6 +2,7 @@ import { HEROES, isHeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { HeroView, PlayerView, SyncMap } from '../net/state';
 import { playerColor } from './colors';
+import { crateSlotView } from './crate';
 
 export type TeamStatus = 'standing' | 'downed' | 'dead' | 'reconnecting';
 
@@ -18,6 +19,10 @@ export interface TeamRow {
   statusText: string;
   /** 0..1. */
   hpFrac: number;
+  /** Stage 2a.2: "73%", or '' for the dead, a dropped player or no hero yet. */
+  hpText: string;
+  /** Stage 2a.2: the crate held or armed ("Gun, 12 left"), or '' for none. */
+  crate: string;
   me: boolean;
   bot: boolean;
 }
@@ -35,6 +40,8 @@ export function newTeamRows(): TeamRow[] {
       status: 'standing',
       statusText: '',
       hpFrac: 0,
+      hpText: '',
+      crate: '',
       me: false,
       bot: false,
     });
@@ -65,6 +72,7 @@ export function teamRows(
     r.me = id === myId;
     r.bot = p.bot;
     r.hpFrac = h && h.maxHp > 0 ? Math.min(1, Math.max(0, h.hp / h.maxHp)) : 0;
+    r.crate = h ? crateText(h) : '';
     if (!p.connected) {
       r.status = 'reconnecting';
       r.statusText = 'Reconnecting…';
@@ -78,6 +86,7 @@ export function teamRows(
       r.status = 'standing';
       r.statusText = '';
     }
+    r.hpText = h && r.status !== 'dead' && r.status !== 'reconnecting' ? pctText(r.hpFrac) : '';
   });
   // Insertion sort by colour index (at most 8 rows; stable, no allocation).
   for (let i = 1; i < n; i++) {
@@ -90,4 +99,27 @@ export function teamRows(
     out[j + 1] = r;
   }
   return n;
+}
+
+/** "0%" … "100%", one string per value (made once, so a patch allocates nothing). */
+const PCT = Array.from({ length: 101 }, (_, i) => `${i}%`);
+
+function pctText(frac: number): string {
+  return PCT[Math.round(frac * 100)]!;
+}
+
+/** The crate column: what is held or armed, '' for nothing (or an unknown id). */
+function crateText(h: HeroView): string {
+  if (h.crate === '' && h.armed === '') return '';
+  const v = crateSlotView(h.crate, h.armed, h.ammo);
+  return v.label === 'None' ? '' : v.label;
+}
+
+/**
+ * The host page's hero column (stage 2a.2): every player's hero by name. A bot in the lobby gets
+ * a select instead (''), and an unknown id shows nothing.
+ */
+export function hostHeroText(hero: string, bot: boolean, phase: string): string {
+  if (bot && phase === 'lobby') return '';
+  return isHeroId(hero) ? HEROES[hero].name : '';
 }

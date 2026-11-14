@@ -69,7 +69,8 @@ export type PointerAction = 'attack' | 'cycle' | 'flare' | 'none';
 export function pointerAction(button: number, status: HeroStatus | null): PointerAction {
   const dead = status === 'dead';
   if (button === 0) return dead ? 'cycle' : 'attack';
-  if (button === 2 && dead) return 'flare';
+  // Stage 2a.2: the flare in any state (the server keeps the 10 s cooldown).
+  if (button === 2 && status !== null) return 'flare';
   return 'none';
 }
 
@@ -96,6 +97,16 @@ export function canSendFlare(g: FlareGate): boolean {
 /** My flare cooldown left (s), from the time of my last send (ms; -Infinity: none). */
 export function flareCooldownLeft(nowMs: number, lastSentMs: number, cooldownSec: number): number {
   return Math.max(0, cooldownSec - (nowMs - lastSentMs) / 1000);
+}
+
+/** Stage 2a.2: the toast after a right-click during my flare cooldown. */
+export function flareHint(secondsLeft: number): string {
+  return `Flare in ${Math.max(1, Math.ceil(secondsLeft - 1e-9))} s`;
+}
+
+/** The flare was refused only because of my cooldown (so the toast explains it). */
+export function flareRefusedByCooldown(g: FlareGate): boolean {
+  return g.cooldownLeft > 0 && !canSendFlare(g) && canSendFlare({ ...g, cooldownLeft: 0 });
 }
 
 export function spectateLine(target: string | null, flareLeft: boolean): string {

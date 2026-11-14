@@ -31,6 +31,7 @@ describe('player settings (1f.2)', () => {
       shake: true,
       volume: 0.7,
       muted: false,
+      helpOpen: true,
     });
     expect(loadSettings('', memStore())).toEqual(DEFAULT_SETTINGS);
   });
@@ -44,6 +45,7 @@ describe('player settings (1f.2)', () => {
       shake: false,
       volume: 0.25,
       muted: true,
+      helpOpen: false,
     } as const;
     saveSettings(s, { ...v });
     expect(loadSettings('', s)).toEqual(v);
@@ -89,5 +91,24 @@ describe('player settings (1f.2)', () => {
     expect(at({ volume: null }).volume).toBe(DEFAULT_SETTINGS.volume);
     expect(at({ muted: true }).muted).toBe(true);
     expect(at({ muted: 1 }).muted).toBe(false);
+  });
+});
+
+describe('the controls list toggle (2a.2)', () => {
+  it('open by default; a saved "closed" comes back', () => {
+    expect(loadSettings('', memStore()).helpOpen).toBe(true);
+    const s = memStore();
+    saveSettings(s, { ...DEFAULT_SETTINGS, helpOpen: false });
+    expect(loadSettings('', s).helpOpen).toBe(false);
+  });
+
+  it('junk falls back to open', () => {
+    const s = memStore({ [SETTINGS_KEY]: JSON.stringify({ helpOpen: 'no' }) });
+    expect(loadSettings('', s).helpOpen).toBe(true);
+  });
+
+  it('blocked storage: open, and saving does not throw', () => {
+    expect(loadSettings('', throwing).helpOpen).toBe(true);
+    expect(() => saveSettings(throwing, { ...DEFAULT_SETTINGS, helpOpen: false })).not.toThrow();
   });
 });

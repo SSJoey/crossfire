@@ -2419,3 +2419,75 @@ Two slices, each its own session, tests written first and seen failing.
 - **Still to do in 2a:** slice 2a.2 (client), then the Docker check and JCCJ's hand check (Esc menu, leave and rejoin, a flare while standing).
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2a.2."
+
+## 2026-11-14 — Slice 2a.2 build notes (client side; answers from JCCJ)
+
+### How this slice was built
+
+- **An earlier session left most of 2a.2 uncommitted, with no notes.** This session found it in the tree, reviewed it, and with JCCJ's approval kept it and finished it.
+- **Test-first, said honestly:**
+  - the leftover tests were written before their code (`menu.test.ts` is dated before `menu.ts`), but this session can't prove they were seen failing;
+  - the flare-toast unit tests below were written here and seen failing (2 failing) before the code.
+
+### JCCJ's answers (2026-11-14), deviations from the 2a plan
+
+- **No separate "You left the run" screen.** After "Leave game" the player is back on the join form, which says "You left the run. Press Join to get in at the next run." The Join button has focus.
+- **The team panel shows the crate's name only, with no icon.** The game has no crate icons. An armed gun or mortar reads "Gun, 12 left" or "Mortar: click".
+- **The flare cooldown hint for the living is a toast.** A right-click during the 10 s cooldown shows "Flare in N s" for `TUNING.pause.hintSec` (2 s), in the spot the pause hint uses (`#hud-pause-hint`; the pause hint wins). Dead players keep the spectate line ("flare recharging").
+
+### What was built
+
+- **Team panel (top left):**
+  - health % beside the bar for every player (none for the dead, a dropped player, or no hero yet);
+  - the crate held or armed, in gold (`teamRows`, `hud/team.ts`).
+  - The panel is 240 px wide (was 210). Each % is a premade string, so a patch allocates nothing.
+- **Flare:**
+  - right-click flares in any state (`pointerAction`). Left-click spectate cycling stays dead-only;
+  - `flareHint` and `flareRefusedByCooldown` in `hud/spectate.ts`. The toast shows only when the cooldown alone refused the flare (not when paused, in the lobby, or before my hero exists).
+- **Controls toggle:**
+  - a "Hide" button on the list, which collapses to a "? Controls" tab in the same corner;
+  - `Settings.helpOpen` (default open) is saved with the other settings under `crossfire.settings`. Junk or blocked storage falls back to open;
+  - the list now includes the right-click flare and "Esc menu".
+- **Esc menu (`hud/menu.ts` view and texts, `hud/escMenu.ts` dialog):**
+  - Esc in a running run opens a modal: "Pause for everyone" (the team pause as before; disabled with "Pause available in N s" during my cooldown, and "Paused: the host resumes" while paused), "Leave game" and "Back";
+  - Esc, Back or a click on the backdrop closes it. The menu doesn't pause the game. My keys are off while it is open, as with the settings panel;
+  - it closes by itself when the run ends or the room returns to the lobby, and on `stop()`;
+  - "Leave game" → "Leave this run? You can join again at the next run." → Leave or Stay. Leave calls `room.leave(true)` (a consented close, so the server frees the seat at once and logs `quit`; see 2a.1).
+- **Host page:** every player's hero by name, humans included, in the lobby and during the run. Bots in the lobby keep their select (`hostHeroText`).
+- **End screen:** a player who left has a greyed row marked "(left)" (`EndRow.left`).
+- **Fix to 2a.1:** the sim's 8-bot line still printed "median win 13-17 min" after the band moved to 8–12. It now prints the band from `medianWinMinutes`.
+- **CLAUDE.md:** the Controls and Status sections are updated.
+
+### Tests
+
+- **Unit:**
+  - `menu` (new);
+  - `team` (health %, crate, host hero column);
+  - `settings` (the toggle and its storage fallback);
+  - `spectate` (right-click in any state, the flare toast);
+  - `endTable` (the `left` flag).
+- **e2e:**
+  - `2a.spec.ts` (new): the team panel and host picks; the toggle surviving a reload; a standing flare, then a second right-click that shows "Flare in" and sends nothing; the Esc menu, its confirm and Stay, leaving frees the seat, and the menu closing when the host goes back to the lobby; the "(left)" end row;
+  - `pause.spec.ts` now pauses through the menu, and checks the disabled countdown button;
+  - `f1.spec.ts` needed no change (a dead player's flare still works the same).
+
+### Checks (2026-11-14)
+
+- `npm test`: 1162/1162. Lint and typecheck clean.
+- Playwright: 33/33 in one full run.
+- `npm run sim`: unchanged from 2a.1, all PASS (1 bot median wave 7, 0/5 wins; 4 bots median wave 9, 2/5 wins; 8 bots 5/5 wins, median 9.7 min, 194–211 combos).
+- Load test (2 minutes, 8 bots, 120 enemies): PASSED. Tick 1.35 + patch 0.9 = **2.3 ms**; **41.5 kB/s** per client.
+
+### Still open for 2a (JCCJ)
+
+- **Docker check** of the 2a build.
+- **Hand check:**
+  - the Esc menu (open, Back, pause and its countdown);
+  - Leave game and rejoin at the next run;
+  - a flare while standing and while downed, and the "Flare in N s" toast;
+  - the controls toggle;
+  - the team panel's % and crate at a glance with 4+ players;
+  - the host page's hero column.
+- The Phase 1 hand checks listed on 2026-11-13 stay open.
+
+**Next session:** after JCCJ's checks, "Read CLAUDE.md and NOTES.md. We are planning stage 2b."

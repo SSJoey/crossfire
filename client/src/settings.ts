@@ -16,6 +16,8 @@ export interface Settings {
   /** Sound volume 0–1, and mute (stage 1g.2; M toggles it in game). */
   volume: number;
   muted: boolean;
+  /** Stage 2a.2: the controls list in the corner is open (the "? Controls" tab when not). */
+  helpOpen: boolean;
 }
 
 export const SETTINGS_KEY = 'crossfire.settings';
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   shake: true,
   volume: TUNING.client.sound.defaultVolume,
   muted: false,
+  helpOpen: true,
 });
 
 function flag(v: unknown, fallback: boolean): boolean {
@@ -44,6 +47,7 @@ export function loadSettings(search: string, store: Store | undefined): Settings
       s.autoFire = flag(o.autoFire, s.autoFire);
       s.shake = flag(o.shake, s.shake);
       s.muted = flag(o.muted, s.muted);
+      s.helpOpen = flag(o.helpOpen, s.helpOpen);
       if (typeof o.volume === 'number' && Number.isFinite(o.volume))
         s.volume = Math.max(0, Math.min(1, o.volume));
     }
@@ -64,6 +68,7 @@ export function saveSettings(store: Store | undefined, s: Settings): void {
         shake: s.shake,
         volume: s.volume,
         muted: s.muted,
+        helpOpen: s.helpOpen,
       }),
     );
   } catch {

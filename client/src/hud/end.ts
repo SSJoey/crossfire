@@ -31,6 +31,8 @@ export interface EndRow {
   combos: number;
   revives: number;
   downs: number;
+  /** Stage 2a.2: left the run before it ended (greyed, "(left)"). */
+  left: boolean;
 }
 
 /** The table rows: most kills first, ties by name. The message is not changed. */
@@ -44,6 +46,7 @@ export function endRows(players: readonly PlayerStats[]): EndRow[] {
       combos: p.combos,
       revives: p.revives,
       downs: p.downs,
+      left: p.left === true,
     }))
     .sort((a, b) => b.kills - a.kills || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
