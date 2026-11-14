@@ -2491,3 +2491,17 @@ Two slices, each its own session, tests written first and seen failing.
 - The Phase 1 hand checks listed on 2026-11-13 stay open.
 
 **Next session:** after JCCJ's checks, "Read CLAUDE.md and NOTES.md. We are planning stage 2b."
+
+## 2026-11-14 — Docker check and hand check of 2a (JCCJ)
+
+- **Docker check of the 2a build: PASSED.**
+- **Hand check, 2 games with 1 player:**
+  - **passed:** the Esc menu (open, Back, pause and its countdown);
+  - **passed:** Leave game and rejoining at the next run.
+- **Still open (not checked yet):**
+  - a flare while standing and while downed, and the "Flare in N s" toast;
+  - the team panel's % and crate with 4+ players (1 player can't judge it);
+  - the controls toggle being remembered;
+  - the host page's hero column.
+- The Phase 1 hand checks listed on 2026-11-13 stay open.
+- **Stage 2a stays open** until the checks above are done, as stage 1f did while its hand checks were open.
