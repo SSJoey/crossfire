@@ -2507,3 +2507,102 @@ Two slices, each its own session, tests written first and seen failing.
 - **Stage 2a is closed (JCCJ, 2026-11-14).** The four open checks above are carried forward and stay open. Do them at the next game night or before 2b's hand check.
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are planning stage 2b."
+
+## 2026-11-14 — Stage 2b planning (map v2; answers from JCCJ)
+
+A planning session, no game code. The 2b spec ("Phase 2 plan", 2026-11-13) was checked against the code.
+
+### Checked against the code
+
+- **The ring is a soft edge, not a wall.** Heroes can go out to `mapRadius` 40 m. The only solid thing today is the hold platform, a radial push in `constrainToArena` (`shared/rules/movement.ts`). The server, the client prediction, Flame step and Gust dash all go through it, so the obstacles go there too.
+- **Enemy spawns are fixed at 21–26 m** (`waves.spawnRadiusMin/Max`), which is only 1–6 m past a 20 m ring. Crates already sit relative to the ring (ring + 1.8–4.2 m).
+- **The camera follows the hero** at a fixed offset, so a bigger ring doesn't change the framing.
+- **Projectiles are points tested once per tick** at their new position. A gun shot moves about 2.3 m per tick, so obstacle blocking needs a segment test.
+- **Aim assist has no line of sight** (`shared/rules/aim.ts`). The server and the client reticle both call it.
+- **Three things move units without going through knockback:** the air zone pull, the boss slam's push on heroes (which also skips the hold clamp today), and boss summons placed around the boss.
+- **Bots and enemies walk in straight lines.** Bots are in `server/src/bots/brain.ts`.
+- **Tests that assume 14 m:** `ring.test` (R = 14), `integration/bots.test` (a literal 14), and the `brain.test` fixtures at `:31`, `:222` and `:231`.
+
+### JCCJ's answers
+
+- **Ring 20 m** (decided 2026-11-13). Cast range stays 11 m.
+- **Layout, "light":** 6 columns (r 0.6 m) at 9–12 m and 4 big rocks (r 1.4 m) at 14–17 m.
+  - They are hand-placed in `shared/`, not seeded.
+  - Gaps are at least 3 m, so the boss (r 1.1) always gets through without pathfinding.
+  - Nothing is within 5 m of the hold point.
+- **What blocks:** hero bolts, gun shots **and enemy bolts**. Melee hits, the boss slam, mortar shells, zones and combos pass through.
+- **Old props:** the 7 decorative columns and 3 fallen drums go. The 8 small inner rocks stay as pebbles you walk over.
+- **Enemy spawns:** 21–26 → **27–32 m** (the same 7–12 m past the edge). `mapRadius` stays 40.
+
+### Defaults in the approved plan (JCCJ approved the plan with these)
+
+1. The pebbles keep their sizes. Their radius band is stretched to 6.5–18 m, and no pebble touches a solid obstacle.
+2. The dirt disc scales with the ring, 9 → about 13 m (art only).
+3. The bot drift circle stays 5.5 m. The ring-relative bot values already scale.
+4. Crates keep ring + 1.8–4.2 m, plus a re-roll rule (at most 8 tries) if a spot touches an obstacle.
+5. **If a sim band fails at 20 m, stop and ask.** No retuning in 2b, since the wave table retune is 2d.
+
+### Stage 2b plan
+
+**Shared:**
+
+- `ring.radius` 14 → 20 and spawns 27–32 m.
+- `TUNING.arena.obstacles`, a fixed list of `{ x, z, r, kind }`. No schema change.
+- `shared/rules/obstacles.ts`:
+  - `pushOutOfObstacles`, a circle-against-circle push-out that slides;
+  - `segmentBlocked`, which returns the first hit's fraction t, or −1.
+  - Neither allocates.
+- `constrainToArena` gains the push-out, so walking, Flame step and Gust dash get it on both the server and the client.
+- Flame step stops short of the first obstacle on its line.
+- `dashStep` reports a stop, and the dash ends there.
+- `assistTarget` skips enemies whose line from the hero is blocked.
+
+**Server:**
+
+- Enemies steer sideways around an obstacle on their line to the target (looking 3 m ahead), and are pushed out after moving. The push-out covers every knockback.
+- The air pull, the slam's push on heroes and boss summons get the push-out too. The slam also gets the hold clamp.
+- Hero bolts, gun shots and enemy bolts test the segment from the last position to the new one, and a blocked shot is released.
+- Crates re-roll a spot that touches an obstacle.
+- Bots get `steerAround` on their move vector, and the Gale dash and Ember step checks refuse a blocked path.
+
+**Client:**
+
+- The obstacles in `render/env.ts`, built from the shared list with today's column and rock geometry.
+- The old columns and drums removed, and the pebbles moved.
+- The dirt disc scaled.
+- The reticle uses line of sight.
+- Prediction already uses the shared functions; it only needs the dash ending early.
+
+**Slices, each its own session, tests written first and seen failing:**
+
+- **2b.1 shared and server (headless).**
+  - Tests:
+    - `unit/shared/obstacles` (new): push-out and sliding; `segmentBlocked` with a hit, a miss, a tangent and a start inside an obstacle; the layout rules (10 obstacles, gaps of 3 m or more, none within 5 m of the centre, all inside the ring, clear of the spawn and crate bands);
+    - movement and abilities: sliding, a blink stopping before a column, a dash stopping;
+    - aim: line of sight;
+    - ring: R = 20;
+    - `unit/server/map2b` (new): a hero bolt, a 46 m/s gun shot and an enemy bolt are each blocked, while a mortar shell, a zone and a combo hit through; a rusher and the boss get around a rock with no deadlock; no unit is left inside an obstacle after knockback, the pull or the slam; spawns at 27–32 m; crates never inside an obstacle;
+    - prediction parity against obstacles;
+    - `brain.test`: a bot walking home around a rock, plus the 14 m fixtures;
+    - `integration/bots.test`: `TUNING.ring.radius`, not the literal;
+    - a check of the tests at 15–17 m that relied on being outside the ring.
+  - Report `npm run sim` (run length and combos per run, for 1, 4 and 8 bots, before and after) and the 2-minute load test (tick + patch against 2.3 ms, and kB/s).
+- **2b.2 client.**
+  - Obstacles, props and pebbles, the dirt disc, and the reticle's line of sight.
+  - Tests: `unit/client/env` (the obstacles match the shared list, no decorative columns are left, no pebble touches an obstacle); the `e2e/art` counts if they move; `e2e/map2b.spec.ts` (new: walking into a column stops at it, a bolt at a column doesn't reach a skeleton behind it, the outside banner at 20 m).
+  - CLAUDE.md: the Status line.
+
+**Each slice closes with:**
+
+- `npm test` and lint green;
+- `npm run sim`;
+- Playwright;
+- the 2-minute load test with 8 bots and 120 enemies;
+- build notes here, and a commit.
+
+**2b also closes with:**
+
+- a Docker check;
+- a hand check by JCCJ: sliding around columns, Flame step and Gust dash stopping cleanly, cover against skeleton mages, finding combos on the bigger field, and fps on Low.
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2b.1."
