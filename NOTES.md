@@ -2504,4 +2504,6 @@ Two slices, each its own session, tests written first and seen failing.
   - the controls toggle being remembered;
   - the host page's hero column.
 - The Phase 1 hand checks listed on 2026-11-13 stay open.
-- **Stage 2a stays open** until the checks above are done, as stage 1f did while its hand checks were open.
+- **Stage 2a is closed (JCCJ, 2026-11-14).** The four open checks above are carried forward and stay open. Do them at the next game night or before 2b's hand check.
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are planning stage 2b."

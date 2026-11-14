@@ -60,7 +60,7 @@ Aim assist is on by default: basic attacks snap to the nearest enemy in a cone a
 ## Status
 Phase 1 (stages 1a–1g) is built and security audit 3 has passed (2026-11-13).
 Phase 2 (stages 2a–2g) is scoped, planned and frozen with JCCJ (NOTES.md 2026-11-13).
-Stage 2a (polish bundle: 2 s wave breaks, flare in any state, Esc menu with Leave game, team panel health % and crates, controls toggle, host page hero picks) is built (2026-11-14); its Docker check and JCCJ's hand check are open. Next: stage 2b (map v2).
+Stage 2a (polish bundle: 2 s wave breaks, flare in any state, Esc menu with Leave game, team panel health % and crates, controls toggle, host page hero picks) is done (2026-11-14). Its Docker check passed. Hand checks still open: the flare and its toast, the team panel with 4+ players, the controls toggle, and the host hero column. Next: plan stage 2b (map v2).
 Read the latest NOTES.md entries for open hand checks and decisions before planning anything.
 
 ## Phase 2 at a glance (planned, not built)
