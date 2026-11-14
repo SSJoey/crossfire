@@ -2716,3 +2716,163 @@ A planning session, no game code. The 2b spec ("Phase 2 plan", 2026-11-13) was c
   - also: do the obstacles' drawn size match where heroes stop, and is the 13 m dirt disc right?
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are planning stage 2c." (after the 2b hand check)
+
+## 2026-11-15 — Stage 2c planning (four new heroes; answers from JCCJ)
+
+A planning session, no game code. The 2c spec ("Phase 2 plan", 2026-11-13) was checked against the code and the KayKit assets. It settles open points 2 (kit numbers), 4 and 5 (props and clips), 13 (8 models, in part) and 11 (bots on the new heroes, in part).
+
+### Checked against the code and the assets
+
+- **Assets:**
+  - Every KayKit model shares one rig with 76 clips: 1H and 2H melee, spin, dual-wield, 2H ranged and spellcast. `hero-anims.glb` already serves all heroes, so **no animation pack is needed** (open point 5 closed).
+  - **Barbarian.glb** is in the pinned CC0 pack (672074b). Its parts are 1H_Axe, 1H_Axe_Offhand, 2H_Axe, Barbarian_Round_Shield, Mug, a hat and a cape. It has **no spiked shield**. Today `fetch-assets` doesn't fetch it.
+  - **Zephyr:** Mage.glb has 1H_Wand and Spellbook_open. **Quarry:** Rogue.glb has 2H_Crossbow.
+  - **Surge:** Knight.glb has no 2H axe. **Brand:** the spiked shield is only in Knight.glb.
+  - The pack's `Assets/gltf/` has both props as separate files: `axe_2handed.gltf` (barbarian_texture) and `shield_spikes.gltf` (knight_texture). The existing `attach: [{ part, bone }]` step in `tools/assets.mjs` (used for the skeleton weapons) binds such a file to a hand bone, so `merge-skinned.mjs` needs no change. Each costs one extra material, so Surge and Brand are 2 draw calls each.
+  - **Blocker:** one output file per model (`MODEL_FILES` = `${model}.glb`, plus the assets test). Two heroes on one body would collide on that name. Fix: a new `HeroDef.file`.
+- **Kits are hard-coded per element or hero id:**
+  - Q effects are per element: `TUNING.zones.fire/earth/water/air`, `castZone` `element === 'earth'` (`server/src/sim/world.ts:694`) and the `stepZones` chain (`:955-993`). The client's `zoneFx.ts` and the sound recipes are keyed by element too.
+  - E is a `switch (heroId)` in `castUtility` (`world.ts:753`).
+  - Passives sit at `world.ts:926` and `:1442-1471`, plus `damageTaken` (`shared/rules/abilities.ts:88`).
+  - Auras: `auraBit`, `inHeat` and the `t.heroes.<id>` reads in `shared/rules/auras.ts`.
+  - `boltReach` lists the ranged heroes by name (`world.ts:182`).
+- **Not built yet:** an enemy damage-taken multiplier, a Q/E cooldown-rate multiplier, a range multiplier, bolt bounce, a hero shield (absorb) and anything that blocks enemy bolts other than obstacles.
+- **Already there:** burn (one slot), slows (strongest wins), stun with the boss immune, knockback (`kv`), the air pull, the dash pass-through, taunt, `healed()`, and a uint8 `auras` with 3 of 8 bits used.
+- **Other places that list four heroes:**
+  - debug keys `Digit1–4` (`client/src/input/cast.ts:84`), with 5–8 taken by debug crates;
+  - lobby cards (`hud/join.ts:156`, auto-fit grid) and host selects (`hud/host.ts:215`);
+  - `HERO_HEIGHT`, `HERO_ANIM` (`render/clips.ts:48`), the aura shader styles (`render/auras.ts:44`) and the HUD aura chips;
+  - ~25 tests (list in the slice tests below);
+  - the sim's `mix` team rotation (`tools/sim/summary.ts:31`) and `tools/bots/run.ts:15`.
+
+### JCCJ's answers (2026-11-15)
+
+1. **Plan 2c now.** 2b's Docker check and hand check stay open and are done **before 2c.1 builds**.
+2. **Surge:** the 2H axe from `Assets/gltf/axe_2handed.gltf` (attached), no shield.
+3. **Brand:** the Barbarian's 1H_Axe plus `Assets/gltf/shield_spikes.gltf` (attached).
+4. **Charge:** every enemy on the path takes damage and a short stun, once per charge.
+5. **Wind wall:** a straight wall across the aim, fixed in place.
+6. **Spike line passes through obstacles** (a ground effect, like zones and combos).
+7. **Debug switch:** 1–4 = Ember, Bastion, Tide, Gale (unchanged); **Shift+1–4 = Brand, Quarry, Surge, Zephyr**. Crates stay on 5–8.
+8. **Sounds:** the attack sound is keyed by element + style, so 4 new placeholder recipes (a fire swing, an earth bolt, a water swing, an air bolt). Q keeps the element's sound, and the new E's use the shared `e`.
+9. **Three slices** (below).
+
+### Defaults in the approved plan (JCCJ approved the plan with these; starting values, every number in `shared/tuning.ts`)
+
+"Burning" means the enemy's burn slot is running (Kindle, Scorch or Magma's burn if it uses the slot). Basic attacks are bolts and swings, never the gun or mortar. Boss immunities stand.
+
+| Hero                    | HP / speed | Basic                                        | Q zone (r 3, 4.2 s, cd 5 as now)                                                                                                             | E                                                                                                                       | Passive                                                                                                             | Aura (r 5 unless noted)                                                                                    |
+| ----------------------- | ---------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Brand** fire melee    | 460 / 5.2  | Axe chop 30 dmg, 0.7 s, reach 2.4            | **Scorch:** 24 dmg on cast to enemies inside, which burn 6/s for 3 s; zone 6 dps after                                                       | **Charge:** 6 m in 0.3 s through enemies, 25 dmg + 0.5 s stun once per enemy (path width 1 m), stops at obstacles, cd 9 | **Bloodfire:** a swing that hits a burning enemy heals Brand 6 HP                                                   | **Fury:** allies' basic attacks ×1.10 damage; stacks by multiplying with Gust                              |
+| **Quarry** earth ranged | 400 / 5.4  | Stone bolt 18 dmg, 0.6 s, range 13, speed 22 | **Rockfall:** enemies inside take ×1.2 from every hero source (held 0.2 s after leaving; two Rockfalls don't stack); zone 6 dps              | **Spike line:** instant, 9 m × 1.2 m from Quarry along the aim, 30 dmg + 1 s stun, through obstacles, cd 10             | **Heavy bolts:** every 3rd bolt that hits knocks the enemy back 2 m                                                 | **Quicksand** (r 4): risen enemies 15% slower, a third slow slot, strongest slow wins                      |
+| **Surge** water melee   | 460 / 5.0  | Axe cleave 32 dmg, 0.8 s, reach 2.5          | **Healing rain:** standing heroes inside +8 HP/s (anyone's rain); enemies 4 dps                                                              | **Tidal guard:** a 120-point shield on himself for 5 s, cd 14; absorbs after the damage multipliers, before HP          | **Lifetide:** each swing that hits heals Surge 4 HP                                                                 | **Mist:** standing allies' Q and E cooldowns run 10% faster (not basic attacks, flare, pause or ultimates) |
+| **Zephyr** air ranged   | 380 / 5.6  | Wind bolt 15 dmg, 0.5 s, range 13, speed 22  | **Updraft:** pushes enemies out from the centre at 3 m/s (moved like Cyclone's pull, same boss rule, then the obstacle push-out); zone 6 dps | **Wind wall:** 5 m long, centred 2.5 m ahead across the aim, 4 s, blocks enemy bolts only (a segment test), cd 12       | **Ricochet:** a bolt that hits jumps once, as a new bolt at 60% damage, to the nearest other risen enemy within 5 m | **Farsight:** allies' bolt range and swing reach ×1.15 (aim assist follows); not the gun                   |
+
+- **Names** (for `HEROES`): basic attacks as in the table. The passives and auras are named as in the table; Bloodfire, Heavy bolts, Lifetide and Ricochet are new names, since the spec gave none.
+- **Looks:** Zephyr is a pale Mage, Surge a blue Knight, Quarry a sandy Rogue and Brand an untinted Barbarian. The exact tint hex values are chosen in 2c.3 against the look test.
+- **Combos:** no rule change. The zone's element and the hero's style still decide them.
+
+### How it is built (design)
+
+- **Zones keyed by hero.**
+  - `HeroDef.zone` becomes a zone id: fire, earth, water, air, scorch, rockfall, rain or updraft.
+  - `TUNING.zones.<zoneId>` holds the effect numbers (the 4 existing blocks keep their numbers).
+  - The server dispatches on the zone id. `ZoneState` gains a synced `zone` id next to `element`, so the client art and preview can tell the zones apart.
+  - Combos read only `element` and `style`.
+- **Per-hero dispatch stays explicit:** new `case`s in `castUtility`, the passive hooks and the aura functions, rather than a generic effect engine. That's smaller, and it's how the code reads today.
+- **One dash mechanism.** Gust dash and Charge share the dash state and `dashStep`, with parameters from the kit: distance, duration, and on-hit = knock aside (Gale) or damage + stun (Brand). Prediction already handles Gale's dash and the obstacle stop, so Charge comes for free once it reads the kit.
+- **New enemy fields:**
+  - `vulnT` (the Rockfall hold), applied in `damageEnemy`;
+  - a third slow slot (Quicksand) in `strongestSlow`;
+  - `heavyCount` on the hero.
+- **New hero fields:** `shield` and `shieldT` (synced as `HeroState.shield` for a bubble and the HUD).
+  - `heroDamageTaken` gives the amount after the multipliers, and the shield takes it before HP.
+  - The Q and E cooldowns tick at `dt × mistMul`.
+  - Range and reach get `× farsightMul` at the point of the attack.
+- **Wind walls:** a small pool on the server (cap 8). Enemy bolts test segment against segment (a new pure rule in `shared/rules/obstacles.ts`). They're synced as a `walls` collection (x, z, dir, remaining).
+- **Ricochet** spawns a second projectile from the hit point, flagged so it can't bounce again. It goes through the normal flight and obstacle test.
+- **Auras:** new `AURA_BITS` fury 8, mist 16 and farsight 32 (still a uint8). Quicksand is enemy-side, like Heat. Rockfall's vulnerability gets a new `ENEMY_FX` bit 32.
+- **No new client messages.** Q and E use the existing cast ids. The pick and debug messages already go through `isHeroId`, which grows with `HERO_IDS`. Their existing regression and validation tests get the new ids.
+- **Bots:** Q stays generic (`bestPack`). New E rules in `brain.ts`:
+  - Brand charges into a pack ahead, like Gale's dash rule, and refuses a blocked path;
+  - Quarry spikes when an enemy is within 9 m on the aim line;
+  - Surge guards at HP below 70% with an enemy within 3 m;
+  - Zephyr walls toward the nearest skeleton mage within 14 m.
+- **Sim:** `mix` cycles all 8 heroes. Report run length and combos before and after for 1, 4 and 8 bots. **If a band fails, stop and ask** (the 2b rule). The wave retune stays in 2d.
+
+### Slices (each its own session; tests written first and seen failing)
+
+**2c.1 shared and server (headless).** Kits, zones, E's, passives, auras, synced state, validation.
+
+- **Tests:**
+  - `unit/shared/heroes2c` (new): 8 ids and 8 distinct body + element looks; `HERO_RADIUS` shared; every kit's number blocks; zone ids unique;
+  - `unit/shared/auras`: Fury × Gust multiply; Mist; Farsight; Quicksand with strongest-slow; each kind counts once;
+  - `unit/shared/abilities`: Charge path, shield absorb order, the wall segment test;
+  - `unit/server/heroes2c` (new), every Q, E and passive doing what the table says:
+    - Scorch impact and burn; Bloodfire on burning only;
+    - Rockfall ×1.2 on a combo and a bolt, with no stacking;
+    - Spike line through a column;
+    - Heavy bolts on the 3rd hit, the boss not moved;
+    - Healing rain on standing heroes only;
+    - Tidal guard expiring;
+    - Lifetide;
+    - Updraft out of the ring disc with no unit left in an obstacle;
+    - Wind wall stopping an enemy bolt, but not a melee hit or the slam;
+    - Ricochet once only, and blocked by a column;
+    - Mist on the Q and E cooldowns only;
+    - Farsight bolt range;
+  - updates to the four-hero lists (`abilities`, `validation`, `server/heroes`, `server/auras`, `server/bots`, `shared/combos` all-pairs);
+  - the zone id synced (`state` mirror);
+  - prediction parity looping all 8 heroes, Charge included.
+
+**2c.2 bots, sim and assets.**
+
+- **Bots:**
+  - `brain.ts` rules for the 4 new E's;
+  - `tools/bots/run.ts` and the host bot selects take all 8;
+  - `brain.test` for each new rule, with no blocked Charge.
+- **Sim:**
+  - `mix` over 8, with `sim.test` updated;
+  - report the before and after numbers;
+  - the 2-minute load test with 8 bots, one per hero, and 120 enemies.
+- **Assets:**
+  - `fetch-assets` adds Barbarian.glb plus `axe_2handed` and `shield_spikes` (.gltf and .bin) and the two textures;
+  - `HeroDef.file`;
+  - new JOBS `Mage_Zephyr.glb`, `Knight_Surge.glb`, `Rogue_Quarry.glb` and `Barbarian.glb`, with their keep, drop and attach lists;
+  - the hand-bone names on the adventurer rig are checked first;
+  - `HERO_CLIPS` gains the 2H melee, 2H ranged and spellcast clips the new heroes use;
+  - `assets.test`: every hero file exists, the kept and attached props match, draw calls at most 2, size budget.
+
+**2c.3 client.**
+
+- **Models:** the 8 model files with their tints, `HERO_HEIGHT` and `HERO_ANIM` for the new 4.
+- **Zone art** for scorch, rockfall, rain and updraft. The Q preview colour is unchanged (element).
+- **E art:** the Charge trail, the Spike line burst, the shield bubble and the wind wall mesh.
+- **Auras:** the 3 new shader styles plus Quicksand, and the HUD aura chips.
+- **Enemies:** the vulnerable tint (`ENEMY_FX` 32).
+- **Sounds:** the 4 attack recipes.
+- **Lobby and host page:** the lobby shows 8 pick cards (the full cards are 2f), and the host page shows all 8.
+- **Debug keys:** Shift+1–4, with the help text.
+- **Prediction:** Charge.
+- **CLAUDE.md:** Controls, Art and Status lines.
+- **Tests:**
+  - `unit/client/heroes` (`HERO_ANIM` for 8);
+  - `auras`, `input` (Shift+Digit) and `zoneFx`;
+  - `e2e/heroes2c.spec.ts` (new): pick each new hero, cast Q and E, debug-switch with Shift+1–4;
+  - the existing hero, aura and e2e specs updated;
+  - an fps check on Low with 8 bots, one per hero.
+
+**Each slice closes with:**
+
+- `npm test` and lint green;
+- `npm run sim`;
+- Playwright;
+- the 2-minute load test (8 bots, 120 enemies);
+- build notes in NOTES.md, and a commit.
+
+**2c also closes with:**
+
+- a Docker check;
+- JCCJ's hand check: does each new hero feel different from its element partner, can you read the 8 models apart on Low, Charge and Wind wall in play, Healing rain plus Wellspring, fps on Low.
+
+**Next session** (after the 2b Docker and hand checks): "Read CLAUDE.md and NOTES.md. We are doing stage 2c.1."
