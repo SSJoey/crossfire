@@ -4,6 +4,7 @@ import { blinkTarget } from '@crossfire/shared/rules/abilities';
 import { stepHero } from '@crossfire/shared/rules/movement';
 import { TUNING } from '@crossfire/shared/tuning';
 import { Predictor } from '../../../client/src/net/prediction';
+import { Sim } from '../server/sim1d';
 
 const DT = 1 / TUNING.tickHz;
 const SPEED = TUNING.heroes.ember.speed;
@@ -253,5 +254,53 @@ describe('client prediction: hero kits (1b.2)', () => {
     const p = hero('ember');
     p.applyInput(1, 0, 0, 'q', 10, 30);
     expect(p.z).toBeCloseTo(0, 6);
+  });
+});
+
+describe('client prediction against obstacles (stage 2b.1)', () => {
+  // A real column from the map, approached from the hold side.
+  const c = TUNING.arena.obstacles.find((o) => o.kind === 'column')!;
+  const d = Math.hypot(c.x, c.z);
+  const ux = c.x / d;
+  const uz = c.z / d;
+  const sx = c.x - ux * 4;
+  const sz = c.z - uz * 4;
+
+  function pair(id: HeroId): { p: Predictor; s: Sim } {
+    const s = new Sim([['a', id]]);
+    const h = s.hero('a');
+    h.x = sx;
+    h.z = sz;
+    const p = new Predictor();
+    p.setHero(id);
+    p.reset(sx, sz);
+    return { p, s };
+  }
+
+  it('walking into and along a column: the prediction matches the server every tick', () => {
+    const { p, s } = pair('ember');
+    const mx = ux - uz * 0.25;
+    const mz = uz + ux * 0.25;
+    for (let i = 1; i <= 60; i++) {
+      p.applyInput(i, mx, mz);
+      s.tick({ a: { moveX: mx, moveZ: mz } });
+      const h = s.hero('a');
+      expect(p.x).toBeCloseTo(h.x, 6);
+      expect(p.z).toBeCloseTo(h.z, 6);
+    }
+    expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeGreaterThanOrEqual(c.r + TUNING.heroes.ember.radius - 1e-9);
+  });
+
+  it('a Flame step at a column: the prediction stops where the server does', () => {
+    const { p, s } = pair('ember');
+    const ax = c.x + ux * 2;
+    const az = c.z + uz * 2;
+    p.applyInput(1, 0, 0, 'e', ax, az);
+    s.tick({ a: { cast: 'e', aimX: ax, aimZ: az } });
+    const h = s.hero('a');
+    expect(p.x).toBeCloseTo(h.x, 6);
+    expect(p.z).toBeCloseTo(h.z, 6);
+    expect(Math.hypot(h.x - c.x, h.z - c.z)).toBeGreaterThanOrEqual(c.r + h.radius - 1e-9);
+    expect(Math.hypot(h.x - sx, h.z - sz)).toBeLessThan(4);
   });
 });

@@ -1,4 +1,6 @@
-import { HEROES, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_RADIUS, HEROES, type HeroId } from '@crossfire/shared/heroes';
+import { clampCast } from '@crossfire/shared/rules/abilities';
+import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
 import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
 
@@ -47,6 +49,14 @@ export interface BotControls {
   cast: 'q' | 'e' | 'none';
   /** A melee bot is chasing a ranged skeleton out of the ring (pass back in `BotView.chasing`). */
   chasing: boolean;
+}
+
+/** Scratch vector for clamping and steering (bots decide every tick). */
+const tmp = { x: 0, z: 0 };
+
+/** True when a hero circle moving from (x0, z0) to (x1, z1) would hit an obstacle (stage 2b). */
+function pathBlocked(x0: number, z0: number, x1: number, z1: number, t: Tuning): boolean {
+  return segmentBlocked(x0, z0, x1, z1, HERO_RADIUS, t.arena.obstacles) >= 0;
 }
 
 /** Bot behaviour constants. They shape test traffic, not the game, so they live here. */
@@ -139,8 +149,11 @@ function chooseCast(
   if (eReady && me.hero === 'ember' && foe && foeD < BOT.personalSpace && share < BOT.emberStepHp) {
     // Home: toward the centre, or straight away from the enemy when already there.
     const r = Math.hypot(me.x, me.z);
-    if (r > 1) return { cast: 'e', x: 0, z: 0 };
-    return { cast: 'e', x: me.x + (me.x - foe.x) * 3, z: me.z + (me.z - foe.z) * 3 };
+    const ax = r > 1 ? 0 : me.x + (me.x - foe.x) * 3;
+    const az = r > 1 ? 0 : me.z + (me.z - foe.z) * 3;
+    // No step that an obstacle would cut short (stage 2b).
+    clampCast(me.x, me.z, ax, az, t.heroes.ember.utility.range, tmp);
+    if (!pathBlocked(me.x, me.z, tmp.x, tmp.z, t)) return { cast: 'e', x: ax, z: az };
   }
   if (eReady && me.hero === 'tide') {
     const reach = t.heroes.tide.utility.radius;
@@ -174,7 +187,8 @@ function chooseCast(
       if (d > 1e-6) {
         const ex = me.x + ((p.e.x - me.x) / d) * k.distance;
         const ez = me.z + ((p.e.z - me.z) / d) * k.distance;
-        if (Math.hypot(ex, ez) < t.ring.radius) return { cast: 'e', x: p.e.x, z: p.e.z };
+        if (Math.hypot(ex, ez) < t.ring.radius && !pathBlocked(me.x, me.z, ex, ez, t))
+          return { cast: 'e', x: p.e.x, z: p.e.z };
       }
     }
   }
@@ -341,6 +355,22 @@ export function decide(v: BotView, t: Tuning): BotControls {
   if (len > 1) {
     mx /= len;
     mz /= len;
+  }
+  // Walk around an obstacle on the way, like the enemies (stage 2b).
+  const pace = Math.min(1, len);
+  if (pace > 1e-6) {
+    steerAround(
+      me.x,
+      me.z,
+      mx / pace,
+      mz / pace,
+      HERO_RADIUS,
+      t.arena.steerLookAhead,
+      t.arena.obstacles,
+      tmp,
+    );
+    mx = tmp.x * pace;
+    mz = tmp.z * pace;
   }
   out.moveX = mx;
   out.moveZ = mz;

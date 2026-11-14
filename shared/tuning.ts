@@ -17,8 +17,8 @@ export const TUNING = {
   maxCatchUpSteps: 5,
 
   ring: {
-    /** Soft-edge radius of the hold area (metres). */
-    radius: 14,
+    /** Soft-edge radius of the hold area (metres). 14 → 20 (stage 2b, JCCJ 2026-11-13). */
+    radius: 20,
     /** HP lost per second outside the ring. */
     drainPerSec: 26,
     /** HP regained per second inside the ring. */
@@ -386,8 +386,35 @@ export const TUNING = {
     enemyCap: 120,
     /** Divided by the player factor (`spawnInterval`, slice 1e.3). */
     spawnIntervalSec: 0.3,
-    spawnRadiusMin: 21,
-    spawnRadiusMax: 26,
+    /** 21–26 → 27–32 m with the 20 m ring (stage 2b): still 7–12 m past the edge. */
+    spawnRadiusMin: 27,
+    spawnRadiusMax: 32,
+  },
+
+  /**
+   * Map v2 (stage 2b, NOTES.md 2026-11-14): solid round obstacles, hand-placed, shared by the
+   * server and the client. Heroes and enemies slide around them; hero bolts, gun shots and enemy
+   * bolts are blocked; melee hits, the slam, mortar shells, zones and combos pass. 6 columns at
+   * 9.5–11.5 m and 4 rocks at 14.5–16.5 m, gaps of 3.2 m or more, none within 5 m of the hold
+   * point. None sits in the +x sector where the server tests place heroes and skeletons.
+   */
+  arena: {
+    obstacles: [
+      { x: 2.59, z: -9.66, r: 0.6, kind: 'column' },
+      { x: -4.65, z: -9.97, r: 0.6, kind: 'column' },
+      { x: -8.81, z: -3.56, r: 0.6, kind: 'column' },
+      { x: -10.81, z: 3.93, r: 0.6, kind: 'column' },
+      { x: -5, z: 8.66, r: 0.6, kind: 'column' },
+      { x: 2.72, z: 10.14, r: 0.6, kind: 'column' },
+      { x: 8.21, z: -13.14, r: 1.4, kind: 'rock' },
+      { x: -11.31, z: -11.31, r: 1.4, kind: 'rock' },
+      { x: -14.01, z: -3.75, r: 1.4, kind: 'rock' },
+      { x: -2.87, z: 16.25, r: 1.4, kind: 'rock' },
+    ] as { x: number; z: number; r: number; kind: 'column' | 'rock' }[],
+    /** Enemies and bots look this far ahead (m) for an obstacle to steer around. */
+    steerLookAhead: 3,
+    /** A crate spot that touches an obstacle is re-rolled up to this many times, then skipped. */
+    crateRerollTries: 8,
   },
 
   revive: {
@@ -653,7 +680,8 @@ export const TUNING = {
       /** Small rocks inside the ring, bigger ones outside it. `s`: size range. */
       rocks: {
         inner: { count: 8, rMin: 6.5, rMax: 12.5, sMin: 0.25, sMax: 0.55 },
-        outer: { count: 38, rMin: 16, rMax: 55, sMin: 0.4, sMax: 1.8 },
+        /** rMin 16 → 22 with the 20 m ring (stage 2b.1); the rest of the art moves in 2b.2. */
+        outer: { count: 38, rMin: 22, rMax: 55, sMin: 0.4, sMax: 1.8 },
       },
       trees: { count: 70, rMin: 34, rMax: 66, sMin: 1.2, sMax: 2.4 },
       /** The flag on its pole (m), and its wave: amplitude (m), rate (rad/s), ripples per m. */

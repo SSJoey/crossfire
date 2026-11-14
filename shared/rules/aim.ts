@@ -1,3 +1,6 @@
+import { TUNING } from '../tuning';
+import { segmentBlocked, type Obstacle } from './obstacles';
+
 export interface AimTarget {
   x: number;
   z: number;
@@ -9,6 +12,7 @@ export interface AimTarget {
  * Aim assist: the index of the enemy to snap a basic attack to, or -1.
  * Considers the first `count` entries; picks the best enemy within `range`
  * and within `cone` radians of the aim direction (closest to the aim line first, then nearest).
+ * An enemy whose line from the hero is blocked by an obstacle is skipped (stage 2b).
  */
 export function assistTarget(
   hx: number,
@@ -19,6 +23,7 @@ export function assistTarget(
   cone: number,
   enemies: ArrayLike<AimTarget>,
   count: number,
+  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
 ): number {
   const adx = aimX - hx;
   const adz = aimZ - hz;
@@ -39,7 +44,7 @@ export function assistTarget(
     da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
     if (da > cone) continue;
     const score = da * 6 + Math.sqrt(d2) * 0.15;
-    if (score < bestScore) {
+    if (score < bestScore && segmentBlocked(hx, hz, e.x, e.z, 0, obstacles) < 0) {
       bestScore = score;
       best = i;
     }

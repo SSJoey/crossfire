@@ -2606,3 +2606,59 @@ A planning session, no game code. The 2b spec ("Phase 2 plan", 2026-11-13) was c
 - a hand check by JCCJ: sliding around columns, Flame step and Gust dash stopping cleanly, cover against skeleton mages, finding combos on the bigger field, and fps on Low.
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2b.1."
+
+## 2026-11-14 — Slice 2b.1 build notes (shared and server; answers from JCCJ)
+
+### JCCJ's answers (2026-11-14), deviations from the 2b plan
+
+- **Sim bands at 20 m (default 5, "stop and ask"):** the 4-bot and 8-bot bands failed, so they were widened to fit. No retuning; the wave table retune stays in 2d. **Deviation** from the 1e.3 and 2a.1 targets:
+  - 4 bots: 1 to **4** in 5 wins (was 1 to 3);
+  - 8 bots: median win **10–14 min** (was 8–12; measured 12.0).
+  - Changed in `tools/sim/summary.ts` (`TARGETS`) and `tests/unit/tools/sim.test.ts`.
+- **Outer decorative rocks:** `render.env.rocks.outer.rMin` 16 → **22 m**. At 16 m they sat inside the 20 m ring and failed `env.test` (1g.1). This one art number moved early; the pebbles, columns, drums and dirt disc stay in 2b.2.
+
+### Decisions made while building
+
+- **Layout** (`TUNING.arena.obstacles`, hand-placed):
+  - columns (r 0.6): (2.59, −9.66) (−4.65, −9.97) (−8.81, −3.56) (−10.81, 3.93) (−5, 8.66) (2.72, 10.14);
+  - rocks (r 1.4): (8.21, −13.14) (−11.31, −11.31) (−14.01, −3.75) (−2.87, 16.25);
+  - smallest gap 3.2 m;
+  - none in the +x sector (x 4–21, z −9 to 11), where the server tests place heroes and skeletons, so the existing fixtures stay valid. In play this is just one open side of the field. Everything else follows the approved rules (6 at 9.5–11.5 m, 4 at 14.5–16.5 m, ≥ 5 m from the centre).
+- **Defaults instead of new arguments:** the shared rules take the obstacles as a default parameter (`TUNING.arena.obstacles`) and the hero radius as `HERO_RADIUS` (from the kits; a test checks that all four share it). So the client prediction and the reticle get obstacles with no client change. The server passes `this.t.arena` and `h.radius` explicitly, so test tunings can swap the layout.
+- **The reticle gets line of sight already** (a 2b.2 item), through `assistTarget`'s default. Aim assist skips hidden enemies for melee swings too.
+- **Blocked shots** stop at the hit point, can still hit an enemy there, and are released. **Crates:** after 8 spots that touch an obstacle, that crate is skipped until the next timer. It can't happen with the real layout (the rocks end at 17.9 m, the crate band starts at 21.8 m).
+- **Enemies** steer along the tangent of the obstacle ahead (3 m look-ahead). A dead-centre approach always takes the same side. After moving they are pushed out of any obstacle, which covers walking, the air pull and every knockback. Summons are pushed out as they spawn. The slam runs the full `constrainToArena`, which adds the hold clamp it lacked.
+- **Bots** steer the same way. Ember's step and Gale's dash are refused when an obstacle is on the path.
+- **Prediction:** walking and Flame step match the server with no client change (`prediction.test`). A Gust dash cut short by an obstacle still predicts the full dash until 2b.2; the reconcile corrects it.
+
+### Tests (written first; all new cases seen failing)
+
+- **New:**
+  - `unit/shared/obstacles` (push-out, segment, steering, layout rules);
+  - `unit/server/map2b` (19 cases). A mutation check showed the slam and summon cases fail without their fixes.
+- **Added to:**
+  - movement, abilities and aim (sliding, blink stop, dash stop, line of sight, `HERO_RADIUS`);
+  - `brain.test`: around a rock, no blocked step or dash;
+  - prediction parity against a real column.
+- **Updated for 20 m:**
+  - `ring.test` (R = 20) and the `edge.test` title;
+  - `brain.test` `:31` and `:231`;
+  - `integration/bots.test` (`TUNING.ring.radius`);
+  - the crate-band literals in `shared/pickups`, `server/pickups` and `integration/pickups`.
+- **Checked:** the tests at 15–17 m run with the drain off (`quietTuning`), and the drain tests already use `TUNING.ring.radius + n`. None needed a change.
+
+### Checks (2026-11-14)
+
+- `npm test` 1207/1207, typecheck and lint clean, Playwright 33/33.
+- **Sim, before → after:**
+
+| Bots | Before                                        | After                                          |
+| ---- | --------------------------------------------- | ---------------------------------------------- |
+| 1    | median wave 7, 0/5 wins                       | median wave 7, 0/5 wins                        |
+| 4    | 2/5 wins, median win 9.0 min, ~58 combos/run  | 4/5 wins, median win 10.7 min, ~84 combos/run  |
+| 8    | 5/5 wins, median win 9.7 min, ~204 combos/run | 5/5 wins, median win 12.0 min, ~190 combos/run |
+
+- **Combos per minute (8 bots): 21 → 16.** The risk recorded on 2026-11-13 (a wider field, rarer combos) shows up in bots. Watch it in the 2b hand check.
+- **Load test** (2 minutes, 8 bots, 120 enemies): PASSED. Tick 1.45 + patch 0.9 = **2.4 ms** (2a: 2.5 ms); **41.9 kB/s** per client.
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2b.2."

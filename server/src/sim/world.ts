@@ -34,7 +34,8 @@ import {
   shellImpactSec,
   steroidsHp,
 } from '@crossfire/shared/rules/pickups';
-import { stepHero, type Pos } from '@crossfire/shared/rules/movement';
+import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
+import { pushOutOfObstacles, segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
 import { downIfDepleted, reviveTargetOf, stepRevive } from '@crossfire/shared/rules/revive';
@@ -392,10 +393,17 @@ export class World {
     const p = this.t.pickups;
     this.crateTimer -= dt;
     if (this.crateTimer <= 1e-9 && this.crates.count < p.maxCrates) {
-      const a = this.lootRng.next() * Math.PI * 2;
-      const r = crateDistance(this.lootRng.next(), this.t);
+      let a = 0;
+      let r = 0;
+      let clear = false;
+      // A spot that touches an obstacle is re-rolled; after the last try this crate is skipped (stage 2b).
+      for (let k = 0; k < this.t.arena.crateRerollTries && !clear; k++) {
+        a = this.lootRng.next() * Math.PI * 2;
+        r = crateDistance(this.lootRng.next(), this.t);
+        clear = this.crateSpotClear(Math.cos(a) * r, Math.sin(a) * r);
+      }
       const kind = crateKind(this.lootRng.next());
-      if (this.crates.spawn(kind, Math.cos(a) * r, Math.sin(a) * r))
+      if (clear && this.crates.spawn(kind, Math.cos(a) * r, Math.sin(a) * r))
         this.events.push({ type: 'crateSpawned', kind });
       this.crateTimer = nextCrateDelay(this.lootRng.next(), this.t);
     }
@@ -411,6 +419,13 @@ export class World {
   }
 
   /** R: uses the crate in the slot. Steroids and flak act at once; gun and mortar arm. */
+  /** A crate spot at least the grab radius clear of every obstacle (stage 2b). */
+  private crateSpotClear(x: number, z: number): boolean {
+    const g = this.t.pickups.grabRadius;
+    for (const o of this.t.arena.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + g) return false;
+    return true;
+  }
+
   private useSlot(h: SimHero): void {
     const kind = h.crate;
     if (kind === '') return;
@@ -472,6 +487,7 @@ export class World {
         this.t.aim.assistCone,
         this.enemies.items,
         this.enemies.count,
+        this.t.arena.obstacles,
       );
       if (i >= 0) {
         tx = this.enemies.items[i]!.x;
@@ -626,7 +642,7 @@ export class World {
       else if (cast === 'r' && canUseSlot(h.status, h.crate, h.armed)) this.useSlot(h);
 
       if (h.dashT > 1e-9) this.stepDash(h, dt);
-      else stepHero(h, inp.moveX, inp.moveZ, h.speed, dt, this.t.ring);
+      else stepHero(h, inp.moveX, inp.moveZ, h.speed, dt, this.t.ring, h.radius, this.t.arena.obstacles);
 
       // An armed gun or mortar takes the click instead of the basic attack (stage 1d). A click
       // held while arming must be released first.
@@ -739,7 +755,17 @@ export class World {
     switch (h.heroId) {
       case 'ember': {
         const u = heroKit('ember', 1, this.t).utility;
-        blinkTarget(h.x, h.z, h.input.aimX, h.input.aimZ, u.range, this.tmp, this.t.ring);
+        blinkTarget(
+          h.x,
+          h.z,
+          h.input.aimX,
+          h.input.aimZ,
+          u.range,
+          this.tmp,
+          this.t.ring,
+          h.radius,
+          this.t.arena.obstacles,
+        );
         h.x = this.tmp.x;
         h.z = this.tmp.z;
         h.eCd = u.cooldownSec;
@@ -790,9 +816,20 @@ export class World {
     const u = heroKit('gale', 1, this.t).utility;
     const px = h.x;
     const pz = h.z;
-    dashStep(h, h.dashDirX, h.dashDirZ, u.distance / u.durationSec, dt, this.t.ring);
+    const speed = u.distance / u.durationSec;
+    const stopped = dashStep(
+      h,
+      h.dashDirX,
+      h.dashDirZ,
+      speed,
+      dt,
+      this.t.ring,
+      h.radius,
+      this.t.arena.obstacles,
+    );
     h.dashT = Math.max(0, h.dashT - dt);
-    if (h.dashT <= 1e-9) h.dashT = 0;
+    // An obstacle ends the dash (stage 2b).
+    if (h.dashT <= 1e-9 || stopped) h.dashT = 0;
     const dx = h.dashDirX;
     const dz = h.dashDirZ;
     const stepLen = Math.hypot(h.x - px, h.z - pz);
@@ -832,6 +869,7 @@ export class World {
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
+          this.t.arena.obstacles,
         );
         if (i >= 0) {
           const e = this.enemies.items[i]!;
@@ -871,6 +909,7 @@ export class World {
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
+          this.t.arena.obstacles,
         );
         if (i >= 0) {
           const e = this.enemies.items[i]!;
@@ -1091,6 +1130,7 @@ export class World {
     const items = this.enemies.items;
     const hold = this.t.ring.holdRadius;
     const decay = this.kvDecay;
+    const obstacles = this.t.arena.obstacles;
     // Summons spawned below join after this loop.
     const count = this.enemies.count;
     for (let i = 0; i < count; i++) {
@@ -1208,6 +1248,22 @@ export class World {
         }
       }
 
+      // Walk around an obstacle on the way (stage 2b).
+      const walk = Math.hypot(vx, vz);
+      if (walk > 1e-6) {
+        steerAround(
+          e.x,
+          e.z,
+          vx / walk,
+          vz / walk,
+          e.radius,
+          this.t.arena.steerLookAhead,
+          obstacles,
+          this.tmp,
+        );
+        vx = this.tmp.x * walk;
+        vz = this.tmp.z * walk;
+      }
       // Separation from other enemies (not from telegraph marks).
       const n = this.grid.query(e.x, e.z, e.radius + this.maxEnemyRadius);
       for (let q = 0; q < n; q++) {
@@ -1246,6 +1302,8 @@ export class World {
       e.kvz *= decay;
       if (Math.abs(e.kvx) < 1e-4) e.kvx = 0;
       if (Math.abs(e.kvz) < 1e-4) e.kvz = 0;
+      // Never left inside an obstacle: covers walking, the air pull and every knockback (stage 2b).
+      pushOutOfObstacles(e, e.radius, obstacles);
       // Enemies stay off the hold platform and inside the map.
       const ring = this.t.ring;
       const minR = hold + e.radius;
@@ -1273,7 +1331,6 @@ export class World {
   /** The boss's slam lands: every standing hero within the radius is hit and knocked back. */
   private slam(e: SimEnemy): void {
     const s = this.t.enemies.boss.slam;
-    const map = this.t.ring.mapRadius;
     for (const h of this.heroList) {
       if (h.status !== 'standing') continue;
       const dx = h.x - e.x;
@@ -1285,11 +1342,8 @@ export class World {
       const uz = d > 1e-6 ? dz / d : Math.cos(e.facing);
       h.x += ux * s.knockback;
       h.z += uz * s.knockback;
-      const r = Math.hypot(h.x, h.z);
-      if (r > map) {
-        h.x *= map / r;
-        h.z *= map / r;
-      }
+      // Out of obstacles, off the hold platform, inside the map (stage 2b).
+      constrainToArena(h, this.t.ring, h.radius, this.t.arena.obstacles);
     }
   }
 
@@ -1309,8 +1363,16 @@ export class World {
     for (let i = 0; i < e.summonsPending; i++) {
       const a = this.rng.next() * Math.PI * 2;
       const v = this.rng.range(E.speedVarMin, E.speedVarMax);
-      if (!this.enemies.spawn(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r, e.level, this.t, 'rusher', v))
-        break;
+      const m = this.enemies.spawn(
+        e.x + Math.cos(a) * r,
+        e.z + Math.sin(a) * r,
+        e.level,
+        this.t,
+        'rusher',
+        v,
+      );
+      if (!m) break;
+      pushOutOfObstacles(m, m.radius, this.t.arena.obstacles);
     }
     e.summonsPending = 0;
   }
@@ -1321,9 +1383,17 @@ export class World {
     for (let i = this.enemyBolts.count - 1; i >= 0; i--) {
       const b = items[i]!;
       const step = b.speed * dt;
+      const ox = b.x;
+      const oz = b.z;
       b.x += b.dirX * step;
       b.z += b.dirZ * step;
       b.travelled += step;
+      // Blocked by an obstacle (stage 2b): it stops at the hit point and can still hit there.
+      const tb = segmentBlocked(ox, oz, b.x, b.z, 0, this.t.arena.obstacles);
+      if (tb >= 0) {
+        b.x = ox + (b.x - ox) * tb;
+        b.z = oz + (b.z - oz) * tb;
+      }
       let hit = false;
       for (const h of this.heroList) {
         if (h.status !== 'standing') continue;
@@ -1334,7 +1404,7 @@ export class World {
           break;
         }
       }
-      if (hit || b.travelled >= b.range) this.enemyBolts.release(i);
+      if (hit || tb >= 0 || b.travelled >= b.range) this.enemyBolts.release(i);
     }
   }
 
@@ -1374,9 +1444,17 @@ export class World {
     for (let i = this.projectiles.count - 1; i >= 0; i--) {
       const p = items[i]!;
       const step = p.speed * dt;
+      const ox = p.x;
+      const oz = p.z;
       p.x += p.dirX * step;
       p.z += p.dirZ * step;
       p.travelled += step;
+      // Hero bolts and gun shots are blocked (stage 2b): stopped at the hit point, which may still hit.
+      const tb = segmentBlocked(ox, oz, p.x, p.z, 0, this.t.arena.obstacles);
+      if (tb >= 0) {
+        p.x = ox + (p.x - ox) * tb;
+        p.z = oz + (p.z - oz) * tb;
+      }
       let hit = false;
       const n = this.grid.query(p.x, p.z, this.boltReach);
       for (let k = 0; k < n; k++) {
@@ -1399,7 +1477,7 @@ export class World {
           break;
         }
       }
-      if (hit || p.travelled >= p.range) this.projectiles.release(i);
+      if (hit || tb >= 0 || p.travelled >= p.range) this.projectiles.release(i);
     }
   }
 

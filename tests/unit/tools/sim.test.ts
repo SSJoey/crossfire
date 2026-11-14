@@ -63,21 +63,22 @@ describe('judge: the run-length targets (NOTES.md 2026-11-11, slice 1e.3)', () =
     expect(judge(1, wins).pass).toBe(false);
   });
 
-  it('4 players: the median run reaches wave 9, and 1 to 3 in 5 win', () => {
+  it('4 players: the median run reaches wave 9, and 1 to 4 in 5 win (20 m ring, 2b.1)', () => {
     const r = (wave: number, won = false) => run({ players: 4, wave, result: won ? 'won' : 'wiped' });
     expect(judge(4, [r(8), r(9), r(9), r(10, true), r(10, true)]).pass).toBe(true);
     expect(judge(4, [r(9), r(9), r(9), r(10), r(10)]).pass).toBe(false);
-    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(10, true), r(9)]).pass).toBe(false);
+    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(10, true), r(9)]).pass).toBe(true);
+    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(10, true), r(10, true)]).pass).toBe(false);
     expect(judge(4, [r(7), r(8), r(8), r(10, true), r(10, true)]).pass).toBe(false);
   });
 
-  it('8 players: at least 3 in 5 win, and the median win lasts 8 to 12 min (2 s breaks, 2a.1)', () => {
+  it('8 players: at least 3 in 5 win, and the median win lasts 10 to 14 min (20 m ring, 2b.1)', () => {
     const r = (minutes: number, won = true) =>
       run({ players: 8, wave: 10, minutes, result: won ? 'won' : 'wiped' });
-    expect(judge(8, [r(9), r(10), r(11), r(7, false), r(10)]).pass).toBe(true);
-    expect(judge(8, [r(14), r(15), r(13), r(13), r(14)]).pass).toBe(false);
-    expect(judge(8, [r(6), r(7), r(7), r(6), r(7)]).pass).toBe(false);
-    expect(judge(8, [r(10), r(10), r(9, false), r(9, false), r(9, false)]).pass).toBe(false);
+    expect(judge(8, [r(11), r(12), r(13), r(7, false), r(12)]).pass).toBe(true);
+    expect(judge(8, [r(15), r(16), r(15), r(15), r(14)]).pass).toBe(false);
+    expect(judge(8, [r(8), r(9), r(9), r(8), r(9)]).pass).toBe(false);
+    expect(judge(8, [r(12), r(12), r(9, false), r(9, false), r(9, false)]).pass).toBe(false);
   });
 
   it('other sizes have no target', () => {

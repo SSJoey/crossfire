@@ -28,7 +28,7 @@ function heading(c: { moveX: number; moveZ: number }, from: BotUnit, tx: number,
 
 describe('bot brain', () => {
   it('heads back into the ring from outside it', () => {
-    const me = unit('a', 13, 0);
+    const me = unit('a', TUNING.ring.radius - 1, 0);
     const c = decide(view(me), TUNING);
     expect(heading(c, me, 0, 0)).toBeGreaterThan(0.9);
   });
@@ -226,9 +226,9 @@ describe('bot brain: melee and range per hero (stage 1e.3)', () => {
   });
 
   it('melee bots go for an enemy they can reach before one past the leash', () => {
-    const me = unit('a', 0, 10, 'standing', { hero: 'bastion', qCd: 5, eCd: 5 });
-    // Nearer, but far outside the ring; the other is inside.
-    const c = decide(view(me, [], [enemy(0, 16, 'moving', 'brute'), enemy(0, 2)]), T);
+    const me = unit('a', 0, 15, 'standing', { hero: 'bastion', qCd: 5, eCd: 5 });
+    // Nearer, but outside the ring past the leash; the other is inside.
+    const c = decide(view(me, [], [enemy(0, T.ring.radius + 2, 'moving', 'brute'), enemy(0, 6)]), T);
     expect(c.moveZ).toBeLessThan(-0.9);
   });
 
@@ -281,5 +281,34 @@ describe('bot brain: boss slam (stage 1e.3)', () => {
     const boss = enemy(T.enemies.boss.slam.radius + 6, 4, 'slamming', 'boss');
     const moving = enemy(T.enemies.boss.slam.radius + 6, 4, 'moving', 'boss');
     expect(decide(view(me, [], [boss]), T)).toEqual(decide(view(me, [], [moving]), T));
+  });
+
+  describe('obstacles (stage 2b.1)', () => {
+    function withRock(x: number, z: number, r = 1.4) {
+      const t = structuredClone(TUNING);
+      t.arena.obstacles = [{ x, z, r, kind: 'rock' }];
+      return t;
+    }
+
+    it('walks home around a rock in the way', () => {
+      const t = withRock(0, 15);
+      const me = unit('a', 0.1, 18.5);
+      const c = decide(view(me), t);
+      expect(Math.abs(c.moveX)).toBeGreaterThan(0.3);
+      expect(c.moveZ).toBeLessThan(0);
+      // Without the rock: straight home.
+      expect(heading(decide(view(me), withRock(30, 30)), me, 0, 0)).toBeGreaterThan(0.99);
+    });
+
+    it("Ember doesn't Flame step into a rock", () => {
+      const me = unit('a', 8, 0, 'standing', { hp: 150, qCd: 5 });
+      expect(decide(view(me, [], [enemy(9, 0)]), withRock(5, 0)).cast).toBe('none');
+    });
+
+    it("Gale doesn't dash into a rock", () => {
+      const d = TUNING.heroes.gale.utility.distance;
+      const me = unit('a', 0, -4, 'standing', { hero: 'gale', qCd: 5 });
+      expect(decide(view(me, [], pack(0, -4 + d - 2)), withRock(0, -1)).cast).toBe('none');
+    });
   });
 });

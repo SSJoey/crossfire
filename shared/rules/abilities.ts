@@ -1,7 +1,8 @@
-import { heroKit, type HeroId } from '../heroes';
+import { HERO_RADIUS, heroKit, type HeroId } from '../heroes';
 import { TUNING, type Tuning } from '../tuning';
 import type { HeroStatus } from '../types';
 import { constrainToArena, type Pos } from './movement';
+import { segmentBlocked, type Obstacle } from './obstacles';
 
 /** A cast (Q or E) needs a standing hero whose cooldown has run out. */
 export function canCast(status: HeroStatus, cooldown: number): boolean {
@@ -22,7 +23,10 @@ export function clampCast(hx: number, hz: number, ax: number, az: number, range:
   }
 }
 
-/** Flame step: the aim point, at most `range` away, kept inside the arena. */
+/**
+ * Flame step: the aim point, at most `range` away, stopping short of the first obstacle on the
+ * line (stage 2b), kept inside the arena.
+ */
 export function blinkTarget(
   hx: number,
   hz: number,
@@ -31,12 +35,22 @@ export function blinkTarget(
   range: number,
   out: Pos,
   ring = TUNING.ring,
+  radius = HERO_RADIUS,
+  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
 ): void {
   clampCast(hx, hz, ax, az, range, out);
-  constrainToArena(out, ring);
+  const t = segmentBlocked(hx, hz, out.x, out.z, radius, obstacles);
+  if (t >= 0) {
+    out.x = hx + (out.x - hx) * t;
+    out.z = hz + (out.z - hz) * t;
+  }
+  constrainToArena(out, ring, radius, obstacles);
 }
 
-/** One tick of Gust dash along a unit direction. Shared by the server and own-hero prediction. */
+/**
+ * One tick of Gust dash along a unit direction. Shared by the server and own-hero prediction.
+ * Returns true when an obstacle stopped it (stage 2b): the hero stands against it and the dash ends.
+ */
 export function dashStep(
   p: Pos,
   dirX: number,
@@ -44,10 +58,21 @@ export function dashStep(
   speed: number,
   dt: number,
   ring = TUNING.ring,
-): void {
-  p.x += dirX * speed * dt;
-  p.z += dirZ * speed * dt;
-  constrainToArena(p, ring);
+  radius = HERO_RADIUS,
+  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
+): boolean {
+  const nx = p.x + dirX * speed * dt;
+  const nz = p.z + dirZ * speed * dt;
+  const t = segmentBlocked(p.x, p.z, nx, nz, radius, obstacles);
+  if (t >= 0) {
+    p.x += (nx - p.x) * t;
+    p.z += (nz - p.z) * t;
+  } else {
+    p.x = nx;
+    p.z = nz;
+  }
+  constrainToArena(p, ring, radius, obstacles);
+  return t >= 0;
 }
 
 /**

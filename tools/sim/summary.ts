@@ -46,11 +46,14 @@ function median(xs: number[]): number {
  * judge the tool's output, not the game, so they live here and not in `shared/tuning.ts`.
  * Stage 2a.1 (JCCJ, 2026-11-13): 2 s breaks, so the 8-bot win band went from 13-17 to 8-12 min
  * (measured median 9.7 min); humans play much slower than bots.
+ * Stage 2b.1 (JCCJ, 2026-11-14): the 20 m ring and obstacles make runs longer and 4-bot teams
+ * stronger, so 4 bots may win up to 4 in 5 (was 3) and the 8-bot band is 10-14 min (measured
+ * median 12.0). The wave table is retuned in 2d.
  */
 export const TARGETS = {
   1: { medianWave: [6, 8], maxWinRate: 0.2 },
-  4: { minMedianWave: 9, winRate: [0.2, 0.6] },
-  8: { minWinRate: 0.6, medianWinMinutes: [8, 12] },
+  4: { minMedianWave: 9, winRate: [0.2, 0.8] },
+  8: { minWinRate: 0.6, medianWinMinutes: [10, 14] },
 } as const;
 
 export interface Verdict {
@@ -76,7 +79,7 @@ export function judge(players: number, runs: RunStats[]): Verdict {
   if (players === 4) {
     const t = TARGETS[4];
     const pass = medWave >= t.minMedianWave && winRate >= t.winRate[0] && winRate <= t.winRate[1];
-    return { pass, line: `${facts} (target: median wave 9+, 1-3 in 5 win)` };
+    return { pass, line: `${facts} (target: median wave 9+, 1-4 in 5 win)` };
   }
   if (players === 8) {
     const t = TARGETS[8];

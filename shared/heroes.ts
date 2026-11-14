@@ -10,6 +10,12 @@ export type HeroId = (typeof HERO_IDS)[number];
 export const ELEMENT_IDS = ['fire', 'earth', 'water', 'air'] as const;
 export type Element = (typeof ELEMENT_IDS)[number];
 
+/**
+ * The collision radius every hero kit shares (a test checks it). The shared movement rules use it
+ * as the default, so client prediction and the server agree. Stage 2b.1.
+ */
+export const HERO_RADIUS = TUNING.heroes.ember.radius;
+
 /** Element colours for auras, bolts and zones (look test). Art, not tuning. */
 export const ELEMENT_COLOR: Readonly<Record<Element, number>> = {
   fire: 0xff6a2b,

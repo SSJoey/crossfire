@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_IDS, HERO_RADIUS } from '@crossfire/shared/heroes';
 import { stepHero } from '@crossfire/shared/rules/movement';
 import { TUNING } from '@crossfire/shared/tuning';
 
@@ -46,5 +47,35 @@ describe('hero movement', () => {
     const p = { x: 6, z: 2 };
     stepHero(p, 0, 0, speed, 1);
     expect(p).toEqual({ x: 6, z: 2 });
+  });
+
+  it('is pushed out of a column and slides along it (stage 2b.1)', () => {
+    const c = TUNING.arena.obstacles.find((o) => o.kind === 'column')!;
+    // Start 3 m out from the column on the side facing the centre, then walk at it, a bit sideways.
+    const d = Math.hypot(c.x, c.z);
+    const ux = c.x / d;
+    const uz = c.z / d;
+    const p = { x: c.x - ux * 3, z: c.z - uz * 3 };
+    const mx = ux - uz * 0.3;
+    const mz = uz + ux * 0.3;
+    for (let i = 0; i < 40; i++) {
+      stepHero(p, mx, mz, speed, 0.05);
+      expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeGreaterThanOrEqual(c.r + HERO_RADIUS - 1e-9);
+    }
+    // It went round rather than stopping at the face.
+    expect((p.x - c.x) * ux + (p.z - c.z) * uz).toBeGreaterThan(0);
+  });
+
+  it('can pass custom obstacles, or none', () => {
+    const p = { x: 0, z: 5 };
+    stepHero(p, 0, 1, 1, 1, TUNING.ring, HERO_RADIUS, [{ x: 0, z: 6.6, r: 1, kind: 'rock' }]);
+    expect(p.z).toBeCloseTo(5.1, 9);
+    const q = { x: 0, z: 5 };
+    stepHero(q, 0, 1, 1, 1, TUNING.ring, HERO_RADIUS, []);
+    expect(q.z).toBeCloseTo(6, 9);
+  });
+
+  it('every hero kit has the shared hero radius', () => {
+    for (const id of HERO_IDS) expect(TUNING.heroes[id].radius).toBe(HERO_RADIUS);
   });
 });

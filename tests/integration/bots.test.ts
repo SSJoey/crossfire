@@ -1,6 +1,7 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MSG } from '@crossfire/shared/types';
+import { TUNING } from '@crossfire/shared/tuning';
 import { Bot } from '../../server/src/bots/bot';
 import { bootServer, openLobby, until } from './helpers';
 
@@ -40,7 +41,7 @@ describe('headless bots', () => {
     // Bots send inputs (hero input seq advances) and shoot at the first minions.
     await until(() => [...room.world.heroes.values()].every((h) => h.input.seq > 10), 4000, 'bot inputs');
     await until(() => room.world.kills > 0, 15000, 'a kill');
-    for (const h of room.world.heroes.values()) expect(Math.hypot(h.x, h.z)).toBeLessThan(14);
+    for (const h of room.world.heroes.values()) expect(Math.hypot(h.x, h.z)).toBeLessThan(TUNING.ring.radius);
 
     host.send(MSG.restart, {});
     await until(() => room.state.phase === 'lobby', 3000, 'lobby');

@@ -1,4 +1,6 @@
+import { HERO_RADIUS } from '../heroes';
 import { TUNING } from '../tuning';
+import { pushOutOfObstacles, type Obstacle } from './obstacles';
 
 export interface Pos {
   x: number;
@@ -16,6 +18,8 @@ export function stepHero(
   speed: number,
   dt: number,
   ring = TUNING.ring,
+  radius = HERO_RADIUS,
+  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
 ): void {
   const len = Math.hypot(moveX, moveZ);
   if (len > 1e-6) {
@@ -23,11 +27,20 @@ export function stepHero(
     p.x += moveX * k;
     p.z += moveZ * k;
   }
-  constrainToArena(p, ring);
+  constrainToArena(p, ring, radius, obstacles);
 }
 
-/** Keeps a point between the hold platform and the map edge. */
-export function constrainToArena(p: Pos, ring = TUNING.ring): void {
+/**
+ * Keeps a hero circle out of the obstacles (it slides along them, stage 2b), off the hold
+ * platform and inside the map edge.
+ */
+export function constrainToArena(
+  p: Pos,
+  ring = TUNING.ring,
+  radius = HERO_RADIUS,
+  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
+): void {
+  pushOutOfObstacles(p, radius, obstacles);
   const d = Math.hypot(p.x, p.z);
   if (d > ring.mapRadius) {
     p.x *= ring.mapRadius / d;

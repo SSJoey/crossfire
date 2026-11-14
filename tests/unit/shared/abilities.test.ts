@@ -164,6 +164,16 @@ describe('Flame step (blinkTarget)', () => {
     blinkTarget(4, 0, -4, 0, 6, out);
     expect(Math.hypot(out.x, out.z)).toBeGreaterThanOrEqual(TUNING.ring.holdRadius - 1e-9);
   });
+  it('stops short of the first obstacle on the line (stage 2b.1)', () => {
+    const rock = [{ x: 0, z: 10, r: 1, kind: 'rock' as const }];
+    blinkTarget(0, 5, 0, 11, 6, out, TUNING.ring, 0.5, rock);
+    expect(out.x).toBeCloseTo(0, 6);
+    expect(out.z).toBeLessThanOrEqual(8.5 + 1e-6);
+    expect(out.z).toBeGreaterThan(8.4);
+    // Past the obstacle's side: no stop.
+    blinkTarget(3, 5, 3, 11, 6, out, TUNING.ring, 0.5, rock);
+    expect(out.z).toBeCloseTo(11, 6);
+  });
 });
 
 describe('Gust dash (dashStep)', () => {
@@ -180,6 +190,15 @@ describe('Gust dash (dashStep)', () => {
     const p = { x: 39, z: 0 };
     dashStep(p, 1, 0, 28, 0.05);
     expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(TUNING.ring.mapRadius + 1e-9);
+  });
+  it('stops at an obstacle and says so (stage 2b.1)', () => {
+    const rock = [{ x: 0, z: 10, r: 1, kind: 'rock' as const }];
+    const p = { x: 0, z: 7 };
+    expect(dashStep(p, 0, 1, 28, 0.05, TUNING.ring, 0.5, rock)).toBe(false);
+    expect(p.z).toBeCloseTo(8.4, 9);
+    expect(dashStep(p, 0, 1, 28, 0.05, TUNING.ring, 0.5, rock)).toBe(true);
+    expect(p.z).toBeCloseTo(8.5, 6);
+    expect(p.z).toBeLessThanOrEqual(8.5 + 1e-9);
   });
 });
 

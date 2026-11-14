@@ -41,4 +41,12 @@ describe('aim assist', () => {
   it('handles aiming exactly at the hero position', () => {
     expect(() => assistTarget(1, 1, 1, 1, range, cone, [e(3, 1)], 1)).not.toThrow();
   });
+
+  it('skips an enemy hidden behind an obstacle, not one beside it (stage 2b.1)', () => {
+    const rock = [{ x: 5, z: 0, r: 1.4, kind: 'rock' as const }];
+    const list = [e(8, 0), e(7, 2.2)];
+    expect(assistTarget(0, 0, 10, 0, range, cone, list, list.length, rock)).toBe(1);
+    expect(assistTarget(0, 0, 10, 0, range, cone, list, list.length, [])).toBe(0);
+    expect(assistTarget(0, 0, 10, 0, range, cone, [e(8, 0)], 1, rock)).toBe(-1);
+  });
 });

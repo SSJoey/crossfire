@@ -5,8 +5,8 @@ import { TUNING } from '@crossfire/shared/tuning';
 const R = TUNING.ring.radius;
 
 describe('soft-edge ring', () => {
-  it('uses the look-test starting values', () => {
-    expect(R).toBe(14);
+  it('uses the starting values (ring 14 → 20 m in stage 2b)', () => {
+    expect(R).toBe(20);
     expect(TUNING.ring.drainPerSec).toBe(26);
     expect(TUNING.ring.regenPerSec).toBe(7);
   });

@@ -22,8 +22,8 @@ describe('crate spawning in the world', () => {
     expect(s.w.crates.count).toBe(1);
     const c = s.w.crates.items[0]!;
     const d = Math.hypot(c.x, c.z);
-    expect(d).toBeGreaterThanOrEqual(15.8 - 1e-6);
-    expect(d).toBeLessThanOrEqual(18.2 + 1e-6);
+    expect(d).toBeGreaterThanOrEqual(TUNING.ring.radius + 1.8 - 1e-6);
+    expect(d).toBeLessThanOrEqual(TUNING.ring.radius + 4.2 + 1e-6);
     s.run(120);
     expect(s.w.crates.count).toBe(2);
   });

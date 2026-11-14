@@ -1,0 +1,133 @@
+/**
+ * Map v2 (stage 2b): solid round obstacles on the XZ plane. Units are circles, shots are points.
+ * Pure and allocation-free: the server runs these for every hero, enemy and shot each tick.
+ */
+import type { Pos } from './movement';
+
+export interface Obstacle {
+  x: number;
+  z: number;
+  r: number;
+  kind: 'column' | 'rock';
+}
+
+/** Deeper than this inside an obstacle counts as "starting inside" (above it is float noise). */
+const INSIDE_EPS = 1e-6;
+
+/**
+ * Pushes a circle of `radius` at `p` out of every obstacle it overlaps, along the line from the
+ * obstacle's centre, so a unit walking into one slides along it. A circle exactly on a centre
+ * goes out toward the hold point. Returns whether it moved. Gaps between obstacles are wider than
+ * any unit, so one pass is enough.
+ */
+export function pushOutOfObstacles(p: Pos, radius: number, obstacles: readonly Obstacle[]): boolean {
+  let moved = false;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i]!;
+    const min = o.r + radius;
+    let dx = p.x - o.x;
+    let dz = p.z - o.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= min * min) continue;
+    let d = Math.sqrt(d2);
+    if (d < 1e-9) {
+      dx = -o.x;
+      dz = -o.z;
+      d = Math.hypot(dx, dz);
+      if (d < 1e-9) {
+        dx = 1;
+        dz = 0;
+        d = 1;
+      }
+    }
+    p.x = o.x + (dx / d) * min;
+    p.z = o.z + (dz / d) * min;
+    moved = true;
+  }
+  return moved;
+}
+
+/**
+ * The first point where a circle of `pad` moving from (x0, z0) to (x1, z1) touches an obstacle,
+ * as a fraction t of the way (0..1), or −1 if the path is clear. Grazing the edge is clear. A
+ * start clearly inside an obstacle returns 0. A start resting on the edge that moves away is clear.
+ */
+export function segmentBlocked(
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  pad: number,
+  obstacles: readonly Obstacle[],
+): number {
+  let best = -1;
+  for (let i = 0; i < obstacles.length; i++) {
+    const t = hitT(obstacles[i]!, x0, z0, x1 - x0, z1 - z0, pad);
+    if (t === 0) return 0;
+    if (t > 0 && (best < 0 || t < best)) best = t;
+  }
+  return best;
+}
+
+/** `segmentBlocked` against one obstacle: the hit fraction in 0..1, or −1. */
+function hitT(o: Obstacle, x0: number, z0: number, dx: number, dz: number, pad: number): number {
+  const R = o.r + pad;
+  const fx = x0 - o.x;
+  const fz = z0 - o.z;
+  const c = fx * fx + fz * fz - R * R;
+  if (c < -INSIDE_EPS) return 0;
+  const a = dx * dx + dz * dz;
+  if (a < 1e-12) return -1;
+  const b = fx * dx + fz * dz;
+  const disc = b * b - a * c;
+  if (disc <= 0) return -1;
+  const t = (-b - Math.sqrt(disc)) / a;
+  return t < 0 || t > 1 ? -1 : t;
+}
+
+/**
+ * Steering for units that walk in straight lines (enemies, bots): if an obstacle lies within
+ * `lookAhead` m along the unit direction (dirX, dirZ), heads along the tangent of that obstacle
+ * (grown by `radius`) on the side away from its centre. A dead-centre approach always takes the
+ * same side, so a unit never flip-flops. Writes a unit vector into `out`.
+ */
+export function steerAround(
+  x: number,
+  z: number,
+  dirX: number,
+  dirZ: number,
+  radius: number,
+  lookAhead: number,
+  obstacles: readonly Obstacle[],
+  out: Pos,
+): void {
+  out.x = dirX;
+  out.z = dirZ;
+  let o: Obstacle | null = null;
+  let bestT = Infinity;
+  for (let i = 0; i < obstacles.length; i++) {
+    const q = obstacles[i]!;
+    // The nearest obstacle ahead wins.
+    const t = hitT(q, x, z, dirX * lookAhead, dirZ * lookAhead, radius);
+    if (t >= 0 && t < bestT) {
+      bestT = t;
+      o = q;
+    }
+  }
+  if (!o) return;
+  const cx = o.x - x;
+  const cz = o.z - z;
+  const dist = Math.hypot(cx, cz);
+  if (dist < 1e-9) return;
+  const ux = cx / dist;
+  const uz = cz / dist;
+  const R = o.r + radius;
+  const alpha = dist <= R ? Math.PI / 2 : Math.asin(R / dist);
+  // Which side the centre is on: > 0 means the centre is on the −x-ish side of the heading.
+  const cross = dirX * cz - dirZ * cx;
+  const th = cross >= 0 ? -alpha : alpha;
+  const cs = Math.cos(th);
+  const sn = Math.sin(th);
+  out.x = ux * cs - uz * sn;
+  out.z = ux * sn + uz * cs;
+}

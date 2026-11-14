@@ -28,8 +28,8 @@ describe('crate spawns (look test)', () => {
     expect(crateDistance(1)).toBeCloseTo(TUNING.ring.radius + 4.2, 9);
     for (let u = 0; u < 1; u += 0.01) {
       const d = crateDistance(u);
-      expect(d).toBeGreaterThanOrEqual(15.8 - 1e-9);
-      expect(d).toBeLessThanOrEqual(18.2 + 1e-9);
+      expect(d).toBeGreaterThanOrEqual(TUNING.ring.radius + 1.8 - 1e-9);
+      expect(d).toBeLessThanOrEqual(TUNING.ring.radius + 4.2 + 1e-9);
     }
   });
 

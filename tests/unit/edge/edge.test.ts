@@ -102,7 +102,7 @@ describe('edge: all heroes downed in the same tick', () => {
 });
 
 describe('edge: hero exactly on the ring edge', () => {
-  it('d = 14 counts as inside (regen), d = 14 + 0.01 drains', () => {
+  it('d = R counts as inside (regen), d = R + 0.01 drains', () => {
     const { w, step } = makeWorld(['a', 'b']);
     const [a, b] = [...w.heroes.values()];
     a!.x = TUNING.ring.radius;
