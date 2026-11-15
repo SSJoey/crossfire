@@ -52,6 +52,8 @@ export const HeroState = schema(
     flakT: t.float32().default(0),
     /** Stage 1d.3: the ally auras this hero stands in (`AURA_BITS`). */
     auras: t.uint8().default(0),
+    /** Stage 2c: Surge's Tidal guard shield points left (0 = none). */
+    shield: t.float32().default(0),
   },
   'HeroState',
 );
@@ -97,6 +99,8 @@ export const ZoneState = schema(
     x: t.float32().default(0),
     z: t.float32().default(0),
     element: t.string().default('fire'),
+    /** Stage 2c: the zone id (`ZONE_IDS`), so the client can tell the zones apart. */
+    zone: t.string().default('fire'),
     /** Seconds left. */
     remaining: t.float32().default(0),
     /** The caster's session id (stage 1c: the client's combo-ready cue skips my own zones). */
@@ -181,6 +185,20 @@ export const EnemyBoltState = schema(
 );
 export type EnemyBoltState = SchemaType<typeof EnemyBoltState>;
 
+/** Zephyr's Wind wall (stage 2c): a segment fixed in place that stops enemy bolts. */
+export const WallState = schema(
+  {
+    x1: t.float32().default(0),
+    z1: t.float32().default(0),
+    x2: t.float32().default(0),
+    z2: t.float32().default(0),
+    /** Seconds left. */
+    remaining: t.float32().default(0),
+  },
+  'WallState',
+);
+export type WallState = SchemaType<typeof WallState>;
+
 export const HoldState = schema(
   {
     phase: t.string().default('lobby'),
@@ -204,6 +222,8 @@ export const HoldState = schema(
     enemyBolts: t.map(EnemyBoltState),
     /** Stage 1f. */
     flares: t.map(FlareState),
+    /** Stage 2c. */
+    walls: t.map(WallState),
   },
   'HoldState',
 );

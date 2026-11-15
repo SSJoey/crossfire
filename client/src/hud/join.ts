@@ -1,4 +1,4 @@
-import { ELEMENT_COLOR, HEROES, HERO_IDS, isHeroId, type HeroId } from '@crossfire/shared/heroes';
+import { ELEMENT_COLOR, HEROES, PLAYABLE_HERO_IDS, isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, SERVER_MSG, type RunEndedMessage } from '@crossfire/shared/types';
 import { cssColor, playerColor } from './colors';
@@ -154,7 +154,7 @@ export class JoinApp {
       this.room?.send(MSG.ready, { ready: !p?.ready });
     });
     const heroes = el('div', { id: 'lobby-heroes', className: 'heroes' });
-    for (const id of HERO_IDS) {
+    for (const id of PLAYABLE_HERO_IDS) {
       const t = heroText(id);
       const card = el(
         'button',

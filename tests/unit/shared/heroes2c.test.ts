@@ -1,0 +1,182 @@
+/**
+ * Stage 2c.1: the four new heroes in the shared tables (NOTES.md 2026-11-15, "Stage 2c planning"
+ * and "Slice 2c.1 planning").
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  dashKit,
+  HERO_IDS,
+  HERO_RADIUS,
+  HEROES,
+  heroKit,
+  isHeroId,
+  isPlayableHeroId,
+  PLAYABLE_HERO_IDS,
+  ZONE_IDS,
+} from '@crossfire/shared/heroes';
+import { TUNING } from '@crossfire/shared/tuning';
+
+const H = TUNING.heroes;
+
+describe('eight heroes', () => {
+  it('has the eight ids in order', () => {
+    expect(HERO_IDS).toEqual(['ember', 'bastion', 'tide', 'gale', 'brand', 'quarry', 'surge', 'zephyr']);
+  });
+
+  it('the new four as the 2c plan set them: element, style, body', () => {
+    const row = (id: (typeof HERO_IDS)[number]) => [HEROES[id].element, HEROES[id].style, HEROES[id].model];
+    expect(row('brand')).toEqual(['fire', 'melee', 'Barbarian']);
+    expect(row('quarry')).toEqual(['earth', 'ranged', 'Rogue']);
+    expect(row('surge')).toEqual(['water', 'melee', 'Knight']);
+    expect(row('zephyr')).toEqual(['air', 'ranged', 'Mage']);
+  });
+
+  it('one ranged and one melee hero per element', () => {
+    for (const el of ['fire', 'earth', 'water', 'air'] as const) {
+      const styles = HERO_IDS.filter((id) => HEROES[id].element === el).map((id) => HEROES[id].style);
+      expect(styles.sort(), el).toEqual(['melee', 'ranged']);
+    }
+  });
+
+  it('no two heroes share both a body and an element', () => {
+    const looks = HERO_IDS.map((id) => `${HEROES[id].model}/${HEROES[id].element}`);
+    expect(new Set(looks).size).toBe(8);
+  });
+
+  it('names the new kits as the plan does', () => {
+    const names = (id: (typeof HERO_IDS)[number]) => {
+      const d = HEROES[id];
+      return [d.name, d.basicAttack, d.zone, d.utility, d.passive, d.aura];
+    };
+    expect(names('brand')).toEqual(['Brand', 'Axe chop', 'Scorch', 'Charge', 'Bloodfire', 'Fury']);
+    expect(names('quarry')).toEqual([
+      'Quarry',
+      'Stone bolt',
+      'Rockfall',
+      'Spike line',
+      'Heavy bolts',
+      'Quicksand',
+    ]);
+    expect(names('surge')).toEqual([
+      'Surge',
+      'Axe cleave',
+      'Healing rain',
+      'Tidal guard',
+      'Lifetide',
+      'Mist',
+    ]);
+    expect(names('zephyr')).toEqual(['Zephyr', 'Wind bolt', 'Updraft', 'Wind wall', 'Ricochet', 'Farsight']);
+  });
+
+  it('every hero shares HERO_RADIUS', () => {
+    for (const id of HERO_IDS) expect(heroKit(id).radius, id).toBe(HERO_RADIUS);
+  });
+
+  it('every kit has its number blocks: a bolt xor a melee swing, utility, passive and aura', () => {
+    for (const id of HERO_IDS) {
+      const k = heroKit(id);
+      expect('bolt' in k !== 'melee' in k, id).toBe(true);
+      expect('bolt' in k, id).toBe(HEROES[id].style === 'ranged');
+      expect(k.utility.cooldownSec, id).toBeGreaterThan(0);
+      expect(k.passive, id).toBeTypeOf('object');
+      expect(k.aura.radius, id).toBeGreaterThan(0);
+      expect(k.maxHp, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('the new kits carry the 2c table numbers', () => {
+    expect([
+      H.brand.maxHp,
+      H.brand.speed,
+      H.brand.melee.damage,
+      H.brand.melee.intervalSec,
+      H.brand.melee.reach,
+    ]).toEqual([460, 5.2, 30, 0.7, 2.4]);
+    expect([
+      H.quarry.maxHp,
+      H.quarry.speed,
+      H.quarry.bolt.damage,
+      H.quarry.bolt.intervalSec,
+      H.quarry.bolt.range,
+    ]).toEqual([400, 5.4, 18, 0.6, 13]);
+    expect([
+      H.surge.maxHp,
+      H.surge.speed,
+      H.surge.melee.damage,
+      H.surge.melee.intervalSec,
+      H.surge.melee.reach,
+    ]).toEqual([460, 5.0, 32, 0.8, 2.5]);
+    expect([
+      H.zephyr.maxHp,
+      H.zephyr.speed,
+      H.zephyr.bolt.damage,
+      H.zephyr.bolt.intervalSec,
+      H.zephyr.bolt.range,
+    ]).toEqual([380, 5.6, 15, 0.5, 13]);
+    expect(H.brand.utility).toMatchObject({
+      cooldownSec: 9,
+      distance: 6,
+      durationSec: 0.3,
+      damage: 25,
+      stunSec: 0.5,
+    });
+    expect(H.quarry.utility).toMatchObject({
+      cooldownSec: 10,
+      length: 9,
+      width: 1.2,
+      damage: 30,
+      stunSec: 1,
+    });
+    expect(H.surge.utility).toMatchObject({ cooldownSec: 14, shield: 120, durationSec: 5 });
+    expect(H.zephyr.utility).toMatchObject({ cooldownSec: 12, length: 5, ahead: 2.5, durationSec: 4 });
+    expect(H.quarry.aura.radius).toBe(4);
+  });
+});
+
+describe('zone ids', () => {
+  it('each hero has its own zone id, and each id has a TUNING.zones block', () => {
+    const ids = HERO_IDS.map((id) => HEROES[id].zoneId);
+    expect(new Set(ids).size).toBe(8);
+    for (const z of ids) {
+      expect(ZONE_IDS).toContain(z);
+      expect(TUNING.zones[z], z).toBeTypeOf('object');
+    }
+  });
+
+  it('the first four keep the element zones and their numbers', () => {
+    expect(HERO_IDS.slice(0, 4).map((id) => HEROES[id].zoneId)).toEqual(['fire', 'earth', 'water', 'air']);
+    expect(TUNING.zones.fire.dps).toBe(14);
+    expect(TUNING.zones.earth).toEqual({ dps: 6, impactDamage: 30, stunSec: 1 });
+  });
+
+  it('the new zones carry the 2c numbers', () => {
+    const Z = TUNING.zones;
+    expect(Z.scorch).toMatchObject({ dps: 6, impactDamage: 24, burnDps: 6, burnSec: 3 });
+    expect(Z.rockfall).toMatchObject({ dps: 6, damageTakenMul: 1.2, holdSec: 0.2 });
+    expect(Z.rain).toMatchObject({ dps: 4, healPerSec: 8 });
+    expect(Z.updraft).toMatchObject({ dps: 6, pushSpeed: 3 });
+  });
+});
+
+describe('playable heroes (until 2c.3 brings the art)', () => {
+  it('the four Phase 1 heroes are playable, the new four are not yet', () => {
+    expect(PLAYABLE_HERO_IDS).toEqual(['ember', 'bastion', 'tide', 'gale']);
+    for (const id of PLAYABLE_HERO_IDS) expect(HERO_IDS).toContain(id);
+  });
+
+  it('isHeroId knows all eight; isPlayableHeroId only the playable ones', () => {
+    for (const id of HERO_IDS) expect(isHeroId(id), id).toBe(true);
+    expect(isPlayableHeroId('gale')).toBe(true);
+    expect(isPlayableHeroId('brand')).toBe(false);
+    expect(isPlayableHeroId('__proto__')).toBe(false);
+    expect(isPlayableHeroId(3)).toBe(false);
+  });
+});
+
+describe('dashKit', () => {
+  it('Gale and Brand dash; nobody else', () => {
+    expect(dashKit('gale')).toMatchObject({ distance: 7, durationSec: 0.25, pathWidth: 1 });
+    expect(dashKit('brand')).toMatchObject({ distance: 6, durationSec: 0.3, pathWidth: 1 });
+    for (const id of HERO_IDS) if (id !== 'gale' && id !== 'brand') expect(dashKit(id), id).toBeNull();
+  });
+});

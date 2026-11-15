@@ -1,4 +1,4 @@
-import { heroKit, type HeroId } from '@crossfire/shared/heroes';
+import { dashKit, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { blinkTarget, dashStep } from '@crossfire/shared/rules/abilities';
 import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -28,7 +28,7 @@ const MODE_DASH = 2;
 
 /**
  * Predicts the player's own hero. Each input moves the hero one server tick with the same
- * rules the server uses (walking, Flame step, Gust dash); when a snapshot arrives, inputs the
+ * rules the server uses (walking, Flame step, Gust dash and Charge); when a snapshot arrives, inputs the
  * server has not applied yet are replayed on top of its position. Any remaining difference is
  * shown as an offset that eases out, so corrections never jump (unless they are large).
  */
@@ -81,7 +81,7 @@ export class Predictor {
     return this.count;
   }
 
-  /** True while a predicted Gust dash has ticks left. */
+  /** True while a predicted dash (Gust dash or Charge) has ticks left. */
   get dashing(): boolean {
     return this.dashLeft > 1e-9;
   }
@@ -134,11 +134,13 @@ export class Predictor {
     if (cast === 'e' && this.eCd <= 1e-9) {
       this.castE[i] = 1;
       this.eCd = heroKit(this.hero).utility.cooldownSec;
-      if (this.hero === 'gale') {
+      // Gust dash and Charge (stage 2c.1): the same dash, numbers from the kit.
+      const d = dashKit(this.hero);
+      if (d) {
         this.aimDir(this.x, this.z, aimX, aimZ, this.tmp);
         this.dashDirX = this.tmp.x;
         this.dashDirZ = this.tmp.z;
-        this.dashLeft = heroKit('gale').utility.durationSec;
+        this.dashLeft = d.durationSec;
       }
     }
     if (this.castE[i] && this.hero === 'ember') this.mode[i] = MODE_BLINK;
@@ -213,8 +215,7 @@ export class Predictor {
     out.z = this.z;
     const t = Math.min(partialDt, this.o.dt);
     if (t > 0 && this.dashLeft > 1e-9) {
-      const u = heroKit('gale').utility;
-      dashStep(out, this.dashDirX, this.dashDirZ, u.distance / u.durationSec, t, this.o.ring);
+      dashStep(out, this.dashDirX, this.dashDirZ, this.dashSpeed(), t, this.o.ring);
     } else {
       const len = Math.hypot(moveX, moveZ);
       if (len > 1e-6 && t > 0) {
@@ -238,12 +239,17 @@ export class Predictor {
       blinkTarget(p.x, p.z, this.ax[i]!, this.az[i]!, heroKit('ember').utility.range, p, this.o.ring);
       stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring);
     } else if (m === MODE_DASH && !dashCut) {
-      const u = heroKit('gale').utility;
-      return dashStep(p, this.dx[i]!, this.dz[i]!, u.distance / u.durationSec, this.o.dt, this.o.ring);
+      return dashStep(p, this.dx[i]!, this.dz[i]!, this.dashSpeed(), this.o.dt, this.o.ring);
     } else {
       stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring);
     }
     return false;
+  }
+
+  /** The dash speed of my hero's kit (m/s), or 0 if its E isn't a dash. */
+  private dashSpeed(): number {
+    const d = dashKit(this.hero);
+    return d ? d.distance / d.durationSec : 0;
   }
 
   /** Unit aim direction from (x, z), or the facing when aiming at the hero (server rule). */

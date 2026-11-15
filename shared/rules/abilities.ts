@@ -78,10 +78,11 @@ export function dashStep(
 /**
  * How far a hero's basic attack looks for an aim-assist target: bolt range for ranged
  * heroes, reach + `melee.assistExtra` for melee heroes. Used by the server and the reticle.
+ * `rangeMul` is Farsight's factor (stage 2c) on the range or the reach.
  */
-export function assistRange(hero: HeroId, t: Tuning = TUNING): number {
+export function assistRange(hero: HeroId, t: Tuning = TUNING, rangeMul = 1): number {
   const kit = heroKit(hero, 1, t);
-  return 'bolt' in kit ? kit.bolt.range : kit.melee.reach + t.melee.assistExtra;
+  return 'bolt' in kit ? kit.bolt.range * rangeMul : kit.melee.reach * rangeMul + t.melee.assistExtra;
 }
 
 /** Damage a hero actually takes: Bastion's Steadfast always, Stone skin while it lasts. */
@@ -96,9 +97,42 @@ export function healed(hp: number, maxHp: number, frac: number): number {
   return Math.min(maxHp, hp + maxHp * frac);
 }
 
-/** The slow an enemy moves with: the strongest of its active slows (a timer ≤ 0 is inactive). */
-export function strongestSlow(zoneFrac: number, zoneT: number, boltFrac: number, boltT: number): number {
-  return Math.max(zoneT > 0 ? zoneFrac : 0, boltT > 0 ? boltFrac : 0);
+/**
+ * The slow an enemy moves with: the strongest of its active slows (a timer ≤ 0 is inactive).
+ * `auraFrac` is Quicksand's slow this tick (stage 2c; 0 outside it).
+ */
+export function strongestSlow(
+  zoneFrac: number,
+  zoneT: number,
+  boltFrac: number,
+  boltT: number,
+  auraFrac = 0,
+): number {
+  return Math.max(zoneT > 0 ? zoneFrac : 0, boltT > 0 ? boltFrac : 0, auraFrac);
+}
+
+/**
+ * True if a circle of radius `r` at (rx, rz), relative to a strip's start, touches the strip:
+ * `length` along the unit direction (dirX, dirZ), `halfWidth` to each side. Gust dash, Charge
+ * and Spike line (stage 2c).
+ */
+export function inStrip(
+  rx: number,
+  rz: number,
+  dirX: number,
+  dirZ: number,
+  length: number,
+  halfWidth: number,
+  r: number,
+): boolean {
+  const along = rx * dirX + rz * dirZ;
+  if (along < -r || along > length + r) return false;
+  return Math.abs(rx * dirZ - rz * dirX) <= halfWidth + r;
+}
+
+/** Tidal guard (stage 2c): how much of a hit (after the damage multipliers) the shield takes. */
+export function shieldAbsorb(damage: number, shield: number): number {
+  return shield > 0 ? Math.min(damage, shield) : 0;
 }
 
 /**

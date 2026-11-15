@@ -1,3 +1,4 @@
+import { HERO_IDS } from '@crossfire/shared/heroes';
 import { describe, expect, it } from 'vitest';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import { AURA_BITS } from '@crossfire/shared/types';
@@ -9,7 +10,7 @@ const P = TUNING.pickups;
 /** The quiet tuning with the four auras back at their starting values. */
 function auraTuning(): Tuning {
   const t = quietTuning();
-  for (const id of ['ember', 'bastion', 'tide', 'gale'] as const) {
+  for (const id of HERO_IDS) {
     (t.heroes[id] as { aura: unknown }).aura = structuredClone(TUNING.heroes[id].aura);
   }
   return t;

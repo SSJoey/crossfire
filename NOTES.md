@@ -2881,3 +2881,109 @@ A planning session, no game code. The 2c spec ("Phase 2 plan", 2026-11-13) was c
 
 - **Docker check of the 2b build: PASSED** (`bash tools/docker-check.sh`, all checks, run by JCCJ). The image was rebuilt from `67a44ea` (2b.2 plus the 2c planning docs). The smoke run's log is `logs/2026-11-15T02-35-15.926Z_EYXL.jsonl`, owned by the host user, with an `end` line.
 - **Still open for 2b (JCCJ):** the hand check (sliding around columns, Flame step and Gust dash stopping cleanly, cover against skeleton mages, finding combos on the bigger field, fps on Low; do the obstacles' drawn size match where heroes stop, and is the 13 m dirt disc right?). It comes before 2c.1 builds (2c planning, answer 1).
+
+## 2026-11-15 — Slice 2c.1 planning (answers from JCCJ)
+
+- **2b hand check: build 2c.1 anyway, the check stays open.** **Deviation** from 2c planning answer 1 ("before 2c.1 builds"). 2c.1 is headless, so it can't hide a 2b problem.
+- **The new heroes are server-only until 2c.3.**
+  - `HERO_IDS` grows to 8, and the shared rules and the server support all 8.
+  - A new `PLAYABLE_HERO_IDS` (Ember, Bastion, Tide, Gale: the heroes with art) gates every way a player or bot gets a hero: the pick, Add bot, a bot's hero, the debug switch, and random bot picks.
+  - It also gates the client's lobby cards, host selects, model loading and debug digits, plus the sim's `mix` and the `tools/bots/run.ts` default.
+  - **Why:** the client loads one model per hero, and Barbarian.glb only arrives in 2c.2. A game-night player must not pick a hero with no art.
+  - 2c.2 moves the sim's `mix` to all 8. 2c.3 makes all 8 playable and removes the list.
+- **Charge prediction in 2c.1 (moved from 2c.3):**
+  - a shared `dashKit(heroId)` gives the dash numbers for Gale and Brand;
+  - the server and `client/src/net/prediction.ts` both read it, so the prediction-parity test covers Charge now.
+- **Default:** `HeroDef.zone` stays the display name (the HUD shows it). A new `HeroDef.zoneId` holds the zone id (fire, earth, water, air, scorch, rockfall, rain, updraft).
+- **Temporary client stand-ins (2c.3 replaces them):** `HERO_HEIGHT`, `HERO_ANIM` and the HUD aura `STYLE` get rows for the new 4 with their element partner's values, only so the client compiles. Players never see them, because those heroes can't be picked.
+
+## 2026-11-15 — Slice 2c.1 build notes (shared and server)
+
+### What was built
+
+- **Eight heroes in the shared tables:**
+  - `HERO_IDS` has 8 ids, and `HEROES` has the 4 new rows (names, element, style, body and props from the 2c plan; tints null until 2c.3);
+  - `HeroDef.zoneId` (`ZONE_IDS`: fire, earth, water, air, scorch, rockfall, rain, updraft);
+  - `PLAYABLE_HERO_IDS` and `isPlayableHeroId` (2c.1 planning answer 2);
+  - `dashKit(id)`: Gale's and Brand's utility block, or null. It returns the tuning block itself, so it allocates nothing.
+- **Tuning:**
+  - the 4 kits with the 2c table numbers;
+  - `zones.scorch / rockfall / rain / updraft`;
+  - Wind wall `length 5, ahead 2.5, durationSec 4, cap 8`; Ricochet `damageFrac 0.6, radius 5`; Heavy bolts `every 3, knockback 2`.
+- **Shared rules:**
+  - `AURA_BITS` fury 8, mist 16, farsight 32; `ENEMY_FX.vulnerable` 32;
+  - `auraBasicDamageMul`, `auraCooldownRate`, `auraRangeMul` and `inQuicksand`;
+  - `strongestSlow` has a third slot (default 0);
+  - `inStrip` is the one strip test for the Gust knock-aside, Charge and Spike line;
+  - `shieldAbsorb`; `assistRange(hero, t, rangeMul)`; `segmentsCross` (in `obstacles.ts`).
+- **Validation:** `sanitizePick` (the pick and the debug switch), `sanitizeAddBot` and `sanitizeBotHero` accept playable heroes only. Random bots, the sim's `mix` and the `tools/bots/run.ts` default use `PLAYABLE_HERO_IDS`.
+- **Server (`world.ts`):**
+  - **Zones** dispatch on `zn.zone`. Scorch's impact uses the one burn slot (a new burn replaces the old one, as Kindle does). Rockfall sets the enemy's `vulnT`. Healing rain heals standing heroes with HP > 0 (the audit 2 F2 guard). Updraft is Cyclone's move with the opposite sign: the same boss rule and the same push-out.
+  - **The Cyclone pull keeps its exact arithmetic,** so the old heroes' numbers are bit-for-bit the same.
+  - **`damageEnemy`** gives ×1.2 for any hero source (`by !== ''`) while `vulnT > 1e-9`. That covers bolts, swings, zones, combos, burns, Heat and mortar shells.
+  - **E's:**
+    - Charge shares the dash with Gust (`stepDash` reads `dashKit`): damage and stun once per `dashHitId`, no knockback;
+    - Spike line is an instant strip;
+    - Tidal guard sets `shield`/`shieldT`. Going down ends it;
+    - Wind wall spawns from a new `WallPool` (`server/src/sim/walls.ts`). With the pool full, the cast is refused and no cooldown starts.
+  - **Passives:**
+    - Bloodfire checks whether any enemy hit was burning before the swing;
+    - Lifetide heals on every swing that hits;
+    - Heavy bolts: the owner's `heavyCount`, and a knockback along the bolt (the boss ignores it);
+    - Ricochet spawns a `bounced` bolt that ignores the enemy it left (`ignoreUid`) and has range `radius` + the target's radius. It goes through the normal flight and obstacle test.
+    - The bolt passives moved into one `boltPassive` switch.
+  - **Auras:**
+    - Fury multiplies basic attack damage at the swing or at bolt spawn (never the gun);
+    - Farsight multiplies bolt range, swing reach and assist range;
+    - Mist: Q and E tick by `dt × rate` (not the flare or the attack);
+    - Quicksand: `e.quicksand` is worked out in the enemy step from tick-start hero positions, and only when its `slowFrac > 0`.
+  - **`hitHero`:** the shield takes the hit after `heroDamageTaken`, before HP.
+  - **Enemy bolts** test each wall with `segmentsCross`. **Decision:** a bolt stopped by a wall is released and hits nobody, unlike an obstacle stop, which can still hit at the stop point. Otherwise a hero within 0.9 m behind the wall would still be hit.
+  - **`boltReach`** loops over all ranged kits.
+- **Synced state:** `HeroState.shield`, `ZoneState.zone`, and a new `WallState` in `HoldState.walls` (x1, z1, x2, z2, remaining). `enemyFx` moved from the room into `server/src/sim/enemies.ts` (pure, unit-tested) and adds the `vulnerable` bit and Quicksand's `slowed`.
+- **Client, only to compile and stay in step (no visible change):**
+  - `prediction.ts` predicts any dash from `dashKit` (Charge included; 2c.1 planning answer 3);
+  - stand-in rows (marked for 2c.3) in `HERO_HEIGHT`, `HERO_ANIM` and the HUD aura `STYLE`;
+  - `STAND_IN` in `render/clips.ts`: models load for the playable heroes only, and the rest borrow their element partner's model set, so nothing can crash;
+  - lobby cards, host selects and debug digits list `PLAYABLE_HERO_IDS`.
+- **New tool:** `tools/sim/eight.ts`, a headless sanity run with one of each hero. With `safe`, skeletons deal no damage and the edge doesn't drain.
+
+### Known edges (left for later slices)
+
+- **Mist and prediction:** the client predicts the E cooldown at the plain rate, so under Mist it may wait a few ticks longer than the server before sending an E. The server's cooldown in each snapshot corrects it. 2c.3 can read the own-hero aura bits.
+- **Farsight on the client reticle:** the reticle's `assistRange` still uses factor 1 (2c.3).
+- **Bots on the new heroes** don't use their E yet (2c.2 rules), and can't be added until 2c.3 anyway.
+
+### Tests
+
+- **Written first and seen failing (65 cases):**
+  - new `unit/shared/heroes2c` and `unit/server/heroes2c` (32 cases, every Q, E, passive and aura in the 2c table);
+  - new `integration/heroes2c` (the zone id, shield and wall synced through a room);
+  - additions to `unit/shared/auras`, `unit/shared/abilities` and `unit/shared/validation`.
+- **One case passed before any code:** `integration/heroes2c`'s refused debug switch to `brand`, because `brand` wasn't a hero id yet. It guards the gate from now on.
+- **Updated for 8 heroes:**
+  - the hero-list and aura-name expectations in `abilities`, `auras` and `combos`. The Phase 1 shape table now covers the first four only, plus a new all-8 pairs rule (48 ordered pairs);
+  - `server/auras` `auraTuning` loops over `HERO_IDS`;
+  - `auraOff` also switches off the 4 new auras;
+  - `unit/client/heroes` and `unit/tools/assets` use `PLAYABLE_HERO_IDS` for "has a model file".
+- **`integration/prediction-parity`** now loops all 8 heroes, Charge included, and passes.
+
+### Checks (2026-11-15)
+
+- `npm test`: 1292/1292. Typecheck and lint clean.
+  - `integration/run1e` (the known wall-clock flake from 2a.1) failed once, in a full run while `npm run sim` loaded the CPU. It passed 3 times alone and in the next full run.
+- Playwright: 35/35.
+- **`npm run sim`** (mix still the 4 playable heroes): exactly the 2b.2 numbers, so the refactor kept the old heroes the same. All PASS:
+  - 1 bot: median wave 7, 0/5 wins;
+  - 4 bots: 4/5 wins, median win 10.7 min;
+  - 8 bots: 5/5 wins, median win 12.0 min, ~190 combos per run.
+- **`tools/sim/eight.ts 1500 safe`:** all 10 waves and the boss with the 8 heroes. No errors and no NaN. Mean tick 0.055 ms, worst 2.5 ms. Every hero is in 54–99 combos.
+- **Load test** (2 minutes, 8 bots, 120 enemies): PASSED. Tick 1.55 + patch 0.9 = **2.5 ms**; **41.9 kB/s** per client (2b.2: 2.5 ms, 42 kB/s).
+
+### Still open
+
+- **2b:** JCCJ's hand check (2c.1 planning answer 1).
+- **2a:** the carried checks: the flare and its toast, the team panel with 4+ players, the controls toggle and the host hero column.
+- **Phase 1:** the hand checks.
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2c.2."

@@ -1,4 +1,4 @@
-import { HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import { PLAYABLE_HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
 import { PICKUP_IDS, type CastId, type PickupId } from '@crossfire/shared/types';
 
 /**
@@ -87,7 +87,7 @@ const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 export function debugHeroKey(code: string, debug: boolean): HeroId | null {
   if (!debug) return null;
   const i = DIGITS.indexOf(code);
-  return i >= 0 ? HERO_IDS[i]! : null;
+  return i >= 0 ? PLAYABLE_HERO_IDS[i]! : null;
 }
 
 const CRATE_DIGITS = ['Digit5', 'Digit6', 'Digit7', 'Digit8'];

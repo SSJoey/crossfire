@@ -1,4 +1,4 @@
-import { HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
+import { dashKit, HERO_IDS, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import {
   assistRange,
   blinkTarget,
@@ -6,7 +6,9 @@ import {
   clampCast,
   dashStep,
   healed,
+  inStrip,
   meleeHits,
+  shieldAbsorb,
   strongestSlow,
   tailwindHit,
 } from '@crossfire/shared/rules/abilities';
@@ -21,7 +23,16 @@ import {
   pickPartner,
   type ComboShape,
 } from '@crossfire/shared/rules/combos';
-import { auraAttackInterval, auraMask, auraRegen, inAura } from '@crossfire/shared/rules/auras';
+import {
+  auraAttackInterval,
+  auraBasicDamageMul,
+  auraCooldownRate,
+  auraMask,
+  auraRangeMul,
+  auraRegen,
+  inAura,
+  inQuicksand,
+} from '@crossfire/shared/rules/auras';
 import { applyDamage } from '@crossfire/shared/rules/health';
 import {
   canUseSlot,
@@ -35,7 +46,12 @@ import {
   steroidsHp,
 } from '@crossfire/shared/rules/pickups';
 import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
-import { pushOutOfObstacles, segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
+import {
+  pushOutOfObstacles,
+  segmentBlocked,
+  segmentsCross,
+  steerAround,
+} from '@crossfire/shared/rules/obstacles';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
 import { downIfDepleted, reviveTargetOf, stepRevive } from '@crossfire/shared/rules/revive';
@@ -66,9 +82,10 @@ import {
   type SimHero,
 } from './heroes';
 import { CratePool, ShellPool, type SimShell } from './pickups';
-import { ProjectilePool } from './projectiles';
+import { ProjectilePool, type SimProjectile } from './projectiles';
 import { lootSeed, Rng, type Seed128 } from './rng';
 import { SpatialGrid } from './spatial';
+import { WallPool } from './walls';
 import { WaveDirector } from './waves';
 import { ZonePool } from './zones';
 
@@ -125,6 +142,8 @@ export class World {
   readonly enemyBolts: EnemyBoltPool;
   /** Stage 1f: support flares from dead players. */
   readonly flares: FlarePool;
+  /** Stage 2c: Zephyr's Wind walls. */
+  readonly walls: WallPool;
   /** Stage 1f: end-screen rows of heroes removed during this run (players who left). */
   private readonly departed: PlayerStats[] = [];
   /** How the run ended (stage 1e); null while it runs. */
@@ -170,6 +189,7 @@ export class World {
     this.enemies = new EnemyPool(this.t.waves.enemyCap);
     this.enemyBolts = new EnemyBoltPool(this.t.enemies.ranged.boltCap);
     this.flares = new FlarePool(this.t.flare.cap);
+    this.walls = new WallPool(this.t.heroes.zephyr.utility.cap);
     this.projectiles = new ProjectilePool(PROJECTILE_CAP);
     this.zones = new ZonePool(this.t.zones.cap);
     this.combos = new ComboPool(this.t.combos.cap, this.t.waves.enemyCap);
@@ -179,9 +199,12 @@ export class World {
     this.maxEnemyRadius = Math.max(
       ...ENEMY_KINDS.map((k) => this.t.enemies[k].radius * this.t.enemies[k].levelScaleCap),
     );
-    this.boltReach =
-      Math.max(h.ember.bolt.hitRadius, h.tide.bolt.hitRadius, this.t.pickups.gun.hitRadius) +
-      this.maxEnemyRadius;
+    let hit = this.t.pickups.gun.hitRadius;
+    for (const id of HERO_IDS) {
+      const k = h[id];
+      if ('bolt' in k) hit = Math.max(hit, k.bolt.hitRadius);
+    }
+    this.boltReach = hit + this.maxEnemyRadius;
     this.grid = new SpatialGrid(this.t.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
     this.waves = new WaveDirector(this.t, () => this.rng.next());
   }
@@ -302,6 +325,7 @@ export class World {
     this.crates.clear();
     this.shells.clear();
     this.flares.clear();
+    this.walls.clear();
     this.departed.length = 0;
     this.crateTimer = this.t.pickups.firstCrateSec;
     this.kills = 0;
@@ -333,6 +357,7 @@ export class World {
     this.crates.clear();
     this.shells.clear();
     this.flares.clear();
+    this.walls.clear();
   }
 
   /** Applies a validated input. Returns false if it is out of order or the hero is unknown. */
@@ -379,6 +404,7 @@ export class World {
     this.stepBurns(dt);
     this.stepProjectiles(dt);
     this.stepEnemyBolts(dt);
+    this.stepWalls(dt);
     this.removeDeadEnemies();
     this.downDepletedHeroes();
     stepRevive(this.heroList, dt, this.t.revive);
@@ -572,6 +598,8 @@ export class World {
    */
   private damageEnemy(e: SimEnemy, amount: number, by: string): void {
     if (e.hp <= 0) return;
+    // Rockfall (stage 2c): more from every hero source while it holds.
+    if (by !== '' && e.vulnT > 1e-9) amount *= this.t.zones.rockfall.damageTakenMul;
     e.hp = applyDamage(e.hp, amount);
     if (by !== '') e.lastHitBy = by;
     if (e.hp <= 0) {
@@ -615,9 +643,11 @@ export class World {
       // A cooldown that runs out this tick may go below 0: the remainder carries into the next
       // attack while the click is held (stage 1d.3). An idle cooldown stays at 0.
       h.attackCd = h.attackCd > 0 ? h.attackCd - dt : 0;
-      h.qCd = Math.max(0, h.qCd - dt);
+      // Mist (stage 2c) runs the Q and E cooldowns faster; nothing else.
+      const cdStep = dt * auraCooldownRate(h.auras, this.t);
+      h.qCd = Math.max(0, h.qCd - cdStep);
       h.flareCd = Math.max(0, h.flareCd - dt);
-      h.eCd = Math.max(0, h.eCd - dt);
+      h.eCd = Math.max(0, h.eCd - cdStep);
       h.switchCd = Math.max(0, h.switchCd - dt);
       if (h.status !== 'standing') {
         // Going down loses the slot and every power-up effect (stage 1d).
@@ -627,6 +657,9 @@ export class World {
         h.holdingRevive = false;
         h.dashT = 0;
         h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
+        // Going down ends Tidal guard (stage 2c).
+        h.shield = 0;
+        h.shieldT = 0;
         if (h.attackCd < 0) h.attackCd = 0;
         continue;
       }
@@ -657,6 +690,8 @@ export class World {
       h.hp = ringHealth(h.hp, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, auraRegen(h.auras, this.t));
       h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
       h.flakT = h.flakT - dt > 1e-9 ? h.flakT - dt : 0;
+      h.shieldT = h.shieldT - dt > 1e-9 ? h.shieldT - dt : 0;
+      if (h.shieldT === 0) h.shield = 0;
     }
   }
 
@@ -684,6 +719,7 @@ export class World {
       ownerId: h.id,
       ownerName: h.name,
       element,
+      zone: def.zoneId,
       style: def.style,
       x: p.x,
       z: p.z,
@@ -691,15 +727,25 @@ export class World {
       castAtSec: this.simSec,
     });
     if (!zn) return; // pool full: refused, no cooldown
-    if (element === 'earth') {
+    // Impacts on cast: Quake slam (damage and stun), Scorch (damage and a burn, stage 2c).
+    if (zn.zone === 'earth' || zn.zone === 'scorch') {
       const r2 = zt.radius * zt.radius;
       const items = this.enemies.items;
       for (let i = 0; i < this.enemies.count; i++) {
         const e = items[i]!;
         if (!e.targetable || e.hp <= 0) continue;
         if ((e.x - zn.x) ** 2 + (e.z - zn.z) ** 2 > r2) continue;
-        this.damageEnemy(e, zt.earth.impactDamage, h.id);
-        e.stunT = Math.max(e.stunT, zt.earth.stunSec);
+        if (zn.zone === 'earth') {
+          this.damageEnemy(e, zt.earth.impactDamage, h.id);
+          e.stunT = Math.max(e.stunT, zt.earth.stunSec);
+        } else {
+          this.damageEnemy(e, zt.scorch.impactDamage, h.id);
+          if (e.hp <= 0) continue;
+          // The one burn slot, as a Kindle hit uses it (a new burn replaces the old one).
+          e.burnT = zt.scorch.burnSec;
+          e.burnDps = zt.scorch.burnDps;
+          e.burnBy = h.id;
+        }
       }
     }
     h.qCd = zt.cooldownSec;
@@ -797,13 +843,53 @@ export class World {
         h.eCd = u.cooldownSec;
         break;
       }
-      case 'gale': {
-        const u = heroKit('gale', 1, this.t).utility;
+      case 'gale':
+      case 'brand': {
+        // Gust dash and Charge share the dash (stage 2c); `stepDash` applies the hits.
+        const u = heroKit(h.heroId, 1, this.t).utility;
+        const d = dashKit(h.heroId, this.t)!;
         this.aimDir(h, this.tmp);
         h.dashDirX = this.tmp.x;
         h.dashDirZ = this.tmp.z;
-        h.dashT = u.durationSec;
+        h.dashT = d.durationSec;
         h.dashId = ++this.dashCounter;
+        h.eCd = u.cooldownSec;
+        break;
+      }
+      case 'quarry': {
+        // Spike line: instant, along the aim from Quarry, through obstacles (a ground effect).
+        const u = heroKit('quarry', 1, this.t).utility;
+        this.aimDir(h, this.tmp);
+        const dx = this.tmp.x;
+        const dz = this.tmp.z;
+        for (let i = 0; i < this.enemies.count; i++) {
+          const e = items[i]!;
+          if (!e.targetable || e.hp <= 0) continue;
+          if (!inStrip(e.x - h.x, e.z - h.z, dx, dz, u.length, u.width / 2, e.radius)) continue;
+          this.damageEnemy(e, u.damage, h.id);
+          // The boss's stun immunity clears this in its own step.
+          e.stunT = Math.max(e.stunT, u.stunSec);
+        }
+        h.eCd = u.cooldownSec;
+        break;
+      }
+      case 'surge': {
+        const u = heroKit('surge', 1, this.t).utility;
+        h.shield = u.shield;
+        h.shieldT = u.durationSec;
+        h.eCd = u.cooldownSec;
+        break;
+      }
+      case 'zephyr': {
+        // Wind wall: across the aim, centred `ahead` in front, fixed in place. Pool full: refused.
+        const u = heroKit('zephyr', 1, this.t).utility;
+        this.aimDir(h, this.tmp);
+        const dx = this.tmp.x;
+        const dz = this.tmp.z;
+        const cx = h.x + dx * u.ahead;
+        const cz = h.z + dz * u.ahead;
+        const hl = u.length / 2;
+        if (!this.walls.spawn(cx - dz * hl, cz + dx * hl, cx + dz * hl, cz - dx * hl, u.durationSec)) return;
         h.eCd = u.cooldownSec;
         break;
       }
@@ -811,9 +897,17 @@ export class World {
     this.setAct(h, 'e');
   }
 
-  /** One tick of Gust dash: move, and knock aside every enemy the swept path touches (once per dash). */
+  /**
+   * One tick of a dash: move, then hit every enemy the swept path touches, once per dash. Gust dash
+   * knocks it aside; Charge (stage 2c) damages and stuns it.
+   */
   private stepDash(h: SimHero, dt: number): void {
-    const u = heroKit('gale', 1, this.t).utility;
+    const u = dashKit(h.heroId, this.t);
+    if (!u) {
+      // A debug switch mid-dash already ends it (clearKitEffects); never dash without a kit.
+      h.dashT = 0;
+      return;
+    }
     const px = h.x;
     const pz = h.z;
     const speed = u.distance / u.durationSec;
@@ -833,28 +927,34 @@ export class World {
     const dx = h.dashDirX;
     const dz = h.dashDirZ;
     const stepLen = Math.hypot(h.x - px, h.z - pz);
-    // Initial knockback speed that slides exactly `knockback` metres with the per-tick decay.
-    const v0 = (u.knockback * (1 - this.kvDecay)) / this.dt;
+    const charge = h.heroId === 'brand' ? heroKit('brand', 1, this.t).utility : null;
+    // Gust: initial knockback speed that slides exactly `knockback` metres with the per-tick decay.
+    const v0 = charge ? 0 : (heroKit('gale', 1, this.t).utility.knockback * (1 - this.kvDecay)) / this.dt;
     const items = this.enemies.items;
     for (let i = 0; i < this.enemies.count; i++) {
       const e = items[i]!;
       if (!e.targetable || e.hp <= 0 || e.dashHitId === h.dashId) continue;
       const rx = e.x - px;
       const rz = e.z - pz;
-      const along = rx * dx + rz * dz;
-      const side = rx * dz - rz * dx;
-      if (along < -e.radius || along > stepLen + e.radius) continue;
-      if (Math.abs(side) > u.pathWidth + e.radius) continue;
-      const s = side >= 0 ? 1 : -1;
+      if (!inStrip(rx, rz, dx, dz, stepLen, u.pathWidth, e.radius)) continue;
+      e.dashHitId = h.dashId;
+      if (charge) {
+        this.damageEnemy(e, charge.damage, h.id);
+        e.stunT = Math.max(e.stunT, charge.stunSec);
+        continue;
+      }
+      const s = rx * dz - rz * dx >= 0 ? 1 : -1;
       e.kvx += s * dz * v0;
       e.kvz += -s * dx * v0;
-      e.dashHitId = h.dashId;
     }
   }
 
   private basicAttack(h: SimHero): void {
     const kit = heroKit(h.heroId, 1, this.t);
     const inp = h.input;
+    // Fury and Farsight (stage 2c): basic attacks only, never the gun or mortar.
+    const dmgMul = auraBasicDamageMul(h.auras, this.t);
+    const rangeMul = auraRangeMul(h.auras, this.t);
     if ('bolt' in kit) {
       const bolt = kit.bolt;
       let tx = inp.aimX;
@@ -865,7 +965,7 @@ export class World {
           h.z,
           inp.aimX,
           inp.aimZ,
-          assistRange(h.heroId, this.t),
+          assistRange(h.heroId, this.t, rangeMul),
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
@@ -891,8 +991,8 @@ export class World {
         dirX,
         dirZ,
         bolt.speed,
-        bolt.range,
-        bolt.damage,
+        bolt.range * rangeMul,
+        bolt.damage * dmgMul,
         bolt.hitRadius,
       );
       h.attackCd += auraAttackInterval(bolt.intervalSec, h.auras, this.t);
@@ -905,7 +1005,7 @@ export class World {
           h.z,
           inp.aimX,
           inp.aimZ,
-          assistRange(h.heroId, this.t),
+          assistRange(h.heroId, this.t, rangeMul),
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
@@ -921,14 +1021,32 @@ export class World {
       const fx = Math.sin(h.facing);
       const fz = Math.cos(h.facing);
       const items = this.enemies.items;
-      const n = meleeHits(h.x, h.z, fx, fz, melee.reach, items, this.enemies.count, this.hitBuf, m);
-      let mult = 1;
+      const n = meleeHits(
+        h.x,
+        h.z,
+        fx,
+        fz,
+        melee.reach * rangeMul,
+        items,
+        this.enemies.count,
+        this.hitBuf,
+        m,
+      );
+      let mult = dmgMul;
       if (n > 0 && h.heroId === 'gale') {
         const p = heroKit('gale', 1, this.t).passive;
         tailwindHit(h.tailwindCount, p.every, p.mult, this.tw);
         h.tailwindCount = this.tw.count;
-        mult = this.tw.mult;
+        mult *= this.tw.mult;
       }
+      // Stage 2c: Bloodfire (Brand) needs a burning enemy among the hits, seen before this swing.
+      let burning = false;
+      for (let k = 0; k < n && !burning; k++) burning = items[this.hitBuf[k]!]!.burnT > 0;
+      if (n > 0 && h.heroId === 'brand' && burning)
+        h.hp = Math.min(h.maxHp, h.hp + heroKit('brand', 1, this.t).passive.healPerHit);
+      // Lifetide (Surge): each swing that hits.
+      else if (n > 0 && h.heroId === 'surge')
+        h.hp = Math.min(h.maxHp, h.hp + heroKit('surge', 1, this.t).passive.healPerHit);
       for (let k = 0; k < n; k++) {
         const e = items[this.hitBuf[k]!]!;
         this.damageEnemy(e, melee.damage * mult, h.id);
@@ -951,22 +1069,18 @@ export class World {
     for (let i = 0; i < this.enemies.count; i++) this.grid.insert(i, items[i]!.x, items[i]!.z);
   }
 
-  /** Q zones: damage, slow, pull; then they age out. */
+  /**
+   * Q zones: damage, then each zone id's effect (stage 2c): slow, pull, push out, the Rockfall
+   * hold; Healing rain also heals heroes. Then they age out.
+   */
   private stepZones(dt: number): void {
     const zt = this.t.zones;
     const items = this.enemies.items;
+    const r2 = zt.radius * zt.radius;
     for (let zi = this.zones.count - 1; zi >= 0; zi--) {
       const zn = this.zones.items[zi]!;
-      const r2 = zt.radius * zt.radius;
-      const el = zn.element;
-      const dps =
-        el === 'fire'
-          ? zt.fire.dps
-          : el === 'earth'
-            ? zt.earth.dps
-            : el === 'water'
-              ? zt.water.dps
-              : zt.air.dps;
+      const id = zn.zone;
+      const dps = zt[id].dps;
       for (let i = 0; i < this.enemies.count; i++) {
         const e = items[i]!;
         if (!e.targetable || e.hp <= 0) continue;
@@ -975,16 +1089,38 @@ export class World {
         const d2 = dx * dx + dz * dz;
         if (d2 > r2) continue;
         this.damageEnemy(e, dps * dt, zn.ownerId);
-        if (el === 'water') {
-          e.zoneSlowFrac = e.zoneSlowT > 0 ? Math.max(e.zoneSlowFrac, zt.water.slowFrac) : zt.water.slowFrac;
-          e.zoneSlowT = zt.water.slowHoldSec;
-        } else if (el === 'air') {
-          const d = Math.sqrt(d2);
-          if (d > 1e-6) {
-            const step = Math.min(d, zt.air.pullSpeed * dt);
-            e.x += (dx / d) * step;
-            e.z += (dz / d) * step;
+        switch (id) {
+          case 'water':
+            e.zoneSlowFrac =
+              e.zoneSlowT > 0 ? Math.max(e.zoneSlowFrac, zt.water.slowFrac) : zt.water.slowFrac;
+            e.zoneSlowT = zt.water.slowHoldSec;
+            break;
+          case 'air':
+          case 'updraft': {
+            // Cyclone pulls to the centre; Updraft pushes out (the same boss rule; the push-out
+            // after the enemy step keeps both clear of obstacles).
+            const d = Math.sqrt(d2);
+            if (d > 1e-6) {
+              const step = id === 'air' ? -Math.min(d, zt.air.pullSpeed * dt) : zt.updraft.pushSpeed * dt;
+              e.x -= (dx / d) * step;
+              e.z -= (dz / d) * step;
+            }
+            break;
           }
+          case 'rockfall':
+            e.vulnT = Math.max(e.vulnT, zt.rockfall.holdSec);
+            break;
+          default:
+            break;
+        }
+      }
+      if (id === 'rain') {
+        const heal = zt.rain.healPerSec * dt;
+        for (const o of this.heroList) {
+          // HP 0: drained this tick, going down (audit 2, F2).
+          if (o.status !== 'standing' || o.hp <= 0) continue;
+          if ((o.x - zn.x) ** 2 + (o.z - zn.z) ** 2 > r2) continue;
+          o.hp = Math.min(o.maxHp, o.hp + heal);
         }
       }
       zn.remaining -= dt;
@@ -1168,6 +1304,7 @@ export class World {
       e.rootT = Math.max(0, e.rootT - dt);
       e.zoneSlowT = Math.max(0, e.zoneSlowT - dt);
       e.boltSlowT = Math.max(0, e.boltSlowT - dt);
+      e.vulnT = Math.max(0, e.vulnT - dt);
       e.tauntT = Math.max(0, e.tauntT - dt);
       if (e.tauntT <= 0) e.tauntId = null;
       // Blind (Steam burst) works like a stun: no walking, no swings, a wind-up is cancelled.
@@ -1191,7 +1328,12 @@ export class World {
           if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
         }
       }
-      const speed = e.speed * (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT));
+      // Quicksand (stage 2c): a third slow slot, from tick-start hero positions.
+      const qs = this.t.heroes.quarry.aura.slowFrac;
+      e.quicksand = qs > 0 && inQuicksand(e.x, e.z, this.heroList, this.t);
+      const speed =
+        e.speed *
+        (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT, e.quicksand ? qs : 0));
 
       if (stunned) {
         // A stun cancels a swing or a cast in progress.
@@ -1325,7 +1467,10 @@ export class World {
   /** An enemy hit on a hero (swing, slam or bolt): Steadfast, Stone skin, flak and Bulwark apply. */
   private hitHero(h: SimHero, amount: number): void {
     const dmg = heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t);
-    h.hp = applyDamage(h.hp, dmg);
+    // Tidal guard (stage 2c) takes the hit after the multipliers, before HP.
+    const absorbed = shieldAbsorb(dmg, h.shield);
+    h.shield -= absorbed;
+    h.hp = applyDamage(h.hp, dmg - absorbed);
   }
 
   /** The boss's slam lands: every standing hero within the radius is hit and knocked back. */
@@ -1389,7 +1534,22 @@ export class World {
       b.z += b.dirZ * step;
       b.travelled += step;
       // Blocked by an obstacle (stage 2b): it stops at the hit point and can still hit there.
-      const tb = segmentBlocked(ox, oz, b.x, b.z, 0, this.t.arena.obstacles);
+      let tb = segmentBlocked(ox, oz, b.x, b.z, 0, this.t.arena.obstacles);
+      // Or by a Wind wall (stage 2c), whichever comes first. A wall stops it dead: it hits nobody,
+      // even a hero standing just behind the wall.
+      let walled = false;
+      for (let k = 0; k < this.walls.count; k++) {
+        const w = this.walls.items[k]!;
+        const tw = segmentsCross(ox, oz, b.x, b.z, w.x1, w.z1, w.x2, w.z2);
+        if (tw >= 0 && (tb < 0 || tw < tb)) {
+          tb = tw;
+          walled = true;
+        }
+      }
+      if (walled) {
+        this.enemyBolts.release(i);
+        continue;
+      }
       if (tb >= 0) {
         b.x = ox + (b.x - ox) * tb;
         b.z = oz + (b.z - oz) * tb;
@@ -1405,6 +1565,15 @@ export class World {
         }
       }
       if (hit || tb >= 0 || b.travelled >= b.range) this.enemyBolts.release(i);
+    }
+  }
+
+  /** Stage 2c: Wind walls count down, then go. */
+  private stepWalls(dt: number): void {
+    for (let i = this.walls.count - 1; i >= 0; i--) {
+      const w = this.walls.items[i]!;
+      w.remaining -= dt;
+      if (w.remaining <= 1e-9) this.walls.release(i);
     }
   }
 
@@ -1436,11 +1605,89 @@ export class World {
     }
   }
 
+  /**
+   * A hero bolt's passive on the enemy it hit, by the kit that fired it: Kindle, Undertow, and
+   * (stage 2c) Heavy bolts and Ricochet. Never for gun shots.
+   */
+  private boltPassive(p: SimProjectile, e: SimEnemy): void {
+    switch (p.kit) {
+      case 'ember': {
+        if (e.hp <= 0) return;
+        const k = heroKit('ember', 1, this.t).passive;
+        e.burnT = k.burnSec;
+        e.burnDps = k.burnDps;
+        e.burnBy = p.ownerId;
+        return;
+      }
+      case 'tide': {
+        if (e.hp <= 0) return;
+        const u = heroKit('tide', 1, this.t).passive;
+        e.boltSlowFrac = u.slowFrac;
+        e.boltSlowT = u.slowSec;
+        return;
+      }
+      case 'quarry': {
+        // The firing hero counts its hits (a bolt still in flight after a switch or a leave: none).
+        const h = this.heroes.get(p.ownerId);
+        if (!h || h.heroId !== 'quarry') return;
+        const hp = heroKit('quarry', 1, this.t).passive;
+        h.heavyCount++;
+        if (h.heavyCount < hp.every) return;
+        h.heavyCount = 0;
+        if (e.hp <= 0) return;
+        // Back along the bolt: a speed that slides exactly `knockback` metres (the boss ignores it).
+        const v0 = (hp.knockback * (1 - this.kvDecay)) / this.dt;
+        e.kvx += p.dirX * v0;
+        e.kvz += p.dirZ * v0;
+        return;
+      }
+      case 'zephyr': {
+        if (p.bounced) return;
+        const r = heroKit('zephyr', 1, this.t).passive;
+        // The nearest other risen enemy within `radius` of the one hit.
+        const items = this.enemies.items;
+        let best: SimEnemy | null = null;
+        let bd = r.radius * r.radius;
+        for (let i = 0; i < this.enemies.count; i++) {
+          const o = items[i]!;
+          if (o === e || !o.targetable || o.hp <= 0) continue;
+          const d2 = (o.x - e.x) ** 2 + (o.z - e.z) ** 2;
+          if (d2 <= bd) {
+            bd = d2;
+            best = o;
+          }
+        }
+        if (!best) return;
+        const dx = best.x - p.x;
+        const dz = best.z - p.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 1e-6) return;
+        const b = this.projectiles.spawn(
+          p.ownerId,
+          p.kit,
+          p.x,
+          p.z,
+          dx / len,
+          dz / len,
+          p.speed,
+          r.radius + best.radius,
+          p.damage * r.damageFrac,
+          p.hitRadius,
+        );
+        if (b) {
+          b.bounced = true;
+          b.ignoreUid = e.uid;
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
   private stepProjectiles(dt: number): void {
     const items = this.projectiles.items;
     const enemies = this.enemies.items;
-    const kindle = heroKit('ember', 1, this.t).passive;
-    const undertow = heroKit('tide', 1, this.t).passive;
     for (let i = this.projectiles.count - 1; i >= 0; i--) {
       const p = items[i]!;
       const step = p.speed * dt;
@@ -1459,20 +1706,11 @@ export class World {
       const n = this.grid.query(p.x, p.z, this.boltReach);
       for (let k = 0; k < n; k++) {
         const e = enemies[this.grid.result[k]!]!;
-        if (!e.targetable || e.hp <= 0) continue;
+        if (!e.targetable || e.hp <= 0 || e.uid === p.ignoreUid) continue;
         const r = e.radius + p.hitRadius;
         if ((e.x - p.x) ** 2 + (e.z - p.z) ** 2 <= r * r) {
           this.damageEnemy(e, p.damage, p.ownerId);
-          if (e.hp > 0 && !p.gun) {
-            if (p.kit === 'ember') {
-              e.burnT = kindle.burnSec;
-              e.burnDps = kindle.burnDps;
-              e.burnBy = p.ownerId;
-            } else if (p.kit === 'tide') {
-              e.boltSlowFrac = undertow.slowFrac;
-              e.boltSlowT = undertow.slowSec;
-            }
-          }
+          if (!p.gun) this.boltPassive(p, e);
           hit = true;
           break;
         }
@@ -1544,6 +1782,7 @@ export class World {
     this.zones.clear();
     this.combos.clear();
     this.shells.clear();
+    this.walls.clear();
     this.events.push({
       type: 'runEnded',
       wave: this.waves.wave,

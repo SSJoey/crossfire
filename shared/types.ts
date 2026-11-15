@@ -35,12 +35,16 @@ export type ArmedId = '' | 'gun' | 'mortar';
 
 /**
  * Bits of `HeroState.auras` (stage 1d.3): the ally auras a hero stands in. Each kind counts once.
- * Ember's Heat works on enemies, so it has no bit here.
+ * Ember's Heat and Quarry's Quicksand work on enemies, so they have no bit here.
  */
 export const AURA_BITS = {
   bulwark: 1,
   wellspring: 2,
   gust: 4,
+  /** Stage 2c: Brand, Surge and Zephyr. Quarry's Quicksand works on enemies (no bit). */
+  fury: 8,
+  mist: 16,
+  farsight: 32,
 } as const;
 
 /** The only gameplay message a client sends: its current controls. */
@@ -124,6 +128,8 @@ export const ENEMY_FX = {
   blinded: 8,
   /** Mud (stage 1c). */
   rooted: 16,
+  /** Rockfall (stage 2c): takes more damage. */
+  vulnerable: 32,
 } as const;
 
 /** Server → client message types. */

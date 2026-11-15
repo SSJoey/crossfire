@@ -4,7 +4,7 @@
 // The bots join the lobby, get ready by themselves and play until Ctrl+C.
 import { parseArgs } from 'node:util';
 import { Client } from '@colyseus/sdk';
-import { HERO_IDS, isHeroId } from '@crossfire/shared/heroes';
+import { isPlayableHeroId, PLAYABLE_HERO_IDS } from '@crossfire/shared/heroes';
 import { normaliseRoomCode } from '../../client/src/net/joinflow';
 import { Bot } from '../../server/src/bots/bot';
 
@@ -12,7 +12,7 @@ const { values } = parseArgs({
   options: {
     code: { type: 'string' },
     count: { type: 'string', default: '7' },
-    heroes: { type: 'string', default: HERO_IDS.join(',') },
+    heroes: { type: 'string', default: PLAYABLE_HERO_IDS.join(',') },
     url: { type: 'string', default: 'http://127.0.0.1:2567' },
   },
 });
@@ -20,7 +20,7 @@ const { values } = parseArgs({
 const code = normaliseRoomCode(values.code ?? '');
 const count = Math.max(1, Math.min(8, Number(values.count) || 0));
 const heroes = (values.heroes ?? '').split(',').map((h) => h.trim().toLowerCase());
-if (!code || heroes.length === 0 || !heroes.every(isHeroId)) {
+if (!code || heroes.length === 0 || !heroes.every(isPlayableHeroId)) {
   console.error(
     'Usage: npm run bots -- --code ABCD [--count 7] [--heroes ember,bastion,tide,gale] [--url http://127.0.0.1:2567]',
   );

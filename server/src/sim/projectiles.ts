@@ -16,6 +16,10 @@ export interface SimProjectile {
   kit: HeroId;
   /** A gun shot (stage 1d): no Kindle or Undertow. */
   gun: boolean;
+  /** A Ricochet bolt (stage 2c): it never bounces again, and never hits `ignoreUid`. */
+  bounced: boolean;
+  /** The enemy this bolt can't hit (the one a Ricochet jumped from), or 0. */
+  ignoreUid: number;
 }
 
 function blank(): SimProjectile {
@@ -33,6 +37,8 @@ function blank(): SimProjectile {
     ownerId: '',
     kit: 'ember',
     gun: false,
+    bounced: false,
+    ignoreUid: 0,
   };
 }
 
@@ -74,6 +80,8 @@ export class ProjectilePool {
     p.damage = damage;
     p.travelled = 0;
     p.gun = gun;
+    p.bounced = false;
+    p.ignoreUid = 0;
     return p;
   }
 

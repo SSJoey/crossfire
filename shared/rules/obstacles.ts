@@ -131,3 +131,32 @@ export function steerAround(
   out.x = ux * cs - uz * sn;
   out.z = ux * sn + uz * cs;
 }
+
+/**
+ * Where segment A (ax, az)→(bx, bz) crosses segment C (cx, cz)→(dx, dz), as a fraction t of the
+ * way along A (0..1, both ends included), or −1 if they don't cross. Parallel segments never
+ * cross. Zephyr's Wind wall against an enemy bolt's step (stage 2c). Allocates nothing.
+ */
+export function segmentsCross(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cx: number,
+  cz: number,
+  dx: number,
+  dz: number,
+): number {
+  const rx = bx - ax;
+  const rz = bz - az;
+  const sx = dx - cx;
+  const sz = dz - cz;
+  const den = rx * sz - rz * sx;
+  if (Math.abs(den) < 1e-12) return -1;
+  const qx = cx - ax;
+  const qz = cz - az;
+  const t = (qx * sz - qz * sx) / den;
+  const u = (qx * rz - qz * rx) / den;
+  const eps = 1e-9;
+  return t < -eps || t > 1 + eps || u < -eps || u > 1 + eps ? -1 : Math.min(1, Math.max(0, t));
+}

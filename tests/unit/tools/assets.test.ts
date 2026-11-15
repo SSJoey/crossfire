@@ -4,7 +4,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HEROES, HERO_IDS } from '@crossfire/shared/heroes';
+import { HEROES, PLAYABLE_HERO_IDS } from '@crossfire/shared/heroes';
 import { ENEMY_KINDS } from '@crossfire/shared/types';
 import { HERO_CLIPS, MODEL_FILES, SKELETON_CLIPS } from '../../../client/src/render/clips';
 
@@ -13,7 +13,8 @@ import { HERO_CLIPS, MODEL_FILES, SKELETON_CLIPS } from '../../../client/src/ren
  * fresh clone without the git-ignored KayKit sources. The manifest records the source sizes.
  */
 const OUT = join(import.meta.dirname, '../../../client/public/models');
-const HERO_FILES = HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
+// Stage 2c.1: the playable heroes (the new four's files come in 2c.2).
+const HERO_FILES = PLAYABLE_HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
 /** One skeleton file per enemy kind (stage 1e.2). */
 const ENEMY_FILES = ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]);
 /** Every character file: the four heroes and the four skeleton kinds. */
@@ -126,7 +127,7 @@ describe('KayKit asset pipeline output', () => {
       tide: ['2H_Crossbow', 'Knife', 'Knife_Offhand', 'Throwable'],
       gale: ['1H_Crossbow', '2H_Crossbow', 'Throwable'],
     };
-    for (const id of HERO_IDS) {
+    for (const id of PLAYABLE_HERO_IDS) {
       const m = manifest.models[MODEL_FILES.heroes[id]]!;
       expect(m.source, id).toBe(`adventurers/${HEROES[id].model}.glb`);
       expect([...m.merge!.dropped].sort(), id).toEqual([...dropped[id]!].sort());

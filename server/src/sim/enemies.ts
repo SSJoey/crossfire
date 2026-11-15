@@ -1,6 +1,7 @@
 import type { Tuning } from '@crossfire/shared/tuning';
 import { enemyStats } from '@crossfire/shared/rules/scaling';
-import type { EnemyKind, EnemyStateName } from '@crossfire/shared/types';
+import { strongestSlow } from '@crossfire/shared/rules/abilities';
+import { ENEMY_FX, type EnemyKind, type EnemyStateName } from '@crossfire/shared/types';
 
 export type EnemyState = EnemyStateName;
 
@@ -59,8 +60,26 @@ export interface SimEnemy {
   /** Knockback velocity, decaying (m/s). */
   kvx: number;
   kvz: number;
-  /** The last Gust dash that knocked this enemy (each dash knocks it once). */
+  /** The last Gust dash or Charge that hit this enemy (each dash hits it once). */
   dashHitId: number;
+  /** Stage 2c: Rockfall's hold (s): while > 0, hero damage × `zones.rockfall.damageTakenMul`. */
+  vulnT: number;
+  /** Stage 2c: inside a standing Quarry's Quicksand this tick (a third slow slot). */
+  quicksand: boolean;
+}
+
+/** The `ENEMY_FX` bits the client shows for an enemy (stage 2c: moved here from the room). */
+export function enemyFx(e: SimEnemy): number {
+  return (
+    (strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT) > 0 || e.quicksand
+      ? ENEMY_FX.slowed
+      : 0) |
+    (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
+    (e.burnT > 0 || e.heated ? ENEMY_FX.burning : 0) |
+    (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
+    (e.rootT > 0 ? ENEMY_FX.rooted : 0) |
+    (e.vulnT > 1e-9 ? ENEMY_FX.vulnerable : 0)
+  );
 }
 
 function blank(): SimEnemy {
@@ -103,6 +122,8 @@ function blank(): SimEnemy {
     kvx: 0,
     kvz: 0,
     dashHitId: 0,
+    vulnT: 0,
+    quicksand: false,
   };
 }
 
@@ -174,6 +195,8 @@ export class EnemyPool {
     e.kvx = 0;
     e.kvz = 0;
     e.dashHitId = 0;
+    e.vulnT = 0;
+    e.quicksand = false;
     return e;
   }
 

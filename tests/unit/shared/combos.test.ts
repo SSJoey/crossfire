@@ -83,8 +83,9 @@ describe('combo shapes', () => {
       mud: 'zone',
       squall: 'zone',
     };
-    for (const a of HERO_IDS) {
-      for (const b of HERO_IDS) {
+    const phase1 = HERO_IDS.slice(0, 4);
+    for (const a of phase1) {
+      for (const b of phase1) {
         const ha = HEROES[a];
         const hb = HEROES[b];
         const id = comboFor(ha.element, hb.element);
@@ -92,6 +93,24 @@ describe('combo shapes', () => {
         expect(comboShape(ha.style, hb.style), `${a}+${b}`).toBe(want[id]);
       }
     }
+  });
+
+  it('all 8 heroes (stage 2c): different elements fuse; the two styles set the shape', () => {
+    let pairs = 0;
+    for (const a of HERO_IDS) {
+      for (const b of HERO_IDS) {
+        const ha = HEROES[a];
+        const hb = HEROES[b];
+        const id = comboFor(ha.element, hb.element);
+        expect(id === null, `${a}+${b}`).toBe(ha.element === hb.element);
+        if (id === null) continue;
+        pairs++;
+        const want = ha.style !== hb.style ? 'zone' : ha.style === 'ranged' ? 'line' : 'burst';
+        expect(comboShape(ha.style, hb.style), `${a}+${b}`).toBe(want);
+      }
+    }
+    // 8 × 8 ordered pairs, minus the 16 same-element ones.
+    expect(pairs).toBe(48);
   });
 });
 

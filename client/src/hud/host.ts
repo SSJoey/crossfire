@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import { HERO_IDS, HEROES, type HeroId } from '@crossfire/shared/heroes';
+import { PLAYABLE_HERO_IDS, HEROES, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, type Phase } from '@crossfire/shared/types';
 import { el, setText } from '../dom';
@@ -214,5 +214,5 @@ export class HostApp {
 
 /** One option per hero, named as on the pick cards. */
 function heroOptions(): HTMLOptionElement[] {
-  return HERO_IDS.map((h) => el('option', { text: HEROES[h].name, attrs: { value: h } }));
+  return PLAYABLE_HERO_IDS.map((h) => el('option', { text: HEROES[h].name, attrs: { value: h } }));
 }

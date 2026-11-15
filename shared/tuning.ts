@@ -32,7 +32,7 @@ export const TUNING = {
   },
 
   /**
-   * The four hero kits (stage 1b; NOTES.md 2026-11-09). Base stats and basic attacks are
+   * The hero kits (stage 1b; NOTES.md 2026-11-09; four more in stage 2c). Base stats and basic attacks are
    * look-test values; E utilities, passives and auras (1d.3, NOTES.md 2026-11-11) were agreed
    * with JCCJ. An aura kind counts once per target, and only between standing heroes. Read them
    * through `heroKit(id, level)` in shared/heroes.ts.
@@ -105,6 +105,68 @@ export const TUNING = {
       /** Gust: standing allies within `radius` (Gale too) make basic attacks this much faster. */
       aura: { radius: 5, attackRateMul: 1.1 },
     },
+    // ---- Stage 2c: the four new heroes (NOTES.md 2026-11-15, "Stage 2c planning"). ----
+    brand: {
+      maxHp: 460,
+      speed: 5.2,
+      radius: 0.5,
+      melee: { damage: 30, intervalSec: 0.7, reach: 2.4 },
+      /**
+       * Charge: `distance` toward the aim over `durationSec`, through enemies. Each enemy whose circle
+       * comes within `pathWidth` of the path takes `damage` and a `stunSec` stun, once per charge.
+       * Stops at an obstacle (the Gust dash mechanism).
+       */
+      utility: { cooldownSec: 9, distance: 6, durationSec: 0.3, pathWidth: 1, damage: 25, stunSec: 0.5 },
+      /** Bloodfire: a swing that hits a burning enemy (its burn slot running) heals Brand this much. */
+      passive: { healPerHit: 6 },
+      /** Fury: standing allies within `radius` (Brand too) deal × this with basic attacks (not the gun). */
+      aura: { radius: 5, basicDamageMul: 1.1 },
+    },
+    quarry: {
+      maxHp: 400,
+      speed: 5.4,
+      radius: 0.5,
+      bolt: { damage: 18, intervalSec: 0.6, range: 13, speed: 22, hitRadius: 0.15 },
+      /**
+       * Spike line: instant, `length` × `width` from Quarry along the aim, through obstacles. Each
+       * risen enemy in it takes `damage` and a `stunSec` stun.
+       */
+      utility: { cooldownSec: 10, length: 9, width: 1.2, damage: 30, stunSec: 1 },
+      /** Heavy bolts: every `every`-th bolt that hits knocks the enemy `knockback` metres back. */
+      passive: { every: 3, knockback: 2 },
+      /** Quicksand: risen enemies within `radius` of a standing Quarry move `slowFrac` slower. */
+      aura: { radius: 4, slowFrac: 0.15 },
+    },
+    surge: {
+      maxHp: 460,
+      speed: 5.0,
+      radius: 0.5,
+      melee: { damage: 32, intervalSec: 0.8, reach: 2.5 },
+      /** Tidal guard: a `shield`-point shield on himself for `durationSec`; it takes enemy hits before HP. */
+      utility: { cooldownSec: 14, shield: 120, durationSec: 5 },
+      /** Lifetide: each swing that hits heals Surge this much. */
+      passive: { healPerHit: 4 },
+      /** Mist: standing allies within `radius` (Surge too) run Q and E cooldowns × this fast. */
+      aura: { radius: 5, cooldownRateMul: 1.1 },
+    },
+    zephyr: {
+      maxHp: 380,
+      speed: 5.6,
+      radius: 0.5,
+      bolt: { damage: 15, intervalSec: 0.5, range: 13, speed: 22, hitRadius: 0.15 },
+      /**
+       * Wind wall: a straight wall `length` long across the aim, centred `ahead` metres in front of
+       * Zephyr, fixed for `durationSec`. Blocks enemy bolts only. At most `cap` walls at once.
+       */
+      utility: { cooldownSec: 12, length: 5, ahead: 2.5, durationSec: 4, cap: 8 },
+      /**
+       * Ricochet: a bolt that hits jumps once, as a new bolt at `damageFrac` of its damage, to the
+       * nearest other risen enemy within `radius` of the one it hit.
+       */
+      passive: { damageFrac: 0.6, radius: 5 },
+      /** Farsight: standing allies within `radius` (Zephyr too) get × this bolt range and swing reach. */
+      aura: { radius: 5, rangeMul: 1.15 },
+    },
   },
 
   /** Melee basic attacks (look test). */
@@ -122,7 +184,7 @@ export const TUNING = {
   /** Exponential decay rate of enemy knockback velocity (1/s). Total slide = speed / rate. */
   knockbackDecayPerSec: 4,
 
-  /** Q zones (stage 1b): shared size, duration, range and cooldown; effects per element. */
+  /** Q zones (stage 1b): shared size, duration, range and cooldown; effects per zone id (stage 2c). */
   zones: {
     radius: 3,
     durationSec: 4.2,
@@ -138,6 +200,18 @@ export const TUNING = {
     water: { dps: 6, slowFrac: 0.5, slowHoldSec: 0.2 },
     /** Cyclone: pulls enemies to the centre. */
     air: { dps: 6, pullSpeed: 2 },
+    // ---- Stage 2c (NOTES.md 2026-11-15): the new heroes' zones, by zone id. ----
+    /** Scorch (Brand): `impactDamage` on cast to enemies inside, which burn `burnDps` for `burnSec`. */
+    scorch: { dps: 6, impactDamage: 24, burnDps: 6, burnSec: 3 },
+    /**
+     * Rockfall (Quarry): enemies inside take × `damageTakenMul` from every hero source, held
+     * `holdSec` after they leave. Two Rockfalls don't stack.
+     */
+    rockfall: { dps: 6, damageTakenMul: 1.2, holdSec: 0.2 },
+    /** Healing rain (Surge): standing heroes inside gain `healPerSec` (anyone's rain); enemies take `dps`. */
+    rain: { dps: 4, healPerSec: 8 },
+    /** Updraft (Zephyr): pushes enemies out from the centre (moved like Cyclone's pull). */
+    updraft: { dps: 6, pushSpeed: 3 },
   },
 
   /**

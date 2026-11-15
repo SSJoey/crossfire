@@ -1,24 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_IDS, HEROES, heroKit, isHeroId } from '@crossfire/shared/heroes';
 import {
+  assistRange,
   blinkTarget,
   canCast,
   clampCast,
   damageTaken,
   dashStep,
   healed,
+  inStrip,
   meleeHits,
+  shieldAbsorb,
   strongestSlow,
   tailwindHit,
 } from '@crossfire/shared/rules/abilities';
+import { segmentsCross } from '@crossfire/shared/rules/obstacles';
 import { TUNING } from '@crossfire/shared/tuning';
 
 const H = TUNING.heroes;
 const Z = TUNING.zones;
 
 describe('hero kits match the 1b definition (NOTES.md 2026-11-09)', () => {
-  it('has exactly the four heroes with their element, style and model', () => {
-    expect([...HERO_IDS]).toEqual(['ember', 'bastion', 'tide', 'gale']);
+  it('the four Phase 1 heroes come first, with their element, style and model (2c adds four)', () => {
+    expect([...HERO_IDS].slice(0, 4)).toEqual(['ember', 'bastion', 'tide', 'gale']);
     expect(HEROES.ember).toMatchObject({ element: 'fire', style: 'ranged', model: 'Mage' });
     expect(HEROES.bastion).toMatchObject({ element: 'earth', style: 'melee', model: 'Knight' });
     expect(HEROES.tide).toMatchObject({ element: 'water', style: 'ranged', model: 'Rogue_Hooded' });
@@ -107,7 +111,7 @@ describe('hero kits match the 1b definition (NOTES.md 2026-11-09)', () => {
       'toString',
       'Ember',
       '',
-      'brand',
+      'Brand',
       1,
       null,
       undefined,
@@ -270,5 +274,79 @@ describe('meleeHits', () => {
 
   it('an enemy on top of the hero is hit', () => {
     expect(meleeHits(0, 0, 0, 1, 2.4, [foe(0, 0)], 1, out)).toBe(1);
+  });
+});
+
+describe('stage 2c shared rules (NOTES.md 2026-11-15)', () => {
+  describe('inStrip (Charge path, Spike line, Gust knock-aside)', () => {
+    // A 6 m strip along +z from the origin, half-width 0.5, for an enemy of radius 0.45.
+    const hit = (x: number, z: number) => inStrip(x, z, 0, 1, 6, 0.5, 0.45);
+    it('inside along the line, and to the side within half-width + radius', () => {
+      expect(hit(0, 3)).toBe(true);
+      expect(hit(0.95, 3)).toBe(true);
+      expect(hit(-0.95, 3)).toBe(true);
+    });
+    it('outside past the side, behind the start or past the end (by more than the radius)', () => {
+      expect(hit(0.96, 3)).toBe(false);
+      expect(hit(0, -0.46)).toBe(false);
+      expect(hit(0, 6.46)).toBe(false);
+      expect(hit(0, 6.44)).toBe(true);
+    });
+    it('works along any direction', () => {
+      const d = Math.SQRT1_2;
+      expect(inStrip(3, 3, d, d, 6, 0.5, 0)).toBe(true);
+      expect(inStrip(3, -3, d, d, 6, 0.5, 0)).toBe(false);
+    });
+  });
+
+  describe('shieldAbsorb (Tidal guard)', () => {
+    it('absorbs up to the shield left', () => {
+      expect(shieldAbsorb(30, 120)).toBe(30);
+      expect(shieldAbsorb(150, 120)).toBe(120);
+      expect(shieldAbsorb(10, 0)).toBe(0);
+    });
+    it('the shield takes the hit after the multipliers: Bastion-style ×0.5 then 40 left in the shield', () => {
+      const afterMul = 100 * 0.5;
+      const absorbed = shieldAbsorb(afterMul, 40);
+      expect(absorbed).toBe(40);
+      expect(afterMul - absorbed).toBe(10);
+    });
+  });
+
+  describe('strongestSlow with Quicksand (a third slot)', () => {
+    it('the strongest of zone, bolt and aura wins', () => {
+      expect(strongestSlow(0, 0, 0, 0, 0.15)).toBe(0.15);
+      expect(strongestSlow(0.5, 1, 0, 0, 0.15)).toBe(0.5);
+      expect(strongestSlow(0, 0, 0.3, 1, 0.15)).toBe(0.3);
+      expect(strongestSlow(0.1, 1, 0, 0, 0.15)).toBe(0.15);
+    });
+    it('leaving the third slot out keeps the old answer', () => {
+      expect(strongestSlow(0.5, 0.2, 0.3, 1.5)).toBe(0.5);
+    });
+  });
+
+  describe('assistRange with Farsight', () => {
+    it('bolt range × the multiplier, and melee reach × the multiplier plus assistExtra', () => {
+      expect(assistRange('zephyr', TUNING, 1.15)).toBeCloseTo(13 * 1.15, 9);
+      expect(assistRange('brand', TUNING, 1.15)).toBeCloseTo(2.4 * 1.15 + TUNING.melee.assistExtra, 9);
+      expect(assistRange('quarry')).toBe(13);
+    });
+  });
+
+  describe('segmentsCross (Wind wall against an enemy bolt)', () => {
+    // A wall from (-2.5, 5) to (2.5, 5).
+    const wall = [-2.5, 5, 2.5, 5] as const;
+    it('a bolt crossing the wall returns its fraction along the bolt', () => {
+      expect(segmentsCross(0, 4, 0, 6, ...wall)).toBeCloseTo(0.5, 9);
+      expect(segmentsCross(2, 0, 2, 10, ...wall)).toBeCloseTo(0.5, 9);
+    });
+    it('a bolt past the end, short of the wall or parallel to it: −1', () => {
+      expect(segmentsCross(3, 4, 3, 6, ...wall)).toBe(-1);
+      expect(segmentsCross(0, 3, 0, 4.9, ...wall)).toBe(-1);
+      expect(segmentsCross(-3, 5, 3, 5, ...wall)).toBe(-1);
+    });
+    it('touching the wall at the bolt end counts', () => {
+      expect(segmentsCross(0, 4, 0, 5, ...wall)).toBeCloseTo(1, 9);
+    });
   });
 });

@@ -9,7 +9,6 @@ import {
   ServerError,
 } from '@colyseus/core';
 import { elementIndex, type HeroId, HEROES, isHeroId } from '@crossfire/shared/heroes';
-import { strongestSlow } from '@crossfire/shared/rules/abilities';
 import { loadTuning } from '@crossfire/shared/rules/loadtest';
 import { canPause, canResume } from '@crossfire/shared/rules/pause';
 import {
@@ -32,7 +31,6 @@ import { nextColor } from '@crossfire/shared/rules/players';
 import { TUNING } from '@crossfire/shared/tuning';
 import {
   CLOSE,
-  ENEMY_FX,
   ENEMY_KINDS,
   JOIN_ERRORS,
   MSG,
@@ -48,6 +46,7 @@ import type { EndReason, LeaveReason } from '../log/format';
 import { round1, round2 } from '../log/format';
 import { logDir, MatchLog } from '../log/MatchLog';
 import { kBps, memoryMB, socketBytesWritten, TickStats } from '../log/perf';
+import { enemyFx } from '../sim/enemies';
 import { FixedTicker } from '../sim/tick';
 import { World, type WorldOptions } from '../sim/world';
 import { newRunSeed, seedHex, type Seed128 } from '../sim/rng';
@@ -62,6 +61,7 @@ import {
   HoldState,
   PlayerState,
   ShellState,
+  WallState,
   ZoneState,
 } from './state';
 
@@ -235,6 +235,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private readonly crateStates = new Map<number, CrateState>();
   private readonly shellStates = new Map<number, ShellState>();
   private readonly flareStates = new Map<number, FlareState>();
+  private readonly wallStates = new Map<number, WallState>();
   private readonly seen = new Set<number>();
 
   // ---- match log and perf ----
@@ -869,6 +870,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.shells.clear();
     this.state.flares.clear();
     this.flareStates.clear();
+    this.state.walls.clear();
+    this.wallStates.clear();
     this.crateStates.clear();
     this.shellStates.clear();
     this.enemyStates.clear();
@@ -1087,6 +1090,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.ammo = h.ammo;
       s.flakT = h.flakT;
       s.auras = h.auras;
+      s.shield = h.shield;
     }
 
     this.seen.clear();
@@ -1108,12 +1112,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.scale = e.scale;
       s.state = e.state;
       s.kind = ENEMY_KINDS.indexOf(e.kind);
-      s.fx =
-        (strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT) > 0 ? ENEMY_FX.slowed : 0) |
-        (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
-        (e.burnT > 0 || e.heated ? ENEMY_FX.burning : 0) |
-        (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
-        (e.rootT > 0 ? ENEMY_FX.rooted : 0);
+      s.fx = enemyFx(e);
     }
     for (const uid of this.enemyStates.keys()) {
       if (!this.seen.has(uid)) {
@@ -1178,6 +1177,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         s.x = zn.x;
         s.z = zn.z;
         s.element = zn.element;
+        s.zone = zn.zone;
         s.owner = zn.ownerId;
         this.zoneStates.set(zn.uid, s);
         this.state.zones.set(String(zn.uid), s);
@@ -1280,6 +1280,30 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       if (!this.seen.has(uid)) {
         this.flareStates.delete(uid);
         this.state.flares.delete(String(uid));
+      }
+    }
+
+    // Stage 2c: Wind walls (fixed in place; only the time left changes).
+    this.seen.clear();
+    for (let i = 0; i < w.walls.count; i++) {
+      const wl = w.walls.items[i]!;
+      this.seen.add(wl.uid);
+      let s = this.wallStates.get(wl.uid);
+      if (!s) {
+        s = new WallState();
+        s.x1 = wl.x1;
+        s.z1 = wl.z1;
+        s.x2 = wl.x2;
+        s.z2 = wl.z2;
+        this.wallStates.set(wl.uid, s);
+        this.state.walls.set(String(wl.uid), s);
+      }
+      s.remaining = Math.max(0, wl.remaining);
+    }
+    for (const uid of this.wallStates.keys()) {
+      if (!this.seen.has(uid)) {
+        this.wallStates.delete(uid);
+        this.state.walls.delete(String(uid));
       }
     }
   }

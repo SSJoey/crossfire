@@ -24,7 +24,7 @@ export function runRevive(heroes: ReviveHero[], seconds: number): void {
 }
 
 /**
- * Switches the four hero auras off (stage 1d.3) in a test tuning, so tests written before the
+ * Switches every hero aura off (stage 1d.3) in a test tuning, so tests written before the
  * auras keep their exact numbers. The aura tests turn them back on.
  */
 export function auraOff(t: Tuning): Tuning {
@@ -32,5 +32,10 @@ export function auraOff(t: Tuning): Tuning {
   t.heroes.bastion.aura.damageTakenMul = 1;
   t.heroes.tide.aura.regenPerSec = 0;
   t.heroes.gale.aura.attackRateMul = 1;
+  // Stage 2c: the four new auras.
+  t.heroes.brand.aura.basicDamageMul = 1;
+  t.heroes.quarry.aura.slowFrac = 0;
+  t.heroes.surge.aura.cooldownRateMul = 1;
+  t.heroes.zephyr.aura.rangeMul = 1;
   return t;
 }

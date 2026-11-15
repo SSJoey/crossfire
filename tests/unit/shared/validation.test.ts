@@ -406,3 +406,17 @@ describe('stage 1f: flare and settings payloads', () => {
     expect(sanitizeSettings(raw)).toBeNull();
   });
 });
+
+describe('the new heroes are not playable until 2c.3 (NOTES.md 2026-11-15, 2c.1 planning)', () => {
+  const NEW = ['brand', 'quarry', 'surge', 'zephyr'];
+  it('a pick or debug switch to a new hero is refused', () => {
+    for (const hero of NEW) expect(sanitizePick({ hero }), hero).toBeNull();
+  });
+  it('Add bot and a bot hero change to a new hero are refused; random still passes', () => {
+    for (const hero of NEW) {
+      expect(sanitizeAddBot({ hero }), hero).toBeNull();
+      expect(sanitizeBotHero({ sessionId: 'abc123', hero }), hero).toBeNull();
+    }
+    expect(sanitizeAddBot({ hero: 'random' })).toBe('random');
+  });
+});

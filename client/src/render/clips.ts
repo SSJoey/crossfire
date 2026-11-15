@@ -1,9 +1,13 @@
-import { HEROES, HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import { HEROES, PLAYABLE_HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
 import type { EnemyKind } from '@crossfire/shared/types';
 
 /** Model files written by tools/assets.mjs into client/public/models/. */
 export const MODEL_FILES = {
-  heroes: Object.fromEntries(HERO_IDS.map((id) => [id, `${HEROES[id].model}.glb`])) as Record<HeroId, string>,
+  /** Stage 2c.1: only the playable heroes have files yet (the new four come in 2c.2). */
+  heroes: Object.fromEntries(PLAYABLE_HERO_IDS.map((id) => [id, `${HEROES[id].model}.glb`])) as Record<
+    HeroId,
+    string
+  >,
   heroAnims: 'hero-anims.glb',
   /** One skeleton per enemy kind, with its weapons (stage 1e.2). */
   enemies: {
@@ -50,6 +54,27 @@ export const HERO_ANIM: Readonly<Record<HeroId, HeroAnims>> = {
   bastion: { attack: HERO_CLIP.chop, q: HERO_CLIP.chop, e: HERO_CLIP.block },
   tide: { attack: HERO_CLIP.crossbow, q: HERO_CLIP.raise, e: HERO_CLIP.raise },
   gale: { attack: HERO_CLIP.dualChop, q: HERO_CLIP.chop, e: HERO_CLIP.dodge },
+  // Stand-ins (stage 2c.1, NOTES.md 2026-11-15): the element partner's clips, so the table covers
+  // every id. These heroes can't be picked yet; 2c.3 replaces these rows.
+  brand: { attack: HERO_CLIP.chop, q: HERO_CLIP.chop, e: HERO_CLIP.dodge },
+  quarry: { attack: HERO_CLIP.crossbow, q: HERO_CLIP.raise, e: HERO_CLIP.raise },
+  surge: { attack: HERO_CLIP.chop, q: HERO_CLIP.chop, e: HERO_CLIP.block },
+  zephyr: { attack: HERO_CLIP.shoot, q: HERO_CLIP.raise, e: null },
+};
+
+/**
+ * Stage 2c.1 stand-in: the playable hero whose model and art a not-yet-playable hero borrows on
+ * the client, so nothing can crash if one ever shows up. 2c.3 removes it.
+ */
+export const STAND_IN: Readonly<Record<HeroId, HeroId>> = {
+  ember: 'ember',
+  bastion: 'bastion',
+  tide: 'tide',
+  gale: 'gale',
+  brand: 'ember',
+  quarry: 'bastion',
+  surge: 'tide',
+  zephyr: 'gale',
 };
 
 /** Power-up clips, the same for every hero (look test): the gun shot and the mortar call. */

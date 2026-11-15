@@ -2,11 +2,26 @@ import { TUNING, type Tuning } from './tuning';
 import type { PickupId } from './types';
 
 /**
- * The four Phase 1 heroes (stage 1b; NOTES.md 2026-11-09). Names, element, attack style and
- * art live here; every number lives in `TUNING.heroes` and is read through `heroKit`.
+ * The heroes: the four of Phase 1 (stage 1b; NOTES.md 2026-11-09), then the four of stage 2c
+ * (NOTES.md 2026-11-15). Names, element, attack style and art live here; every number lives in
+ * `TUNING.heroes` and is read through `heroKit`.
  */
-export const HERO_IDS = ['ember', 'bastion', 'tide', 'gale'] as const;
+export const HERO_IDS = ['ember', 'bastion', 'tide', 'gale', 'brand', 'quarry', 'surge', 'zephyr'] as const;
 export type HeroId = (typeof HERO_IDS)[number];
+
+/**
+ * The heroes a player or bot can get (stage 2c.1, NOTES.md 2026-11-15): the ones with art. The
+ * server and the shared rules support all of `HERO_IDS`; picks, Add bot, a bot's hero, the debug
+ * switch and the client's lists use this. 2c.3 makes all eight playable and removes it.
+ */
+export const PLAYABLE_HERO_IDS: readonly HeroId[] = ['ember', 'bastion', 'tide', 'gale'];
+
+/**
+ * Q zone ids (stage 2c): one per hero. Each has its effect numbers in `TUNING.zones[id]`. The
+ * first four are the element zones of Phase 1; combos still read only the element and style.
+ */
+export const ZONE_IDS = ['fire', 'earth', 'water', 'air', 'scorch', 'rockfall', 'rain', 'updraft'] as const;
+export type ZoneId = (typeof ZONE_IDS)[number];
 export const ELEMENT_IDS = ['fire', 'earth', 'water', 'air'] as const;
 export type Element = (typeof ELEMENT_IDS)[number];
 
@@ -63,7 +78,10 @@ export interface HeroDef {
   /** Colour multiplied over the whole model (Tide's blue recolour), or null. */
   tint: number | null;
   basicAttack: string;
+  /** The Q zone's name (shown in the HUD). */
   zone: string;
+  /** The Q zone's effect (stage 2c): which `TUNING.zones` block and server rule it uses. */
+  zoneId: ZoneId;
   utility: string;
   passive: string;
   /** The aura around the hero (stage 1d.3); numbers in `TUNING.heroes[id].aura`. */
@@ -81,6 +99,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     tint: null,
     basicAttack: 'Fire bolt',
     zone: 'Fire zone',
+    zoneId: 'fire',
     utility: 'Flame step',
     passive: 'Kindle',
     aura: 'Heat',
@@ -95,6 +114,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     tint: null,
     basicAttack: 'Sword chop',
     zone: 'Quake slam',
+    zoneId: 'earth',
     utility: 'Stone skin',
     passive: 'Steadfast',
     aura: 'Bulwark',
@@ -109,6 +129,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     tint: 0xa9c6ff,
     basicAttack: 'Water bolt',
     zone: 'Tidal pool',
+    zoneId: 'water',
     utility: 'Mending wave',
     passive: 'Undertow',
     aura: 'Wellspring',
@@ -123,15 +144,82 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     tint: null,
     basicAttack: 'Twin daggers',
     zone: 'Cyclone',
+    zoneId: 'air',
     utility: 'Gust dash',
     passive: 'Tailwind',
     aura: 'Gust',
   },
+  // ---- stage 2c (NOTES.md 2026-11-15): looks from the plan; tints are picked in 2c.3 ----
+  brand: {
+    id: 'brand',
+    name: 'Brand',
+    element: 'fire',
+    style: 'melee',
+    model: 'Barbarian',
+    props: ['1H_Axe', 'shield_spikes'],
+    tint: null,
+    basicAttack: 'Axe chop',
+    zone: 'Scorch',
+    zoneId: 'scorch',
+    utility: 'Charge',
+    passive: 'Bloodfire',
+    aura: 'Fury',
+  },
+  quarry: {
+    id: 'quarry',
+    name: 'Quarry',
+    element: 'earth',
+    style: 'ranged',
+    model: 'Rogue',
+    props: ['2H_Crossbow'],
+    tint: null,
+    basicAttack: 'Stone bolt',
+    zone: 'Rockfall',
+    zoneId: 'rockfall',
+    utility: 'Spike line',
+    passive: 'Heavy bolts',
+    aura: 'Quicksand',
+  },
+  surge: {
+    id: 'surge',
+    name: 'Surge',
+    element: 'water',
+    style: 'melee',
+    model: 'Knight',
+    props: ['axe_2handed'],
+    tint: null,
+    basicAttack: 'Axe cleave',
+    zone: 'Healing rain',
+    zoneId: 'rain',
+    utility: 'Tidal guard',
+    passive: 'Lifetide',
+    aura: 'Mist',
+  },
+  zephyr: {
+    id: 'zephyr',
+    name: 'Zephyr',
+    element: 'air',
+    style: 'ranged',
+    model: 'Mage',
+    props: ['1H_Wand', 'Spellbook_open'],
+    tint: null,
+    basicAttack: 'Wind bolt',
+    zone: 'Updraft',
+    zoneId: 'updraft',
+    utility: 'Wind wall',
+    passive: 'Ricochet',
+    aura: 'Farsight',
+  },
 };
 
-/** True only for one of the four hero ids (own keys only: `__proto__` and friends fail). */
+/** True only for one of the hero ids (own keys only: `__proto__` and friends fail). */
 export function isHeroId(x: unknown): x is HeroId {
   return typeof x === 'string' && (HERO_IDS as readonly string[]).includes(x);
+}
+
+/** True only for a hero a player or bot can get now (`PLAYABLE_HERO_IDS`, stage 2c.1). */
+export function isPlayableHeroId(x: unknown): x is HeroId {
+  return typeof x === 'string' && (PLAYABLE_HERO_IDS as readonly string[]).includes(x);
 }
 
 export type HeroKit<H extends HeroId = HeroId> = Tuning['heroes'][H];
@@ -142,6 +230,23 @@ export type HeroKit<H extends HeroId = HeroId> = Tuning['heroes'][H];
  */
 export function heroKit<H extends HeroId>(id: H, _level = 1, t: Tuning = TUNING): HeroKit<H> {
   return t.heroes[id];
+}
+
+/** The numbers of a dash E (stage 2c): Gale's Gust dash and Brand's Charge. */
+export interface DashKit {
+  distance: number;
+  durationSec: number;
+  /** Enemies whose circle comes within this of the hero's path are hit (once per dash). */
+  pathWidth: number;
+}
+
+/**
+ * A hero's dash numbers (its utility block), or null if its E isn't a dash. The server's dash and own-hero
+ * prediction both read it, so they agree (stage 2c.1).
+ */
+export function dashKit(id: HeroId, t: Tuning = TUNING): DashKit | null {
+  // The kit's own block (no allocation: the server reads it every dash tick).
+  return id === 'gale' || id === 'brand' ? t.heroes[id].utility : null;
 }
 
 /**

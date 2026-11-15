@@ -26,13 +26,21 @@ export interface SimHero extends ReviveHero {
   attackTap: boolean;
   /** Bastion: Stone skin time left (s). */
   stoneSkinT: number;
-  /** Gale: Gust dash time left (s), its unit direction and an id per dash (for its knockback). */
+  /**
+   * Gale's Gust dash and Brand's Charge (stage 2c): time left (s), the unit direction and an id per
+   * dash (each enemy is hit once per dash).
+   */
   dashT: number;
   dashDirX: number;
   dashDirZ: number;
   dashId: number;
   /** Gale: swings that hit since the last Tailwind. */
   tailwindCount: number;
+  /** Quarry (stage 2c): bolts that hit since the last Heavy bolt. */
+  heavyCount: number;
+  /** Surge (stage 2c): Tidal guard's shield points left and its time left (s). */
+  shield: number;
+  shieldT: number;
   /** Debug hero switch cooldown (s). */
   switchCd: number;
   act: HeroAct;
@@ -120,6 +128,9 @@ export function clearKitEffects(h: SimHero): void {
   h.stoneSkinT = 0;
   h.dashT = 0;
   h.tailwindCount = 0;
+  h.heavyCount = 0;
+  h.shield = 0;
+  h.shieldT = 0;
   h.pendingCast = 'none';
 }
 
@@ -152,6 +163,9 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     dashDirZ: 1,
     dashId: 0,
     tailwindCount: 0,
+    heavyCount: 0,
+    shield: 0,
+    shieldT: 0,
     switchCd: 0,
     act: '',
     actSeq: 0,

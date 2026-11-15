@@ -1,4 +1,4 @@
-import { isHeroId, isPickupId, type HeroId } from '../heroes';
+import { isPickupId, isPlayableHeroId, type HeroId } from '../heroes';
 import { TUNING } from '../tuning';
 import {
   CAST_IDS,
@@ -54,13 +54,16 @@ export function sanitizeInput(raw: unknown, net = TUNING.net, ring = TUNING.ring
   return { seq, moveX: mx, moveZ: mz, aimX: ax, aimZ: az, attack, revive, cast: cast as CastId, qHeld };
 }
 
-/** Validates a hero pick (or debug switch) payload `{ hero }`. Returns the hero id or null. */
+/**
+ * Validates a hero pick (or debug switch) payload `{ hero }`. Returns the hero id or null. Only a
+ * playable hero passes (stage 2c.1: the new four wait for their art).
+ */
 export function sanitizePick(raw: unknown): HeroId | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const keys = Object.keys(raw);
   if (keys.length !== 1 || keys[0] !== 'hero') return null;
   const hero = (raw as Record<string, unknown>).hero;
-  return isHeroId(hero) ? hero : null;
+  return isPlayableHeroId(hero) ? hero : null;
 }
 
 /** Validates an Add bot payload `{ hero }` (stage 1e.3): exactly that own key, a HeroId or 'random'. */
@@ -69,7 +72,7 @@ export function sanitizeAddBot(raw: unknown): HeroId | 'random' | null {
   const keys = Object.keys(raw);
   if (keys.length !== 1 || keys[0] !== 'hero') return null;
   const hero = (raw as Record<string, unknown>).hero;
-  return hero === 'random' || isHeroId(hero) ? hero : null;
+  return hero === 'random' || isPlayableHeroId(hero) ? hero : null;
 }
 
 /** Longest session id accepted in a host command (Colyseus ids are 9 characters). */
@@ -82,7 +85,7 @@ export function sanitizeBotHero(raw: unknown): { sessionId: string; hero: HeroId
   if (keys.length !== 2 || !Object.hasOwn(raw, 'sessionId') || !Object.hasOwn(raw, 'hero')) return null;
   const { sessionId, hero } = raw as Record<string, unknown>;
   if (typeof sessionId !== 'string' || sessionId.length < 1 || sessionId.length > MAX_SESSION_ID) return null;
-  return isHeroId(hero) ? { sessionId, hero } : null;
+  return isPlayableHeroId(hero) ? { sessionId, hero } : null;
 }
 
 /** Validates a flare payload (stage 1f): exactly `{ x, z }`, finite numbers within ±maxAbsNumber. */

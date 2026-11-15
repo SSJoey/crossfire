@@ -11,6 +11,11 @@ const STYLE: Readonly<Record<HeroId, AuraStyle>> = {
   bastion: 'bulwark',
   tide: 'wellspring',
   gale: 'gust',
+  // Stand-ins (stage 2c.1): the element partner's ring until 2c.3 adds the new styles.
+  brand: 'heat',
+  quarry: 'bulwark',
+  surge: 'wellspring',
+  zephyr: 'gust',
 };
 
 /** The ring style of a hero's aura. */
