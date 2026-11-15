@@ -2876,3 +2876,8 @@ A planning session, no game code. The 2c spec ("Phase 2 plan", 2026-11-13) was c
 - JCCJ's hand check: does each new hero feel different from its element partner, can you read the 8 models apart on Low, Charge and Wind wall in play, Healing rain plus Wellspring, fps on Low.
 
 **Next session** (after the 2b Docker and hand checks): "Read CLAUDE.md and NOTES.md. We are doing stage 2c.1."
+
+## 2026-11-15 — Docker check of 2b (JCCJ)
+
+- **Docker check of the 2b build: PASSED** (`bash tools/docker-check.sh`, all checks, run by JCCJ). The image was rebuilt from `67a44ea` (2b.2 plus the 2c planning docs). The smoke run's log is `logs/2026-11-15T02-35-15.926Z_EYXL.jsonl`, owned by the host user, with an `end` line.
+- **Still open for 2b (JCCJ):** the hand check (sliding around columns, Flame step and Gust dash stopping cleanly, cover against skeleton mages, finding combos on the bigger field, fps on Low; do the obstacles' drawn size match where heroes stop, and is the 13 m dirt disc right?). It comes before 2c.1 builds (2c planning, answer 1).
