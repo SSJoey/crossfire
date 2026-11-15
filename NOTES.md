@@ -3163,3 +3163,10 @@ A planning session, no game code. The 2c spec ("Phase 2 plan", 2026-11-13) was c
 - **Added to the deferred hand checks** (end of Phase 2): does each new hero feel different from its element partner; can you tell the 8 models apart on Low; are the tints right; Charge and Wind wall in play; Healing rain plus Wellspring; the new aura rings and the violet vulnerable glow on screen; fps on Low with 8 heroes (`npm run build`, then `npm run load-test -- --minutes 3 --bots 7`, joining with `?fps=1`).
 
 **Next session** (after the 2c Docker check): "Read CLAUDE.md and NOTES.md. We are doing stage 2d."
+
+## 2026-11-16 — Docker check of 2c (JCCJ)
+
+- **Docker check of the 2c build: PASSED** (`bash tools/docker-check.sh`, run by JCCJ, on `348b884`). The smoke run's log is `logs/2026-11-15T19-06-46.941Z_AYBH.jsonl`, owned by the host user, with an `end` line.
+- **Stage 2c is closed.** Its hand checks stay on the deferred list (end of Phase 2, 2026-11-15 rule).
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2d."
