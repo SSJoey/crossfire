@@ -2987,3 +2987,11 @@ A planning session, no game code. The 2c spec ("Phase 2 plan", 2026-11-13) was c
 - **Phase 1:** the hand checks.
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2c.2."
+
+## 2026-11-15 — Hand checks deferred to the end of Phase 2 (JCCJ)
+
+- **Every open hand check moves to the end of Phase 2,** after 2g and before security audit 4 and the load test:
+  - 2b: sliding around columns, Flame step and Gust dash stopping cleanly, cover against skeleton mages, combos on the bigger field, fps on Low, whether the obstacles' drawn size matches where heroes stop, and the 13 m dirt disc;
+  - 2a: the flare and its toast, the team panel with 4+ players, the controls toggle, the host hero column;
+  - the Phase 1 hand checks (2026-11-13).
+- **Deviation** from 2c planning answer 1 and from each stage's "closes with a hand check". Later stages' hand checks join this list instead of blocking the next stage.
