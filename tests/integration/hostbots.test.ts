@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
+import { HERO_IDS } from '@crossfire/shared/heroes';
 import { MSG } from '@crossfire/shared/types';
 import { logDir } from '../../server/src/log/MatchLog';
 import type { HoldRoom } from '../../server/src/rooms/HoldRoom';
@@ -220,13 +221,12 @@ describe('bots added from the host page', () => {
       expect(room.state.heroes.get(id)!.hero).toBe('gale');
     });
 
-    it('Add bot with random gives each bot one of the four heroes', async () => {
+    it('Add bot with random gives each bot one of the eight heroes (2c.3)', async () => {
       const { host, room } = await openLobby(colyseus);
       for (let i = 0; i < 4; i++) host.send(MSG.addBot, { hero: 'random' });
       await until(() => room.state.players.size === 4, 8000, 'bots joined');
       botPid(room);
-      for (const p of room.state.players.values())
-        expect(['ember', 'bastion', 'tide', 'gale']).toContain(p.hero);
+      for (const p of room.state.players.values()) expect(HERO_IDS).toContain(p.hero);
     });
 
     it('Add bot without a valid hero is refused and counted', async () => {

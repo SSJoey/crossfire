@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { Client } from '@colyseus/sdk';
+import { HERO_IDS } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { LOAD_ROOM_NAME, MSG } from '@crossfire/shared/types';
 import type { RoomState } from '../client/src/net/state';
@@ -112,7 +113,8 @@ try {
   console.log(`Load room ${code}: ${botCount} bots, enemy cap ${cap}, ${minutes} min. Logs in ${logDir}`);
 
   for (let i = 1; i <= botCount; i++) {
-    const bot = new Bot(sdk, code, `Bot ${i}`, i);
+    // Stage 2c.3: one bot per hero, in HERO_IDS order (before, every load bot was Ember).
+    const bot = new Bot(sdk, code, `Bot ${i}`, i, undefined, HERO_IDS[(i - 1) % HERO_IDS.length]);
     await bot.start();
     bots.push(bot);
   }

@@ -1,24 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { HEROES, HERO_IDS, PLAYABLE_HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import { HEROES, HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { ENEMY_KINDS, type EnemyKind } from '@crossfire/shared/types';
-import { MODEL_FILES, STAND_IN } from './clips';
+import { HERO_HEIGHT, MODEL_FILES } from './clips';
 import { applyTint } from './tint';
-
-/** Target heights in metres (look test). */
-/** Stage 2c.1: the new four are stand-ins (their partner's height) until 2c.3. */
-const HERO_HEIGHT: Readonly<Record<HeroId, number>> = {
-  ember: 1.85,
-  bastion: 1.85,
-  tide: 1.8,
-  gale: 1.8,
-  brand: 1.85,
-  quarry: 1.85,
-  surge: 1.8,
-  zephyr: 1.8,
-};
 
 export interface ModelSet {
   scene: THREE.Group;
@@ -66,8 +53,7 @@ function prepare(scene: THREE.Group): void {
 export async function loadModels(onProgress: (fraction: number) => void): Promise<Models> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  // Stage 2c.1: only the playable heroes have model files yet.
-  const heroFiles = PLAYABLE_HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
+  const heroFiles = HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
   const enemyFiles = ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]);
   const files = [...heroFiles, MODEL_FILES.heroAnims, MODEL_FILES.skeletonAnims, ...enemyFiles];
   let done = 0;
@@ -78,20 +64,19 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
       return g;
     }),
   );
-  const n = PLAYABLE_HERO_IDS.length;
+  const n = HERO_IDS.length;
   const heroAnims = loaded[n]!;
   const skelAnims = loaded[n + 1]!;
   const heroes = {} as Record<HeroId, ModelSet>;
-  PLAYABLE_HERO_IDS.forEach((id, i) => {
+  HERO_IDS.forEach((id, i) => {
     const scene = loaded[i]!.scene;
     prepare(scene);
-    // Tide's blue recolour: each hero file has its own material, so tinting it once is enough.
+    // Tide's, Quarry's, Surge's and Zephyr's tints: each hero file has its own materials (Surge's
+    // attached axe has a second one, tinted too), so tinting them once is enough.
     const tint = HEROES[id].tint;
     if (tint !== null) applyTint(scene, tint);
     heroes[id] = { scene, clips: heroAnims.animations, scale: heightScale(scene, HERO_HEIGHT[id]) };
   });
-  // The rest borrow a playable hero's model set (stage 2c.1 stand-in).
-  for (const id of HERO_IDS) heroes[id] ??= heroes[STAND_IN[id]];
   const k = TUNING.client.enemies;
   const enemies = {} as Record<EnemyKind, ModelSet>;
   ENEMY_KINDS.forEach((kind, i) => {

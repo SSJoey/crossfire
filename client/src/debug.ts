@@ -17,9 +17,17 @@ export interface DebugView {
     flakT: number;
     /** Stage 1d.3: the ally auras I stand in (`AURA_BITS`). */
     auras: number;
+    /** Stage 2c.3: Tidal guard's shield points left. */
+    shield: number;
   } | null;
   /** Zones on the ground. */
   zones: number;
+  /** Stage 2c.3: the zone id of each zone drawn, Wind walls drawn, my Tidal guard bubble is
+   * drawn, and Spike line bursts seen since the page opened. */
+  zoneIds: string[];
+  walls: number;
+  shieldBubble: boolean;
+  spikeBursts: number;
   /** The Q preview is showing. */
   qPreview: boolean;
   /** The run is paused (stage 1b.3). */
@@ -70,6 +78,10 @@ const view: DebugView = {
   phase: 'none',
   me: null,
   zones: 0,
+  zoneIds: [],
+  walls: 0,
+  shieldBubble: false,
+  spikeBursts: 0,
   qPreview: false,
   paused: false,
   combos: 0,

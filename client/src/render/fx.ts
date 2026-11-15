@@ -23,13 +23,19 @@ export const STUN_COLOR = 0xffe14a;
 export const BLIND_COLOR = 0xffffff;
 /** Mud's root (1c.2; the Mud combo's first colour). */
 export const ROOT_COLOR = 0x8a6438;
+/** Rockfall's vulnerability (stage 2c.3, JCCJ 2026-11-15): a violet no element uses. */
+export const VULN_COLOR = 0xd65cff;
 
-/** The one status glow an enemy shows: stunned, blinded, rooted, burning, then slowed; null for none. */
+/**
+ * The one status glow an enemy shows: stunned, blinded, rooted, burning, vulnerable (2c.3), then
+ * slowed; null for none.
+ */
 export function statusGlow(fx: number): number | null {
   if (fx & ENEMY_FX.stunned) return STUN_COLOR;
   if (fx & ENEMY_FX.blinded) return BLIND_COLOR;
   if (fx & ENEMY_FX.rooted) return ROOT_COLOR;
   if (fx & ENEMY_FX.burning) return ELEMENT_COLOR.fire;
+  if (fx & ENEMY_FX.vulnerable) return VULN_COLOR;
   if (fx & ENEMY_FX.slowed) return ELEMENT_COLOR.water;
   return null;
 }

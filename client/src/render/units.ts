@@ -180,6 +180,11 @@ export class HeroUnit {
   private readonly trail: THREE.Sprite[] = [];
   private readonly flakShell: THREE.Mesh;
   private readonly flakMat: THREE.MeshBasicMaterial;
+  /** Tidal guard (stage 2c.3): a water bubble while the shield holds points. */
+  private readonly guardShell: THREE.Mesh;
+  private readonly guardMat: THREE.MeshBasicMaterial;
+  /** Shield points left, 0..1 of a full Tidal guard. */
+  private shieldFrac = 0;
   private stoneSkin = false;
   private flak = false;
   private dashing = false;
@@ -253,12 +258,27 @@ export class HeroUnit {
     this.flakShell.position.y = 0.95;
     this.flakShell.scale.set(1.12, 1.04, 1.12);
     this.flakShell.visible = false;
-    // Gust dash: a few air-coloured glows behind the hero.
+    // Tidal guard (stage 2c.3): a blue bubble, wider again, fading as the shield is used up.
+    const he = TUNING.client.heroE;
+    this.guardMat = new THREE.MeshBasicMaterial({
+      color: he.shieldColor,
+      transparent: true,
+      opacity: he.shieldMax,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    this.guardShell = new THREE.Mesh(shellGeo, this.guardMat);
+    this.guardShell.position.y = 0.95;
+    this.guardShell.scale.set(1.2, 1.08, 1.2);
+    this.guardShell.visible = false;
+    // Gust dash and Charge: a few glows in the hero's element colour behind the hero.
     for (let i = 0; i < TRAIL; i++) {
       const sp = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: glow,
-          color: ELEMENT_COLOR.air,
+          color,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           toneMapped: false,
@@ -279,6 +299,7 @@ export class HeroUnit {
       this.arc,
       this.shell,
       this.flakShell,
+      this.guardShell,
       ...this.trail,
     );
     this.anim.play(HERO_CLIP.idle, { fade: 0 });
@@ -304,7 +325,18 @@ export class HeroUnit {
     this.flak = on;
   }
 
-  /** A Gust dash is under way (synced, or predicted for my own hero). */
+  /** Tidal guard's shield points left (synced `shield`, stage 2c.3). */
+  setShield(points: number): void {
+    const full = TUNING.heroes.surge.utility.shield;
+    this.shieldFrac = points > 0 && full > 0 ? Math.min(1, points / full) : 0;
+  }
+
+  /** The Tidal guard bubble is drawn (debug view). */
+  get shieldShown(): boolean {
+    return this.guardShell.visible;
+  }
+
+  /** A Gust dash or Charge is under way (synced, or predicted for my own hero). */
   setDashing(on: boolean): void {
     this.dashing = on;
   }
@@ -394,6 +426,13 @@ export class HeroUnit {
     if (this.shell.visible) this.shellMat.opacity = 0.22 + 0.1 * Math.sin(this.time * 5);
     this.flakShell.visible = standing && this.flak;
     if (this.flakShell.visible) this.flakMat.opacity = 0.2 + 0.08 * Math.sin(this.time * 4 + 1);
+    this.guardShell.visible = standing && this.shieldFrac > 0;
+    if (this.guardShell.visible) {
+      const he = TUNING.client.heroE;
+      this.guardMat.opacity =
+        (he.shieldMin + (he.shieldMax - he.shieldMin) * this.shieldFrac) *
+        (0.9 + 0.1 * Math.sin(this.time * 3));
+    }
     for (let i = 0; i < TRAIL; i++) {
       const sp = this.trail[i]!;
       sp.visible = standing && this.dashing;

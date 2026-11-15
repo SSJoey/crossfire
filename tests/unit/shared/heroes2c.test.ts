@@ -10,8 +10,6 @@ import {
   HEROES,
   heroKit,
   isHeroId,
-  isPlayableHeroId,
-  PLAYABLE_HERO_IDS,
   ZONE_IDS,
 } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -180,18 +178,24 @@ describe('zone ids', () => {
   });
 });
 
-describe('playable heroes (until 2c.3 brings the art)', () => {
-  it('the four Phase 1 heroes are playable, the new four are not yet', () => {
-    expect(PLAYABLE_HERO_IDS).toEqual(['ember', 'bastion', 'tide', 'gale']);
-    for (const id of PLAYABLE_HERO_IDS) expect(HERO_IDS).toContain(id);
+describe('every hero is playable (stage 2c.3: the gate is gone)', () => {
+  it('the shared module no longer exports a playable list', async () => {
+    const mod = (await import('@crossfire/shared/heroes')) as Record<string, unknown>;
+    expect(mod.PLAYABLE_HERO_IDS).toBeUndefined();
+    expect(mod.isPlayableHeroId).toBeUndefined();
   });
 
-  it('isHeroId knows all eight; isPlayableHeroId only the playable ones', () => {
+  it('isHeroId knows all eight and refuses junk', () => {
     for (const id of HERO_IDS) expect(isHeroId(id), id).toBe(true);
-    expect(isPlayableHeroId('gale')).toBe(true);
-    expect(isPlayableHeroId('brand')).toBe(false);
-    expect(isPlayableHeroId('__proto__')).toBe(false);
-    expect(isPlayableHeroId(3)).toBe(false);
+    expect(isHeroId('__proto__')).toBe(false);
+    expect(isHeroId(3)).toBe(false);
+  });
+
+  it('tints from the 2c.3 answers: pale Zephyr, blue Surge, sandy Quarry, untinted Brand', () => {
+    expect(HEROES.zephyr.tint).toBe(0xe4ecff);
+    expect(HEROES.surge.tint).toBe(0x8fb4ff);
+    expect(HEROES.quarry.tint).toBe(0xe8d0a0);
+    expect(HEROES.brand.tint).toBeNull();
   });
 });
 

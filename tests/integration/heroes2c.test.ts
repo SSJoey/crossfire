@@ -1,13 +1,13 @@
 /**
- * Stage 2c.1: the new heroes' synced state through a real room (NOTES.md 2026-11-15). They can't
- * be picked until 2c.3, so the test switches the heroes in the room's world directly.
+ * Stage 2c.1: the new heroes' synced state through a real room (NOTES.md 2026-11-15). Most cases
+ * switch the heroes in the room's world directly; since 2c.3 the debug switch reaches them too.
  */
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG } from '@crossfire/shared/types';
 import { HoldRoom } from '../../server/src/rooms/HoldRoom';
-import { bootServer, input, startRun, until } from './helpers';
+import { bootServer, input, sleep, startRun, until } from './helpers';
 
 let colyseus: ColyseusTestServer;
 
@@ -22,15 +22,15 @@ beforeEach(async () => {
 });
 
 describe('stage 2c synced state', () => {
-  it('a debug switch to a new hero is refused while it is not playable; an old hero still works', async () => {
+  it('a debug switch to a new hero works (stage 2c.3: every hero is playable)', async () => {
     HoldRoom.debugHeroSwitch = true;
     try {
       const { room, players } = await startRun(colyseus, ['Ann']);
       const ann = players[0]!;
       ann.send(MSG.debugHero, { hero: 'brand' });
-      ann.send(MSG.input, input(1));
-      await until(() => room.state.heroes.get(ann.sessionId)?.lastSeq === 1, 3000, 'input applied');
-      expect(room.state.heroes.get(ann.sessionId)!.hero).toBe('ember');
+      await until(() => room.state.heroes.get(ann.sessionId)?.hero === 'brand', 3000, 'switch to brand');
+      // One switch per heroSwitchSec.
+      await sleep(TUNING.heroSwitchSec * 1000 + 100);
       ann.send(MSG.debugHero, { hero: 'tide' });
       await until(() => room.state.heroes.get(ann.sessionId)?.hero === 'tide', 3000, 'switch to tide');
     } finally {

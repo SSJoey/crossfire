@@ -10,13 +10,6 @@ export const HERO_IDS = ['ember', 'bastion', 'tide', 'gale', 'brand', 'quarry', 
 export type HeroId = (typeof HERO_IDS)[number];
 
 /**
- * The heroes a player or bot can get (stage 2c.1, NOTES.md 2026-11-15): the ones with art. The
- * server and the shared rules support all of `HERO_IDS`; picks, Add bot, a bot's hero, the debug
- * switch and the client's lists use this. 2c.3 makes all eight playable and removes it.
- */
-export const PLAYABLE_HERO_IDS: readonly HeroId[] = ['ember', 'bastion', 'tide', 'gale'];
-
-/**
  * Q zone ids (stage 2c): one per hero. Each has its effect numbers in `TUNING.zones[id]`. The
  * first four are the element zones of Phase 1; combos still read only the element and style.
  */
@@ -158,7 +151,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     passive: 'Tailwind',
     aura: 'Gust',
   },
-  // ---- stage 2c (NOTES.md 2026-11-15): looks from the plan; tints are picked in 2c.3 ----
+  // ---- stage 2c (NOTES.md 2026-11-15): looks from the plan; tints from the 2c.3 answers ----
   brand: {
     id: 'brand',
     name: 'Brand',
@@ -183,7 +176,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     model: 'Rogue',
     file: 'Rogue_Quarry.glb',
     props: ['2H_Crossbow'],
-    tint: null,
+    tint: 0xe8d0a0,
     basicAttack: 'Stone bolt',
     zone: 'Rockfall',
     zoneId: 'rockfall',
@@ -199,7 +192,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     model: 'Knight',
     file: 'Knight_Surge.glb',
     props: ['axe_2handed'],
-    tint: null,
+    tint: 0x8fb4ff,
     basicAttack: 'Axe cleave',
     zone: 'Healing rain',
     zoneId: 'rain',
@@ -215,7 +208,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     model: 'Mage',
     file: 'Mage_Zephyr.glb',
     props: ['1H_Wand', 'Spellbook_open'],
-    tint: null,
+    tint: 0xe4ecff,
     basicAttack: 'Wind bolt',
     zone: 'Updraft',
     zoneId: 'updraft',
@@ -228,11 +221,6 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
 /** True only for one of the hero ids (own keys only: `__proto__` and friends fail). */
 export function isHeroId(x: unknown): x is HeroId {
   return typeof x === 'string' && (HERO_IDS as readonly string[]).includes(x);
-}
-
-/** True only for a hero a player or bot can get now (`PLAYABLE_HERO_IDS`, stage 2c.1). */
-export function isPlayableHeroId(x: unknown): x is HeroId {
-  return typeof x === 'string' && (PLAYABLE_HERO_IDS as readonly string[]).includes(x);
 }
 
 export type HeroKit<H extends HeroId = HeroId> = Tuning['heroes'][H];

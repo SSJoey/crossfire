@@ -791,6 +791,22 @@ export const TUNING = {
       /** Particles per second from one zone. */
       perSec: 30,
     },
+    /**
+     * Stage 2c.3: the new E's art. Tidal guard's bubble (opacity from `shieldMin` with almost no
+     * shield to `shieldMax` at full); the Wind wall's height (m), base opacity and fade-out over
+     * its last `wallFadeSec`; the Spike line's chips per metre of its length.
+     */
+    heroE: {
+      shieldColor: 0x7cc4ff,
+      shieldMin: 0.12,
+      shieldMax: 0.38,
+      wallColor: 0xd8f6ff,
+      wallHeight: 2.4,
+      wallOpacity: 0.45,
+      wallFadeSec: 0.5,
+      spikeColor: 0xb08a5a,
+      spikePerMetre: 3,
+    },
     /** Stage 1g.1: hit, death, spawn and hurt bursts. Particle counts, and the most bursts per frame. */
     hitFx: {
       enemyHit: 4,
@@ -864,6 +880,51 @@ export const TUNING = {
           dur: 0.12,
           attack: 0.005,
           gain: 0.2,
+          cap: 4,
+          gap: 60,
+        },
+        // Stage 2c.3 (NOTES.md 2026-11-15 answer 8): the new heroes' attacks, by element + style.
+        // A fire swing: a low roaring whoosh, longer than the bolt's crackle.
+        'attack.fire.melee': {
+          src: 'noise',
+          f0: 900,
+          f1: 300,
+          dur: 0.22,
+          attack: 0.01,
+          gain: 0.3,
+          cap: 4,
+          gap: 60,
+        },
+        // An earth bolt: a short thunk, higher and quicker than the stone swing.
+        'attack.earth.ranged': {
+          src: 'triangle',
+          f0: 260,
+          f1: 120,
+          dur: 0.1,
+          attack: 0.003,
+          gain: 0.35,
+          cap: 4,
+          gap: 60,
+        },
+        // A water swing: a falling splash.
+        'attack.water.melee': {
+          src: 'noise',
+          f0: 2200,
+          f1: 500,
+          dur: 0.2,
+          attack: 0.01,
+          gain: 0.22,
+          cap: 4,
+          gap: 60,
+        },
+        // An air bolt: a thin rising whistle.
+        'attack.air.ranged': {
+          src: 'sine',
+          f0: 1400,
+          f1: 2600,
+          dur: 0.1,
+          attack: 0.005,
+          gain: 0.15,
           cap: 4,
           gap: 60,
         },

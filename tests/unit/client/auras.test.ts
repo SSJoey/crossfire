@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_IDS } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { AURA_BITS } from '@crossfire/shared/types';
 import { auraChips, auraLine, auraRadius, auraStyle } from '../../../client/src/hud/auras';
@@ -10,6 +11,11 @@ describe('the HUD aura line (1d.3)', () => {
     expect(auraLine('bastion')).toBe('Aura: Bulwark · allies within 5 m take 15% less damage');
     expect(auraLine('tide')).toBe('Aura: Wellspring · allies within 5 m regenerate 3 HP/s');
     expect(auraLine('gale')).toBe('Aura: Gust · allies within 5 m attack 10% faster');
+    // Stage 2c.3.
+    expect(auraLine('brand')).toBe('Aura: Fury · allies within 5 m deal 10% more basic damage');
+    expect(auraLine('quarry')).toBe('Aura: Quicksand · enemies within 4 m move 15% slower');
+    expect(auraLine('surge')).toBe('Aura: Mist · allies within 5 m recharge Q and E 10% faster');
+    expect(auraLine('zephyr')).toBe('Aura: Farsight · allies within 5 m get 15% more range and reach');
   });
 
   it('follows the tuning', () => {
@@ -30,8 +36,13 @@ describe('the HUD aura chips (1d.3)', () => {
     expect(auraChips(7)).toEqual(['Bulwark', 'Wellspring', 'Gust']);
   });
 
+  it('stage 2c.3: Fury, Mist and Farsight chips follow, in that order', () => {
+    expect(auraChips(AURA_BITS.farsight | AURA_BITS.fury)).toEqual(['Fury', 'Farsight']);
+    expect(auraChips(63)).toEqual(['Bulwark', 'Wellspring', 'Gust', 'Fury', 'Mist', 'Farsight']);
+  });
+
   it('ignores unknown bits from a bad patch', () => {
-    expect(auraChips(8 | 16 | 128 | AURA_BITS.wellspring)).toEqual(['Wellspring']);
+    expect(auraChips(64 | 128 | AURA_BITS.wellspring)).toEqual(['Wellspring']);
   });
 });
 
@@ -41,6 +52,12 @@ describe('aura rings (1d.3)', () => {
     expect(auraStyle('bastion')).toBe('bulwark');
     expect(auraStyle('tide')).toBe('wellspring');
     expect(auraStyle('gale')).toBe('gust');
+    // Stage 2c.3: a style of their own for the new four.
+    expect(auraStyle('brand')).toBe('fury');
+    expect(auraStyle('quarry')).toBe('quicksand');
+    expect(auraStyle('surge')).toBe('mist');
+    expect(auraStyle('zephyr')).toBe('farsight');
+    expect(new Set(HERO_IDS.map(auraStyle)).size).toBe(8);
     expect(auraRadius('ember')).toBe(4);
     expect(auraRadius('gale')).toBe(5);
   });

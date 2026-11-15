@@ -150,7 +150,7 @@ export class Hud {
     attrs: { type: 'button', title: 'Show the controls' },
   });
 
-  /** `debug`: show the 1–4 hero switch in the help panel (?debug=1). */
+  /** `debug`: show the 1–4 and Shift+1–4 hero switch in the help panel (?debug=1). */
   constructor(debug = false) {
     const helpHide = el('button', {
       id: 'hud-help-hide',
@@ -183,6 +183,16 @@ export class Hud {
     if (debug)
       help.append(
         el('div', {}, el('kbd', { text: '1' }), '–', el('kbd', { text: '4' }), ' switch hero (debug)'),
+        el(
+          'div',
+          {},
+          el('kbd', { text: 'Shift' }),
+          '+',
+          el('kbd', { text: '1' }),
+          '–',
+          el('kbd', { text: '4' }),
+          ' new heroes (debug)',
+        ),
         el('div', {}, el('kbd', { text: '5' }), '–', el('kbd', { text: '8' }), ' drop a crate (debug)'),
       );
     this.root = el(

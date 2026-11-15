@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_IDS } from '@crossfire/shared/heroes';
 import { BotTickets, nextBotName, pickBotHero } from '../../../server/src/bots/tickets';
 
 describe('nextBotName', () => {
@@ -66,22 +67,17 @@ describe('bot hero choice (stage 1e.3)', () => {
     expect(t.consume(ticket, 1)).toEqual({ name: 'Bot 1', hero: 'gale' });
   });
 
-  it('a named hero is kept; random takes one of the four from the random source', () => {
-    expect(pickBotHero('bastion', () => 0)).toBe('bastion');
-    expect(['ember', 'bastion', 'tide', 'gale'].map((_, i) => pickBotHero('random', () => i))).toEqual([
-      'ember',
-      'bastion',
-      'tide',
-      'gale',
-    ]);
+  it('a named hero is kept; random takes one of all eight from the random source (2c.3)', () => {
+    expect(pickBotHero('zephyr', () => 0)).toBe('zephyr');
+    expect(HERO_IDS.map((_, i) => pickBotHero('random', () => i))).toEqual([...HERO_IDS]);
   });
 
-  it('random asks the source for a number below 4', () => {
+  it('random asks the source for a number below 8', () => {
     let asked = -1;
     pickBotHero('random', (n) => {
       asked = n;
       return n - 1;
     });
-    expect(asked).toBe(4);
+    expect(asked).toBe(8);
   });
 });

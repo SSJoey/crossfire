@@ -3083,3 +3083,83 @@ A planning session, no game code. The 2c spec ("Phase 2 plan", 2026-11-13) was c
 - The hand checks, deferred to the end of Phase 2 (2026-11-15).
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2c.3."
+
+## 2026-11-15 — Slice 2c.3 build notes (client; answers from JCCJ)
+
+### Planning answers (JCCJ, 2026-11-15)
+
+1. **Tints:** Zephyr `0xe4ecff` (pale blue-white), Surge `0x8fb4ff` (a deeper blue than Tide's `0xa9c6ff`, so the two blues read apart), Quarry `0xe8d0a0` (sand), Brand none. Tuned by eye against the look test.
+2. **Rockfall's vulnerable enemies** get their own glow, violet `0xd65cff`. Order: stunned > blinded > rooted > burning > **vulnerable** > slowed.
+
+### Defaults in the approved plan
+
+- **Attack sounds:** the 4 Phase 1 names stay as they are (`attack.<element>`). The new 4 are `attack.fire.melee`, `attack.earth.ranged`, `attack.water.melee` and `attack.air.ranged` (2c planning answer 8). A pure `attackSound(heroId)` table picks the name.
+- **Heights:** Brand 1.9 m, Quarry 1.8 m, Surge 1.85 m, Zephyr 1.85 m. `HERO_HEIGHT` moved into `render/clips.ts`, so tests can read it without the loader.
+- **The two client edges from 2c.1 are fixed:**
+  - Prediction runs the E cooldown at `auraCooldownRate(own aura bits)` (Mist). It reads the synced bits in `reconcileMe`.
+  - The reticle and aim assist use `assistRange(hero, TUNING, auraRangeMul(bits))` (Farsight; never the gun).
+- **The fps check on Low with 8 heroes** joins the deferred hand-check list (2026-11-15 rule).
+- **Load test bots:** `tools/load-test.ts` now gives bot i the hero `HERO_IDS[(i − 1) % 8]`, so 8 bots are one per hero. **Deviation** from the earlier load tests, where every load bot was Ember (no pick). The 2c plan's "8 bots, one per hero" needed it.
+
+### What was built
+
+- **The gate is gone:**
+  - `PLAYABLE_HERO_IDS` and `isPlayableHeroId` are removed;
+  - pick, Add bot, the bot hero change and the debug switch validate with `isHeroId`;
+  - random bots, `tools/bots/run.ts`, the lobby cards (8, auto-fit grid) and the host selects cover all 8.
+- **Models:**
+  - `render/assets.ts` loads all 8 hero files, and `STAND_IN` is deleted;
+  - `HERO_ANIM` has the 2c.2 mapping (Brand slice/chop/dodge, Quarry 2H shot/raise/long cast, Surge 2H slice/2H chop/block, Zephyr shoot/long cast/raise);
+  - the tints from answer 1. `applyTint` covers every material, so Surge's attached axe is tinted with his body.
+- **State mirror:** `HeroView.shield`, `ZoneView.zone`, and a new `WallView` / `RoomState.walls`. An unknown zone id falls back to the element's zone.
+- **Zone art:**
+  - `emitZone` is keyed by zone id. Scorch: dark-red embers over a black char. Rockfall: stones falling from 3–4.5 m. Healing rain: blue drops with a pale green mixed in, falling. Updraft: gusts blowing outward and rising;
+  - Scorch also flashes a fire pulse over the zone on cast;
+  - the disc colour and the Q preview stay on the element.
+- **E art:**
+  - Charge: a fire puff, and the dash trail now takes the hero's element colour (Gale's stays air);
+  - Spike line: `emitSpikeLine`, earth chips along the facing over its 9 m × 1.2 m;
+  - Tidal guard: a blue bubble shell whose opacity follows the shield left (`HeroUnit.setShield`);
+  - Wind wall: a pooled `WallMesh` (`render/walls.ts`, cap 8), a standing sheet with streaks running along it, fading over its last 0.5 s (`wallFade`).
+  - All numbers are in `TUNING.client.heroE`.
+- **Auras:**
+  - shader styles 4–7. Fury: 12 jagged teeth, flaring. Quicksand: 3 spiral arms drawn inward. Mist: soft drifting blobs. Farsight: two rings sweeping out every 2 s, plus 4 ticks. Every period divides the 1200 s clock wrap;
+  - `auraLine` covers all 8 heroes;
+  - chips for Fury, Mist and Farsight, after Gust.
+- **Enemies:** `VULN_COLOR` in `statusGlow` (answer 2).
+- **Sounds:** the 4 recipes are in `TUNING.client.sound.recipes`, and `onAct` uses `attackSound`.
+- **Debug keys:** Shift+1–4 switch to Brand, Quarry, Surge and Zephyr; the help panel line is added. The server still allows one switch per `heroSwitchSec`.
+- **Debug view:** `zoneIds`, `walls`, `shieldBubble`, `spikeBursts`, `me.shield`.
+- **CLAUDE.md:** the Art, Controls and Status lines.
+
+### Tests
+
+- **Written first and seen failing (23 cases):**
+  - `unit/shared/heroes2c` (no gate export, tints) and `unit/shared/validation` (all 8 accepted, junk refused);
+  - `unit/server/bots` (random over 8);
+  - `unit/client/heroes` (new `HERO_ANIM` rows, heights, no `STAND_IN`, vulnerable glow), `auras` (lines, chips, 8 styles), `zoneFx` (4 new zones), `input` (Shift+Digit), `prediction` (Mist), `soundRecipes` (`attackSound`);
+  - `integration/heroes` (each new hero picked in the lobby) and `integration/heroes2c` (the debug switch reaches Brand);
+  - new `e2e/heroes2c.spec.ts`: 8 lobby cards; for each new hero the HUD kit, its zone id on Q, and its E (Charge moves > 4 m, a Spike burst, a shield bubble, a wall); Shift+1–4; the host offers 8 and adds a Zephyr bot.
+- **Written alongside the code:** `emitSpikeLine` and `wallFade` (2 cases).
+- **Updated:**
+  - `integration/hostbots` (random gives one of 8);
+  - the old `sanitizePick` reject list (`brand` → `mage`);
+  - the `team` test's hero factory (`shield`).
+
+### Checks (2026-11-15)
+
+- `npm test`: **1329/1329**. Typecheck and lint clean.
+- **Playwright 42/42** (35 + 7 new).
+- **`npm run sim`:** exactly the 2c.2 numbers (the server rules didn't change). All PASS:
+  - 1 bot: median wave 7, 0/5 wins;
+  - 4 bots: 2/5 wins, median wave 9, median win 9.6 min;
+  - 8 bots: 5/5 wins, median win 11.5 min, ~230 combos.
+- **`tools/sim/eight.ts 1500 safe`:** all 10 waves and the boss, no errors. Mean tick 0.058 ms, worst 2.8 ms.
+- **Load test** (2 minutes, 8 bots one per hero, 120 enemies; log `logs/load/2026-11-15T09-06-28.665Z_KQRD.jsonl`, its `start` line lists the 8 heroes): PASSED. Tick 1.65 + patch 0.85 = **2.5 ms**, **37.7 kB/s** per client (2c.2 on 4 heroes: 2.3 ms, 42 kB/s).
+
+### Still open
+
+- **2c closes with JCCJ's Docker check** (`bash tools/docker-check.sh`).
+- **Added to the deferred hand checks** (end of Phase 2): does each new hero feel different from its element partner; can you tell the 8 models apart on Low; are the tints right; Charge and Wind wall in play; Healing rain plus Wellspring; the new aura rings and the violet vulnerable glow on screen; fps on Low with 8 heroes (`npm run build`, then `npm run load-test -- --minutes 3 --bots 7`, joining with `?fps=1`).
+
+**Next session** (after the 2c Docker check): "Read CLAUDE.md and NOTES.md. We are doing stage 2d."

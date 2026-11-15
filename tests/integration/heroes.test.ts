@@ -65,6 +65,23 @@ describe('hero pick in the lobby', () => {
     expect(room.state.heroes.get(players[0]!.sessionId)!.hero).toBe('bastion');
   });
 
+  it('stage 2c.3: each new hero can be picked and starts with its kit', async () => {
+    const { room, players } = await pickAndStart([
+      ['A', 'brand'],
+      ['B', 'quarry'],
+      ['C', 'surge'],
+      ['D', 'zephyr'],
+    ]);
+    const ids = ['brand', 'quarry', 'surge', 'zephyr'] as const;
+    ids.forEach((id, i) => {
+      expect(room.world.heroes.get(players[i]!.sessionId)).toMatchObject({
+        heroId: id,
+        speed: TUNING.heroes[id].speed,
+      });
+      expect(room.state.heroes.get(players[i]!.sessionId)!.hero).toBe(id);
+    });
+  });
+
   it('an invalid pick is refused and changes nothing', async () => {
     const lobby = await openLobby(colyseus);
     const p = await joinPlayer(colyseus, lobby.code, 'A');

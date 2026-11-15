@@ -1,3 +1,5 @@
+import type { HeroId } from '@crossfire/shared/heroes';
+
 /**
  * Every sound the game plays (stage 1g.2). The recipes themselves, with all their numbers, are in
  * `TUNING.client.sound.recipes`.
@@ -7,6 +9,11 @@ export const SOUND_NAMES = [
   'attack.water',
   'attack.earth',
   'attack.air',
+  // Stage 2c.3: the new heroes' attacks (element + style).
+  'attack.fire.melee',
+  'attack.earth.ranged',
+  'attack.water.melee',
+  'attack.air.ranged',
   'gun',
   'q.fire',
   'q.water',
@@ -32,6 +39,25 @@ export const SOUND_NAMES = [
 ] as const;
 
 export type SoundName = (typeof SOUND_NAMES)[number];
+
+/**
+ * A hero's basic-attack sound, keyed by element + style (stage 2c.3): the Phase 1 heroes keep
+ * their `attack.<element>` names; the other style of each element has its own recipe.
+ */
+const ATTACK_SOUND: Readonly<Record<HeroId, SoundName>> = {
+  ember: 'attack.fire',
+  bastion: 'attack.earth',
+  tide: 'attack.water',
+  gale: 'attack.air',
+  brand: 'attack.fire.melee',
+  quarry: 'attack.earth.ranged',
+  surge: 'attack.water.melee',
+  zephyr: 'attack.air.ranged',
+};
+
+export function attackSound(id: HeroId): SoundName {
+  return ATTACK_SOUND[id];
+}
 
 /** The pitch `semitones` above (or below) `f0`. */
 export function noteFreq(f0: number, semitones: number): number {

@@ -9,7 +9,10 @@ import { auraRadius, auraStyle, type AuraStyle } from '../hud/auras';
  * on top. No particles.
  */
 
-/** The shader clock wraps here: a whole number of every period (1.2 s ripples, 2.4 s pulse, 8 s turn). */
+/**
+ * The shader clock wraps here: a whole number of every period (1.2 s ripples, 2.4 s pulse, 8 s turn;
+ * stage 2c.3: Fury's 0.67 s flare, Quicksand's 2.4 s spiral, Mist's 5/8/10 s drift, Farsight's 2 s sweep).
+ */
 const WRAP_SEC = 1200;
 
 /** The next shader time: `dt` is 0 while paused, so the rings freeze with everything else. */
@@ -41,7 +44,17 @@ export function motifAngle(t: number): number {
   return (2 * Math.PI * t) / MOTIF.turnSec;
 }
 
-const STYLE_INDEX: Readonly<Record<AuraStyle, number>> = { heat: 0, bulwark: 1, wellspring: 2, gust: 3 };
+const STYLE_INDEX: Readonly<Record<AuraStyle, number>> = {
+  heat: 0,
+  bulwark: 1,
+  wellspring: 2,
+  gust: 3,
+  // Stage 2c.3.
+  fury: 4,
+  quicksand: 5,
+  mist: 6,
+  farsight: 7,
+};
 
 const VERT = /* glsl */ `
 varying vec2 vP;
@@ -114,10 +127,31 @@ void main() {
     // Wellspring: a thin edge, and ripples growing out to it every 1.2 s.
     float ph = fract(time / 1.2);
     k = 0.6 * band(d, radius, 0.1) + band(d, ph * radius, 0.14) * (1.0 - ph);
-  } else {
+  } else if (style == 3) {
     // Gust: 16 dashes turning once every 8 s.
     float f = fract((a + time * TAU / 8.0) / TAU * 16.0);
     k = band(d, radius, 0.15) * step(0.45, f);
+  } else if (style == 4) {
+    // Fury (2c.3): 12 jagged teeth pointing inward from the edge, flaring together.
+    float f = abs(fract(a / TAU * 12.0) - 0.5) * 2.0;
+    float tooth = radius - 0.55 * (1.0 - f);
+    float flare = 0.75 + 0.25 * sin(time * TAU * 1.5);
+    k = (step(tooth, d) * step(d, radius) * 0.8 + band(d, radius, 0.1) * 0.6) * flare;
+  } else if (style == 5) {
+    // Quicksand (2c.3): 3 spiral arms drawn slowly inward, one turn every 2.4 s.
+    float sp = fract((a / TAU) * 3.0 + d / radius * 1.5 + time / 2.4);
+    k = 0.6 * band(d, radius, 0.12) + 0.55 * smoothstep(0.2, 0.5, d / radius) * (1.0 - smoothstep(0.0, 0.18, abs(sp - 0.5)));
+  } else if (style == 6) {
+    // Mist (2c.3): soft drifting blobs over a thin edge.
+    float n = sin(vP.x * 1.7 + time * TAU / 8.0) * sin(vP.y * 1.9 - time * TAU / 10.0)
+      + 0.5 * sin((vP.x + vP.y) * 2.3 + time * TAU / 5.0);
+    k = 0.45 * band(d, radius, 0.08) + 0.35 * smoothstep(0.3, 1.2, n) * smoothstep(0.0, 0.4, d / radius);
+  } else {
+    // Farsight (2c.3): two thin rings sweeping outward every 2 s, plus 4 tick marks.
+    float ph = fract(time / 2.0);
+    float ticks = step(0.94, abs(cos(a * 2.0)));
+    k = 0.5 * band(d, radius, 0.08) + 0.7 * band(d, ph * radius, 0.06) + 0.5 * band(d, fract(ph + 0.5) * radius, 0.06)
+      + 0.7 * ticks * band(d, radius, 0.4);
   }
   // The player's motif (1g.1): a ring of small shapes turning round the hero.
   if (motif >= 0) {

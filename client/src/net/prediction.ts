@@ -1,4 +1,5 @@
 import { dashKit, heroKit, type HeroId } from '@crossfire/shared/heroes';
+import { auraCooldownRate } from '@crossfire/shared/rules/auras';
 import { blinkTarget, dashStep } from '@crossfire/shared/rules/abilities';
 import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -58,6 +59,8 @@ export class Predictor {
   private count = 0;
   /** Predicted E cooldown left and dash state after the last applied input. */
   private eCd = 0;
+  /** Cooldown seconds per second: 1, or Mist's rate (stage 2c.3). */
+  private cdRate = 1;
   private dashLeft = 0;
   private dashDirX = 0;
   private dashDirZ = 1;
@@ -86,6 +89,14 @@ export class Predictor {
     return this.dashLeft > 1e-9;
   }
 
+  /**
+   * The ally auras the hero stands in (`AURA_BITS`, from the server): under Mist the E cooldown
+   * estimate runs at `auraCooldownRate`, as on the server (stage 2c.3).
+   */
+  setAuras(mask: number): void {
+    this.cdRate = auraCooldownRate(mask);
+  }
+
   /** The hero being predicted (run start, debug switch): sets its speed and E. */
   setHero(id: HeroId): void {
     this.hero = id;
@@ -108,7 +119,7 @@ export class Predictor {
    * before it looks at the cast, so this looks one tick ahead.
    */
   eReady(): boolean {
-    return Math.max(0, this.eCd - this.o.dt) <= 1e-9;
+    return Math.max(0, this.eCd - this.o.dt * this.cdRate) <= 1e-9;
   }
 
   /**
@@ -130,7 +141,7 @@ export class Predictor {
     this.count++;
 
     // Same order as the server's tick: cooldown, cast, then dash or walk.
-    this.eCd = Math.max(0, this.eCd - this.o.dt);
+    this.eCd = Math.max(0, this.eCd - this.o.dt * this.cdRate);
     if (cast === 'e' && this.eCd <= 1e-9) {
       this.castE[i] = 1;
       this.eCd = heroKit(this.hero).utility.cooldownSec;
@@ -180,7 +191,7 @@ export class Predictor {
       const i = (this.head + k) % this.o.cap;
       if (this.mode[i] !== MODE_DASH) cut = false;
       if (this.stepOne(p, i, cut)) cut = true;
-      cd = this.castE[i] ? heroKit(this.hero).utility.cooldownSec : Math.max(0, cd - this.o.dt);
+      cd = this.castE[i] ? heroKit(this.hero).utility.cooldownSec : Math.max(0, cd - this.o.dt * this.cdRate);
     }
     if (serverECd !== undefined) this.eCd = cd;
     const ex = this.x + this.offsetX - p.x;

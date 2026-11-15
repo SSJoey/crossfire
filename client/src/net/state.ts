@@ -51,6 +51,8 @@ export interface HeroView {
   flakT: number;
   /** Stage 1d.3: the ally auras this hero stands in (`AURA_BITS`). */
   auras: number;
+  /** Stage 2c: Tidal guard's shield points left (0 = none). */
+  shield: number;
 }
 
 /** Synced enemy states (stage 1e adds telegraph, casting and slamming). */
@@ -95,6 +97,8 @@ export interface ZoneView {
   x: number;
   z: number;
   element: Element;
+  /** Stage 2c: the zone id (`ZONE_IDS`), which sets the zone's art. */
+  zone: string;
   /** Seconds left. */
   remaining: number;
   /** The caster's session id (stage 1c). */
@@ -147,6 +151,16 @@ export interface FlareView {
   color: number;
 }
 
+/** Zephyr's Wind wall (stage 2c): fixed ends, and its time left. */
+export interface WallView {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  /** Seconds left. */
+  remaining: number;
+}
+
 export interface RoomState {
   phase: Phase;
   playerCount: number;
@@ -171,4 +185,6 @@ export interface RoomState {
   enemyBolts: SyncMap<EnemyBoltView>;
   /** Stage 1f. */
   flares: SyncMap<FlareView>;
+  /** Stage 2c. */
+  walls: SyncMap<WallView>;
 }

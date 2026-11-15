@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
-import { noteFreq, SOUND_NAMES } from '../../../client/src/sound/recipes';
+import { attackSound, noteFreq, SOUND_NAMES } from '../../../client/src/sound/recipes';
+import { HERO_IDS } from '@crossfire/shared/heroes';
 
 const R = TUNING.client.sound.recipes;
 
@@ -29,5 +30,21 @@ describe('sound recipes (1g.2)', () => {
   it('notes are semitones: 12 up is an octave', () => {
     expect(noteFreq(440, 12)).toBeCloseTo(880, 6);
     expect(noteFreq(440, 0)).toBe(440);
+  });
+});
+
+describe('attack sounds by element and style (stage 2c.3, NOTES.md 2026-11-15 answer 8)', () => {
+  it('the four Phase 1 heroes keep their sounds; the new four get their own', () => {
+    expect(HERO_IDS.map(attackSound)).toEqual([
+      'attack.fire',
+      'attack.earth',
+      'attack.water',
+      'attack.air',
+      'attack.fire.melee',
+      'attack.earth.ranged',
+      'attack.water.melee',
+      'attack.air.ranged',
+    ]);
+    for (const id of HERO_IDS) expect(SOUND_NAMES as readonly string[], id).toContain(attackSound(id));
   });
 });

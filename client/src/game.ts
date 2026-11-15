@@ -6,11 +6,14 @@ import {
   HEROES,
   heroKit,
   isHeroId,
+  ZONE_IDS,
   type ComboId,
   type Element,
   type HeroId,
+  type ZoneId,
 } from '@crossfire/shared/heroes';
 import { assistRange, clampCast } from '@crossfire/shared/rules/abilities';
+import { auraRangeMul } from '@crossfire/shared/rules/auras';
 import { assistTarget, type AimTarget } from '@crossfire/shared/rules/aim';
 import { pauseCooldownLeft } from '@crossfire/shared/rules/pause';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -62,8 +65,10 @@ import type { Models } from './render/assets';
 import { ComboMesh, emitCombo, emitFuse } from './render/combos';
 import { emitBrazier } from './render/env';
 import type { Sfx } from './sound/audio';
+import { attackSound } from './sound/recipes';
 import { HitFx, hpDropped } from './render/hitFx';
-import { emitZone, zoneAnim } from './render/zoneFx';
+import { emitSpikeLine, emitZone, zoneAnim } from './render/zoneFx';
+import { WallMesh } from './render/walls';
 import { Flares } from './render/flares';
 import { NameTags } from './render/tags';
 import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
@@ -132,11 +137,26 @@ interface ZoneEntry {
   x: number;
   z: number;
   el: Element;
+  /** Stage 2c.3: the zone id, for its particles. */
+  zone: ZoneId;
   /** Seconds left at the last patch, and when that patch arrived (ms). */
   remaining: number;
   at: number;
   owner: string;
   fused: boolean;
+}
+
+/** Zephyr's Wind wall (stage 2c.3). */
+interface WallEntry {
+  wall: WallMesh;
+  remaining: number;
+  /** When `remaining` arrived (ms). */
+  at: number;
+}
+
+/** A synced zone id, or the element's own zone for anything unknown (an old or bad patch). */
+function zoneIdOf(raw: string, el: Element): ZoneId {
+  return (ZONE_IDS as readonly string[]).includes(raw) ? (raw as ZoneId) : el;
 }
 
 interface ComboEntry {
@@ -217,6 +237,7 @@ export class Game {
   private readonly bossScan: BossBarEnemy[] = [];
   private result = '';
   private readonly zones: ViewRegistry<ZoneEntry>;
+  private readonly walls: ViewRegistry<WallEntry>;
   private readonly combos: ViewRegistry<ComboEntry>;
   private readonly particles = new Particles(Math.max(...Object.values(TUNING.client.combo.particles)), null);
   /** Hit, death, spawn and hurt bursts (stage 1g.1). */
@@ -446,7 +467,7 @@ export class Game {
       () => {
         const disc = new ZoneDisc(zoneTex, zoneLayer++);
         this.stage.scene.add(disc.mesh);
-        return { disc, x: 0, z: 0, el: 'fire', remaining: 0, at: 0, owner: '', fused: false };
+        return { disc, x: 0, z: 0, el: 'fire', zone: 'fire', remaining: 0, at: 0, owner: '', fused: false };
       },
       {
         max: TUNING.zones.cap,
@@ -456,6 +477,22 @@ export class Game {
         onHide: (v) => {
           v.disc.mesh.visible = false;
           v.disc.setCue(false, 0);
+        },
+      },
+    );
+    this.walls = new ViewRegistry<WallEntry>(
+      () => {
+        const wall = new WallMesh();
+        this.stage.scene.add(wall.mesh);
+        return { wall, remaining: 0, at: 0 };
+      },
+      {
+        max: TUNING.heroes.zephyr.utility.cap,
+        onShow: (v) => {
+          v.wall.mesh.visible = true;
+        },
+        onHide: (v) => {
+          v.wall.mesh.visible = false;
         },
       },
     );
@@ -583,6 +620,7 @@ export class Game {
     this.root.classList.remove('boss-on');
     this.result = '';
     this.zones.releaseAll();
+    this.walls.releaseAll();
     this.combos.releaseAll();
     this.particles.clear();
     this.stage.clearShake();
@@ -732,6 +770,7 @@ export class Game {
       e.status = h.status;
       e.dashing = h.dashing;
       e.unit.setStoneSkin(h.stoneSkin);
+      e.unit.setShield(h.shield);
       const need = h.status === 'dead' ? TUNING.revive.deadReviveSec : TUNING.revive.downedReviveSec;
       e.reviveProgress = h.status === 'standing' ? 0 : Math.min(1, h.reviveProgress / need);
       if (id === myId) this.reconcileMe(h);
@@ -839,11 +878,16 @@ export class Game {
 
     // Zones do not move: no interpolation, only their time left.
     s.zones.forEach((zn, id) => {
+      const fresh = !this.zones.get(id);
       const v = this.zones.acquire(id);
       if (!v) return;
       v.x = zn.x;
       v.z = zn.z;
       v.el = zn.element;
+      v.zone = zoneIdOf(zn.zone, zn.element);
+      // Stage 2c.3: Scorch's hit on cast, a fire flash over the zone.
+      if (fresh && v.zone === 'scorch' && zn.remaining > TUNING.zones.durationSec - 0.5)
+        this.pulses.fire(zn.x, zn.z, ELEMENT_COLOR.fire, 0.35, TUNING.zones.radius, 0.6);
       v.remaining = zn.remaining;
       v.at = now;
       v.owner = zn.owner;
@@ -851,6 +895,17 @@ export class Game {
     });
     this.zones.forEachActive((_v, id) => {
       if (!s.zones.get(id)) this.zones.release(id);
+    });
+    // Wind walls (stage 2c.3): fixed in place, only the time left changes.
+    s.walls.forEach((w, id) => {
+      const v = this.walls.acquire(id);
+      if (!v) return;
+      v.wall.place(w.x1, w.z1, w.x2, w.z2);
+      v.remaining = w.remaining;
+      v.at = now;
+    });
+    this.walls.forEachActive((_v, id) => {
+      if (!s.walls.get(id)) this.walls.release(id);
     });
 
     // Combos (stage 1c.2). Combo uids only grow: an id without a view is a new fuse.
@@ -893,6 +948,7 @@ export class Game {
           ammo: me.ammo,
           flakT: me.flakT,
           auras: me.auras,
+          shield: me.shield,
         }
       : null;
     dbg.crates = s.crates.size;
@@ -900,6 +956,10 @@ export class Game {
     dbg.shellsLanded = this.powerUps.landed;
     dbg.gunBolts = this.gunBolts;
     dbg.zones = s.zones.size;
+    dbg.zoneIds = [];
+    this.zones.forEachActive((z) => dbg.zoneIds.push(z.zone));
+    dbg.walls = this.walls.activeCount;
+    dbg.shieldBubble = this.heroes.get(myId)?.unit.shieldShown ?? false;
     dbg.combos = this.combos.activeCount;
     if (lastCombo) dbg.lastCombo = lastCombo;
     dbg.paused = this.paused;
@@ -1071,7 +1131,7 @@ export class Game {
     const el = HEROES[h.hero].element;
     const snd =
       act === 'attack'
-        ? (`attack.${el}` as const)
+        ? attackSound(h.hero)
         : act === 'q'
           ? (`q.${el}` as const)
           : act === 'e'
@@ -1099,6 +1159,15 @@ export class Game {
       this.pulses.fire(h.x, h.z, ELEMENT_COLOR.water, 0.5, heroKit('tide').utility.radius, 0.7);
     } else if (h.hero === 'bastion') {
       this.pulses.fire(h.x, h.z, ELEMENT_COLOR.earth, 0.5, heroKit('bastion').utility.tauntRadius, 0.6);
+    } else if (h.hero === 'brand') {
+      // Charge (2c.3): a fire puff where it starts; the dash trail follows while it runs.
+      this.pulses.fire(h.x, h.z, ELEMENT_COLOR.fire, 0.3, 1.4, 0.45);
+    } else if (h.hero === 'quarry') {
+      // Spike line (2c.3): earth chips burst up along the aim, from Quarry out to its length.
+      emitSpikeLine(this.particles, h.x, h.z, h.facing, Math.random);
+      debugView().spikeBursts++;
+    } else if (h.hero === 'surge') {
+      this.pulses.fire(h.x, h.z, ELEMENT_COLOR.water, 0.3, 1.5, 0.5);
     }
   }
 
@@ -1127,6 +1196,8 @@ export class Game {
       this.myHero = h.hero;
       this.predictor.setHero(h.hero);
     }
+    // Stage 2c.3: Mist speeds the predicted E cooldown, as it does on the server.
+    this.predictor.setAuras(h.auras);
     if (h.status !== 'standing') {
       this.predictor.reset(h.x, h.z);
     } else if (this.myStatus !== 'standing') {
@@ -1300,7 +1371,7 @@ export class Game {
       const op = zoneOpacity(left, TUNING.zones.durationSec, z.fused);
       z.disc.place(z.x, z.z, z.el, op * za.shimmer, za.scale, za.spin);
       if (op > 0)
-        this.zoneEmitted += emitZone(this.particles, z.el, z.x, z.z, dt, this.fxScale * op, Math.random);
+        this.zoneEmitted += emitZone(this.particles, z.zone, z.x, z.z, dt, this.fxScale * op, Math.random);
       const c = this.cueZones[nz];
       if (!c) return;
       c.id = id;
@@ -1344,6 +1415,10 @@ export class Game {
       if (this.hudView.popT > TUNING.client.combo.popupSec) this.hudView.popT = -1;
     }
     this.pulses.update(dt);
+    this.walls.forEachActive((w) => {
+      if (paused) w.at = now;
+      w.wall.update(dt, w.remaining - (now - w.at) / 1000);
+    });
     this.powerUps.update(dt, now, paused, this.clock);
 
     // Reticle, aim line and the aim-assist target (same rule as the server).
@@ -1351,7 +1426,11 @@ export class Game {
     this.reticle.setVisible(standing);
     this.reticle.setMortar(standing && this.myArmed === 'mortar');
     if (standing) {
-      const range = this.myArmed === 'gun' ? TUNING.pickups.gun.range : assistRange(this.myHero);
+      // Stage 2c.3: Farsight stretches the assist range, as on the server (not the gun).
+      const range =
+        this.myArmed === 'gun'
+          ? TUNING.pickups.gun.range
+          : assistRange(this.myHero, TUNING, auraRangeMul(this.hudView.auras));
       this.reticle.update(meX, meZ, this.aim.x, this.aim.z, range);
       const i =
         TUNING.aim.assistOn && this.settings.assist

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_IDS } from '@crossfire/shared/heroes';
 import {
   acceptSeq,
   graphemeLength,
@@ -113,7 +114,7 @@ describe('sanitizeInput', () => {
 
 describe('sanitizePick (stage 1b)', () => {
   it('accepts each hero id', () => {
-    for (const hero of ['ember', 'bastion', 'tide', 'gale']) expect(sanitizePick({ hero })).toBe(hero);
+    for (const hero of HERO_IDS) expect(sanitizePick({ hero })).toBe(hero);
   });
 
   it.each([
@@ -121,7 +122,7 @@ describe('sanitizePick (stage 1b)', () => {
     { hero: 'constructor' },
     { hero: 'toString' },
     { hero: 'Ember' },
-    { hero: 'brand' },
+    { hero: 'mage' },
     { hero: 'x'.repeat(10_000) },
     { hero: 1 },
     { hero: ['ember'] },
@@ -407,16 +408,20 @@ describe('stage 1f: flare and settings payloads', () => {
   });
 });
 
-describe('the new heroes are not playable until 2c.3 (NOTES.md 2026-11-15, 2c.1 planning)', () => {
-  const NEW = ['brand', 'quarry', 'surge', 'zephyr'];
-  it('a pick or debug switch to a new hero is refused', () => {
-    for (const hero of NEW) expect(sanitizePick({ hero }), hero).toBeNull();
+describe('all eight heroes are playable (stage 2c.3, NOTES.md 2026-11-15)', () => {
+  const NEW = ['brand', 'quarry', 'surge', 'zephyr'] as const;
+  it('a pick or debug switch to a new hero passes', () => {
+    for (const hero of NEW) expect(sanitizePick({ hero }), hero).toBe(hero);
   });
-  it('Add bot and a bot hero change to a new hero are refused; random still passes', () => {
+  it('Add bot and a bot hero change to a new hero pass; random still passes', () => {
     for (const hero of NEW) {
-      expect(sanitizeAddBot({ hero }), hero).toBeNull();
-      expect(sanitizeBotHero({ sessionId: 'abc123', hero }), hero).toBeNull();
+      expect(sanitizeAddBot({ hero }), hero).toBe(hero);
+      expect(sanitizeBotHero({ sessionId: 'abc123', hero }), hero).toEqual({ sessionId: 'abc123', hero });
     }
     expect(sanitizeAddBot({ hero: 'random' })).toBe('random');
+  });
+  it('junk still fails', () => {
+    for (const hero of ['', 'Brand', '__proto__', 'constructor', 7, null])
+      expect(sanitizePick({ hero }), String(hero)).toBeNull();
   });
 });

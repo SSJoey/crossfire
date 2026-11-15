@@ -35,7 +35,7 @@ If this file and the brief disagree, stop and ask. A later dated decision by JCC
 - `server/src/http/guard.ts` is the LAN boundary, in front of Colyseus and Express: forged IP headers stripped, matchmaking gate, Host/Origin checks (no CORS echo), per-address connection and join limits (audits 1 and 3). New routes or messages go through it and get a regression test in `tests/regression/`.
 
 ## Art and assets
-- Heroes: KayKit Adventurers (CC0). Ember = Mage, Bastion = Knight, Tide = Rogue_Hooded recoloured blue, Gale = Rogue.
+- Heroes: KayKit Adventurers (CC0). Ember = Mage, Bastion = Knight, Tide = Rogue_Hooded recoloured blue, Gale = Rogue; stage 2c: Brand = Barbarian (1H axe + spiked shield), Quarry = Rogue tinted sandy (2H crossbow), Surge = Knight tinted blue (2H axe), Zephyr = Mage tinted pale (wand + open spellbook).
 - Enemies: KayKit Skeletons (CC0): Minion = rusher, Warrior = brute, Mage or Rogue = ranged, scaled-up Warrior = boss.
 - `tools/assets.mjs` slims the models: strip unused clips, keep one shared animation set per rig, compress geometry.
 - Visual identity: body = model, element = aura and effects colour, player = ground ring colour + name tag.
@@ -53,7 +53,7 @@ assets/       source KayKit files (not served)
 WASD move, mouse aims on the ground, left click basic attack (hold to repeat),
 hold Q to preview the zone and release to cast, E utility, R use the crate pick-up, hold F to revive,
 right-click flare (any state, every 10 s), Esc menu (pause for everyone, leave game), M mute,
-1 to 4 debug hero switch (only with CROSSFIRE_DEBUG=1).
+1 to 4 debug hero switch, Shift+1 to 4 for the four new heroes (only with CROSSFIRE_DEBUG=1).
 The controls list (bottom right) can be hidden to a "? Controls" tab; the choice is remembered per browser.
 Aim assist is on by default: basic attacks snap to the nearest enemy in a cone around the aim direction.
 
@@ -61,7 +61,7 @@ Aim assist is on by default: basic attacks snap to the nearest enemy in a cone a
 Phase 1 (stages 1a–1g) is built and security audit 3 has passed (2026-11-13).
 Phase 2 (stages 2a–2g) is scoped, planned and frozen with JCCJ (NOTES.md 2026-11-13).
 Stage 2a (polish bundle: 2 s wave breaks, flare in any state, Esc menu with Leave game, team panel health % and crates, controls toggle, host page hero picks) is done (2026-11-14). Its Docker check passed. Hand checks still open: the flare and its toast, the team panel with 4+ players, the controls toggle, and the host hero column.
-Stage 2b (map v2: 20 m ring, spawns 27–32 m, 6 solid columns and 4 rocks that block movement, hero bolts, gun shots and enemy bolts) is built (2b.1 2026-11-14, 2b.2 2026-11-15). Its Docker check passed (2026-11-15). Open: JCCJ's hand check (sliding around columns, Flame step and Gust dash stopping, cover against skeleton mages, combos on the bigger field, fps on Low). Stage 2c (four new heroes: Brand, Quarry, Surge, Zephyr) is planned (NOTES.md 2026-11-15) in three slices: 2c.1 shared and server, 2c.2 bots, sim and assets, 2c.3 client. 2c.1 is built (2026-11-15): all 8 kits work on the server, but only the 4 Phase 1 heroes are playable (`PLAYABLE_HERO_IDS`) until 2c.3 brings the art. 2c.2 is built (2026-11-15): bots use the new E's, the sim's mix covers all 8, and all 8 heroes have model files (the client still loads the 4 playable ones). Next: 2c.3. Every open hand check is deferred to the end of Phase 2 (NOTES.md 2026-11-15).
+Stage 2b (map v2: 20 m ring, spawns 27–32 m, 6 solid columns and 4 rocks that block movement, hero bolts, gun shots and enemy bolts) is built (2b.1 2026-11-14, 2b.2 2026-11-15). Its Docker check passed (2026-11-15). Open: JCCJ's hand check (sliding around columns, Flame step and Gust dash stopping, cover against skeleton mages, combos on the bigger field, fps on Low). Stage 2c (four new heroes: Brand, Quarry, Surge, Zephyr) is planned (NOTES.md 2026-11-15) in three slices: 2c.1 shared and server, 2c.2 bots, sim and assets, 2c.3 client. 2c.1 is built (2026-11-15): all 8 kits work on the server, but only the 4 Phase 1 heroes are playable (`PLAYABLE_HERO_IDS`) until 2c.3 brings the art. 2c.2 is built (2026-11-15): bots use the new E's, the sim's mix covers all 8, and all 8 heroes have model files. 2c.3 is built (2026-11-15): the client draws all 8 (models, zone, E and aura art), the playable gate is gone, so every hero can be picked by players and bots. Next: the 2c Docker check, then stage 2d. Every open hand check is deferred to the end of Phase 2 (NOTES.md 2026-11-15).
 Read the latest NOTES.md entries for open hand checks and decisions before planning anything.
 
 ## Phase 2 at a glance (planned, not built)

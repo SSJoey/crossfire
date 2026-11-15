@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Element } from '@crossfire/shared/heroes';
+import type { ZoneId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { emitZone, zoneAnim, type Emitter } from '../../../client/src/render/zoneFx';
 import { seededRng } from '../../../client/src/render/env';
@@ -12,21 +12,22 @@ interface Shot {
   vy: number;
   vz: number;
   grav: number;
+  color: number;
 }
 
 function recorder(): Emitter & { shots: Shot[] } {
   const shots: Shot[] = [];
   return {
     shots,
-    emit: (x, y, z, vx, vy, vz, _life, _color, _size, grav) => {
-      shots.push({ x, y, z, vx, vy, vz, grav });
+    emit: (x, y, z, vx, vy, vz, _life, color, _size, grav) => {
+      shots.push({ x, y, z, vx, vy, vz, grav, color });
     },
   };
 }
 
 const Z = TUNING.client.zoneFx;
 
-function run(el: Element, scale = 1, secs = 20): Shot[] {
+function run(el: ZoneId, scale = 1, secs = 20): Shot[] {
   const p = recorder();
   const rng = seededRng(3);
   for (let t = 0; t < secs; t += 1 / 60) emitZone(p, el, 4, -2, 1 / 60, scale, rng);
@@ -63,6 +64,48 @@ describe('zone particles (1g.1, look test)', () => {
       const dz = s.z + 2;
       const dot = (dx * s.vx + dz * s.vz) / (Math.hypot(dx, dz) * Math.hypot(s.vx, s.vz) || 1);
       expect(Math.abs(dot)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('stage 2c.3: each new zone has its own look, set apart from its element partner', () => {
+    const cols = (z: ZoneId) => new Set(run(z, 1, 3).map((s) => s.color));
+    for (const [a, b] of [
+      ['scorch', 'fire'],
+      ['rockfall', 'earth'],
+      ['rain', 'water'],
+      ['updraft', 'air'],
+    ] as const) {
+      expect(run(a, 1, 1).length, a).toBeGreaterThan(0);
+      expect(
+        [...cols(a)].some((c) => !cols(b).has(c)),
+        `${a} vs ${b}`,
+      ).toBe(true);
+    }
+  });
+
+  it('scorch: embers rise and a dark char lingers low', () => {
+    const shots = run('scorch', 1, 3);
+    expect(shots.some((s) => s.vy > 0 && s.grav < 0)).toBe(true);
+    expect(shots.some((s) => s.vy <= 0.6 && s.y < 0.3)).toBe(true);
+  });
+
+  it('rockfall and rain come down from above the zone', () => {
+    for (const z of ['rockfall', 'rain'] as const) {
+      expect(run(z, 1, 2).length, z).toBeGreaterThan(30);
+      for (const s of run(z, 1, 2)) {
+        expect(s.y, z).toBeGreaterThan(2);
+        expect(s.vy, z).toBeLessThan(0);
+      }
+    }
+  });
+
+  it('updraft: particles move outward from the centre and up', () => {
+    expect(run('updraft', 1, 2).length).toBeGreaterThan(30);
+    for (const s of run('updraft', 1, 2)) {
+      const dx = s.x - 4;
+      const dz = s.z + 2;
+      expect(dx * s.vx + dz * s.vz).toBeGreaterThanOrEqual(0);
+      expect(s.vy).toBeGreaterThan(0);
     }
   });
 
@@ -104,5 +147,34 @@ describe('zone animation (1g.1)', () => {
 
   it('writes into the object it is given (no allocation)', () => {
     expect(zoneAnim(1, 1, out)).toBe(out);
+  });
+});
+
+describe('stage 2c.3 E art helpers', () => {
+  it('Spike line chips lie along the aim, within its length and width', async () => {
+    const { emitSpikeLine } = await import('../../../client/src/render/zoneFx');
+    const u = TUNING.heroes.quarry.utility;
+    const p = recorder();
+    // Facing +X (atan2(1, 0) = π/2).
+    const n = emitSpikeLine(p, 2, 3, Math.PI / 2, seededRng(5));
+    expect(n).toBe(Math.round(u.length * TUNING.client.heroE.spikePerMetre));
+    expect(p.shots).toHaveLength(n);
+    for (const s of p.shots) {
+      expect(s.x - 2).toBeGreaterThanOrEqual(-1e-9);
+      expect(s.x - 2).toBeLessThanOrEqual(u.length + 1e-9);
+      expect(Math.abs(s.z - 3)).toBeLessThanOrEqual(u.width / 2 + 1e-9);
+      expect(s.vy).toBeGreaterThan(0);
+    }
+  });
+
+  it('a Wind wall is full until its last wallFadeSec, then fades to 0', async () => {
+    const { wallFade } = await import('../../../client/src/render/walls');
+    const f = TUNING.client.heroE.wallFadeSec;
+    expect(wallFade(4)).toBe(1);
+    expect(wallFade(f)).toBe(1);
+    expect(wallFade(f / 2)).toBeCloseTo(0.5, 9);
+    expect(wallFade(0)).toBe(0);
+    expect(wallFade(-1)).toBe(0);
+    expect(wallFade(Number.NaN)).toBe(0);
   });
 });

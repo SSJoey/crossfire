@@ -186,6 +186,16 @@ describe('debug hero switch keys (1b.2)', () => {
     expect(debugHeroKey('Digit1', false)).toBeNull();
   });
 
+  it('stage 2c.3: Shift+1 to 4 pick Brand, Quarry, Surge and Zephyr, only in debug mode', () => {
+    expect(debugHeroKey('Digit1', true, true)).toBe('brand');
+    expect(debugHeroKey('Digit2', true, true)).toBe('quarry');
+    expect(debugHeroKey('Digit3', true, true)).toBe('surge');
+    expect(debugHeroKey('Digit4', true, true)).toBe('zephyr');
+    expect(debugHeroKey('Digit3', true, false)).toBe('tide');
+    expect(debugHeroKey('Digit5', true, true)).toBeNull();
+    expect(debugHeroKey('Digit1', false, true)).toBeNull();
+  });
+
   it('debug mode needs ?debug=1 exactly', () => {
     expect(debugEnabled('?debug=1')).toBe(true);
     expect(debugEnabled('?code=ABCD&debug=1')).toBe(true);

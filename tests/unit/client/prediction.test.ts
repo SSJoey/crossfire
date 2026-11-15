@@ -3,6 +3,7 @@ import { HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
 import { blinkTarget, dashStep } from '@crossfire/shared/rules/abilities';
 import { stepHero } from '@crossfire/shared/rules/movement';
 import { TUNING } from '@crossfire/shared/tuning';
+import { AURA_BITS } from '@crossfire/shared/types';
 import { Predictor } from '../../../client/src/net/prediction';
 import { Sim } from '../server/sim1d';
 
@@ -217,6 +218,27 @@ describe('client prediction: hero kits (1b.2)', () => {
     const cdTicks = Math.round(H.ember.utility.cooldownSec / DT);
     for (let i = 3; i <= cdTicks; i++) p.applyInput(i, 0, 0);
     expect(p.eReady()).toBe(true);
+  });
+
+  it('stage 2c.3: under Mist the E cooldown estimate runs at the aura rate, like the server', () => {
+    const plain = hero('ember');
+    const misty = hero('ember');
+    misty.setAuras(AURA_BITS.mist);
+    plain.applyInput(1, 0, 0, 'e', 10, 30);
+    misty.applyInput(1, 0, 0, 'e', 10, 30);
+    const rate = TUNING.heroes.surge.aura.cooldownRateMul;
+    const mistTicks = Math.ceil(H.ember.utility.cooldownSec / (DT * rate));
+    for (let i = 2; i <= mistTicks; i++) {
+      plain.applyInput(i, 0, 0);
+      misty.applyInput(i, 0, 0);
+    }
+    expect(misty.eReady()).toBe(true);
+    expect(plain.eReady()).toBe(false);
+    // Leaving the aura goes back to the plain rate.
+    misty.setAuras(0);
+    misty.applyInput(mistTicks + 1, 0, 0, 'e', 10, 30);
+    for (let i = mistTicks + 2; i <= 2 * mistTicks + 1; i++) misty.applyInput(i, 0, 0);
+    expect(misty.eReady()).toBe(false);
   });
 
   it('the cooldown estimate follows the server: its eCd minus the replayed inputs', () => {

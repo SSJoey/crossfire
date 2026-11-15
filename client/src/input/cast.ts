@@ -1,4 +1,4 @@
-import { PLAYABLE_HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
 import { PICKUP_IDS, type CastId, type PickupId } from '@crossfire/shared/types';
 
 /**
@@ -76,18 +76,21 @@ export class CastLatch {
   }
 }
 
-/** The debug hero switch (1 to 4) needs `?debug=1` on the page (and CROSSFIRE_DEBUG on the server). */
+/** The debug hero switch (1 to 4, Shift+1 to 4) needs `?debug=1` on the page (and CROSSFIRE_DEBUG on the server). */
 export function debugEnabled(search: string): boolean {
   return new URLSearchParams(search).get('debug') === '1';
 }
 
 const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
-/** The hero a debug key switches to, or null. */
-export function debugHeroKey(code: string, debug: boolean): HeroId | null {
+/**
+ * The hero a debug key switches to, or null: 1–4 Ember, Bastion, Tide, Gale; Shift+1–4 Brand,
+ * Quarry, Surge, Zephyr (stage 2c.3, NOTES.md 2026-11-15 answer 7).
+ */
+export function debugHeroKey(code: string, debug: boolean, shift = false): HeroId | null {
   if (!debug) return null;
   const i = DIGITS.indexOf(code);
-  return i >= 0 ? PLAYABLE_HERO_IDS[i]! : null;
+  return i >= 0 ? HERO_IDS[i + (shift ? 4 : 0)]! : null;
 }
 
 const CRATE_DIGITS = ['Digit5', 'Digit6', 'Digit7', 'Digit8'];

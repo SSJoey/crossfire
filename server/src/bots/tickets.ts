@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PLAYABLE_HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
 import { nameSkeleton } from '@crossfire/shared/rules/validation';
 
 /** The lowest free "Bot N" name (names compare by look-alike skeleton, like uniqueName). */
@@ -10,13 +10,12 @@ export function nextBotName(taken: Iterable<string>): string {
 }
 
 /**
- * The hero for a new bot: the host's choice, or for 'random' one of the playable heroes (stage
- * 2c.1), from `randInt(n)`
- * (a whole number in [0, n); the room passes `crypto.randomInt`).
+ * The hero for a new bot: the host's choice, or for 'random' one of all eight heroes (stage 2c.3),
+ * from `randInt(n)` (a whole number in [0, n); the room passes `crypto.randomInt`).
  */
 export function pickBotHero(choice: HeroId | 'random', randInt: (n: number) => number): HeroId {
   if (choice !== 'random') return choice;
-  return PLAYABLE_HERO_IDS[randInt(PLAYABLE_HERO_IDS.length)] ?? 'ember';
+  return HERO_IDS[randInt(HERO_IDS.length)] ?? 'ember';
 }
 
 /**
