@@ -44,6 +44,12 @@ const HERO_CLIPS = [
   'Dodge_Forward',
   'Cheer',
   'Throw',
+  // Stage 2c.2 (JCCJ, 2026-11-15): the new heroes' swings, shots and casts.
+  '1H_Melee_Attack_Slice_Diagonal',
+  '2H_Ranged_Shoot',
+  '2H_Melee_Attack_Slice',
+  '2H_Melee_Attack_Chop',
+  'Spellcast_Long',
 ];
 const SKELETON_CLIPS = [
   'Spawn_Ground_Skeletons',
@@ -59,13 +65,17 @@ const SKELETON_CLIPS = [
   'Spellcast_Summon',
 ];
 
-/** KayKit skeleton weapon props (separate files, stage 1e.2), bound to a hand bone. */
+/**
+ * Props in separate files, bound to a hand bone: the skeleton weapons (stage 1e.2, the default)
+ * and the adventurer props (stage 2c.2, a job's `attachDir`).
+ */
 const WEAPONS = join(SRC, 'skeletons', 'weapons');
+const PROPS = join(SRC, 'adventurers', 'props');
 const R = 'handslot.r';
 const L = 'handslot.l';
 
 /**
- * The four heroes (stage 1b) and one skeleton per enemy kind (stage 1e.2). Hero props must match `props` in
+ * The eight heroes (stages 1b and 2c.2) and one skeleton per enemy kind (stage 1e.2). Hero props must match `props` in
  * shared/heroes.ts (tests/unit/tools/assets.test.ts checks it): body parts (named after
  * `body`) always stay, and every prop not listed there is dropped.
  */
@@ -101,6 +111,51 @@ const JOBS = [
     kind: 'character',
     body: 'Rogue_',
     dropParts: ['1H_Crossbow', '2H_Crossbow', 'Throwable'],
+  },
+  // Stage 2c.2 (NOTES.md 2026-11-15, 2c planning): the new four, each in its own file.
+  // Brand: the Barbarian's one-handed axe, hat and cape, plus the Knight pack's spiked shield.
+  {
+    out: 'Barbarian.glb',
+    src: 'adventurers/Barbarian.glb',
+    kind: 'character',
+    body: 'Barbarian_',
+    dropParts: ['2H_Axe', '1H_Axe_Offhand', 'Barbarian_Round_Shield', 'Mug'],
+    attachDir: PROPS,
+    attach: [{ part: 'shield_spikes', bone: L }],
+  },
+  // Quarry: the two-handed crossbow (tinted sandy at runtime, 2c.3).
+  {
+    out: 'Rogue_Quarry.glb',
+    src: 'adventurers/Rogue.glb',
+    kind: 'character',
+    body: 'Rogue_',
+    dropParts: ['1H_Crossbow', 'Knife', 'Knife_Offhand', 'Throwable'],
+  },
+  // Surge: no Knight prop, the Barbarian pack's two-handed axe instead (tinted blue, 2c.3).
+  {
+    out: 'Knight_Surge.glb',
+    src: 'adventurers/Knight.glb',
+    kind: 'character',
+    body: 'Knight_',
+    dropParts: [
+      '1H_Sword_Offhand',
+      '2H_Sword',
+      '1H_Sword',
+      'Badge_Shield',
+      'Rectangle_Shield',
+      'Round_Shield',
+      'Spike_Shield',
+    ],
+    attachDir: PROPS,
+    attach: [{ part: 'axe_2handed', bone: R }],
+  },
+  // Zephyr: the wand and the open spellbook (tinted pale, 2c.3).
+  {
+    out: 'Mage_Zephyr.glb',
+    src: 'adventurers/Mage.glb',
+    kind: 'character',
+    body: 'Mage_',
+    dropParts: ['2H_Staff', 'Spellbook'],
   },
   { out: 'hero-anims.glb', src: 'adventurers/Mage.glb', kind: 'anims', clips: HERO_CLIPS },
   // Stage 1e.2: one file per enemy kind, each with its weapons (NOTES.md 2026-11-11, 1e.2 planning).
@@ -146,12 +201,12 @@ const JOBS = [
  * Copies each weapon's mesh node from its own file under the named bone. The merge then binds it
  * rigidly to that bone like the heroes' props. Returns what was attached, for the manifest.
  */
-async function attachParts(io, doc, attach, file) {
+async function attachParts(io, doc, attach, file, dir = WEAPONS) {
   const root = doc.getRoot();
   for (const { part, bone } of attach) {
     const slot = root.listNodes().find((n) => n.getName() === bone);
     if (!slot) throw new Error(`${file}: no bone named ${bone}`);
-    const src = await io.read(join(WEAPONS, `${part}.gltf`));
+    const src = await io.read(join(dir, `${part}.gltf`));
     const map = mergeDocuments(doc, src);
     const scene = map.get(src.getRoot().listScenes()[0]);
     const node = scene.listChildren().find((n) => n.getName() === part && n.getMesh());
@@ -214,7 +269,9 @@ async function main() {
       disposeOrphanAccessors(root);
       const dropped = job.dropParts ?? [];
       const droppedTriangles = dropParts(root, dropped, job.src);
-      const attached = job.attach ? await attachParts(io, doc, job.attach, job.src) : undefined;
+      const attached = job.attach
+        ? await attachParts(io, doc, job.attach, job.src, job.attachDir)
+        : undefined;
       // Props left on the model (not body parts), recorded for the props check.
       const keptProps = job.body
         ? root

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_IDS } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
 import { Rng } from '../../../server/src/sim/rng';
@@ -91,11 +92,18 @@ describe('bot brain', () => {
     const statuses: HeroStatus[] = ['standing', 'downed', 'dead'];
     for (let n = 0; n < 2000; n++) {
       const r = (s: number) => (rng.next() - 0.5) * 2 * s;
-      const me = unit('a', r(45), r(45));
+      // Stage 2c.2: every hero's kit rules, all 8.
+      const me = unit('a', r(45), r(45), 'standing', {
+        hero: HERO_IDS[n % HERO_IDS.length]!,
+        hp: 50 + rng.next() * 350,
+      });
       const others = Array.from({ length: Math.floor(rng.next() * 8) }, (_, i) =>
         unit(`h${i}`, r(30), r(30), statuses[Math.floor(rng.next() * 3)]),
       );
-      const foes = Array.from({ length: Math.floor(rng.next() * 30) }, () => enemy(r(30), r(30)));
+      const kinds: EnemyKind[] = ['rusher', 'brute', 'ranged', 'boss'];
+      const foes = Array.from({ length: Math.floor(rng.next() * 30) }, () =>
+        enemy(r(30), r(30), 'moving', kinds[Math.floor(rng.next() * 4)]),
+      );
       // Includes enemies exactly on top of the bot.
       if (n % 10 === 0) foes.push(enemy(me.x, me.z));
       const c = decide(view(me, others, foes, rng.next() * 900), TUNING);
@@ -207,16 +215,94 @@ describe('bot brain: E (stage 1e.3)', () => {
   });
 });
 
-describe('bot brain: melee and range per hero (stage 1e.3)', () => {
-  it.each(['bastion', 'gale'] as const)('%s walks up to the nearest enemy and swings in reach', (hero) => {
-    const reach = T.heroes[hero].melee.reach;
-    const far = unit('a', 0, 0, 'standing', { hero, qCd: 5, eCd: 5 });
-    const walking = decide(view(far, [], [enemy(6, 0)]), T);
-    expect(heading(walking, far, 6, 0)).toBeGreaterThan(0.9);
-    expect(walking.attack).toBe(false);
-    const near = unit('a', 6 - reach + 0.3, 0, 'standing', { hero, qCd: 5, eCd: 5 });
-    expect(decide(view(near, [], [enemy(6, 0)]), T).attack).toBe(true);
+// Stage 2c.2 (NOTES.md 2026-11-15, 2c planning "Bots"): the four new heroes' E rules.
+describe('bot brain: E (stage 2c)', () => {
+  it('Brand charges into a pack of 3 when the charge ends inside the ring', () => {
+    const d = T.heroes.brand.utility.distance;
+    const me = unit('a', 0, -4, 'standing', { hero: 'brand', qCd: 5 });
+    const c = decide(view(me, [], pack(0, -4 + d - 2)), T);
+    expect(c.cast).toBe('e');
+    expect(c.aimZ).toBeGreaterThan(me.z);
+    // Two enemies are not a pack.
+    expect(decide(view(me, [], pack(0, -4 + d - 2, 2)), T).cast).toBe('none');
+    // Toward the outside from near the edge: the charge would end past the ring.
+    const edge = unit('a', 0, T.ring.radius - 3, 'standing', { hero: 'brand', qCd: 5 });
+    expect(decide(view(edge, [], pack(0, T.ring.radius + 1)), T).cast).toBe('none');
   });
+
+  it('Brand never charges into a column (the charge would stop short)', () => {
+    const col = T.arena.obstacles.find((o) => o.kind === 'column' && o.x < -8)!;
+    // A pack straight behind the column, the bot 3.5 m in front of it.
+    const me = unit('a', col.x, col.z + 3.5, 'standing', { hero: 'brand', qCd: 5 });
+    expect(decide(view(me, [], pack(col.x, col.z - 2)), T).cast).toBe('none');
+    // The same shape with no column in the way (the +x sector is free): it charges.
+    const free = unit('a', -col.x, col.z + 3.5, 'standing', { hero: 'brand', qCd: 5 });
+    expect(decide(view(free, [], pack(-col.x, col.z - 2)), T).cast).toBe('e');
+  });
+
+  it('Quarry throws a Spike line at an enemy within its length', () => {
+    const len = T.heroes.quarry.utility.length;
+    const me = unit('a', 0, 0, 'standing', { hero: 'quarry', qCd: 5 });
+    const c = decide(view(me, [], [enemy(len - 2, 0)]), T);
+    expect(c.cast).toBe('e');
+    expect(c.aimX).toBeCloseTo(len - 2);
+    expect(c.aimZ).toBeCloseTo(0);
+    expect(decide(view(me, [], [enemy(len + 1, 0)]), T).cast).toBe('none');
+    expect(decide(view(me, [], [enemy(4, 0, 'telegraph'), enemy(5, 0, 'spawning')]), T).cast).toBe('none');
+  });
+
+  it('Surge raises Tidal guard below 70% HP with an enemy within 3 m', () => {
+    const surge = (hp: number) => unit('a', 0, 0, 'standing', { hero: 'surge', hp, maxHp: 460, qCd: 5 });
+    expect(decide(view(surge(300), [], [enemy(2, 0)]), T).cast).toBe('e');
+    expect(decide(view(surge(380), [], [enemy(2, 0)]), T).cast).toBe('none');
+    expect(decide(view(surge(300), [], [enemy(4, 0)]), T).cast).toBe('none');
+  });
+
+  it('Surge guards before casting Q', () => {
+    const me = unit('a', 0, -4, 'standing', { hero: 'surge', hp: 300, maxHp: 460 });
+    expect(decide(view(me, [], pack(0, -2)), T).cast).toBe('e');
+  });
+
+  it('Zephyr raises a Wind wall toward the nearest skeleton mage within 14 m', () => {
+    const me = unit('a', 0, 0, 'standing', { hero: 'zephyr', qCd: 5 });
+    const c = decide(
+      view(me, [], [enemy(3, 0), enemy(0, 12, 'moving', 'ranged'), enemy(0, -13, 'moving', 'ranged')]),
+      T,
+    );
+    expect(c.cast).toBe('e');
+    expect(c.aimX).toBeCloseTo(0);
+    expect(c.aimZ).toBeCloseTo(12);
+    // Rushers only, or the mage too far, or still rising: no wall.
+    expect(decide(view(me, [], [enemy(10, 0), enemy(0, 10, 'moving', 'brute')]), T).cast).toBe('none');
+    expect(decide(view(me, [], [enemy(0, 15, 'moving', 'ranged')]), T).cast).toBe('none');
+    expect(decide(view(me, [], [enemy(0, 10, 'spawning', 'ranged')]), T).cast).toBe('none');
+  });
+
+  it.each(HERO_IDS)('%s never sends E on cooldown', (hero) => {
+    const me = unit('a', 0, 0, 'standing', { hero, hp: 100, qCd: 5, eCd: 2 });
+    const foes = [
+      ...pack(2, 0, 5),
+      enemy(1, 0),
+      enemy(0, 8, 'moving', 'ranged'),
+      enemy(-2, 0, 'moving', 'boss'),
+    ];
+    expect(decide(view(me, [unit('b', 1, 1, 'standing', { hp: 50 })], foes), T).cast).not.toBe('e');
+  });
+});
+
+describe('bot brain: melee and range per hero (stage 1e.3)', () => {
+  it.each(['bastion', 'gale', 'brand', 'surge'] as const)(
+    '%s walks up to the nearest enemy and swings in reach',
+    (hero) => {
+      const reach = T.heroes[hero].melee.reach;
+      const far = unit('a', 0, 0, 'standing', { hero, qCd: 5, eCd: 5 });
+      const walking = decide(view(far, [], [enemy(6, 0)]), T);
+      expect(heading(walking, far, 6, 0)).toBeGreaterThan(0.9);
+      expect(walking.attack).toBe(false);
+      const near = unit('a', 6 - reach + 0.3, 0, 'standing', { hero, qCd: 5, eCd: 5 });
+      expect(decide(view(near, [], [enemy(6, 0)]), T).attack).toBe(true);
+    },
+  );
 
   it('melee bots stay within 0.85 of the ring radius', () => {
     const leash = T.ring.radius * 0.85;

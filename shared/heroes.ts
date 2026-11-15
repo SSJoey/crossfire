@@ -73,6 +73,11 @@ export interface HeroDef {
   style: AttackStyle;
   /** KayKit Adventurers model. */
   model: string;
+  /**
+   * The model file tools/assets.mjs writes for this hero (stage 2c.2): two heroes can share a
+   * body, so each has its own file.
+   */
+  file: string;
   /** Model parts kept by the asset pipeline (everything else is dropped). */
   props: readonly string[];
   /** Colour multiplied over the whole model (Tide's blue recolour), or null. */
@@ -95,6 +100,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     element: 'fire',
     style: 'ranged',
     model: 'Mage',
+    file: 'Mage.glb',
     props: ['2H_Staff'],
     tint: null,
     basicAttack: 'Fire bolt',
@@ -110,6 +116,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     element: 'earth',
     style: 'melee',
     model: 'Knight',
+    file: 'Knight.glb',
     props: ['1H_Sword', 'Round_Shield'],
     tint: null,
     basicAttack: 'Sword chop',
@@ -125,6 +132,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     element: 'water',
     style: 'ranged',
     model: 'Rogue_Hooded',
+    file: 'Rogue_Hooded.glb',
     props: ['1H_Crossbow'],
     tint: 0xa9c6ff,
     basicAttack: 'Water bolt',
@@ -140,6 +148,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     element: 'air',
     style: 'melee',
     model: 'Rogue',
+    file: 'Rogue.glb',
     props: ['Knife', 'Knife_Offhand'],
     tint: null,
     basicAttack: 'Twin daggers',
@@ -156,6 +165,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     element: 'fire',
     style: 'melee',
     model: 'Barbarian',
+    file: 'Barbarian.glb',
     props: ['1H_Axe', 'shield_spikes'],
     tint: null,
     basicAttack: 'Axe chop',
@@ -171,6 +181,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     element: 'earth',
     style: 'ranged',
     model: 'Rogue',
+    file: 'Rogue_Quarry.glb',
     props: ['2H_Crossbow'],
     tint: null,
     basicAttack: 'Stone bolt',
@@ -186,6 +197,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     element: 'water',
     style: 'melee',
     model: 'Knight',
+    file: 'Knight_Surge.glb',
     props: ['axe_2handed'],
     tint: null,
     basicAttack: 'Axe cleave',
@@ -201,6 +213,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     element: 'air',
     style: 'ranged',
     model: 'Mage',
+    file: 'Mage_Zephyr.glb',
     props: ['1H_Wand', 'Spellbook_open'],
     tint: null,
     basicAttack: 'Wind bolt',

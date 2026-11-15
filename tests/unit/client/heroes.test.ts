@@ -7,7 +7,6 @@ import {
   ELEMENT_IDS,
   HEROES,
   HERO_IDS,
-  PLAYABLE_HERO_IDS,
 } from '@crossfire/shared/heroes';
 import { assistRange } from '@crossfire/shared/rules/abilities';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -55,11 +54,10 @@ describe('HUD ability slots (1b.2)', () => {
 });
 
 describe('hero art (1b.2)', () => {
-  it('every playable hero has a model file, and every hero has clips the pipeline keeps', () => {
-    // Stage 2c.1: the new four get their files in 2c.2 and can't be picked until 2c.3.
-    for (const id of PLAYABLE_HERO_IDS) expect(MODEL_FILES.heroes[id], id).toBe(`${HEROES[id].model}.glb`);
+  it('every hero has a model file, and every hero has clips the pipeline keeps', () => {
+    // Stage 2c.2: all eight have their own file (the new four can't be picked until 2c.3).
     for (const id of HERO_IDS) {
-      if (!PLAYABLE_HERO_IDS.includes(id)) expect(MODEL_FILES.heroes[id], id).toBeUndefined();
+      expect(MODEL_FILES.heroes[id], id).toBe(HEROES[id].file);
       for (const clip of Object.values(HERO_ANIM[id])) {
         if (clip) expect(HERO_CLIPS, `${id} ${clip}`).toContain(clip);
       }

@@ -4,7 +4,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HEROES, PLAYABLE_HERO_IDS } from '@crossfire/shared/heroes';
+import { HERO_IDS, HEROES } from '@crossfire/shared/heroes';
 import { ENEMY_KINDS } from '@crossfire/shared/types';
 import { HERO_CLIPS, MODEL_FILES, SKELETON_CLIPS } from '../../../client/src/render/clips';
 
@@ -13,11 +13,11 @@ import { HERO_CLIPS, MODEL_FILES, SKELETON_CLIPS } from '../../../client/src/ren
  * fresh clone without the git-ignored KayKit sources. The manifest records the source sizes.
  */
 const OUT = join(import.meta.dirname, '../../../client/public/models');
-// Stage 2c.1: the playable heroes (the new four's files come in 2c.2).
-const HERO_FILES = PLAYABLE_HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
+// Stage 2c.2: all eight heroes have a file (the client loads only the playable ones until 2c.3).
+const HERO_FILES = HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
 /** One skeleton file per enemy kind (stage 1e.2). */
 const ENEMY_FILES = ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]);
-/** Every character file: the four heroes and the four skeleton kinds. */
+/** Every character file: the eight heroes and the four skeleton kinds. */
 const CHARACTERS = [...HERO_FILES, ...ENEMY_FILES];
 /** Every file the client loads. */
 const ALL_FILES = [...CHARACTERS, MODEL_FILES.heroAnims, MODEL_FILES.skeletonAnims];
@@ -84,7 +84,8 @@ describe('KayKit asset pipeline output', () => {
 
   it('each character is one skinned mesh with one draw call per material', async () => {
     const limits: [string, number][] = [
-      ...HERO_FILES.map((f): [string, number] => [f, 1]),
+      // Stage 2c.2: a prop attached from its own file brings its own material (Surge, Brand).
+      ...HERO_FILES.map((f): [string, number] => [f, 2]),
       ...ENEMY_FILES.map((f): [string, number] => [f, 2]),
     ];
     for (const [f, maxDrawCalls] of limits) {
@@ -126,8 +127,21 @@ describe('KayKit asset pipeline output', () => {
       bastion: ['1H_Sword_Offhand', '2H_Sword', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield'],
       tide: ['2H_Crossbow', 'Knife', 'Knife_Offhand', 'Throwable'],
       gale: ['1H_Crossbow', '2H_Crossbow', 'Throwable'],
+      // Stage 2c.2 (NOTES.md 2026-11-15, 2c planning answers 2 and 3).
+      brand: ['2H_Axe', '1H_Axe_Offhand', 'Barbarian_Round_Shield', 'Mug'],
+      quarry: ['1H_Crossbow', 'Knife', 'Knife_Offhand', 'Throwable'],
+      surge: [
+        '1H_Sword_Offhand',
+        '2H_Sword',
+        '1H_Sword',
+        'Badge_Shield',
+        'Rectangle_Shield',
+        'Round_Shield',
+        'Spike_Shield',
+      ],
+      zephyr: ['2H_Staff', 'Spellbook'],
     };
-    for (const id of PLAYABLE_HERO_IDS) {
+    for (const id of HERO_IDS) {
       const m = manifest.models[MODEL_FILES.heroes[id]]!;
       expect(m.source, id).toBe(`adventurers/${HEROES[id].model}.glb`);
       expect([...m.merge!.dropped].sort(), id).toEqual([...dropped[id]!].sort());
@@ -135,6 +149,28 @@ describe('KayKit asset pipeline output', () => {
       // Kept props are recorded by the pipeline and must be the hero's props, nothing more.
       expect([...m.merge!.keptProps].sort(), id).toEqual([...HEROES[id].props].sort());
     }
+  });
+
+  it('Surge and Brand carry props attached from their own files (stage 2c.2)', () => {
+    const attached = (id: 'surge' | 'brand') => manifest.models[MODEL_FILES.heroes[id]]!.merge!.attached;
+    expect(attached('surge')).toEqual([{ part: 'axe_2handed', bone: 'handslot.r' }]);
+    expect(attached('brand')).toEqual([{ part: 'shield_spikes', bone: 'handslot.l' }]);
+    for (const id of ['ember', 'bastion', 'tide', 'gale', 'quarry', 'zephyr'] as const)
+      expect(manifest.models[MODEL_FILES.heroes[id]]!.merge!.attached, id).toBeUndefined();
+  });
+
+  it('every hero model has the rig the shared hero clips were made for (stage 2c.2)', async () => {
+    const jointNames = async (f: string) =>
+      (await read(f))
+        .getRoot()
+        .listSkins()[0]!
+        .listJoints()
+        .map((j) => j.getName());
+    const rig = manifest.models[MODEL_FILES.heroAnims]!.source;
+    const ref = HERO_FILES.find((f) => manifest.models[f]!.source === rig)!;
+    const want = await jointNames(ref);
+    expect(want.length).toBeGreaterThan(10);
+    for (const f of HERO_FILES) expect(await jointNames(f), f).toEqual(want);
   });
 
   it('each skeleton kind has its own model and weapons on its hand bones (NOTES.md 2026-11-11, 1e.2)', () => {
@@ -204,6 +240,17 @@ describe('KayKit asset pipeline output', () => {
     }
   });
 
+  it('the hero clips include the five the new heroes use (stage 2c.2, JCCJ 2026-11-15)', () => {
+    for (const c of [
+      '1H_Melee_Attack_Slice_Diagonal',
+      '2H_Ranged_Shoot',
+      '2H_Melee_Attack_Slice',
+      '2H_Melee_Attack_Chop',
+      'Spellcast_Long',
+    ])
+      expect(HERO_CLIPS, c).toContain(c);
+  });
+
   it('every clip the client plays exists in the output', () => {
     const all = Object.values(manifest.models).flatMap((m) => m.clips);
     for (const c of [...HERO_CLIPS, ...SKELETON_CLIPS]) expect(all, c).toContain(c);
@@ -223,7 +270,8 @@ describe('KayKit asset pipeline output', () => {
   });
 
   it('the whole model set stays small enough for a quick join on Wi-Fi', () => {
+    // Stage 2c.2 (JCCJ, 2026-11-15): 2 MB -> 3 MB for the eight heroes and their clips.
     const total = ALL_FILES.reduce((n, f) => n + statSync(join(OUT, f)).size, 0);
-    expect(total).toBeLessThan(2_000_000);
+    expect(total).toBeLessThan(3_000_000);
   });
 });

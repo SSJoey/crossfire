@@ -1,4 +1,4 @@
-import { HERO_RADIUS, HEROES, type HeroId } from '@crossfire/shared/heroes';
+import { dashKit, HERO_RADIUS, HEROES, type HeroId } from '@crossfire/shared/heroes';
 import { clampCast } from '@crossfire/shared/rules/abilities';
 import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
@@ -87,7 +87,7 @@ const BOT = {
   chaseOut: 8,
   /** Melee bots stop this share of their reach short of the enemy. */
   meleeStand: 0.7,
-  /** Enemies a Q, Stone skin or Gust dash needs (the boss counts as `bossWeight`). */
+  /** Enemies a Q, Stone skin, Gust dash or Charge needs (the boss counts as `bossWeight`). */
   packSize: 3,
   bossWeight: 3,
   /** Ember: Flame step home below this HP share with an enemy within `personalSpace`. */
@@ -96,6 +96,12 @@ const BOT = {
   tideHealHp: 0.6,
   /** Extra metres kept from a winding-up boss slam. */
   slamMargin: 1,
+  // Stage 2c.2: the new heroes' E rules (NOTES.md 2026-11-15, 2c planning "Bots").
+  /** Surge: Tidal guard below this HP share with an enemy within `surgeGuardRange` m. */
+  surgeGuardHp: 0.7,
+  surgeGuardRange: 3,
+  /** Zephyr: Wind wall toward the nearest skeleton mage within this many metres. */
+  zephyrWallRange: 14,
 };
 
 /** An enemy a bot can hit (rising enemies and telegraph marks cannot be hit). */
@@ -130,10 +136,48 @@ function bestPack(v: BotView, me: BotUnit, range: number, r: number): { e: BotEn
   return best ? { e: best, n: bestN } : null;
 }
 
+/** Melee reach of a hero (0 for a ranged hero). */
+function meleeReach(hero: HeroId, t: Tuning): number {
+  const k = t.heroes[hero];
+  return 'melee' in k ? k.melee.reach : 0;
+}
+
 /** Basic attack range of a hero: bolt range, or melee reach plus the swing's slack. */
 function attackRange(hero: HeroId, t: Tuning): number {
   const k = t.heroes[hero];
   return 'bolt' in k ? k.bolt.range : k.melee.reach + t.melee.extraReach;
+}
+
+/** The nearest hittable enemy within `range` of the bot (only `kind`, if given), or null. */
+function nearest(v: BotView, me: BotUnit, range: number, kind?: EnemyKind): BotEnemy | null {
+  let best: BotEnemy | null = null;
+  let bestD = range;
+  for (const e of v.enemies) {
+    if (!hittable(e) || (kind && e.kind !== kind)) continue;
+    const d = Math.hypot(e.x - me.x, e.z - me.z);
+    if (d <= bestD) {
+      bestD = d;
+      best = e;
+    }
+  }
+  return best;
+}
+
+/**
+ * A dash E (Gale's Gust dash, Brand's Charge): into the best pack within the dash distance, only
+ * when the dash ends inside the ring and no obstacle would cut it short. Returns the aim or null.
+ */
+function dashCast(v: BotView, me: BotUnit, t: Tuning): { cast: 'e'; x: number; z: number } | null {
+  const k = dashKit(me.hero, t);
+  if (!k) return null;
+  const p = bestPack(v, me, k.distance, t.zones.radius);
+  if (!p || p.n < BOT.packSize) return null;
+  const d = Math.hypot(p.e.x - me.x, p.e.z - me.z);
+  if (d <= 1e-6) return null;
+  const ex = me.x + ((p.e.x - me.x) / d) * k.distance;
+  const ez = me.z + ((p.e.z - me.z) / d) * k.distance;
+  if (Math.hypot(ex, ez) >= t.ring.radius || pathBlocked(me.x, me.z, ex, ez, t)) return null;
+  return { cast: 'e', x: p.e.x, z: p.e.z };
 }
 
 /** Picks a Q or E (with its aim) for this tick, or null. Survival first, then Q, then the rest. */
@@ -163,6 +207,8 @@ function chooseCast(
       if (h.hp / h.maxHp < BOT.tideHealHp) return { cast: 'e', x: me.x, z: me.z + 1 };
     }
   }
+  if (eReady && me.hero === 'surge' && share < BOT.surgeGuardHp && foe && foeD <= BOT.surgeGuardRange)
+    return { cast: 'e', x: foe.x, z: foe.z };
   if (me.qCd <= 0) {
     const p = bestPack(v, me, t.zones.castRange, t.zones.radius);
     if (p && p.n >= BOT.packSize) return { cast: 'q', x: p.e.x, z: p.e.z };
@@ -179,18 +225,19 @@ function chooseCast(
     }
     if (n >= BOT.packSize) return { cast: 'e', x: foe?.x ?? me.x, z: foe?.z ?? me.z + 1 };
   }
-  if (eReady && me.hero === 'gale') {
-    const k = t.heroes.gale.utility;
-    const p = bestPack(v, me, k.distance, t.zones.radius);
-    if (p && p.n >= BOT.packSize) {
-      const d = Math.hypot(p.e.x - me.x, p.e.z - me.z);
-      if (d > 1e-6) {
-        const ex = me.x + ((p.e.x - me.x) / d) * k.distance;
-        const ez = me.z + ((p.e.z - me.z) / d) * k.distance;
-        if (Math.hypot(ex, ez) < t.ring.radius && !pathBlocked(me.x, me.z, ex, ez, t))
-          return { cast: 'e', x: p.e.x, z: p.e.z };
-      }
-    }
+  if (eReady && (me.hero === 'gale' || me.hero === 'brand')) {
+    const dash = dashCast(v, me, t);
+    if (dash) return dash;
+  }
+  if (eReady && me.hero === 'quarry') {
+    // Spike line runs through obstacles, so any enemy within its length is worth it.
+    const e = nearest(v, me, t.heroes.quarry.utility.length);
+    if (e) return { cast: 'e', x: e.x, z: e.z };
+  }
+  if (eReady && me.hero === 'zephyr') {
+    // The wall goes up across the aim, between Zephyr and the skeleton mage.
+    const e = nearest(v, me, BOT.zephyrWallRange, 'ranged');
+    if (e) return { cast: 'e', x: e.x, z: e.z };
   }
   return null;
 }
@@ -272,7 +319,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
   // skeletons keep their distance from the nearest hero, so they follow it into the ring.
   let chase: { tgt: BotEnemy; tgtD: number; leash: number; reach: number } | null = null;
   if (melee && foe) {
-    const reach = t.heroes[me.hero as 'bastion' | 'gale'].melee.reach;
+    const reach = meleeReach(me.hero, t);
     const leash = t.ring.radius * BOT.meleeLeash;
     let tgt: BotEnemy | null = null;
     let tgtD = Infinity;

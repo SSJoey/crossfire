@@ -14,7 +14,19 @@ export const PACKS = [
     repo: 'KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0',
     commit: '672074b73ba276876a19e8816ecdc5241817ab47',
     base: 'addons/kaykit_character_pack_adventures/Characters/gltf',
-    files: ['Mage.glb', 'Knight.glb', 'Rogue.glb', 'Rogue_Hooded.glb'],
+    // Stage 2c.2: the Barbarian body for Brand (NOTES.md 2026-11-15, 2c planning).
+    files: ['Mage.glb', 'Knight.glb', 'Rogue.glb', 'Rogue_Hooded.glb', 'Barbarian.glb'],
+    // Stage 2c.2: Surge's two-handed axe and Brand's spiked shield (separate .gltf + .bin, each
+    // with its own texture), into props/. tools/assets.mjs binds them to a hand bone.
+    extra: {
+      base: 'addons/kaykit_character_pack_adventures/Assets/gltf',
+      dir: 'props',
+      files: [
+        ...['axe_2handed', 'shield_spikes'].flatMap((p) => [`${p}.gltf`, `${p}.bin`]),
+        'barbarian_texture.png',
+        'knight_texture.png',
+      ],
+    },
   },
   {
     dir: 'skeletons',

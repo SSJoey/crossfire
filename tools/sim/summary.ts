@@ -1,4 +1,4 @@
-import { PLAYABLE_HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
 
 /** One headless bot run (stage 1e.3). */
 export interface RunStats {
@@ -25,12 +25,12 @@ export interface RunStats {
 }
 
 /**
- * The team for one run: `mix` takes the four heroes in turn, starting one further for each
+ * The team for one run: `mix` takes all eight heroes in turn (stage 2c.2; the sim is headless, so
+ * the playable gate doesn't apply), starting one further for each
  * seed, so 1-player runs cover every hero; a list is cycled over the team.
  */
 export function teamFor(players: number, seedIndex: number, heroes: 'mix' | readonly HeroId[]): HeroId[] {
-  // Stage 2c.1: the playable four, so the numbers stay comparable; 2c.2 moves `mix` to all eight.
-  const list = heroes === 'mix' ? PLAYABLE_HERO_IDS : heroes;
+  const list = heroes === 'mix' ? HERO_IDS : heroes;
   const start = heroes === 'mix' ? seedIndex : 0;
   return Array.from({ length: players }, (_, i) => list[(start + i) % list.length]!);
 }

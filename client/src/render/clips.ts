@@ -1,13 +1,10 @@
-import { HEROES, PLAYABLE_HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_IDS, HEROES, type HeroId } from '@crossfire/shared/heroes';
 import type { EnemyKind } from '@crossfire/shared/types';
 
 /** Model files written by tools/assets.mjs into client/public/models/. */
 export const MODEL_FILES = {
-  /** Stage 2c.1: only the playable heroes have files yet (the new four come in 2c.2). */
-  heroes: Object.fromEntries(PLAYABLE_HERO_IDS.map((id) => [id, `${HEROES[id].model}.glb`])) as Record<
-    HeroId,
-    string
-  >,
+  /** One file per hero (stage 2c.2); render/assets.ts loads the playable ones until 2c.3. */
+  heroes: Object.fromEntries(HERO_IDS.map((id) => [id, HEROES[id].file])) as Record<HeroId, string>,
   heroAnims: 'hero-anims.glb',
   /** One skeleton per enemy kind, with its weapons (stage 1e.2). */
   enemies: {
@@ -39,6 +36,13 @@ export const HERO_CLIP = {
   cheer: 'Cheer',
   /** Calling in a mortar strike (stage 1d.2). */
   throw: 'Throw',
+  // Stage 2c.2 (JCCJ, 2026-11-15): the new heroes' swings, shots and casts; 2c.3 maps them in
+  // HERO_ANIM (Brand slice, Quarry 2H shot and long cast, Surge 2H slice and chop, Zephyr long cast).
+  slice: '1H_Melee_Attack_Slice_Diagonal',
+  crossbow2h: '2H_Ranged_Shoot',
+  slice2h: '2H_Melee_Attack_Slice',
+  chop2h: '2H_Melee_Attack_Chop',
+  castLong: 'Spellcast_Long',
 } as const;
 
 export interface HeroAnims {

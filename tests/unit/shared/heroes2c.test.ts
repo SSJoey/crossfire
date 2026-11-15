@@ -133,6 +133,28 @@ describe('eight heroes', () => {
   });
 });
 
+// Stage 2c.2: one model file per hero, so two heroes on one body don't collide on a file name.
+describe('model files', () => {
+  it('each hero has its own .glb file', () => {
+    const files = HERO_IDS.map((id) => HEROES[id].file);
+    expect(new Set(files).size).toBe(HERO_IDS.length);
+    for (const f of files) expect(f).toMatch(/^[A-Za-z_]+\.glb$/);
+  });
+
+  it('the Phase 1 heroes keep their file names; the new four get their own', () => {
+    expect(HERO_IDS.map((id) => HEROES[id].file)).toEqual([
+      'Mage.glb',
+      'Knight.glb',
+      'Rogue_Hooded.glb',
+      'Rogue.glb',
+      'Barbarian.glb',
+      'Rogue_Quarry.glb',
+      'Knight_Surge.glb',
+      'Mage_Zephyr.glb',
+    ]);
+  });
+});
+
 describe('zone ids', () => {
   it('each hero has its own zone id, and each id has a TUNING.zones block', () => {
     const ids = HERO_IDS.map((id) => HEROES[id].zoneId);

@@ -186,13 +186,216 @@
         ]
       }
     },
+    "Barbarian.glb": {
+      "source": "adventurers/Barbarian.glb",
+      "sourceBytes": 3613268,
+      "bytes": 125440,
+      "clips": [],
+      "merge": {
+        "dropped": [
+          "2H_Axe",
+          "1H_Axe_Offhand",
+          "Barbarian_Round_Shield",
+          "Mug"
+        ],
+        "droppedTriangles": 1492,
+        "keptProps": [
+          "1H_Axe",
+          "shield_spikes"
+        ],
+        "attached": [
+          {
+            "part": "shield_spikes",
+            "bone": "handslot.l"
+          }
+        ],
+        "partsBefore": 10,
+        "drawCallsAfter": 2,
+        "trianglesBefore": 5471,
+        "trianglesAfter": 5471,
+        "boxBefore": [
+          [
+            -1.47199,
+            -0.00003,
+            -0.55552
+          ],
+          [
+            1.38665,
+            2.39777,
+            1.00468
+          ]
+        ],
+        "boxAfter": [
+          [
+            -1.47199,
+            -0.00003,
+            -0.55552
+          ],
+          [
+            1.38665,
+            2.39777,
+            1.00468
+          ]
+        ]
+      }
+    },
+    "Rogue_Quarry.glb": {
+      "source": "adventurers/Rogue.glb",
+      "sourceBytes": 3616284,
+      "bytes": 102188,
+      "clips": [],
+      "merge": {
+        "dropped": [
+          "1H_Crossbow",
+          "Knife",
+          "Knife_Offhand",
+          "Throwable"
+        ],
+        "droppedTriangles": 1238,
+        "keptProps": [
+          "2H_Crossbow"
+        ],
+        "partsBefore": 8,
+        "drawCallsAfter": 1,
+        "trianglesBefore": 5139,
+        "trianglesAfter": 5139,
+        "boxBefore": [
+          [
+            -1.94168,
+            -0.00003,
+            -0.4963
+          ],
+          [
+            0.97125,
+            2.18698,
+            0.5192
+          ]
+        ],
+        "boxAfter": [
+          [
+            -1.94168,
+            -0.00003,
+            -0.4963
+          ],
+          [
+            0.97125,
+            2.18698,
+            0.5192
+          ]
+        ]
+      }
+    },
+    "Knight_Surge.glb": {
+      "source": "adventurers/Knight.glb",
+      "sourceBytes": 3659532,
+      "bytes": 126964,
+      "clips": [],
+      "merge": {
+        "dropped": [
+          "1H_Sword_Offhand",
+          "2H_Sword",
+          "1H_Sword",
+          "Badge_Shield",
+          "Rectangle_Shield",
+          "Round_Shield",
+          "Spike_Shield"
+        ],
+        "droppedTriangles": 2240,
+        "keptProps": [
+          "axe_2handed"
+        ],
+        "attached": [
+          {
+            "part": "axe_2handed",
+            "bone": "handslot.r"
+          }
+        ],
+        "partsBefore": 9,
+        "drawCallsAfter": 2,
+        "trianglesBefore": 5220,
+        "trianglesAfter": 5220,
+        "boxBefore": [
+          [
+            -1.50291,
+            -0.00003,
+            -0.54218
+          ],
+          [
+            0.97125,
+            2.46655,
+            1.29165
+          ]
+        ],
+        "boxAfter": [
+          [
+            -1.50291,
+            -0.00003,
+            -0.54218
+          ],
+          [
+            0.97125,
+            2.46655,
+            1.29165
+          ]
+        ]
+      }
+    },
+    "Mage_Zephyr.glb": {
+      "source": "adventurers/Mage.glb",
+      "sourceBytes": 3589240,
+      "bytes": 101180,
+      "clips": [],
+      "merge": {
+        "dropped": [
+          "2H_Staff",
+          "Spellbook"
+        ],
+        "droppedTriangles": 732,
+        "keptProps": [
+          "Spellbook_open",
+          "1H_Wand"
+        ],
+        "partsBefore": 10,
+        "drawCallsAfter": 1,
+        "trianglesBefore": 4951,
+        "trianglesAfter": 4951,
+        "boxBefore": [
+          [
+            -1.04645,
+            -0.00003,
+            -1.01715
+          ],
+          [
+            1.29722,
+            2.71565,
+            1.02246
+          ]
+        ],
+        "boxAfter": [
+          [
+            -1.04645,
+            -0.00003,
+            -1.01715
+          ],
+          [
+            1.29722,
+            2.71565,
+            1.02246
+          ]
+        ]
+      }
+    },
     "hero-anims.glb": {
       "source": "adventurers/Mage.glb",
       "sourceBytes": 3589240,
-      "bytes": 568692,
+      "bytes": 733208,
       "clips": [
         "1H_Melee_Attack_Chop",
+        "1H_Melee_Attack_Slice_Diagonal",
         "1H_Ranged_Shoot",
+        "2H_Melee_Attack_Chop",
+        "2H_Melee_Attack_Slice",
+        "2H_Ranged_Shoot",
         "Block",
         "Cheer",
         "Death_A",
@@ -204,6 +407,7 @@
         "Lie_Idle",
         "Lie_StandUp",
         "Running_A",
+        "Spellcast_Long",
         "Spellcast_Raise",
         "Spellcast_Shoot",
         "Throw"

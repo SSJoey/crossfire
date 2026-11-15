@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_IDS } from '@crossfire/shared/heroes';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { TUNING } from '@crossfire/shared/tuning';
 import { simulateRun } from '../../../tools/sim/runner';
@@ -27,20 +28,22 @@ function run(p: Partial<RunStats>): RunStats {
 }
 
 describe('teamFor', () => {
-  it('mix: the four heroes in turn, starting one further each seed', () => {
-    expect(teamFor(4, 0, 'mix')).toEqual(['ember', 'bastion', 'tide', 'gale']);
+  it('mix: all eight heroes in turn, starting one further each seed (stage 2c.2)', () => {
+    expect(teamFor(8, 0, 'mix')).toEqual([...HERO_IDS]);
     expect(teamFor(1, 0, 'mix')).toEqual(['ember']);
     expect(teamFor(1, 1, 'mix')).toEqual(['bastion']);
-    expect(teamFor(1, 5, 'mix')).toEqual(['bastion']);
-    expect(teamFor(8, 2, 'mix')).toEqual([
-      'tide',
-      'gale',
+    expect(teamFor(1, 4, 'mix')).toEqual(['brand']);
+    expect(teamFor(1, 9, 'mix')).toEqual(['bastion']);
+    expect(teamFor(4, 2, 'mix')).toEqual(['tide', 'gale', 'brand', 'quarry']);
+    expect(teamFor(8, 6, 'mix')).toEqual([
+      'surge',
+      'zephyr',
       'ember',
       'bastion',
       'tide',
       'gale',
-      'ember',
-      'bastion',
+      'brand',
+      'quarry',
     ]);
   });
 

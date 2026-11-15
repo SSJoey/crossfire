@@ -2995,3 +2995,91 @@ A planning session, no game code. The 2c spec ("Phase 2 plan", 2026-11-13) was c
   - 2a: the flare and its toast, the team panel with 4+ players, the controls toggle, the host hero column;
   - the Phase 1 hand checks (2026-11-13).
 - **Deviation** from 2c planning answer 1 and from each stage's "closes with a hand check". Later stages' hand checks join this list instead of blocking the next stage.
+
+## 2026-11-15 — Slice 2c.2 build notes (bots, sim and assets; answers from JCCJ)
+
+### Planning answers (JCCJ, 2026-11-15)
+
+1. **The playable gate stays through 2c.2.** `PLAYABLE_HERO_IDS` still guards every networked path. `tools/bots/run.ts`, the host's bot selects, random bots and the load test stay on the 4 playable heroes. All 8 run headless: the sim's `mix` and `tools/sim/eight.ts`. **Deviation** from the 2c plan's 2c.2 list ("run.ts and the host bot selects take all 8", "load test with 8 bots, one per hero"). Both move to 2c.3, once the gate is gone.
+2. **Model budget 2 MB → 3 MB** (`assets.test`), counted over every file in `MODEL_FILES`, all 8 hero files included. It was at 1.93 MB before this slice.
+3. **5 new hero clips** in `hero-anims.glb` (`HERO_CLIP`: `slice`, `crossbow2h`, `slice2h`, `chop2h`, `castLong`). The intended mapping, wired into `HERO_ANIM` in 2c.3 (attack / Q / E):
+   - Brand: `1H_Melee_Attack_Slice_Diagonal` / `1H_Melee_Attack_Chop` / `Dodge_Forward`;
+   - Quarry: `2H_Ranged_Shoot` / `Spellcast_Raise` / `Spellcast_Long`;
+   - Surge: `2H_Melee_Attack_Slice` / `2H_Melee_Attack_Chop` / `Block`;
+   - Zephyr: `Spellcast_Shoot` / `Spellcast_Long` / `Spellcast_Raise`.
+
+### What was built
+
+- **Bots (`server/src/bots/brain.ts`):**
+  - **Surge** raises Tidal guard below 70% HP with an enemy within 3 m. It sits with the survival E's (Ember, Tide), before the Q.
+  - **Brand** charges like Gale dashes: one shared `dashCast` reads `dashKit`. It needs a pack of 3 within the dash distance, an end point inside the ring, and no obstacle on the path.
+  - **Quarry** throws Spike line at the nearest hittable enemy within its 9 m length. Obstacles don't matter, since the line passes through them.
+  - **Zephyr** raises Wind wall toward the nearest hittable skeleton mage within 14 m. The wall goes up across the aim, between the two.
+  - The offensive E's come after the Q, as Bastion's and Gale's do.
+  - New `BOT` constants: `surgeGuardHp`, `surgeGuardRange`, `zephyrWallRange`.
+  - The melee reach lookup works for any melee kit (it had been cast to `'bastion' | 'gale'`).
+- **Sim:** `teamFor`'s `mix` cycles all 8 `HERO_IDS` (headless, so the gate doesn't apply).
+- **Assets:**
+  - `HeroDef.file`, so two heroes can share a body. The Phase 1 files keep their names; the new ones are `Barbarian.glb`, `Rogue_Quarry.glb`, `Knight_Surge.glb` and `Mage_Zephyr.glb`. `MODEL_FILES.heroes` covers all 8, but `render/assets.ts` still loads only the playable 4 (unchanged until 2c.3).
+  - `fetch-assets` adds `Barbarian.glb` (sha256 cefc311a0e10) and an adventurers `extra` (`Assets/gltf` → `adventurers/props/`): `axe_2handed` and `shield_spikes` (.gltf + .bin), plus `barbarian_texture.png` and `knight_texture.png`.
+  - **Checked:**
+    - the props' node names are `axe_2handed` and `shield_spikes`, which match `HEROES[id].props`;
+    - the axe uses `barbarian_texture.png` and the shield uses `knight_texture.png`;
+    - the Barbarian has `handslot.l/r` and exactly the Mage rig's joints;
+    - its body prefix is `Barbarian_`.
+  - `tools/assets.mjs`: `attachParts` takes a per-job `attachDir` (skeleton weapons by default, `PROPS` for heroes), plus 4 new JOBS:
+    - Brand keeps `1H_Axe`, hat and cape, drops `2H_Axe`, `1H_Axe_Offhand`, `Barbarian_Round_Shield` and `Mug`, and gets `shield_spikes` on `handslot.l`;
+    - Quarry drops the 1H crossbow, the knives and the throwable;
+    - Surge drops all 7 Knight props and gets `axe_2handed` on `handslot.r`;
+    - Zephyr drops the staff and the closed spellbook.
+  - **Sizes:**
+    - Barbarian 125 kB and Knight_Surge 127 kB, 2 draw calls each (the attached prop has its own material);
+    - Rogue_Quarry 102 kB and Mage_Zephyr 101 kB, 1 draw call each;
+    - `hero-anims.glb` 568 → 733 kB (21 clips);
+    - **total 2.55 MB.** The 4 Phase 1 hero files and the skeleton files come out byte-identical.
+  - **For 2c.3:** the runtime tint must cover both materials on Surge (blue) and Brand (no tint planned).
+
+### Tests (written first and seen failing: 25 cases)
+
+- `unit/tools/brain`, new "E (stage 2c)" block:
+  - Brand charges into a pack, not into a column, and not past the edge;
+  - Quarry within 9 m only, never at marks or rising enemies;
+  - Surge below 70% HP within 3 m only, and before a Q;
+  - Zephyr toward the nearest mage within 14 m only, never for rushers or brutes;
+  - no E on cooldown, for each of the 8 heroes.
+  - The fuzz test now loops over all 8 heroes and every enemy kind, and the melee walk-up test covers Brand and Surge.
+- `unit/tools/sim`: `mix` over 8.
+- `unit/shared/heroes2c`: one unique `.glb` per hero, and the Phase 1 names kept.
+- `unit/tools/assets`:
+  - all 8 hero files;
+  - hero draw calls ≤ 2;
+  - the new heroes' dropped and kept props;
+  - Surge's and Brand's attached props (and none on the others);
+  - every hero file has the same joints as the anims' rig;
+  - the 5 new clips;
+  - the 3 MB budget.
+- `unit/client/heroes`: `MODEL_FILES.heroes[id] === HEROES[id].file` for all 8.
+
+### Checks (2026-11-15)
+
+- `npm test`: **1313/1313**. Typecheck and lint clean. `integration/run1e` (the known wall-clock flake) failed once in a full run. It passed 3 times alone and in the next full run.
+- **Playwright 35/35.** In the first full run `pickups.spec.ts` "mortar crate" failed once. It passed alone and in a second full run (35/35). It isn't a known flake; watch it.
+- **`npm run sim`** (all PASS; 5 seeds each):
+
+| Team   | Before (4-hero mix, = 2c.1)                        | After (8-hero mix)                                        |
+| ------ | -------------------------------------------------- | --------------------------------------------------------- |
+| 1 bot  | median wave 7, 0/5 wins                            | median wave 7, 0/5 wins                                   |
+| 4 bots | 4/5 wins, median win 10.7 min, combos 32–100       | 2/5 wins, median wave 9, median win 9.6 min, combos 31–83 |
+| 8 bots | 5/5 wins, median win 12.0 min, ~190 combos, ~200 E | 5/5 wins, median win 11.5 min, ~230 combos, ~234 E        |
+
+- The 4-bot teams heavy on new heroes are weaker (`brand quarry surge zephyr` wiped at wave 8; `gale brand quarry surge` at 9). Still inside the band (1–4 in 5). The wave retune and hero balance belong in 2d.
+- The 5 default 1-bot seeds cover ember to brand only, so I ran Quarry, Surge and Zephyr (and Brand) alone, 3 seeds each. All PASS the 1-bot band (median wave 6–7), using E 6–27 times per run, so every new rule fires.
+- **`tools/sim/eight.ts 1500 safe`:** all 10 waves and the boss, no errors or NaN. Mean tick 0.059 ms, worst 2.4 ms.
+- **Load test** (2 minutes, 8 bots on the playable heroes, 120 enemies): PASSED. Tick 1.45 + patch 0.85 = **2.3 ms**, **42 kB/s** per client.
+
+### Still open
+
+- 2c.3 (client): models with their tints, `HERO_ANIM` with the clips above, the zone, E and aura art, the lobby and host lists, Shift+1–4, removing the gate. Then the one-bot-per-hero load test and `run.ts` / the host selects over all 8 (answer 1).
+- The hand checks, deferred to the end of Phase 2 (2026-11-15).
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2c.3."
