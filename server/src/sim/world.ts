@@ -1,4 +1,4 @@
-import { dashKit, HERO_IDS, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
+import { dashKit, HERO_IDS, HEROES, heroKit, zoneKit, type HeroId } from '@crossfire/shared/heroes';
 import {
   assistRange,
   blinkTarget,
@@ -29,10 +29,13 @@ import {
   auraCooldownRate,
   auraMask,
   auraRangeMul,
+  auraLevel,
   auraRegen,
+  heatLevel,
   inAura,
-  inQuicksand,
+  quicksandLevel,
 } from '@crossfire/shared/rules/auras';
+import { catchUp, levelForXp, xpCap } from '@crossfire/shared/rules/levels';
 import { applyDamage } from '@crossfire/shared/rules/health';
 import {
   canUseSlot,
@@ -59,6 +62,7 @@ import { ringHealth } from '@crossfire/shared/rules/ring';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import {
+  AURA_BITS,
   ENEMY_KINDS,
   type EnemyKind,
   type InputMessage,
@@ -110,7 +114,12 @@ export type WorldEvent =
   /** Stage 1d: crates and the Crate slot. */
   | { type: 'crateSpawned'; kind: PickupId }
   | { type: 'pickedUp'; id: string; kind: PickupId }
-  | { type: 'used'; id: string; kind: PickupId };
+  | { type: 'used'; id: string; kind: PickupId }
+  /** Stage 2d: a hero reached `level`, by its own XP, the catch-up rule or the debug key. */
+  | { type: 'levelUp'; id: string; level: number; cause: LevelCause };
+
+/** Why a hero levelled up (stage 2d; the match log's `level` line). */
+export type LevelCause = 'xp' | 'catchUp' | 'debug';
 
 export type WorldPhase = 'idle' | 'running' | 'ended';
 
@@ -178,6 +187,9 @@ export class World {
   /** Bolt-vs-enemy search radius for the grid (largest bolt hit radius + largest enemy). */
   private readonly boltReach: number;
   private dashCounter = 0;
+  /** Stage 2d scratch: the heroes' levels for the catch-up rule, and Heat's source index. */
+  private readonly levelBuf: number[] = [];
+  private readonly heatOut = { index: -1 };
 
   constructor(opts: WorldOptions = {}) {
     this.t = opts.tuning ?? TUNING;
@@ -313,6 +325,22 @@ export class World {
     return true;
   }
 
+  /**
+   * Debug only (stage 2d; the room checks CROSSFIRE_DEBUG): raises a hero one level, with that
+   * level's threshold XP. Refused at the top level, outside a run, or within the debug limit it
+   * shares with the hero switch and the debug crate.
+   */
+  debugLevel(id: string): boolean {
+    this.events.length = 0;
+    const h = this.heroes.get(id);
+    if (!h || this.phase !== 'running' || h.switchCd > 1e-9) return false;
+    if (h.level >= this.t.levels.max) return false;
+    this.levelUp(h, 'debug');
+    h.xp = Math.max(h.xp, this.t.levels.xpToLevel[h.level - 1]!);
+    h.switchCd = this.t.heroSwitchSec;
+    return true;
+  }
+
   /** Starts a fresh run with the current heroes. */
   start(nowMs: number): void {
     this.enemies.clear();
@@ -409,6 +437,7 @@ export class World {
     this.downDepletedHeroes();
     stepRevive(this.heroList, dt, this.t.revive);
     this.emitStatusChanges();
+    this.stepCatchUp();
     this.stepFlares(dt);
     this.stepWaves(dt);
     this.checkRunEnd();
@@ -598,16 +627,73 @@ export class World {
    */
   private damageEnemy(e: SimEnemy, amount: number, by: string): void {
     if (e.hp <= 0) return;
-    // Rockfall (stage 2c): more from every hero source while it holds.
-    if (by !== '' && e.vulnT > 1e-9) amount *= this.t.zones.rockfall.damageTakenMul;
+    // Rockfall (stage 2c): more from every hero source while it holds (at its caster's level, 2d).
+    if (by !== '' && e.vulnT > 1e-9) amount *= e.vulnMul;
     e.hp = applyDamage(e.hp, amount);
     if (by !== '') e.lastHitBy = by;
     if (e.hp <= 0) {
       e.targetable = false;
       this.kills++;
       const killer = this.heroes.get(e.lastHitBy);
-      if (killer) killer.stats.kills++;
+      if (killer) {
+        killer.stats.kills++;
+        this.grantXp(killer, this.t.xp.kill[e.kind]);
+      }
     }
+  }
+
+  // ---- stage 2d: XP and levels (NOTES.md 2026-11-16) ----
+
+  /** Adds XP (nothing while dead; capped at the top level's threshold) and levels up on a threshold. */
+  private grantXp(h: SimHero, amount: number): void {
+    if (h.status === 'dead' || !(amount > 0)) return;
+    const cap = xpCap(this.t);
+    if (h.xp >= cap) return;
+    h.xp = Math.min(cap, h.xp + amount);
+    const target = levelForXp(h.xp, this.t);
+    while (h.level < target) this.levelUp(h, 'xp');
+  }
+
+  /** XP for HP `healer` restored to another hero (never for a self-heal). */
+  private grantHealXp(healer: SimHero | undefined, target: SimHero, restored: number): void {
+    if (healer && healer !== target && restored > 0) this.grantXp(healer, restored * this.t.xp.perHealHp);
+  }
+
+  /** One level up: the kit at the new level; current HP rises by the max-HP gain when standing. */
+  private levelUp(h: SimHero, cause: LevelCause): void {
+    if (h.level >= this.t.levels.max) return;
+    const before = h.maxHp;
+    h.level++;
+    applyKit(h, h.heroId, this.t);
+    if (h.status === 'standing') h.hp = Math.min(h.maxHp, h.hp + (h.maxHp - before));
+    this.events.push({ type: 'levelUp', id: h.id, level: h.level, cause });
+  }
+
+  /**
+   * The catch-up rule, once per tick after every XP grant: the last hero alone below the
+   * second-to-last is lifted to its level, with that level's threshold XP. Any status counts.
+   */
+  private stepCatchUp(): void {
+    const buf = this.levelBuf;
+    buf.length = 0;
+    for (const h of this.heroList) buf.push(h.level);
+    const c = catchUp(buf);
+    if (!c) return;
+    const h = this.heroList[c.index]!;
+    while (h.level < c.level) this.levelUp(h, 'catchUp');
+    h.xp = Math.max(h.xp, this.t.levels.xpToLevel[h.level - 1]!);
+  }
+
+  /** The Tide whose Wellspring heals `h` (the strongest standing one in range, not `h`), if any. */
+  private wellspringSource(h: SimHero): SimHero | undefined {
+    const level = auraLevel(h.auras, AURA_BITS.wellspring);
+    if (level === 0) return undefined;
+    const r = this.t.heroes.tide.aura.radius;
+    for (const o of this.heroList) {
+      if (o === h || o.heroId !== 'tide' || o.status !== 'standing' || o.level < level) continue;
+      if (inAura(o.x - h.x, o.z - h.z, r)) return o;
+    }
+    return undefined;
   }
 
   /** Stage 1f: flares count down, then go. */
@@ -687,7 +773,14 @@ export class World {
       // No attack this tick: no remainder to carry.
       if (h.attackCd < 0) h.attackCd = 0;
 
-      h.hp = ringHealth(h.hp, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, auraRegen(h.auras, this.t));
+      const regen = auraRegen(h.auras, this.t);
+      const hp0 = h.hp;
+      h.hp = ringHealth(hp0, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, regen);
+      // Healing XP for the Tide (stage 2d): only what Wellspring added on top of the ring.
+      if (regen > 0 && h.hp > hp0) {
+        const without = ringHealth(hp0, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, 0);
+        this.grantHealXp(this.wellspringSource(h), h, h.hp - Math.max(hp0, without));
+      }
       h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
       h.flakT = h.flakT - dt > 1e-9 ? h.flakT - dt : 0;
       h.shieldT = h.shieldT - dt > 1e-9 ? h.shieldT - dt : 0;
@@ -713,6 +806,7 @@ export class World {
     const zt = this.t.zones;
     const p = this.tmp;
     clampCast(h.x, h.z, h.input.aimX, h.input.aimZ, zt.castRange, p);
+    const level = h.level;
     const def = HEROES[h.heroId];
     const element = def.element;
     const zn = this.zones.spawn({
@@ -725,6 +819,7 @@ export class World {
       z: p.z,
       durationSec: zt.durationSec,
       castAtSec: this.simSec,
+      level,
     });
     if (!zn) return; // pool full: refused, no cooldown
     // Impacts on cast: Quake slam (damage and stun), Scorch (damage and a burn, stage 2c).
@@ -736,14 +831,16 @@ export class World {
         if (!e.targetable || e.hp <= 0) continue;
         if ((e.x - zn.x) ** 2 + (e.z - zn.z) ** 2 > r2) continue;
         if (zn.zone === 'earth') {
-          this.damageEnemy(e, zt.earth.impactDamage, h.id);
-          e.stunT = Math.max(e.stunT, zt.earth.stunSec);
+          const k = zoneKit('earth', level, this.t);
+          this.damageEnemy(e, k.impactDamage, h.id);
+          e.stunT = Math.max(e.stunT, k.stunSec);
         } else {
-          this.damageEnemy(e, zt.scorch.impactDamage, h.id);
+          const k = zoneKit('scorch', level, this.t);
+          this.damageEnemy(e, k.impactDamage, h.id);
           if (e.hp <= 0) continue;
           // The one burn slot, as a Kindle hit uses it (a new burn replaces the old one).
-          e.burnT = zt.scorch.burnSec;
-          e.burnDps = zt.scorch.burnDps;
+          e.burnT = k.burnSec;
+          e.burnDps = k.burnDps;
           e.burnBy = h.id;
         }
       }
@@ -787,7 +884,10 @@ export class World {
     });
     for (const z of [older, newer]) {
       const owner = this.heroes.get(z.ownerId);
-      if (owner) owner.stats.combos++;
+      if (owner) {
+        owner.stats.combos++;
+        this.grantXp(owner, this.t.xp.combo);
+      }
     }
     for (const z of [older, newer]) {
       z.fused = true;
@@ -800,7 +900,7 @@ export class World {
     const items = this.enemies.items;
     switch (h.heroId) {
       case 'ember': {
-        const u = heroKit('ember', 1, this.t).utility;
+        const u = heroKit('ember', h.level, this.t).utility;
         blinkTarget(
           h.x,
           h.z,
@@ -818,7 +918,7 @@ export class World {
         break;
       }
       case 'bastion': {
-        const u = heroKit('bastion', 1, this.t).utility;
+        const u = heroKit('bastion', h.level, this.t).utility;
         h.stoneSkinT = u.durationSec;
         const r2 = u.tauntRadius * u.tauntRadius;
         for (let i = 0; i < this.enemies.count; i++) {
@@ -832,13 +932,15 @@ export class World {
         break;
       }
       case 'tide': {
-        const u = heroKit('tide', 1, this.t).utility;
+        const u = heroKit('tide', h.level, this.t).utility;
         const r2 = u.radius * u.radius;
         for (const o of this.heroList) {
           // HP 0: drained earlier in this hero loop, going down after it (audit 2, F2).
           if (o.status !== 'standing' || o.hp <= 0) continue;
           if ((o.x - h.x) ** 2 + (o.z - h.z) ** 2 > r2) continue;
+          const before = o.hp;
           o.hp = healed(o.hp, o.maxHp, u.healFrac);
+          this.grantHealXp(h, o, o.hp - before);
         }
         h.eCd = u.cooldownSec;
         break;
@@ -846,7 +948,7 @@ export class World {
       case 'gale':
       case 'brand': {
         // Gust dash and Charge share the dash (stage 2c); `stepDash` applies the hits.
-        const u = heroKit(h.heroId, 1, this.t).utility;
+        const u = heroKit(h.heroId, h.level, this.t).utility;
         const d = dashKit(h.heroId, this.t)!;
         this.aimDir(h, this.tmp);
         h.dashDirX = this.tmp.x;
@@ -858,7 +960,7 @@ export class World {
       }
       case 'quarry': {
         // Spike line: instant, along the aim from Quarry, through obstacles (a ground effect).
-        const u = heroKit('quarry', 1, this.t).utility;
+        const u = heroKit('quarry', h.level, this.t).utility;
         this.aimDir(h, this.tmp);
         const dx = this.tmp.x;
         const dz = this.tmp.z;
@@ -874,7 +976,7 @@ export class World {
         break;
       }
       case 'surge': {
-        const u = heroKit('surge', 1, this.t).utility;
+        const u = heroKit('surge', h.level, this.t).utility;
         h.shield = u.shield;
         h.shieldT = u.durationSec;
         h.eCd = u.cooldownSec;
@@ -882,7 +984,7 @@ export class World {
       }
       case 'zephyr': {
         // Wind wall: across the aim, centred `ahead` in front, fixed in place. Pool full: refused.
-        const u = heroKit('zephyr', 1, this.t).utility;
+        const u = heroKit('zephyr', h.level, this.t).utility;
         this.aimDir(h, this.tmp);
         const dx = this.tmp.x;
         const dz = this.tmp.z;
@@ -927,9 +1029,11 @@ export class World {
     const dx = h.dashDirX;
     const dz = h.dashDirZ;
     const stepLen = Math.hypot(h.x - px, h.z - pz);
-    const charge = h.heroId === 'brand' ? heroKit('brand', 1, this.t).utility : null;
+    const charge = h.heroId === 'brand' ? heroKit('brand', h.level, this.t).utility : null;
     // Gust: initial knockback speed that slides exactly `knockback` metres with the per-tick decay.
-    const v0 = charge ? 0 : (heroKit('gale', 1, this.t).utility.knockback * (1 - this.kvDecay)) / this.dt;
+    const v0 = charge
+      ? 0
+      : (heroKit('gale', h.level, this.t).utility.knockback * (1 - this.kvDecay)) / this.dt;
     const items = this.enemies.items;
     for (let i = 0; i < this.enemies.count; i++) {
       const e = items[i]!;
@@ -950,7 +1054,7 @@ export class World {
   }
 
   private basicAttack(h: SimHero): void {
-    const kit = heroKit(h.heroId, 1, this.t);
+    const kit = heroKit(h.heroId, h.level, this.t);
     const inp = h.input;
     // Fury and Farsight (stage 2c): basic attacks only, never the gun or mortar.
     const dmgMul = auraBasicDamageMul(h.auras, this.t);
@@ -983,7 +1087,7 @@ export class World {
       const dirX = len > 1e-6 ? dx / len : Math.sin(h.facing);
       const dirZ = len > 1e-6 ? dz / len : Math.cos(h.facing);
       h.facing = Math.atan2(dirX, dirZ);
-      this.projectiles.spawn(
+      const shot = this.projectiles.spawn(
         h.id,
         h.heroId,
         h.x,
@@ -995,6 +1099,7 @@ export class World {
         bolt.damage * dmgMul,
         bolt.hitRadius,
       );
+      if (shot) shot.level = h.level;
       h.attackCd += auraAttackInterval(bolt.intervalSec, h.auras, this.t);
     } else {
       const melee = kit.melee;
@@ -1034,7 +1139,7 @@ export class World {
       );
       let mult = dmgMul;
       if (n > 0 && h.heroId === 'gale') {
-        const p = heroKit('gale', 1, this.t).passive;
+        const p = heroKit('gale', h.level, this.t).passive;
         tailwindHit(h.tailwindCount, p.every, p.mult, this.tw);
         h.tailwindCount = this.tw.count;
         mult *= this.tw.mult;
@@ -1043,10 +1148,10 @@ export class World {
       let burning = false;
       for (let k = 0; k < n && !burning; k++) burning = items[this.hitBuf[k]!]!.burnT > 0;
       if (n > 0 && h.heroId === 'brand' && burning)
-        h.hp = Math.min(h.maxHp, h.hp + heroKit('brand', 1, this.t).passive.healPerHit);
+        h.hp = Math.min(h.maxHp, h.hp + heroKit('brand', h.level, this.t).passive.healPerHit);
       // Lifetide (Surge): each swing that hits.
       else if (n > 0 && h.heroId === 'surge')
-        h.hp = Math.min(h.maxHp, h.hp + heroKit('surge', 1, this.t).passive.healPerHit);
+        h.hp = Math.min(h.maxHp, h.hp + heroKit('surge', h.level, this.t).passive.healPerHit);
       for (let k = 0; k < n; k++) {
         const e = items[this.hitBuf[k]!]!;
         this.damageEnemy(e, melee.damage * mult, h.id);
@@ -1080,7 +1185,8 @@ export class World {
     for (let zi = this.zones.count - 1; zi >= 0; zi--) {
       const zn = this.zones.items[zi]!;
       const id = zn.zone;
-      const dps = zt[id].dps;
+      // The caster's level at the cast (stage 2d).
+      const dps = zoneKit(id, zn.level, this.t).dps;
       for (let i = 0; i < this.enemies.count; i++) {
         const e = items[i]!;
         if (!e.targetable || e.hp <= 0) continue;
@@ -1090,11 +1196,12 @@ export class World {
         if (d2 > r2) continue;
         this.damageEnemy(e, dps * dt, zn.ownerId);
         switch (id) {
-          case 'water':
-            e.zoneSlowFrac =
-              e.zoneSlowT > 0 ? Math.max(e.zoneSlowFrac, zt.water.slowFrac) : zt.water.slowFrac;
+          case 'water': {
+            const slow = zoneKit('water', zn.level, this.t).slowFrac;
+            e.zoneSlowFrac = e.zoneSlowT > 0 ? Math.max(e.zoneSlowFrac, slow) : slow;
             e.zoneSlowT = zt.water.slowHoldSec;
             break;
+          }
           case 'air':
           case 'updraft': {
             // Cyclone pulls to the centre; Updraft pushes out (the same boss rule; the push-out
@@ -1107,20 +1214,27 @@ export class World {
             }
             break;
           }
-          case 'rockfall':
+          case 'rockfall': {
+            // The strongest Rockfall while the hold runs (two still don't stack, stage 2d).
+            const m = zoneKit('rockfall', zn.level, this.t).damageTakenMul;
+            e.vulnMul = e.vulnT > 1e-9 ? Math.max(e.vulnMul, m) : m;
             e.vulnT = Math.max(e.vulnT, zt.rockfall.holdSec);
             break;
+          }
           default:
             break;
         }
       }
       if (id === 'rain') {
-        const heal = zt.rain.healPerSec * dt;
+        const heal = zoneKit('rain', zn.level, this.t).healPerSec * dt;
+        const caster = this.heroes.get(zn.ownerId);
         for (const o of this.heroList) {
           // HP 0: drained this tick, going down (audit 2, F2).
           if (o.status !== 'standing' || o.hp <= 0) continue;
           if ((o.x - zn.x) ** 2 + (o.z - zn.z) ** 2 > r2) continue;
+          const before = o.hp;
           o.hp = Math.min(o.maxHp, o.hp + heal);
+          this.grantHealXp(caster, o, o.hp - before);
         }
       }
       zn.remaining -= dt;
@@ -1328,12 +1442,13 @@ export class World {
           if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
         }
       }
-      // Quicksand (stage 2c): a third slow slot, from tick-start hero positions.
-      const qs = this.t.heroes.quarry.aura.slowFrac;
-      e.quicksand = qs > 0 && inQuicksand(e.x, e.z, this.heroList, this.t);
+      // Quicksand (stage 2c): a third slow slot, from tick-start hero positions, at the strongest
+      // Quarry's level (stage 2d).
+      const ql = quicksandLevel(e.x, e.z, this.heroList, this.t);
+      const qs = ql > 0 ? heroKit('quarry', ql, this.t).aura.slowFrac : 0;
+      e.quicksand = qs > 0;
       const speed =
-        e.speed *
-        (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT, e.quicksand ? qs : 0));
+        e.speed * (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT, qs));
 
       if (stunned) {
         // A stun cancels a swing or a cast in progress.
@@ -1466,11 +1581,14 @@ export class World {
 
   /** An enemy hit on a hero (swing, slam or bolt): Steadfast, Stone skin, flak and Bulwark apply. */
   private hitHero(h: SimHero, amount: number): void {
-    const dmg = heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t);
+    const dmg = heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t, h.level);
     // Tidal guard (stage 2c) takes the hit after the multipliers, before HP.
     const absorbed = shieldAbsorb(dmg, h.shield);
     h.shield -= absorbed;
+    const before = h.hp;
     h.hp = applyDamage(h.hp, dmg - absorbed);
+    // Soak XP (stage 2d): HP Bastion loses while Stone skin (his taunt) is up.
+    if (h.heroId === 'bastion' && h.stoneSkinT > 0) this.grantXp(h, (before - h.hp) * this.t.xp.perSoakHp);
   }
 
   /** The boss's slam lands: every standing hero within the radius is hit and knocked back. */
@@ -1583,21 +1701,17 @@ export class World {
    */
   private stepBurns(dt: number): void {
     const items = this.enemies.items;
-    const heat = this.t.heroes.ember.aura;
+    const out = this.heatOut;
     for (let i = 0; i < this.enemies.count; i++) {
       const e = items[i]!;
       e.heated = false;
       if (e.hp <= 0 || !e.targetable) continue;
-      let ember = '';
-      for (const h of this.heroList) {
-        if (h.heroId !== 'ember' || h.status !== 'standing') continue;
-        if (inAura(e.x - h.x, e.z - h.z, heat.radius)) {
-          e.heated = true;
-          ember = h.id;
-          break;
-        }
+      // The strongest Ember around (stage 2d) gives the Heat and gets its kills.
+      const lvl = heatLevel(e.x, e.z, this.heroList, this.t, out);
+      if (lvl > 0) {
+        e.heated = true;
+        this.damageEnemy(e, heroKit('ember', lvl, this.t).aura.dps * dt, this.heroList[out.index]!.id);
       }
-      if (e.heated) this.damageEnemy(e, heat.dps * dt, ember);
       if (e.burnT <= 0 || e.hp <= 0) continue;
       this.damageEnemy(e, e.burnDps * Math.min(dt, e.burnT), e.burnBy);
       e.burnT -= dt;
@@ -1613,7 +1727,7 @@ export class World {
     switch (p.kit) {
       case 'ember': {
         if (e.hp <= 0) return;
-        const k = heroKit('ember', 1, this.t).passive;
+        const k = heroKit('ember', p.level, this.t).passive;
         e.burnT = k.burnSec;
         e.burnDps = k.burnDps;
         e.burnBy = p.ownerId;
@@ -1621,7 +1735,7 @@ export class World {
       }
       case 'tide': {
         if (e.hp <= 0) return;
-        const u = heroKit('tide', 1, this.t).passive;
+        const u = heroKit('tide', p.level, this.t).passive;
         e.boltSlowFrac = u.slowFrac;
         e.boltSlowT = u.slowSec;
         return;
@@ -1630,7 +1744,7 @@ export class World {
         // The firing hero counts its hits (a bolt still in flight after a switch or a leave: none).
         const h = this.heroes.get(p.ownerId);
         if (!h || h.heroId !== 'quarry') return;
-        const hp = heroKit('quarry', 1, this.t).passive;
+        const hp = heroKit('quarry', p.level, this.t).passive;
         h.heavyCount++;
         if (h.heavyCount < hp.every) return;
         h.heavyCount = 0;
@@ -1643,7 +1757,7 @@ export class World {
       }
       case 'zephyr': {
         if (p.bounced) return;
-        const r = heroKit('zephyr', 1, this.t).passive;
+        const r = heroKit('zephyr', p.level, this.t).passive;
         // The nearest other risen enemy within `radius` of the one hit.
         const items = this.enemies.items;
         let best: SimEnemy | null = null;
@@ -1677,6 +1791,7 @@ export class World {
         if (b) {
           b.bounced = true;
           b.ignoreUid = e.uid;
+          b.level = p.level;
         }
         return;
       }
@@ -1745,7 +1860,11 @@ export class World {
       else {
         this.events.push({ type: 'heroRevived', id: h.id });
         // Every hero who worked on this body in the revive step that stood it up.
-        for (let i = 0; i < list.length; i++) if (reviveTargetOf(i) === j) list[i]!.stats.revives++;
+        for (let i = 0; i < list.length; i++) {
+          if (reviveTargetOf(i) !== j) continue;
+          list[i]!.stats.revives++;
+          this.grantXp(list[i]!, this.t.xp.revive);
+        }
       }
       h.prevStatus = h.status;
     }

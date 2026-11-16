@@ -102,7 +102,8 @@ export function flakMul(flakT: number, t: Tuning = TUNING): number {
 
 /**
  * Damage an enemy hit does to a hero: Bastion's Steadfast and Stone skin, the flak vest, and
- * Bulwark if the hero stands in one (`auras`, stage 1d.3). Every factor multiplies.
+ * Bulwark if the hero stands in one (`auras`, stage 1d.3; packed with its level, stage 2d).
+ * `level` is the hero's own (Steadfast). Every factor multiplies.
  */
 export function heroDamageTaken(
   amount: number,
@@ -111,6 +112,7 @@ export function heroDamageTaken(
   flakT: number,
   auras = 0,
   t: Tuning = TUNING,
+  level = 1,
 ): number {
-  return damageTaken(amount, hero, stoneSkin, t) * flakMul(flakT, t) * auraDamageMul(auras, t);
+  return damageTaken(amount, hero, stoneSkin, t, level) * flakMul(flakT, t) * auraDamageMul(auras, t);
 }

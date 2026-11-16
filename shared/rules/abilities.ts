@@ -85,10 +85,19 @@ export function assistRange(hero: HeroId, t: Tuning = TUNING, rangeMul = 1): num
   return 'bolt' in kit ? kit.bolt.range * rangeMul : kit.melee.reach * rangeMul + t.melee.assistExtra;
 }
 
-/** Damage a hero actually takes: Bastion's Steadfast always, Stone skin while it lasts. */
-export function damageTaken(amount: number, hero: HeroId, stoneSkin: boolean, t: Tuning = TUNING): number {
+/**
+ * Damage a hero actually takes: Bastion's Steadfast always (at his level, stage 2d), Stone skin
+ * while it lasts (an E: level 1 always).
+ */
+export function damageTaken(
+  amount: number,
+  hero: HeroId,
+  stoneSkin: boolean,
+  t: Tuning = TUNING,
+  level = 1,
+): number {
   if (hero !== 'bastion') return amount;
-  const b = t.heroes.bastion;
+  const b = heroKit('bastion', level, t);
   return amount * b.passive.damageTakenMul * (stoneSkin ? b.utility.damageTakenMul : 1);
 }
 

@@ -4,7 +4,7 @@
 import { parseArgs } from 'node:util';
 import { isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { simulateRun } from './runner';
-import { judge, teamFor, type RunStats } from './summary';
+import { judge, levelPace, teamFor, type RunStats } from './summary';
 
 const { values } = parseArgs({
   options: {
@@ -57,5 +57,6 @@ for (const players of sizes) {
   const v = judge(players, runs);
   if (v.pass === false) allPass = false;
   console.log(`  => ${v.pass === null ? 'INFO' : v.pass ? 'PASS' : 'FAIL'}: ${v.line}`);
+  console.log(`  => levels: ${levelPace(runs)}`);
 }
 process.exit(allPass ? 0 : 1);

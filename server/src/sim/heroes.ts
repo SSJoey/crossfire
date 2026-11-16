@@ -81,6 +81,12 @@ export interface SimHero extends ReviveHero {
   flareCd: number;
   /** This run's numbers for the end screen. */
   readonly stats: HeroStats;
+
+  // ---- stage 2d: levels ----
+  /** 1 to `TUNING.levels.max`; kept through downs, deaths and a debug hero switch. Reset each run. */
+  level: number;
+  /** XP earned this run (capped at the top level's threshold). */
+  xp: number;
 }
 
 export interface HeroStats {
@@ -104,9 +110,9 @@ export function emptyInput(seq = -1): InputMessage {
   };
 }
 
-/** Takes on a hero's base stats (HP is set by the caller). */
+/** Takes on a hero's stats at its level (HP is set by the caller). */
 export function applyKit(h: SimHero, heroId: HeroId, t: Tuning): void {
-  const k = heroKit(heroId, 1, t);
+  const k = heroKit(heroId, h.level, t);
   h.heroId = heroId;
   h.maxHp = k.maxHp;
   h.speed = k.speed;
@@ -182,6 +188,8 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     assist: true,
     flareCd: 0,
     stats: { kills: 0, combos: 0, revives: 0, downs: 0 },
+    level: 1,
+    xp: 0,
   };
   applyKit(h, heroId, t);
   h.hp = h.maxHp;
@@ -204,6 +212,8 @@ export function resetHero(h: SimHero, slotCount: number, nowMs: number, t: Tunin
   h.stats.combos = 0;
   h.stats.revives = 0;
   h.stats.downs = 0;
+  h.level = 1;
+  h.xp = 0;
   applyKit(h, h.heroId, t);
   h.hp = h.maxHp;
   h.bleedOut = 0;

@@ -48,6 +48,8 @@ export type LogEvent =
   | { ev: 'crate'; kind: string }
   | { ev: 'pickup'; name: string; kind: string }
   | { ev: 'used'; name: string; kind: string }
+  /** Stage 2d: a hero levelled up (its own XP, the catch-up rule or the debug key). */
+  | { ev: 'level'; name: string; level: number; cause: 'xp' | 'catchUp' | 'debug'; wave: number }
   | {
       ev: 'perf';
       tickP95Ms: number;

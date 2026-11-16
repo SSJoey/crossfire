@@ -34,6 +34,11 @@ test('sound: starts on Join, my attack plays, M mutes, the volume is saved', asy
   await expect.poll(async () => (await dbg(p)).sound.state).toBe('running');
   await p.locator('#pick-ember').click();
   await p.locator('#lobby-ready').click();
+  // Stage 2d retune: an idle hero alone is down (a wipe) in about 35 s, which ends the sounds. A
+  // Tide bot fights and revives, so the run lasts the whole test.
+  await host.locator('#host-bot-hero').selectOption('tide');
+  await host.locator('#host-add-bot').click();
+  await expect(host.locator('#host-players li')).toHaveCount(2);
   await expect(host.locator('#host-start')).toBeEnabled();
   await host.locator('#host-start').click();
   await expect.poll(async () => (await dbg(p)).me?.status, { timeout: 20_000 }).toBe('standing');

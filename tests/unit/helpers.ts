@@ -39,3 +39,16 @@ export function auraOff(t: Tuning): Tuning {
   t.heroes.zephyr.aura.rangeMul = 1;
   return t;
 }
+
+/**
+ * Switches XP off (stage 2d) in a test tuning, so tests written before levels keep every hero at
+ * level 1 however many enemies they kill. The level tests turn it back on.
+ */
+export function xpOff(t: Tuning): Tuning {
+  t.xp.kill = { rusher: 0, ranged: 0, brute: 0, boss: 0 };
+  t.xp.combo = 0;
+  t.xp.perHealHp = 0;
+  t.xp.revive = 0;
+  t.xp.perSoakHp = 0;
+  return t;
+}

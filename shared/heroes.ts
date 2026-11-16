@@ -1,4 +1,12 @@
 import { TUNING, type Tuning } from './tuning';
+import {
+  clampLevel,
+  HERO_LEVEL_FIELDS,
+  levelMul,
+  scaleFields,
+  ZONE_LEVEL_FIELDS,
+  type LevelField,
+} from './rules/levels';
 import type { PickupId } from './types';
 
 /**
@@ -226,11 +234,37 @@ export function isHeroId(x: unknown): x is HeroId {
 export type HeroKit<H extends HeroId = HeroId> = Tuning['heroes'][H];
 
 /**
- * A hero's numbers at a level. Every kit number is read through here, so in-run XP (parked,
- * NOTES.md 2026-11-09) can scale them later. Phase 1 has no levels: `level` is always 1.
+ * Scaled copies per level, keyed by the base block (so a test tuning gets its own). Index 0 is
+ * level 2. Built on first use; kits are read-only after that.
  */
-export function heroKit<H extends HeroId>(id: H, _level = 1, t: Tuning = TUNING): HeroKit<H> {
-  return t.heroes[id];
+const levelCache = new WeakMap<object, object[]>();
+
+function atLevel<T extends object>(base: T, fields: readonly LevelField[], level: number, t: Tuning): T {
+  const l = clampLevel(level, t);
+  if (l === 1) return base;
+  let list = levelCache.get(base);
+  if (!list) {
+    list = [];
+    for (let k = 2; k <= t.levels.max; k++) list.push(scaleFields(base, fields, levelMul(k, t)));
+    levelCache.set(base, list);
+  }
+  return list[l - 2] as T;
+}
+
+/**
+ * A hero's numbers at a level (stage 2d, NOTES.md 2026-11-16). Every kit number is read through
+ * here. Level 1 is the tuning block itself; levels 2 and 3 are precomputed copies with the fields
+ * in `HERO_LEVEL_FIELDS` scaled, so reading them allocates nothing.
+ */
+export function heroKit<H extends HeroId>(id: H, level = 1, t: Tuning = TUNING): HeroKit<H> {
+  return atLevel(t.heroes[id], HERO_LEVEL_FIELDS[id], level, t);
+}
+
+export type ZoneKit<Z extends ZoneId = ZoneId> = Tuning['zones'][Z];
+
+/** A Q zone's effect numbers at its caster's level when cast (stage 2d), like `heroKit`. */
+export function zoneKit<Z extends ZoneId>(id: Z, level = 1, t: Tuning = TUNING): ZoneKit<Z> {
+  return atLevel(t.zones[id], ZONE_LEVEL_FIELDS[id], level, t);
 }
 
 /** The numbers of a dash E (stage 2c): Gale's Gust dash and Brand's Charge. */

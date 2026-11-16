@@ -22,6 +22,28 @@ export interface RunStats {
   slamDrainDowns: number;
   /** Seconds from each wave's start to its clear. */
   waveSec: number[];
+  /**
+   * Stage 2d: for each level above 1, the wave each hero reached it on (one entry per hero that
+   * got there, by XP or catch-up), and how many level-ups the catch-up rule gave.
+   */
+  levelWaves: Record<number, number[]>;
+  catchUps: number;
+}
+
+/**
+ * Stage 2d: the median wave each level was reached on, over every hero of every run, with how
+ * many of them got there (e.g. "L2 wave 3.5 (20/20), L3 wave 7 (18/20)").
+ */
+export function levelPace(runs: RunStats[], maxLevel = 3): string {
+  const heroes = runs.reduce((n, r) => n + r.players, 0);
+  const parts: string[] = [];
+  for (let l = 2; l <= maxLevel; l++) {
+    const waves = runs.flatMap((r) => r.levelWaves[l] ?? []);
+    const m = median(waves);
+    parts.push(`L${l} wave ${Number.isNaN(m) ? '-' : m} (${waves.length}/${heroes})`);
+  }
+  const ups = runs.reduce((n, r) => n + r.catchUps, 0);
+  return `${parts.join(', ')}, catch-up level-ups ${ups}`;
 }
 
 /**
@@ -50,11 +72,13 @@ function median(xs: number[]): number {
  * Stage 2b.1 (JCCJ, 2026-11-14): the 20 m ring and obstacles make runs longer and 4-bot teams
  * stronger, so 4 bots may win up to 4 in 5 (was 3) and the 8-bot band is 10-14 min (measured
  * median 12.0). The wave table is retuned in 2d.
+ * Stage 2d.1 (JCCJ, 2026-11-16): levels make heroes stronger, so the table and enemy damage were
+ * retuned to harder bands: 4 bots win 1-2 in 5 (was 1-4), the 8-bot band is 11-14 min (was 10-14).
  */
 export const TARGETS = {
   1: { medianWave: [6, 8], maxWinRate: 0.2 },
-  4: { minMedianWave: 9, winRate: [0.2, 0.8] },
-  8: { minWinRate: 0.6, medianWinMinutes: [10, 14] },
+  4: { minMedianWave: 9, winRate: [0.2, 0.4] },
+  8: { minWinRate: 0.6, medianWinMinutes: [11, 14] },
 } as const;
 
 export interface Verdict {
@@ -80,7 +104,10 @@ export function judge(players: number, runs: RunStats[]): Verdict {
   if (players === 4) {
     const t = TARGETS[4];
     const pass = medWave >= t.minMedianWave && winRate >= t.winRate[0] && winRate <= t.winRate[1];
-    return { pass, line: `${facts} (target: median wave 9+, 1-4 in 5 win)` };
+    return {
+      pass,
+      line: `${facts} (target: median wave 9+, ${t.winRate[0] * 5}-${t.winRate[1] * 5} in 5 win)`,
+    };
   }
   if (players === 8) {
     const t = TARGETS[8];

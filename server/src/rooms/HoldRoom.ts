@@ -19,6 +19,7 @@ import {
   sanitizeAddBot,
   sanitizeBotHero,
   sanitizeDebugCrate,
+  isEmptyPayload,
   sanitizeFlare,
   sanitizeInput,
   sanitizeName,
@@ -346,6 +347,15 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       const kind = sanitizeDebugCrate(payload);
       if (!this.debugAllowed(client) || !kind) return this.reject(client);
       if (!this.world.debugCrate(client.sessionId, kind)) return this.reject(client);
+      this.accept(client);
+      this.handleEvents(now());
+      this.syncState();
+    });
+
+    // Debug level-up (stage 2d, key L): same gate, no payload.
+    this.onMessage(MSG.debugLevel, (client, payload: unknown) => {
+      if (!this.debugAllowed(client) || !isEmptyPayload(payload)) return this.reject(client);
+      if (!this.world.debugLevel(client.sessionId)) return this.reject(client);
       this.accept(client);
       this.handleEvents(now());
       this.syncState();
@@ -941,6 +951,18 @@ export class HoldRoom extends Room<{ state: HoldState }> {
           if (name !== undefined) this.log?.write(t0, { ev: kind, name, kind: ev.kind });
           break;
         }
+        case 'levelUp': {
+          const name = this.world.heroes.get(ev.id)?.name;
+          if (name !== undefined)
+            this.log?.write(t0, {
+              ev: 'level',
+              name,
+              level: ev.level,
+              cause: ev.cause,
+              wave: this.world.wave,
+            });
+          break;
+        }
         case 'heroDowned':
         case 'heroDied':
         case 'heroRevived': {
@@ -1091,6 +1113,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.flakT = h.flakT;
       s.auras = h.auras;
       s.shield = h.shield;
+      s.level = h.level;
+      s.xp = h.xp;
     }
 
     this.seen.clear();

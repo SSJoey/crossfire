@@ -3,7 +3,7 @@ import { HERO_IDS } from '@crossfire/shared/heroes';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { TUNING } from '@crossfire/shared/tuning';
 import { simulateRun } from '../../../tools/sim/runner';
-import { judge, teamFor, type RunStats } from '../../../tools/sim/summary';
+import { judge, levelPace, teamFor, type RunStats } from '../../../tools/sim/summary';
 
 // Stage 1e.3: the headless run tool (npm run sim).
 
@@ -23,9 +23,22 @@ function run(p: Partial<RunStats>): RunStats {
     casts: { q: 0, e: 0 },
     slamDrainDowns: 0,
     waveSec: [],
+    levelWaves: {},
+    catchUps: 0,
     ...p,
   };
 }
+
+describe('levelPace (stage 2d)', () => {
+  it('the median wave per level over every hero, with how many got there, and the catch-ups', () => {
+    const runs = [
+      run({ players: 2, levelWaves: { 2: [3, 4], 3: [7] }, catchUps: 1 }),
+      run({ players: 2, levelWaves: { 2: [4, 4] }, catchUps: 2 }),
+    ];
+    expect(levelPace(runs)).toBe('L2 wave 4 (4/4), L3 wave 7 (1/4), catch-up level-ups 3');
+    expect(levelPace([run({})])).toBe('L2 wave - (0/1), L3 wave - (0/1), catch-up level-ups 0');
+  });
+});
 
 describe('teamFor', () => {
   it('mix: all eight heroes in turn, starting one further each seed (stage 2c.2)', () => {
@@ -66,19 +79,21 @@ describe('judge: the run-length targets (NOTES.md 2026-11-11, slice 1e.3)', () =
     expect(judge(1, wins).pass).toBe(false);
   });
 
-  it('4 players: the median run reaches wave 9, and 1 to 4 in 5 win (20 m ring, 2b.1)', () => {
+  it('4 players: the median run reaches wave 9, and 1 to 2 in 5 win (harder, 2d retune)', () => {
     const r = (wave: number, won = false) => run({ players: 4, wave, result: won ? 'won' : 'wiped' });
     expect(judge(4, [r(8), r(9), r(9), r(10, true), r(10, true)]).pass).toBe(true);
+    expect(judge(4, [r(9), r(9), r(9), r(10, true), r(10)]).pass).toBe(true);
     expect(judge(4, [r(9), r(9), r(9), r(10), r(10)]).pass).toBe(false);
-    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(10, true), r(9)]).pass).toBe(true);
+    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(9), r(9)]).pass).toBe(false);
     expect(judge(4, [r(10, true), r(10, true), r(10, true), r(10, true), r(10, true)]).pass).toBe(false);
     expect(judge(4, [r(7), r(8), r(8), r(10, true), r(10, true)]).pass).toBe(false);
   });
 
-  it('8 players: at least 3 in 5 win, and the median win lasts 10 to 14 min (20 m ring, 2b.1)', () => {
+  it('8 players: at least 3 in 5 win, and the median win lasts 11 to 14 min (2d retune)', () => {
     const r = (minutes: number, won = true) =>
       run({ players: 8, wave: 10, minutes, result: won ? 'won' : 'wiped' });
     expect(judge(8, [r(11), r(12), r(13), r(7, false), r(12)]).pass).toBe(true);
+    expect(judge(8, [r(10.5), r(10.5), r(10.8), r(10.9), r(12)]).pass).toBe(false);
     expect(judge(8, [r(15), r(16), r(15), r(15), r(14)]).pass).toBe(false);
     expect(judge(8, [r(8), r(9), r(9), r(8), r(9)]).pass).toBe(false);
     expect(judge(8, [r(12), r(12), r(9, false), r(9, false), r(9, false)]).pass).toBe(false);

@@ -319,6 +319,32 @@ export const TUNING = {
   /** Debug hero switch (1–4, only with ?debug=1 and CROSSFIRE_DEBUG=1): at most once per this. */
   heroSwitchSec: 1,
 
+  /**
+   * Hero levels within a run (stage 2d, NOTES.md 2026-11-16). `statMul[level − 1]` scales the
+   * amounts of health, the basic attack, the Q zone, the passive and the aura; multipliers and
+   * fractions scale their bonus part (`shared/rules/levels.ts` lists the fields). E and combos stay.
+   * `xpToLevel[level − 1]` is the cumulative XP that reaches each level.
+   */
+  levels: {
+    max: 3,
+    statMul: [1, 1.15, 1.3] as number[],
+    /** Measured with bots on the 2d table: level 2 around wave 4, level 3 around wave 6-7. */
+    xpToLevel: [0, 90, 300] as number[],
+  },
+
+  /**
+   * XP per source (stage 2d). Server-only rules; a dead hero earns nothing. Healing counts HP
+   * actually restored to teammates (never self-heals); soak counts HP Bastion loses while Stone
+   * skin is up. A combo gives `combo` to each of its two casters.
+   */
+  xp: {
+    kill: { rusher: 1, ranged: 2, brute: 3, boss: 20 },
+    combo: 5,
+    perHealHp: 0.05,
+    revive: 10,
+    perSoakHp: 0.05,
+  },
+
   /** Enemy types (stage 1e, NOTES.md 2026-11-11). Every type levels with the wave. */
   enemies: {
     /** A new enemy is marked on the ground this long before it starts to rise (s). */
@@ -331,7 +357,8 @@ export const TUNING = {
       baseHp: 42,
       /** HP added per level above 1, as a fraction of base HP (look test: +12% per wave). */
       levelHpStep: 0.12,
-      damage: 6,
+      /** 6 → 8.4 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
+      damage: 8.4,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
       speed: 1.75,
@@ -355,7 +382,8 @@ export const TUNING = {
     brute: {
       baseHp: 150,
       levelHpStep: 0.12,
-      damage: 14,
+      /** 14 → 19.6 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
+      damage: 19.6,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
       speed: 1.3,
@@ -378,7 +406,8 @@ export const TUNING = {
     ranged: {
       baseHp: 30,
       levelHpStep: 0.12,
-      damage: 8,
+      /** 8 → 11.2 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
+      damage: 11.2,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
       speed: 1.75,
@@ -408,7 +437,8 @@ export const TUNING = {
       /** 2500 → 3500 (1e.3 bot runs: run length at 4 and 8 players). */
       baseHp: 3500,
       levelHpStep: 0.12,
-      damage: 25,
+      /** 25 → 35 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
+      damage: 35,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
       speed: 1.4,
@@ -441,16 +471,17 @@ export const TUNING = {
       { rusher: 10 },
       { rusher: 12, brute: 2 },
       { rusher: 12, ranged: 5 },
-      { rusher: 14, brute: 4, ranged: 4 },
+      // Stage 2d retune (JCCJ, 2026-11-16): waves 4-10 × 1.2, rounded; the boss stays one.
       { rusher: 17, brute: 5, ranged: 5 },
-      { rusher: 19, brute: 6, ranged: 6 },
-      { rusher: 22, brute: 7, ranged: 7 },
-      { rusher: 24, brute: 8, ranged: 8 },
-      { rusher: 30, brute: 12, ranged: 12 },
-      { rusher: 16, brute: 6, ranged: 6, boss: 1 },
+      { rusher: 20, brute: 6, ranged: 6 },
+      { rusher: 23, brute: 7, ranged: 7 },
+      { rusher: 26, brute: 8, ranged: 8 },
+      { rusher: 29, brute: 10, ranged: 10 },
+      { rusher: 36, brute: 14, ranged: 14 },
+      { rusher: 19, brute: 7, ranged: 7, boss: 1 },
     ] as WaveRow[],
-    /** Extra share of a wave per player beyond the first. 0.5 → 1.0 (1e.3 bot runs). */
-    perExtraPlayer: 1,
+    /** Extra share of a wave per player beyond the first. 0.5 → 1.0 (1e.3 bot runs) → 1.1 (2d retune). */
+    perExtraPlayer: 1.1,
     maxPlayers: 8,
     /**
      * 5 → 30 s (1e.3 bot runs, JCCJ) → 2 s (stage 2a, JCCJ 2026-11-13). The next wave's first

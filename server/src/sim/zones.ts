@@ -22,6 +22,8 @@ export interface SimZone extends FuseZone {
   castAtSec: number;
   /** Fused into a combo: fading out, cannot fuse again. */
   fused: boolean;
+  /** Stage 2d: the caster's level at the cast (the zone keeps it). */
+  level: number;
 }
 
 function blank(): SimZone {
@@ -37,6 +39,7 @@ function blank(): SimZone {
     remaining: 0,
     castAtSec: 0,
     fused: false,
+    level: 1,
   };
 }
 
@@ -50,6 +53,8 @@ export interface ZoneCast {
   z: number;
   durationSec: number;
   castAtSec: number;
+  /** Stage 2d: the caster's level (missing = 1). */
+  level?: number;
 }
 
 /** Fixed-size pool of zones. Active ones are items[0..count); release swaps with the last. */
@@ -76,6 +81,7 @@ export class ZonePool {
     zn.remaining = c.durationSec;
     zn.castAtSec = c.castAtSec;
     zn.fused = false;
+    zn.level = c.level ?? 1;
     return zn;
   }
 

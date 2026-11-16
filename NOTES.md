@@ -3170,3 +3170,148 @@ A planning session, no game code. The 2c spec ("Phase 2 plan", 2026-11-13) was c
 - **Stage 2c is closed.** Its hand checks stay on the deferred list (end of Phase 2, 2026-11-15 rule).
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2d."
+
+## 2026-11-16 — Stage 2d planning (levels and XP; answers from JCCJ)
+
+The 2d spec ("Phase 2 plan", 2026-11-13, "Spec: levels and XP") was checked against the code and its open points were put to JCCJ. Plan approved; 2d.1 is built in the same session.
+
+### Checked against the code
+
+- `heroKit(id, _level)` (`shared/heroes.ts`) ignores the level, and every call site passes `1` (17 in `server/src/sim/world.ts`, plus `heroes.ts`, `abilities.ts` and the client).
+- **Q numbers aren't in the kit:** they're in `TUNING.zones.<zoneId>`, so a zone needs its caster's level.
+- **Auras are one bit per kind** (`HeroState.auras`, uint8), with no source level. Heat, Quicksand and Rockfall's vulnerability are read straight from `TUNING`.
+- **Combo credit already goes to both casters** (`stats.combos`); kills go to the last hitter; revives are counted per reviver.
+- **Heals on others:** Mending wave, Wellspring (no source recorded) and Healing rain. Self-heals: Lifetide, Bloodfire, and the healer's own share of Mending wave and Wellspring.
+- **The spec contradicts itself** on XP: "server-only" and "new synced state: hero level, XP" (answer 6 settles it).
+
+### JCCJ's answers (2026-11-16)
+
+1. **What scales:** amounts ×1.15 / ×1.30 (HP, damage, dps, heals, regen). Multipliers and fractions scale their bonus part: Bulwark 0.85 → 0.8275 → 0.805, Fury 1.10 → 1.115 → 1.13, slows 15% → 17.25% → 19.5%. Radii, durations, ranges, cooldowns, speeds and counts stay. **E and combos stay at level 1.**
+2. **XP numbers:** starting values, then the thresholds measured with bots so level 2 lands around wave 3–4 and level 3 around wave 6–7.
+3. **Healing XP** counts health restored to teammates only, never self-heals.
+4. **Level-up moment:** a gold ring burst around the hero, a short rising placeholder chime, a toast for everyone ("Ana reached level 2"), and the pips update.
+5. **Wave retune, harder than before.** **Deviation** from the 1e.3/2a.1/2c sim bands:
+   - 1 bot unchanged: median wave 6–8, at most 1 in 5 wins;
+   - 4 bots: 1–2 in 5 win (was 1–4), median wave 9+;
+   - 8 bots: 3+ in 5 win, median win 11–14 min (was 10–14).
+6. **XP is synced** as well as the level, with a thin progress bar under your own HUD kit (2d.2). The server alone computes it. **Deviation** from the spec's "server-only".
+7. **Debug key L** raises your own hero one level (to 3 at most), only with `CROSSFIRE_DEBUG=1`, a new message through the guard with a regression test.
+8. **Sessions:** plan, then build 2d.1 in this session. 2d.2 (client) is its own session.
+
+### Defaults in the approved plan (starting values, every number in `shared/tuning.ts`)
+
+- `TUNING.levels`: max 3, stat factor [1, 1.15, 1.3], XP to reach each level [0, 60, 180] (cumulative; replaced by the measured values).
+- `TUNING.xp`: a kill 1 (ranged 2, brute 3, boss 20), a combo 5 to each caster, 0.05 per HP healed on a teammate, a revive 10, 0.05 per HP soaked.
+- **Scaled fields per hero** (a test pins the list):
+
+| Hero    | Basic        | Passive                                 | Aura                           |
+| ------- | ------------ | --------------------------------------- | ------------------------------ |
+| Ember   | bolt damage  | Kindle burnDps                          | Heat dps                       |
+| Bastion | melee damage | Steadfast damageTakenMul (bonus)        | Bulwark damageTakenMul (bonus) |
+| Tide    | bolt damage  | Undertow slowFrac                       | Wellspring regenPerSec         |
+| Gale    | melee damage | Tailwind mult (bonus: 2 → 2.15 → 2.3)   | Gust attackRateMul (bonus)     |
+| Brand   | melee damage | Bloodfire healPerHit                    | Fury basicDamageMul (bonus)    |
+| Quarry  | bolt damage  | Heavy bolts knockback (its only number) | Quicksand slowFrac             |
+| Surge   | melee damage | Lifetide healPerHit                     | Mist cooldownRateMul (bonus)   |
+| Zephyr  | bolt damage  | Ricochet damageFrac                     | Farsight rangeMul (bonus)      |
+
+- Every hero's maxHp scales. Tailwind and Ricochet ride on the basic attack, so they compound with it ("the passive grows too").
+- **Zones** use the caster's level at cast: every `dps`; earth and Scorch `impactDamage`; Scorch `burnDps`; Tidal pool `slowFrac`; Healing rain `healPerSec`; Rockfall `damageTakenMul` (bonus: 1.2 → 1.23 → 1.26). Stuns, pull and push speeds, radius and duration stay.
+- **Strongest wins:** an aura kind counts once per target, at the highest source level. The same for Heat, Quicksand, Rockfall's vulnerability and the slow slots.
+- **XP rules:**
+  - no XP while dead (downed still earns, e.g. from a zone that fuses);
+  - XP stops at the level-3 threshold;
+  - soak = HP Bastion actually loses while Stone skin is up (after the multipliers);
+  - healing XP: Mending wave, Wellspring (credited to the highest-level Tide in range) and Healing rain (its caster), on heroes other than the healer, HP actually restored.
+- **Catch-up:** over the heroes in the run (any status; departed rows don't count). When the lowest level is below the second-lowest, the lowest is lifted to it and its XP set to that level's threshold. One player: no catch-up. Checked once per tick, after the XP grants. A dead hero can be lifted (that isn't earning); the HP gain applies only when standing.
+- **Level-up:** maxHp = the kit's maxHp at the new level; hp goes up by the gain when standing (2026-11-13 answer). The debug hero switch keeps the level and XP.
+- **Match log:** a new `level` line with the name, the level, the cause (`xp`, `catchUp` or `debug`) and the wave.
+- **Synced:** `HeroState.level`, `xp`, and `auraLv` (the highest source level per aura kind, 2 bits each), so the client's Mist and Farsight follow the level in 2d.2.
+
+### Slices (tests written first and seen failing)
+
+- **2d.1 shared, server, bots, sim and wave retune (headless):** `shared/rules/levels.ts`, `heroKit`/`zoneKit` by level (precomputed, no per-tick allocation), aura levels, XP grants, level-up and catch-up, the synced fields, `debugLevel`, the `level` log line, the sim's level report, the threshold calibration and the wave retune. **If 1 or 8 bots level far outside the target, or the bands can't all be met, stop and ask.**
+- **2d.2 client:** pips on the name tag and team panel, the XP bar, the burst, chime and toast, the L key, prediction and aim assist reading `auraLv`, a Playwright spec. It closes with JCCJ's Docker check; its hand checks join the deferred list.
+
+## 2026-11-16 — Slice 2d.1 build notes (shared, server, sim and the wave retune; answers from JCCJ)
+
+Levels and XP are built and tested. The table alone couldn't meet the new bands, so JCCJ looked at the sweep (below) and chose option 1: the table plus enemy damage ×1.4.
+
+### Decisions made while building
+
+- **No separate `auraLv` field** (a change to the plan's design). `HeroState.auras` goes uint8 → uint32: the low byte is the old mask, bits 8–15 mark "level 2 or more", bits 16–23 "level 3" (`auraLevel` in `shared/rules/auras.ts`). An old mask still reads as level 1, so the existing aura tests, the HUD chips and the client's prediction and aim assist work unchanged, and already follow the source's level (Mist, Farsight).
+- **`heroKit` and the new `zoneKit`** return the tuning block itself at level 1, and precomputed copies at levels 2 and 3, cached per base block (a `WeakMap`). So reading them allocates nothing, and a test tuning gets its own copies. Kits are read-only after first use.
+- **A shot carries its level** (`SimProjectile.level`), so Kindle, Undertow, Heavy bolts and Ricochet use the level the shooter had when it fired. A zone keeps its caster's level (`SimZone.level`).
+- **Strongest wins:** `vulnMul` on the enemy (the strongest Rockfall while the hold runs); Heat and Quicksand at the highest source level (`heatLevel`, `quicksandLevel`). The Heat kill credit goes to the strongest Ember.
+- **Wellspring XP** goes to the strongest standing Tide in range other than the target, for only what the aura added on top of the ring regen.
+- **`debugLevel`** shares the once-per-second debug limit with the hero switch and the debug crate, and is refused at level 3. The payload must be empty (`isEmptyPayload`).
+- **The `level` log line:** `{ ev: 'level', name, level, cause, wave }`.
+- **`quietTuning` turns XP off** (`xpOff` in `tests/unit/helpers.ts`, like `auraOff`), so the older tests keep every hero at level 1.
+- **Sim:** `RunStats.levelWaves` and `catchUps`; `npm run sim` prints `levels: L2 wave …, L3 wave …, catch-up level-ups …` per team size (`levelPace`).
+
+### Tests (written first and seen failing: 41 of 47)
+
+- New:
+  - `unit/shared/levels` (the factors, the pinned field list per hero and zone, memoized kits, `levelForXp`, `catchUp`);
+  - `unit/shared/auras2d` (packed levels, strongest wins, the factors at levels 1–3, Heat and Quicksand levels, Steadfast);
+  - `unit/server/levels2d` (every XP source, no XP while dead, the cap, the HP rule, levelled numbers in play, zone level at cast, catch-up with 2 and 3 heroes and a dead hero, the debug level-up);
+  - `integration/levels2d` (sync to a client, the debug level-up and its log line, a level-3 Bulwark);
+  - `regression/debug-level` (no flag, host page, payloads, paused, lobby, the limit, level 3).
+- **Passed before any code (expected):** 6 aura cases. They compare the factors with `heroKit` at the same level, which still ignored the level, and a level-1 source gives the old mask.
+- **Written alongside the code:** `levelPace` in `unit/tools/sim`.
+
+### Checks (2026-11-16)
+
+- Before the retune: `npm test` 1409/1410, the one failure being the 4-bot run-length band. The final checks are under "The retune" below.
+
+### Sim measurements for the retune (XP 60/180 unless noted; "late" scales waves 4–10, "extra" is `perExtraPlayer`)
+
+| Setting                                                      | 1 bot          | 4 bots                             | 8 bots              | Levels (4 / 8 bots)  |
+| ------------------------------------------------------------ | -------------- | ---------------------------------- | ------------------- | -------------------- |
+| Before levels (2c.3)                                         | wave 7, 0/5    | 2/5 wins, 9.6 min                  | 5/5, 11.5 min       | —                    |
+| Levels, old table                                            | wave 7, 0/5    | **5/5**, 8.1 min                   | 5/5, 10.1 min       | L2 3 / 3.5, L3 5 / 6 |
+| late 1.3, extra 1.3, XP 90/300 (10 seeds)                    | wave 6.5, 0/10 | **7/10**, median wave 10, 10.5 min | 10/10, 13.4 min     | L2 4 / 4, L3 6 / 6   |
+| late 1.6, extra 1.2, XP 90/300 (10 seeds)                    | wave 6, 0/10   | **5/10**, 11.0 min                 | 10/10, **14.0 min** | L2 4 / 4, L3 6 / 6   |
+| late 1.2, extra 1.1, enemy damage ×1.4, XP 90/300 (10 seeds) | wave 6, 0/10   | 2/10, median wave 9, 8.8 min       | 10/10, 11.5 min     | L2 4 / 4, L3 7 / 6.5 |
+
+- **Finding:** more enemies make 8-bot runs longer (the 120 cap throttles them) faster than they make 4-bot teams lose. So the table alone can't give "4 bots 1–2 in 5" with "8 bots within 14 min".
+- **Options put to JCCJ:**
+  1. table + enemy damage (the last row; it meets every new band);
+  2. table only, with the 4-bot band back at 1–4 in 5 (the third row).
+- The XP thresholds depend on the table: about 90/300 hits wave 4 and wave 6–7 with the larger tables.
+- 1 bot sits at the bottom edge of its band (median wave 6) in every larger table.
+- These sweep rows were measured before the rounding fix below (a 4-player wave could get one enemy more of a type).
+
+### The retune (JCCJ, 2026-11-16: option 1)
+
+- **Waves 4–10 ×1.2**, rounded (the boss stays one): 17/5/5, 20/6/6, 23/7/7, 26/8/8, 29/10/10, 36/14/14, 19/7/7 + boss.
+- **`perExtraPlayer` 1 → 1.1.**
+- **Enemy damage ×1.4:** rusher 6 → 8.4, brute 14 → 19.6, ranged 8 → 11.2, boss swing 25 → 35. The boss slam (40) is unchanged, as in the sweep.
+- **XP thresholds 60/180 → 90/300.**
+- **Bands** (`tools/sim/summary.ts`): 4 bots 1–2 in 5 (was 1–4); 8 bots 11–14 min (was 10–14); 1 bot unchanged.
+- **Rounding fix in `waveCounts`:** the fractional factor (4.3) gave 20 × 4.3 = 86.00000000000003, which `Math.ceil` made 87. The product is now rounded to 6 decimals before rounding up.
+- **`npm run sim`** (default seeds 1–5; all PASS):
+
+| Team   | Result                                      | Levels                                     |
+| ------ | ------------------------------------------- | ------------------------------------------ |
+| 1 bot  | median wave 6, 0/5 wins                     | L2 wave 4 (4/5 heroes), no L3 (dies first) |
+| 4 bots | 2/5 wins, median wave 9, median win 9.6 min | L2 wave 4, L3 wave 6, 10 catch-ups         |
+| 8 bots | 5/5 wins, median win 11.6 min, ~240 combos  | L2 wave 4, L3 wave 6, 9 catch-ups          |
+
+- **10 seeds:** 1 bot wave 6, 0/10; 4 bots 4/10 wins (the top of the band); 8 bots 10/10, 11.5 min. Both the 1-bot and 4-bot results sit on a band edge, so later balance changes may tip them.
+- **Gameplay effect:** idle heroes no longer outlast wave 1. Before, the ring regen out-healed wave 1; now two idle heroes are down in about 35 s. Two Playwright tests relied on the old behaviour:
+  - `2a.spec.ts` (the Esc menu): the host pauses after the "Esc doesn't pause" check, so a wipe can't close the menu mid-test;
+  - `sound.spec.ts`: a Tide bot joins, so the run lasts the whole test.
+- **Changed tests:** `unit/shared/scaling` (the new table, factor, damage and the rounding); `unit/tools/sim` (the new 4- and 8-bot bands).
+
+### Final checks (2026-11-16)
+
+- `npm test`: **1410/1410**. Typecheck and lint clean.
+- **Playwright:** two full runs after the e2e fixes, 41/42 and 40/42. Every failure is a flake:
+  - the flare test passed alone 2/2 and in the first run;
+  - `map2b` "slides around a column" got exactly 20 frames in 3.5 s (a slow browser late in the run) and passed alone 3/3;
+  - **`smoke.spec.ts` "adds and removes bots" is a pre-existing flake:** two quick "Add bot" clicks can seat Bot 2 before Bot 1. It fails 2 in 5 on `d4f9e77` without any 2d change. Not fixed here; a candidate for later.
+- **`tools/sim/eight.ts 1500 safe`:** all 10 waves and the boss, no errors. Mean tick 0.097 ms (2c.3: 0.058, smaller waves), worst 3.15 ms.
+- **Load test** (2 minutes, 8 bots one per hero, 120 enemies; `logs/load/2026-11-16T04-56-16.382Z_CQLH.jsonl`): PASSED. Tick 1.4 + patch 0.75 = **2.2 ms**, **37.3 kB/s** per client (2c.3: 2.5 ms, 37.7 kB/s).
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2d.2."

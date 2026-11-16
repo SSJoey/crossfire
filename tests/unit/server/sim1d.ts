@@ -3,12 +3,12 @@ import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import type { EnemyKind, InputMessage } from '@crossfire/shared/types';
 import type { SimEnemy } from '../../../server/src/sim/enemies';
 import { World } from '../../../server/src/sim/world';
-import { auraOff } from '../helpers';
+import { auraOff, xpOff } from '../helpers';
 
 export const TICK_MS = 1000 / TUNING.tickHz;
 export const DT = 1 / TUNING.tickHz;
 
-/** No waves, harmless minions, no ring drain or regen, no random crates, no auras (1d tests). */
+/** No waves, harmless minions, no ring drain or regen, no random crates, no auras, no XP (1d tests). */
 export function quietTuning(): Tuning {
   const t = structuredClone(TUNING);
   t.waves.table = [];
@@ -16,7 +16,7 @@ export function quietTuning(): Tuning {
   t.ring.regenPerSec = 0;
   t.ring.drainPerSec = 0;
   t.pickups.firstCrateSec = 1e9;
-  return auraOff(t);
+  return xpOff(auraOff(t));
 }
 
 export function input(seq: number, patch: Partial<InputMessage> = {}): InputMessage {

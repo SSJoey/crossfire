@@ -109,6 +109,8 @@ export const MSG = {
   debugHero: 'debugHero',
   /** Same gate as debugHero (stage 1d.2): `{ kind: PickupId }` drops that crate at my feet. */
   debugCrate: 'debugCrate',
+  /** Same gate as debugHero (stage 2d), no payload: raises my hero one level (to the top at most). */
+  debugLevel: 'debugLevel',
   /** A player in the run (Esc) or the host page, during a run: freeze everything (stage 1b.3). */
   pause: 'pause',
   /** Host only, while paused. */

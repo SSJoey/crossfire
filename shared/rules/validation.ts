@@ -116,6 +116,14 @@ export function sanitizeDebugCrate(raw: unknown): PickupId | null {
   return isPickupId(kind) ? kind : null;
 }
 
+/** A message that carries nothing (stage 2d, `debugLevel`): no payload, or an empty plain object. */
+export function isEmptyPayload(raw: unknown): boolean {
+  if (raw === undefined) return true;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
+  if (Object.getPrototypeOf(raw) !== Object.prototype) return false;
+  return Object.keys(raw).length === 0;
+}
+
 const PERF_KEYS = ['tier', 'fps', 'low1', 'w', 'h', 'dpr'] as const;
 
 function inRange(v: unknown, min: number, max: number): v is number {

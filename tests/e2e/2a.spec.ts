@@ -121,6 +121,10 @@ test('Esc menu: Esc opens and closes it; Leave game asks first, then frees the s
   // Esc closes it again; the game was never paused.
   await a.keyboard.press('Escape');
   await expect(a.locator('#esc-menu')).toBeHidden();
+  // Stage 2d retune: idle heroes no longer outlast wave 1 (both are down in about 35 s), so the
+  // host pauses before the slow steps below; a wipe would end the run and close the menu.
+  await host.locator('#host-pause').click();
+  await expect(host.locator('#host-pause')).toHaveText('Resume');
   await a.locator('#game-canvas').focus();
   await a.keyboard.press('Escape');
   await a.locator('#menu-leave').click();

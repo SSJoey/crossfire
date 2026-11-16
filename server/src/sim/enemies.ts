@@ -62,8 +62,10 @@ export interface SimEnemy {
   kvz: number;
   /** The last Gust dash or Charge that hit this enemy (each dash hits it once). */
   dashHitId: number;
-  /** Stage 2c: Rockfall's hold (s): while > 0, hero damage × `zones.rockfall.damageTakenMul`. */
+  /** Stage 2c: Rockfall's hold (s): while > 0, hero damage × `vulnMul`. */
   vulnT: number;
+  /** Stage 2d: Rockfall's factor at its caster's level (the strongest while the hold runs). */
+  vulnMul: number;
   /** Stage 2c: inside a standing Quarry's Quicksand this tick (a third slow slot). */
   quicksand: boolean;
 }
@@ -123,6 +125,7 @@ function blank(): SimEnemy {
     kvz: 0,
     dashHitId: 0,
     vulnT: 0,
+    vulnMul: 1,
     quicksand: false,
   };
 }
@@ -196,6 +199,7 @@ export class EnemyPool {
     e.kvz = 0;
     e.dashHitId = 0;
     e.vulnT = 0;
+    e.vulnMul = 1;
     e.quicksand = false;
     return e;
   }

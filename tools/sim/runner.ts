@@ -51,6 +51,8 @@ export function simulateRun(o: SimOptions): RunStats {
     casts: { q: 0, e: 0 },
     slamDrainDowns: 0,
     waveSec: [],
+    levelWaves: {},
+    catchUps: 0,
   };
   const views = new Map<string, BotView>();
   for (const id of ids)
@@ -110,7 +112,10 @@ export function simulateRun(o: SimOptions): RunStats {
       else if (ev.type === 'waveCleared') stats.waveSec.push(Math.round((after - waveStartSec) * 10) / 10);
       else if (ev.type === 'heroRevived') stats.revives++;
       else if (ev.type === 'comboFired') stats.combos++;
-      else if (ev.type === 'heroDowned' || ev.type === 'heroDied') {
+      else if (ev.type === 'levelUp') {
+        (stats.levelWaves[ev.level] ??= []).push(w.wave);
+        if (ev.cause === 'catchUp') stats.catchUps++;
+      } else if (ev.type === 'heroDowned' || ev.type === 'heroDied') {
         if (ev.type === 'heroDowned') stats.downs++;
         else stats.deaths++;
         const h = w.heroes.get(ev.id);

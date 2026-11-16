@@ -24,11 +24,13 @@ export type WaveCounts = Record<EnemyKind, number>;
 /**
  * How many of each enemy type wave `wave` (1-based) spawns for `players` players: the table row
  * × the player factor, rounded up. The boss never scales. Outside the table: no enemies.
+ * Stage 2d: the product is rounded to 6 decimals first, so a fractional factor's float error
+ * (20 × 4.3 = 86.00000000000003) doesn't add an enemy.
  */
 export function waveCounts(wave: number, players: number, waves = TUNING.waves): WaveCounts {
   const row = Number.isInteger(wave) && wave >= 1 ? waves.table[wave - 1] : undefined;
   const f = playerFactor(players, waves);
-  const n = (v: number | undefined) => Math.ceil((v ?? 0) * f);
+  const n = (v: number | undefined) => Math.ceil(Math.round((v ?? 0) * f * 1e6) / 1e6);
   return {
     rusher: n(row?.rusher),
     brute: n(row?.brute),

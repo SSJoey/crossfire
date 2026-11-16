@@ -20,6 +20,8 @@ export interface SimProjectile {
   bounced: boolean;
   /** The enemy this bolt can't hit (the one a Ricochet jumped from), or 0. */
   ignoreUid: number;
+  /** Stage 2d: the shooter's level when it fired (its passive's numbers); the caller sets it. */
+  level: number;
 }
 
 function blank(): SimProjectile {
@@ -39,6 +41,7 @@ function blank(): SimProjectile {
     gun: false,
     bounced: false,
     ignoreUid: 0,
+    level: 1,
   };
 }
 
@@ -82,6 +85,7 @@ export class ProjectilePool {
     p.gun = gun;
     p.bounced = false;
     p.ignoreUid = 0;
+    p.level = 1;
     return p;
   }
 

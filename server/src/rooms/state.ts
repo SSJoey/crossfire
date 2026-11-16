@@ -50,10 +50,16 @@ export const HeroState = schema(
     ammo: t.uint8().default(0),
     /** Flak vest time left (s). */
     flakT: t.float32().default(0),
-    /** Stage 1d.3: the ally auras this hero stands in (`AURA_BITS`). */
-    auras: t.uint8().default(0),
+    /**
+     * Stage 1d.3: the ally auras this hero stands in (`AURA_BITS` in the low byte). Stage 2d: uint8
+     * → uint32, with each kind's level packed above it (`auraLevel` in shared/rules/auras.ts).
+     */
+    auras: t.uint32().default(0),
     /** Stage 2c: Surge's Tidal guard shield points left (0 = none). */
     shield: t.float32().default(0),
+    /** Stage 2d: the hero's level (1 to 3) and this run's XP (computed by the server only). */
+    level: t.uint8().default(1),
+    xp: t.float32().default(0),
   },
   'HeroState',
 );

@@ -11,30 +11,33 @@ import { TUNING } from '@crossfire/shared/tuning';
 describe('wave scaling', () => {
   it('player factor at 1, 4 and 8 players', () => {
     expect(playerFactor(1)).toBe(1);
-    // 1e.3: +1.0 per extra player (was 0.5).
-    expect(playerFactor(4)).toBe(4);
-    expect(playerFactor(8)).toBe(8);
+    // 1e.3: +1.0 per extra player (was 0.5); 2d retune: +1.1.
+    expect(playerFactor(4)).toBeCloseTo(4.3, 10);
+    expect(playerFactor(8)).toBeCloseTo(8.7, 10);
   });
 
   it('clamps player count to 1..8', () => {
     expect(playerFactor(0)).toBe(1);
     expect(playerFactor(-3)).toBe(1);
-    expect(playerFactor(20)).toBe(8);
+    expect(playerFactor(20)).toBeCloseTo(8.7, 10);
   });
 });
 
-/** The 10-wave table at 1 player (tuned in 1e.3, NOTES.md 2026-11-11): [rusher, brute, ranged, boss]. */
+/**
+ * The 10-wave table at 1 player (tuned in 1e.3, NOTES.md 2026-11-11; waves 4-10 × 1.2 in the 2d
+ * retune, JCCJ 2026-11-16): [rusher, brute, ranged, boss].
+ */
 const TABLE: [number, number, number, number][] = [
   [10, 0, 0, 0],
   [12, 2, 0, 0],
   [12, 0, 5, 0],
-  [14, 4, 4, 0],
   [17, 5, 5, 0],
-  [19, 6, 6, 0],
-  [22, 7, 7, 0],
-  [24, 8, 8, 0],
-  [30, 12, 12, 0],
-  [16, 6, 6, 1],
+  [20, 6, 6, 0],
+  [23, 7, 7, 0],
+  [26, 8, 8, 0],
+  [29, 10, 10, 0],
+  [36, 14, 14, 0],
+  [19, 7, 7, 1],
 ];
 
 describe('the 10-wave table (stage 1e)', () => {
@@ -55,14 +58,16 @@ describe('the 10-wave table (stage 1e)', () => {
       for (let w = 1; w <= 10; w++) {
         const c = waveCounts(w, players);
         const row = TABLE[w - 1]!;
-        expect(c.rusher).toBe(Math.ceil(row[0] * f));
-        expect(c.brute).toBe(Math.ceil(row[1] * f));
-        expect(c.ranged).toBe(Math.ceil(row[2] * f));
+        // Rounded up, without the float error of a fractional factor (stage 2d).
+        expect(c.rusher).toBe(Math.ceil(+(row[0] * f).toFixed(6)));
+        expect(c.brute).toBe(Math.ceil(+(row[1] * f).toFixed(6)));
+        expect(c.ranged).toBe(Math.ceil(+(row[2] * f).toFixed(6)));
         expect(c.boss).toBe(row[3]);
       }
     }
-    expect(waveCounts(5, 4)).toEqual({ rusher: 68, brute: 20, ranged: 20, boss: 0 });
-    expect(waveCounts(10, 8)).toEqual({ rusher: 128, brute: 48, ranged: 48, boss: 1 });
+    // 20 × 4.3 = 86 exactly (not 87 from the float error); 6 × 4.3 = 25.8 → 26.
+    expect(waveCounts(5, 4)).toEqual({ rusher: 86, brute: 26, ranged: 26, boss: 0 });
+    expect(waveCounts(10, 8)).toEqual({ rusher: 166, brute: 61, ranged: 61, boss: 1 });
   });
 
   it('there is no wave 11 (or 0): no enemies', () => {
@@ -107,10 +112,10 @@ describe('enemy level', () => {
 describe('enemy types (stage 1e)', () => {
   const E = TUNING.enemies;
 
-  it('starting values (NOTES.md 2026-11-11); the rusher is the old minion, unchanged', () => {
+  it('starting values (NOTES.md 2026-11-11; damage × 1.4 in the 2d retune, 2026-11-16)', () => {
     expect(E.rusher).toMatchObject({
       baseHp: 42,
-      damage: 6,
+      damage: 8.4,
       speed: 1.75,
       radius: 0.45,
       scale: 1,
@@ -118,13 +123,13 @@ describe('enemy types (stage 1e)', () => {
     });
     expect(E.brute).toMatchObject({
       baseHp: 150,
-      damage: 14,
+      damage: 19.6,
       speed: 1.3,
       radius: 0.6,
       scale: 1.25,
       swingIntervalSec: 2.2,
     });
-    expect(E.ranged).toMatchObject({ baseHp: 30, damage: 8, swingIntervalSec: 2.4, swingWindupSec: 0.5 });
+    expect(E.ranged).toMatchObject({ baseHp: 30, damage: 11.2, swingIntervalSec: 2.4, swingWindupSec: 0.5 });
     expect(E.ranged).toMatchObject({
       keepDist: 9,
       backOffDist: 6,
@@ -134,7 +139,7 @@ describe('enemy types (stage 1e)', () => {
     });
     expect(E.boss).toMatchObject({
       baseHp: 3500, // 2500 → 3500 in 1e.3
-      damage: 25,
+      damage: 35,
       swingIntervalSec: 2.4,
       speed: 1.4,
       scale: 2.4,
@@ -148,7 +153,7 @@ describe('enemy types (stage 1e)', () => {
 
   it('each type levels like the rusher, from its own base; size includes its base scale', () => {
     const b1 = enemyStats(1, E.brute);
-    expect(b1).toEqual({ maxHp: 150, damage: 14, speed: 1.3, scale: 1.25 });
+    expect(b1).toEqual({ maxHp: 150, damage: 19.6, speed: 1.3, scale: 1.25 });
     const b5 = enemyStats(5, E.brute);
     expect(b5.maxHp).toBeCloseTo(150 * (1 + E.brute.levelHpStep * 4), 9);
     expect(b5.scale).toBeCloseTo(1.25 * Math.min(1 + E.brute.levelScaleStep * 4, E.brute.levelScaleCap), 9);
