@@ -4,6 +4,7 @@ import type { HeroStatus } from '@crossfire/shared/types';
 import { el, setText, show } from '../dom';
 import { cdFrac, heroText } from './abilities';
 import { auraChips, auraLine } from './auras';
+import { passiveLine } from './cards';
 import { popupFrame, type PopupFrame } from './combo';
 import { crateSlotView, flakText } from './crate';
 import { pauseHint, pauseText } from './pause';
@@ -166,6 +167,8 @@ export class Hud {
   private readonly popFrame: PopupFrame = { opacity: 0, scale: 1, dy: 0 };
   private popGlow = -1;
   private shownHero: HeroId | null = null;
+  /** Stage 2f.1: the level the passive and aura lines show. */
+  private shownLevel = 0;
 
   /** Stage 2a.2: the controls list was hidden or shown (the caller saves it). */
   onHelpToggle: ((open: boolean) => void) | null = null;
@@ -298,13 +301,19 @@ export class Hud {
     this.auraChipsEl.replaceChildren(...auraChips(mask).map((name) => el('span', { text: name })));
   }
 
+  /** Stage 2f.1 (JCCJ 2026-11-18): the passive and aura lines follow my level. */
+  private showLevelLines(id: HeroId, level: number): void {
+    this.shownLevel = level;
+    setText(this.passive, passiveLine(id, level));
+    setText(this.aura, auraLine(id, TUNING, level));
+  }
+
   private showHero(id: HeroId): void {
     this.shownHero = id;
     const t = heroText(id);
     setText(this.heroName, t.name);
     setText(this.heroSub, t.sub);
-    setText(this.passive, `Passive: ${t.passive}`);
-    setText(this.aura, auraLine(id));
+    this.shownLevel = 0;
     this.basicLabel = t.basic;
     this.basic.setLabel(t.basic);
     this.q.setLabel(t.q);
@@ -314,6 +323,7 @@ export class Hud {
 
   update(v: HudView): void {
     if (v.hero !== this.shownHero) this.showHero(v.hero);
+    if (v.level !== this.shownLevel) this.showLevelLines(v.hero, v.level);
     this.q.setCooldown(cdFrac(v.qCd, TUNING.zones.cooldownSec));
     this.e.setCooldown(cdFrac(v.eCd, heroKit(v.hero).utility.cooldownSec));
     const us = ultSlotView(v.level, v.uCd);

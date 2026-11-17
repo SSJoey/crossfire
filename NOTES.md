@@ -3583,3 +3583,57 @@ Players can now cast ultimates: Space at level 3. The client draws them, plays a
 - **Open for the 2f planning:** the HUD's aura and passive lines show level-1 numbers. Should they follow the level?
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2f."
+
+## 2026-11-18 — Stage 2f planning (hero cards; answers from JCCJ)
+
+The 2f spec ("Phase 2 plan", 2026-11-13, "Spec: hero cards") was checked against the code and its open points were put to JCCJ. Plan approved; 2f.1 is built in the same session.
+
+### Checked against the code
+
+- The pick screen is the lobby in `client/src/hud/join.ts`: 8 `.hero-card` buttons (`pick-<id>`), a click sends `MSG.pick`. The text comes from `heroText()` (`hud/abilities.ts`): names only, no numbers.
+- Numbers come from `heroKit(id, level)` and `zoneKit(zoneId, level)` (`shared/heroes.ts`), with the scaled fields in `HERO_LEVEL_FIELDS` and `ZONE_LEVEL_FIELDS`; ultimates from `TUNING.ultimates`. Only the aura line (`auraLine`, `hud/auras.ts`) was already text from tuning, at level 1.
+- Models already load in the lobby (`loadModels` in `onJoined`), so a preview can use them.
+- **No server, shared-rule, message or guard change:** 2f is client-only, so no new regression test.
+
+### JCCJ's answers (2026-11-18)
+
+1. **Click picks and shows:** 8 compact cards (name, element and style). A click picks the hero, as now, and a detail panel shows it. Re-picking stays free in the lobby.
+2. **No backstory.** **Deviation** from the spec ("a short backstory").
+3. **The HUD's passive and aura lines follow my current level** (the 2d/2e open point), from the same text functions as the card.
+4. **Preview:** one shared small canvas: the idle loop with a slow turn, and the hero's attack clip every ~4 s. It follows the graphics tier (Low: no shadows, pixel ratio 1), and its loop stops outside the lobby.
+
+### Defaults in the approved plan
+
+- **Card data** (pure, `client/src/hud/cards.ts`): `heroCard(id, t)` gives one row per slot: Health, Click, Q, E, Passive, Aura, Space. A row has a name, a fixed `what` text, and either three level values (Lv 1 / 2 / 3) or none (E and the ultimate don't scale). Every number is read from `heroKit`, `zoneKit` or `TUNING.ultimates`. Bonus multipliers show as percentages, at most one decimal.
+- **HUD lines:** `passiveLine(id, level)` and `auraLine(id, t, level)` are built from the card's rows, so the HUD and the card can't disagree.
+- **Pick screen:** the card grid, and a `#hero-detail` panel with the preview, the name and a Lv 1 / Lv 2 / Lv 3 table. Before any pick it shows the first hero, dimmed, with "Click a hero to pick it".
+- **Preview** (`render/preview.ts`): one small `WebGLRenderer`, a cached clone and mixer per hero, numbers in `TUNING.client.preview`; debug view `preview.hero` and `preview.frames`.
+
+### Slices (tests written first and seen failing)
+
+- **2f.1 card data and HUD lines** (this session): `cards.ts`, `passiveLine`, the level-aware `auraLine`, and the HUD lines on a level change; unit tests only.
+- **2f.2 pick screen and preview** (next session): the lobby layout, `HeroPreview`, `e2e/cards2f.spec.ts`. It closes with JCCJ's Docker check; its hand checks (the cards' look, fps on Low with the preview) join the deferred list.
+
+## 2026-11-18 — Slice 2f.1 build notes (card data and HUD lines)
+
+The hero card's text now exists as data; the HUD's passive and aura lines follow my level. Client only: no server, shared-rule, message or guard change.
+
+### What was built
+
+- **`client/src/hud/cards.ts`** (pure): `heroCard(id, t)` gives 7 rows (Health, Click, Q, E, Passive, Aura, Space). Each has a name, a fixed `what` text, and three level values or `null` (E and the ultimate). Numbers come only from `heroKit`, `zoneKit` and `TUNING.ultimates`. Cached per tuning object.
+- **Formatting:** at most one decimal (two for intervals and Tailwind's multiplier, e.g. 2.15×); fractions and multiplier bonuses as percentages (Bulwark 15% / 17.3% / 19.5%). A tiny nudge before rounding, so 3.45 shows as 3.5, not 3.4.
+- **HUD lines:** `passiveLine(id, level)` and `auraLine(hero, t, level)` read the card's rows ("name · what value"), so the HUD and the card can't disagree. `Hud` redraws both when my level changes (and after a debug hero switch). The aura line's level-1 text is unchanged; the passive line now carries its numbers ("Passive: Kindle · bolt hits burn 4/s for 2 s" instead of "Passive: Kindle").
+- **Small rounding in the text:** Tide's bolt interval 0.545 s shows as 0.55 s.
+
+### Tests
+
+- **Written first and seen failing:** `unit/client/cards.test.ts` (9 cases): the rows and names for all 8; three values on scaled rows and none on E and the ultimate; every field in `HERO_LEVEL_FIELDS` and `ZONE_LEVEL_FIELDS` appears with its kit value at each level (computed, not pinned); no broken text; pinned examples; a test tuning changes the text; the passive and aura lines per level; junk levels clamp.
+- **One fix to the new test after the first run:** its list of allowed number forms missed a fraction shown as a percentage (Undertow 0.3 → 30%). The code was right.
+
+### Checks (2026-11-18)
+
+- `npm test`: **1513/1513** (1504 before), twice. One earlier full run showed 1 failure among 1513 that didn't recur in three more runs; its name wasn't captured.
+- Typecheck and lint clean.
+- **Playwright** `heroes`, `auras`, `levels2d`: 7/7 (they read `#hud-passive` and `#hud-aura`).
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing slice 2f.2." (the pick screen and the preview; it closes with JCCJ's Docker check).

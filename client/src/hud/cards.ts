@@ -1,0 +1,348 @@
+import { HEROES, heroKit, zoneKit, type HeroId } from '@crossfire/shared/heroes';
+import { clampLevel } from '@crossfire/shared/rules/levels';
+import { TUNING, type Tuning } from '@crossfire/shared/tuning';
+import { heroText } from './abilities';
+
+/**
+ * Hero cards (stage 2f.1, NOTES.md 2026-11-18): each slot of a hero's kit with its numbers at
+ * levels 1 to 3, read from `heroKit`, `zoneKit` and `TUNING.ultimates` so the text can't drift from
+ * the game. The HUD's passive and aura lines are built from the same rows. Pure, and cached per
+ * tuning: the lobby and a level-up read it, never a hot loop.
+ */
+
+export type CardSlot = 'hp' | 'basic' | 'q' | 'e' | 'passive' | 'aura' | 'u';
+
+export interface CardRow {
+  slot: CardSlot;
+  /** The key or label: "Click", "Q", "Space"… */
+  key: string;
+  name: string;
+  /** What stays the same at every level. */
+  what: string;
+  /** The text at levels 1, 2 and 3, or null when nothing in the row scales (E, the ultimate). */
+  values: readonly string[] | null;
+}
+
+export interface HeroCard {
+  id: HeroId;
+  name: string;
+  /** "Fire, ranged" */
+  sub: string;
+  rows: readonly CardRow[];
+}
+
+/** At most `d` decimals (a nudge so 3.45 shows as 3.5, not 3.4). */
+function num(x: number, d = 1): string {
+  const p = 10 ** d;
+  return String(Math.round(x * p + 1e-6) / p);
+}
+
+/** A multiplier's bonus part as a percentage: 0.85 → "15", 1.1 → "10". */
+const pct = (m: number) => num(Math.abs(m - 1) * 100);
+/** A fraction as a percentage: 0.3 → "30". */
+const frac = (x: number) => num(x * 100);
+
+function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${s}`;
+}
+
+const LEVELS = [1, 2, 3] as const;
+const each = (f: (level: number) => string): string[] => LEVELS.map(f);
+
+/** The ultimate's text per hero (no scaling: ultimates stay the same at every level). */
+function ultWhat(id: HeroId, t: Tuning): string {
+  const u = t.ultimates;
+  let what: string;
+  switch (id) {
+    case 'ember':
+      what = `marks a spot; ${num(u.meteor.delaySec)} s later ${num(u.meteor.damage)} damage within ${num(u.meteor.radius)} m`;
+      break;
+    case 'brand':
+      what = `attacks ${num(1 / u.rampage.intervalMul)}× as fast for ${num(u.rampage.durationSec)} s, healing ${frac(u.rampage.healFrac)}% of the damage dealt`;
+      break;
+    case 'bastion':
+      what = `a ${num(u.fortress.radius)} m dome for ${num(u.fortress.durationSec)} s: allies inside take ${pct(u.fortress.damageTakenMul)}% less damage`;
+      break;
+    case 'quarry':
+      what = `stuns every enemy inside the ring for ${num(u.earthquake.stunSec)} s`;
+      break;
+    case 'tide':
+      what = `downed allies within ${num(u.highTide.radius)} m stand up; standing ones heal ${frac(u.highTide.healFrac)}% of max health`;
+      break;
+    case 'surge':
+      what = `pulls enemies within ${num(u.maelstrom.radius)} m to you: ${num(u.maelstrom.damage)} damage and rooted ${num(u.maelstrom.rootSec)} s`;
+      break;
+    case 'gale':
+      what = `${num(u.hurricane.dps)} dps to enemies within ${num(u.hurricane.radius)} m for ${num(u.hurricane.durationSec)} s while you move`;
+      break;
+    case 'zephyr':
+      what = `resets the Q and E cooldowns of allies within ${num(u.jetStream.radius)} m`;
+      break;
+  }
+  return `${what} · level ${u.unlockLevel}, every ${num(u.cooldownSec)} s`;
+}
+
+function eWhat(id: HeroId, t: Tuning): string {
+  const h = t.heroes;
+  let what: string;
+  switch (id) {
+    case 'ember':
+      what = `blink up to ${num(h.ember.utility.range)} m toward the aim`;
+      break;
+    case 'bastion': {
+      const u = h.bastion.utility;
+      what = `take ${pct(u.damageTakenMul)}% less damage for ${num(u.durationSec)} s and taunt enemies within ${num(u.tauntRadius)} m`;
+      break;
+    }
+    case 'tide':
+      what = `heal yourself and allies within ${num(h.tide.utility.radius)} m for ${frac(h.tide.utility.healFrac)}% of max health`;
+      break;
+    case 'gale':
+      what = `dash ${num(h.gale.utility.distance)} m, knocking enemies ${num(h.gale.utility.knockback)} m aside`;
+      break;
+    case 'brand': {
+      const u = h.brand.utility;
+      what = `rush ${num(u.distance)} m through enemies: ${num(u.damage)} damage and a ${num(u.stunSec)} s stun`;
+      break;
+    }
+    case 'quarry': {
+      const u = h.quarry.utility;
+      what = `a ${num(u.length)} m spike line: ${num(u.damage)} damage and a ${num(u.stunSec)} s stun`;
+      break;
+    }
+    case 'surge':
+      what = `a ${num(h.surge.utility.shield)}-point shield for ${num(h.surge.utility.durationSec)} s`;
+      break;
+    case 'zephyr':
+      what = `a ${num(h.zephyr.utility.length)} m wall that blocks enemy bolts for ${num(h.zephyr.utility.durationSec)} s`;
+      break;
+  }
+  return `${what} · every ${num(t.heroes[id].utility.cooldownSec)} s`;
+}
+
+/** The Q zone: its effect per level, and what stays fixed. */
+function qRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
+  const z = t.zones;
+  const zid = HEROES[id].zoneId;
+  let extra = '';
+  let values: string[];
+  switch (zid) {
+    case 'fire':
+      values = each((l) => `${num(zoneKit('fire', l, t).dps)} dps`);
+      break;
+    case 'earth':
+      extra = `stuns ${num(z.earth.stunSec)} s on landing; `;
+      values = each((l) => {
+        const k = zoneKit('earth', l, t);
+        return `${num(k.impactDamage)} on landing, then ${num(k.dps)} dps`;
+      });
+      break;
+    case 'water':
+      values = each((l) => {
+        const k = zoneKit('water', l, t);
+        return `${num(k.dps)} dps, enemies ${frac(k.slowFrac)}% slower`;
+      });
+      break;
+    case 'air':
+      extra = 'pulls enemies to the centre; ';
+      values = each((l) => `${num(zoneKit('air', l, t).dps)} dps`);
+      break;
+    case 'scorch':
+      extra = `the burn lasts ${num(z.scorch.burnSec)} s; `;
+      values = each((l) => {
+        const k = zoneKit('scorch', l, t);
+        return `${num(k.impactDamage)} on landing, ${num(k.dps)} dps, burns ${num(k.burnDps)}/s`;
+      });
+      break;
+    case 'rockfall':
+      values = each((l) => {
+        const k = zoneKit('rockfall', l, t);
+        return `${num(k.dps)} dps, enemies take ${pct(k.damageTakenMul)}% more damage`;
+      });
+      break;
+    case 'rain':
+      values = each((l) => {
+        const k = zoneKit('rain', l, t);
+        return `allies heal ${num(k.healPerSec)} HP/s, enemies take ${num(k.dps)} dps`;
+      });
+      break;
+    case 'updraft':
+      extra = 'pushes enemies out from the centre; ';
+      values = each((l) => `${num(zoneKit('updraft', l, t).dps)} dps`);
+      break;
+  }
+  return {
+    what: `${extra}a ${num(z.radius)} m zone for ${num(z.durationSec)} s, up to ${num(z.castRange)} m away · every ${num(z.cooldownSec)} s`,
+    values,
+  };
+}
+
+/** The passive: `what` then the level's value reads as one sentence ("bolt hits" "burn 4/s for 2 s"). */
+function passiveRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
+  switch (id) {
+    case 'ember':
+      return {
+        what: 'bolt hits',
+        values: each((l) => {
+          const p = heroKit('ember', l, t).passive;
+          return `burn ${num(p.burnDps)}/s for ${num(p.burnSec)} s`;
+        }),
+      };
+    case 'bastion':
+      return {
+        what: 'always',
+        values: each((l) => `takes ${pct(heroKit('bastion', l, t).passive.damageTakenMul)}% less damage`),
+      };
+    case 'tide':
+      return {
+        what: 'bolt hits',
+        values: each((l) => {
+          const p = heroKit('tide', l, t).passive;
+          return `slow enemies ${frac(p.slowFrac)}% for ${num(p.slowSec)} s`;
+        }),
+      };
+    case 'gale':
+      return {
+        what: `every ${ordinal(t.heroes.gale.passive.every)} swing that hits`,
+        values: each((l) => `deals ${num(heroKit('gale', l, t).passive.mult, 2)}× damage`),
+      };
+    case 'brand':
+      return {
+        what: 'a swing on a burning enemy',
+        values: each((l) => `heals ${num(heroKit('brand', l, t).passive.healPerHit)} HP`),
+      };
+    case 'quarry':
+      return {
+        what: `every ${ordinal(t.heroes.quarry.passive.every)} bolt that hits`,
+        values: each((l) => `knocks the enemy back ${num(heroKit('quarry', l, t).passive.knockback)} m`),
+      };
+    case 'surge':
+      return {
+        what: 'each swing that hits',
+        values: each((l) => `heals ${num(heroKit('surge', l, t).passive.healPerHit)} HP`),
+      };
+    case 'zephyr':
+      return {
+        what: `bolts jump to a second enemy within ${num(t.heroes.zephyr.passive.radius)} m`,
+        values: each((l) => `at ${frac(heroKit('zephyr', l, t).passive.damageFrac)}% damage`),
+      };
+  }
+}
+
+/** The aura: `what` then the level's value ("allies within 5 m" "take 15% less damage"). */
+function auraRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
+  const r = num(t.heroes[id].aura.radius);
+  const allies = `allies within ${r} m`;
+  const enemies = `enemies within ${r} m`;
+  switch (id) {
+    case 'ember':
+      return { what: enemies, values: each((l) => `burn ${num(heroKit('ember', l, t).aura.dps)}/s`) };
+    case 'bastion':
+      return {
+        what: allies,
+        values: each((l) => `take ${pct(heroKit('bastion', l, t).aura.damageTakenMul)}% less damage`),
+      };
+    case 'tide':
+      return {
+        what: allies,
+        values: each((l) => `regenerate ${num(heroKit('tide', l, t).aura.regenPerSec)} HP/s`),
+      };
+    case 'gale':
+      return {
+        what: allies,
+        values: each((l) => `attack ${pct(heroKit('gale', l, t).aura.attackRateMul)}% faster`),
+      };
+    case 'brand':
+      return {
+        what: allies,
+        values: each((l) => `deal ${pct(heroKit('brand', l, t).aura.basicDamageMul)}% more basic damage`),
+      };
+    case 'quarry':
+      return {
+        what: enemies,
+        values: each((l) => `move ${frac(heroKit('quarry', l, t).aura.slowFrac)}% slower`),
+      };
+    case 'surge':
+      return {
+        what: allies,
+        values: each((l) => `recharge Q and E ${pct(heroKit('surge', l, t).aura.cooldownRateMul)}% faster`),
+      };
+    case 'zephyr':
+      return {
+        what: allies,
+        values: each((l) => `get ${pct(heroKit('zephyr', l, t).aura.rangeMul)}% more range and reach`),
+      };
+  }
+}
+
+function basicRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
+  const k = t.heroes[id];
+  if ('bolt' in k) {
+    return {
+      what: `every ${num(k.bolt.intervalSec, 2)} s, ${num(k.bolt.range)} m range`,
+      values: each((l) => `${num((heroKit(id, l, t) as typeof k).bolt.damage)} damage`),
+    };
+  }
+  return {
+    what: `every ${num(k.melee.intervalSec, 2)} s, ${num(k.melee.reach)} m reach`,
+    values: each((l) => `${num((heroKit(id, l, t) as typeof k).melee.damage)} damage`),
+  };
+}
+
+function build(id: HeroId, t: Tuning): HeroCard {
+  const d = HEROES[id];
+  return {
+    id,
+    name: d.name,
+    sub: heroText(id).sub,
+    rows: [
+      {
+        slot: 'hp',
+        key: 'Health',
+        name: 'Health',
+        what: `moves ${num(t.heroes[id].speed)} m/s`,
+        values: each((l) => `${num(heroKit(id, l, t).maxHp)} HP`),
+      },
+      { slot: 'basic', key: 'Click', name: d.basicAttack, ...basicRow(id, t) },
+      { slot: 'q', key: 'Q', name: d.zone, ...qRow(id, t) },
+      { slot: 'e', key: 'E', name: d.utility, what: eWhat(id, t), values: null },
+      { slot: 'passive', key: 'Passive', name: d.passive, ...passiveRow(id, t) },
+      { slot: 'aura', key: 'Aura', name: d.aura, ...auraRow(id, t) },
+      { slot: 'u', key: 'Space', name: d.ultimate, what: ultWhat(id, t), values: null },
+    ],
+  };
+}
+
+const cache = new WeakMap<Tuning, Map<HeroId, HeroCard>>();
+
+/** A hero's card (built once per tuning). */
+export function heroCard(id: HeroId, t: Tuning = TUNING): HeroCard {
+  let byHero = cache.get(t);
+  if (!byHero) {
+    byHero = new Map();
+    cache.set(t, byHero);
+  }
+  let c = byHero.get(id);
+  if (!c) {
+    c = build(id, t);
+    byHero.set(id, c);
+  }
+  return c;
+}
+
+/** "Name · what value" for a scaled row at a level. */
+function rowLine(id: HeroId, slot: 'passive' | 'aura', level: number, t: Tuning): string {
+  const r = heroCard(id, t).rows.find((x) => x.slot === slot)!;
+  return `${r.name} · ${r.what} ${r.values![clampLevel(level, t) - 1]}`;
+}
+
+/** The HUD's passive line at my level: "Passive: Kindle · bolt hits burn 4/s for 2 s". */
+export function passiveLine(id: HeroId, level = 1, t: Tuning = TUNING): string {
+  return `Passive: ${rowLine(id, 'passive', level, t)}`;
+}
+
+/** The HUD's aura line at my level: "Aura: Heat · enemies within 4 m burn 3/s". */
+export function cardAuraLine(id: HeroId, level = 1, t: Tuning = TUNING): string {
+  return `Aura: ${rowLine(id, 'aura', level, t)}`;
+}
