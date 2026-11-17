@@ -92,6 +92,8 @@ export interface HeroDef {
   passive: string;
   /** The aura around the hero (stage 1d.3); numbers in `TUNING.heroes[id].aura`. */
   aura: string;
+  /** The level-3 ultimate (stage 2e); numbers in `TUNING.ultimates`. */
+  ultimate: string;
 }
 
 export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
@@ -110,6 +112,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Flame step',
     passive: 'Kindle',
     aura: 'Heat',
+    ultimate: 'Meteor',
   },
   bastion: {
     id: 'bastion',
@@ -126,6 +129,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Stone skin',
     passive: 'Steadfast',
     aura: 'Bulwark',
+    ultimate: 'Fortress',
   },
   tide: {
     id: 'tide',
@@ -142,6 +146,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Mending wave',
     passive: 'Undertow',
     aura: 'Wellspring',
+    ultimate: 'High tide',
   },
   gale: {
     id: 'gale',
@@ -158,6 +163,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Gust dash',
     passive: 'Tailwind',
     aura: 'Gust',
+    ultimate: 'Hurricane',
   },
   // ---- stage 2c (NOTES.md 2026-11-15): looks from the plan; tints from the 2c.3 answers ----
   brand: {
@@ -175,6 +181,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Charge',
     passive: 'Bloodfire',
     aura: 'Fury',
+    ultimate: 'Rampage',
   },
   quarry: {
     id: 'quarry',
@@ -191,6 +198,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Spike line',
     passive: 'Heavy bolts',
     aura: 'Quicksand',
+    ultimate: 'Earthquake',
   },
   surge: {
     id: 'surge',
@@ -207,6 +215,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Tidal guard',
     passive: 'Lifetide',
     aura: 'Mist',
+    ultimate: 'Maelstrom',
   },
   zephyr: {
     id: 'zephyr',
@@ -223,6 +232,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Wind wall',
     passive: 'Ricochet',
     aura: 'Farsight',
+    ultimate: 'Jet stream',
   },
 };
 

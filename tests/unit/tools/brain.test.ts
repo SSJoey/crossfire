@@ -12,7 +12,7 @@ function unit(
   status: HeroStatus = 'standing',
   more: Partial<BotUnit> = {},
 ): BotUnit {
-  return { id, x, z, status, hero: 'ember', hp: 400, maxHp: 400, qCd: 0, eCd: 0, ...more };
+  return { id, x, z, status, hero: 'ember', hp: 400, maxHp: 400, qCd: 0, eCd: 0, level: 1, uCd: 0, ...more };
 }
 function enemy(x: number, z: number, state = 'moving', kind: EnemyKind = 'rusher'): BotEnemy {
   return { x, z, state, kind };

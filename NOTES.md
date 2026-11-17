@@ -3394,3 +3394,112 @@ The client side of levels and XP is built and tested. No server or guard change:
 - **Open for the 2e/2f planning:** the HUD's aura and passive lines show level-1 numbers. Should they follow the level?
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2e."
+
+## 2026-11-17 — Stage 2e planning (ultimates; answers from JCCJ)
+
+The 2e spec ("Phase 2 plan", 2026-11-13, "Spec: ultimates") was checked against the code and its open points were put to JCCJ. Plan approved; 2e.1 is built in the same session.
+
+### Checked against the code
+
+- **Space is free** (not in `client/src/input/keys.ts` `USED`). Casts ride `InputMessage.cast` (`CAST_IDS` = none, q, e, r), latched once per tick in `World.setInput` and validated by `parseInput`.
+- **Open point 3 settled:** a new cast id `'u'`, no new message type. It goes through the same frame gate and validation; a regression test is still added.
+- **Reusable pieces:** `healed()`, the revive stand-up (private `standUp` in `shared/rules/revive.ts`), `heroDamageTaken` (multipliers multiply), the boss immunity clear at the top of the enemy step (stun, blind, root, knockback), kv knockback with its decay (Gust's v0 formula), `damageEnemy` (kill credit, Rockfall, XP).
+- **Combo reference** for "an ultimate shouldn't out-damage a combo": a zone combo burns 32 dps × 5 s = 160 per enemy; a burst hits 40 (70 for Magma/Firestorm).
+
+### JCCJ's answers (2026-11-17)
+
+1. **Cooldown:** ready the moment a hero reaches level 3 (by XP, catch-up or debug). After a cast, the 90 s run in sim time in any status (they freeze with the pause). Reset each run. Mist doesn't speed it up (2026-11-13).
+2. **Bots cast ultimates,** one simple rule per hero.
+3. **Announce:** a toast for everyone ("Ana: Meteor"), plus the world effect and a placeholder sound per ultimate (2e.2).
+4. **High tide's stand-ups count as revives** (end-screen revives and revive XP).
+
+### Defaults in the approved plan (starting values, `TUNING.ultimates`)
+
+Shared: cooldown 90 s, unlock at level 3. Ultimates don't scale with level. "Enemies" = risen, targetable ones.
+
+| Hero    | Ultimate   | Default                                                                                                                             |
+| ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Ember   | Meteor     | Aim point clamped to 11 m; a mark for 1.5 s, then 140 damage in r 5 and a knockback (speed 8) outward; through obstacles            |
+| Brand   | Rampage    | 6 s: basic-attack interval × 0.5 (multiplies with Gust); each swing heals Brand 30% of the damage it dealt; Bloodfire still applies |
+| Bastion | Fortress   | A dome fixed where he stands, r 5, 5 s: standing heroes inside take enemy hits × 0.3, multiplying with the other reductions         |
+| Quarry  | Earthquake | Every enemy within the ring (r 20) stunned 2.5 s; no damage; boss immune                                                            |
+| Tide    | High tide  | r 8: downed allies stand up at 50% HP; standing heroes (Tide too) heal 40% of max HP                                                |
+| Surge   | Maelstrom  | r 7: each enemy pulled to about 1.5 m from him, 25 damage, then rooted 2.5 s; the boss takes the damage only                        |
+| Gale    | Hurricane  | 4 s: enemies within r 3.5 of Gale take 35 dps; normal speed; no basic attack while it spins                                         |
+| Zephyr  | Jet stream | r 8: every standing hero (Zephyr too) gets Q and E cooldowns set to 0; not ultimates                                                |
+
+### Design
+
+- `canCastUlt` in `shared/rules/ultimates.ts`; `SimHero.uCd`, `ultT`; `castUltimate` dispatch by hero; a small `UltPool` for Meteor marks and Fortress domes.
+- Synced: `HeroState.uCd`, `HeroState.ultT`, a new `ults` map (kind, x, z, remaining). One-shot ultimates reach the client as `act = 'u'`.
+- `HeroDef.ultimate` holds the display name. Match log line `{ ev: 'ult', name, ult, wave }`.
+- Bots: one rule each in `brain.ts`. Sim: ultimates per run in the report; **if a band fails, stop and ask.**
+
+### Slices
+
+- **2e.1** shared, server, bots, sim (headless), this session.
+- **2e.2** client (Space, HUD slot, toast, art, sounds, e2e), next session; closes with JCCJ's Docker check.
+
+## 2026-11-17 — Slice 2e.1 build notes (shared, server, bots and sim; answers from JCCJ)
+
+Ultimates are built and tested on the server. Players can't cast them yet: the client sends `'u'` from 2e.2 (Space). Bots already cast them.
+
+### What was built
+
+- **Shared:**
+  - `CAST_IDS` gains `'u'`;
+  - `TUNING.ultimates` (the defaults above, plus `cap: 16` for placed ultimates);
+  - `HeroDef.ultimate` (display names);
+  - `shared/rules/ultimates.ts`: `canCastUlt`, `inDisc`, `pullSpeed` (Maelstrom's pull, with the per-tick knockback decay, like Gust's v0), `rampageHeal`;
+  - `standUp` in `shared/rules/revive.ts` is now exported (High tide uses it).
+- **Server:**
+  - `SimHero.uCd` and `ultT`. `uCd` ticks by plain `dt` before the status check, so it runs while downed or dead and freezes with the pause (step isn't called). A run reset clears it; a debug hero switch ends `ultT` but keeps `uCd`. Going down ends `ultT`.
+  - `castUltimate` dispatches by hero, like `castUtility`; then `uCd = 90`, act `'u'`, and a `ultCast` event. A full pool refuses a Meteor or Fortress with no cooldown (like Wind wall).
+  - `UltPool` (`server/src/sim/ults.ts`) holds Meteor marks and Fortress domes. `stepUlts` runs after the grid rebuild: a mark lands when it runs out (`meteorImpact`), a dome goes.
+  - `hitHero` multiplies by `fortressMul` (one dome counts; domes don't stack).
+  - Hurricane: `hurricaneTick` after the attack step; no basic attack while it spins (the gun and mortar still work). Rampage: the melee interval × 0.5 and the heal from the swing's nominal damage (hits × damage × Fury/Tailwind).
+  - `ultT` counts down after the attack step, so the cast tick counts: Hurricane deals exactly 4 s × 35.
+  - High tide heals the standing first, then stands up the downed, so a stand-up gets exactly the 50% share. Each stand-up adds to Tide's revives and grants revive XP. `emitStatusChanges` emits `heroRevived` as usual; F-holders on that body get no credit (it's standing before `stepRevive`).
+- **Synced:** `HeroState.uCd`, `HeroState.ultT`, and a new `ults` map (`UltState`: kind, x, z, remaining).
+- **Match log:** `{ ev: 'ult', name, ult, wave }`, with the display name.
+- **Bots:** `BotUnit.level` and `uCd` (network bots read them from the synced state). `ultCast` in `brain.ts` comes after the survival E's and before Q, with the thresholds in `BOT` (Meteor pack 6, Rampage 3 in reach, Fortress 2 allies and a foe within 4 m, Earthquake 15 in the ring, High tide a downed ally or 2 hurt, Maelstrom 5, Hurricane 4, Jet stream 2 waiting heroes).
+- **Sim:** `casts.u`; `npm run sim` prints `ultimates per run …` (`ultPace`) and `U n` per run.
+
+### The 4-bot band (JCCJ, 2026-11-17)
+
+- **With ultimates, 4 bots won 3/5** (10 seeds: 6/10; without ultimates 4/10) against the 1–2 in 5 band. 8 bots were unchanged; 1 bot never reaches level 3.
+- **Options put to JCCJ:** harder late waves, weaker ultimates, or a wider band. **JCCJ chose the wider band: 4 bots win 1–3 in 5** (`TARGETS[4].winRate` [0.2, 0.6]). **Deviation** from the 2d bands. The wave table and the ultimate numbers are unchanged.
+
+### Tests (written first and seen failing: 43, plus the band test)
+
+- New:
+  - `unit/shared/ultimates` (the tuning, the names, "no ultimate out-damages a zone combo", `canCastUlt`, the geometry and amounts);
+  - `unit/server/ultimates2e` (24 cases: every ultimate, the cooldown in any status, Mist not applying, unlock by debug and catch-up, run reset, debug switch, boss immunities, Fortress × Bulwark, High tide's revives and XP);
+  - `unit/tools/brain2e` (each bot rule fires at L3 and holds at L2 and on cooldown);
+  - `integration/ultimates2e` (uCd, act, the Meteor mark, ultT synced; the `ult` log line);
+  - `regression/ult-cast` (`'u'` at L1/L2, dead, paused, in the lobby; a burst of 30 casts once; look-alike ids refused as bad inputs).
+- Changed: `unit/shared/validation` (`'u'` accepted, look-alikes refused), `unit/tools/brain` (BotUnit fields), `unit/tools/sim` (`ultPace`, bots cast ultimates, the new 4-bot band).
+- **Passed alone after the code:** all 24 server cases on the first run.
+
+### Checks (2026-11-17)
+
+- `npm test`: **1483/1483** (1426 before). Typecheck and lint clean.
+- **`npm run sim`** (seeds 1–5; all PASS):
+
+| Team   | Result                                       | Levels               | Ultimates per run |
+| ------ | -------------------------------------------- | -------------------- | ----------------- |
+| 1 bot  | median wave 6, 0/5 wins                      | L2 wave 4, no L3     | 0                 |
+| 4 bots | 3/5 wins, median wave 10, median win 9.5 min | L2 wave 4, L3 wave 6 | 14                |
+| 8 bots | 5/5 wins, median win 11.2 min                | L2 wave 4, L3 wave 7 | 35                |
+
+- **10 seeds:** 4 bots 6/10 wins (9.4 min); 8 bots 10/10, 11.2 min.
+- **`tools/sim/eight.ts 1500 safe`:** won, no errors. Mean tick 0.127 ms (2d: 0.097), worst 3.87 ms.
+- **Load test** (2 minutes, 8 bots one per hero, 120 enemies; `logs/load/2026-11-17T18-14-02.795Z_ZSEK.jsonl`): PASSED. Tick 2.1 + patch 0.95 = **3.1 ms** (2d: 2.2), **38.3 kB/s** per client (2d: 37.3). Network bots cast Rampage and Hurricane (two `ult` lines).
+- **Playwright:** not run; no client change in this slice.
+
+### Still open
+
+- 2e.2 (client): Space, the HUD slot, the toast, art and sounds per ultimate, e2e. Then JCCJ's Docker check.
+- From 2d: should the HUD's aura and passive lines follow the level (2f planning)?
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2e.2."

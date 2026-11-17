@@ -3,7 +3,7 @@ import { HERO_IDS } from '@crossfire/shared/heroes';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { TUNING } from '@crossfire/shared/tuning';
 import { simulateRun } from '../../../tools/sim/runner';
-import { judge, levelPace, teamFor, type RunStats } from '../../../tools/sim/summary';
+import { judge, levelPace, teamFor, ultPace, type RunStats } from '../../../tools/sim/summary';
 
 // Stage 1e.3: the headless run tool (npm run sim).
 
@@ -20,7 +20,7 @@ function run(p: Partial<RunStats>): RunStats {
     revives: 0,
     kills: 100,
     combos: 0,
-    casts: { q: 0, e: 0 },
+    casts: { q: 0, e: 0, u: 0 },
     slamDrainDowns: 0,
     waveSec: [],
     levelWaves: {},
@@ -37,6 +37,13 @@ describe('levelPace (stage 2d)', () => {
     ];
     expect(levelPace(runs)).toBe('L2 wave 4 (4/4), L3 wave 7 (1/4), catch-up level-ups 3');
     expect(levelPace([run({})])).toBe('L2 wave - (0/1), L3 wave - (0/1), catch-up level-ups 0');
+  });
+});
+
+describe('ultPace (stage 2e)', () => {
+  it('ultimates per run (median) and the total', () => {
+    const runs = [run({ casts: { q: 0, e: 0, u: 2 } }), run({ casts: { q: 0, e: 0, u: 5 } }), run({})];
+    expect(ultPace(runs)).toBe('ultimates per run 2 (7 in all)');
   });
 });
 
@@ -79,12 +86,13 @@ describe('judge: the run-length targets (NOTES.md 2026-11-11, slice 1e.3)', () =
     expect(judge(1, wins).pass).toBe(false);
   });
 
-  it('4 players: the median run reaches wave 9, and 1 to 2 in 5 win (harder, 2d retune)', () => {
+  it('4 players: the median run reaches wave 9, and 1 to 3 in 5 win (2d retune; 2e widened it for ultimates)', () => {
     const r = (wave: number, won = false) => run({ players: 4, wave, result: won ? 'won' : 'wiped' });
     expect(judge(4, [r(8), r(9), r(9), r(10, true), r(10, true)]).pass).toBe(true);
     expect(judge(4, [r(9), r(9), r(9), r(10, true), r(10)]).pass).toBe(true);
     expect(judge(4, [r(9), r(9), r(9), r(10), r(10)]).pass).toBe(false);
-    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(9), r(9)]).pass).toBe(false);
+    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(9), r(9)]).pass).toBe(true);
+    expect(judge(4, [r(10, true), r(10, true), r(10, true), r(10, true), r(9)]).pass).toBe(false);
     expect(judge(4, [r(10, true), r(10, true), r(10, true), r(10, true), r(10, true)]).pass).toBe(false);
     expect(judge(4, [r(7), r(8), r(8), r(10, true), r(10, true)]).pass).toBe(false);
   });
@@ -135,6 +143,20 @@ describe('simulateRun', () => {
     });
     expect(r.casts.q).toBeGreaterThan(0);
     expect(r.casts.e).toBeGreaterThan(0);
+  });
+
+  it('bots cast ultimates once they can (stage 2e)', () => {
+    const t = small();
+    t.waves.table = [{ rusher: 30 }, { rusher: 30 }];
+    t.ultimates.unlockLevel = 1;
+    const r = simulateRun({
+      players: 4,
+      seed: 3,
+      heroes: ['ember', 'quarry', 'gale', 'surge'],
+      tuning: t,
+      maxMinutes: 5,
+    });
+    expect(r.casts.u).toBeGreaterThan(0);
   });
 
   it('stops at the time limit', () => {

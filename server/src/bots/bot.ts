@@ -25,6 +25,8 @@ interface BotRoomState {
     maxHp: number;
     qCd: number;
     eCd: number;
+    level: number;
+    uCd: number;
   }>;
   enemies: SyncMap<{ x: number; z: number; state: string; kind: EnemyKind }>;
 }
@@ -128,6 +130,8 @@ export class Bot {
         maxHp: 0,
         qCd: 0,
         eCd: 0,
+        level: 1,
+        uCd: 0,
       });
       u.id = id;
       u.x = h.x;
@@ -138,6 +142,8 @@ export class Bot {
       u.maxHp = h.maxHp;
       u.qCd = h.qCd;
       u.eCd = h.eCd;
+      u.level = h.level;
+      u.uCd = h.uCd;
       v.heroes.push(u);
     });
     let j = 0;

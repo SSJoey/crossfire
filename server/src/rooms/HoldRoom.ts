@@ -62,6 +62,7 @@ import {
   HoldState,
   PlayerState,
   ShellState,
+  UltState,
   WallState,
   ZoneState,
 } from './state';
@@ -237,6 +238,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private readonly shellStates = new Map<number, ShellState>();
   private readonly flareStates = new Map<number, FlareState>();
   private readonly wallStates = new Map<number, WallState>();
+  private readonly ultStates = new Map<number, UltState>();
   private readonly seen = new Set<number>();
 
   // ---- match log and perf ----
@@ -882,6 +884,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.flareStates.clear();
     this.state.walls.clear();
     this.wallStates.clear();
+    this.state.ults.clear();
+    this.ultStates.clear();
     this.crateStates.clear();
     this.shellStates.clear();
     this.enemyStates.clear();
@@ -961,6 +965,12 @@ export class HoldRoom extends Room<{ state: HoldState }> {
               cause: ev.cause,
               wave: this.world.wave,
             });
+          break;
+        }
+        case 'ultCast': {
+          const name = this.world.heroes.get(ev.id)?.name;
+          if (name !== undefined)
+            this.log?.write(t0, { ev: 'ult', name, ult: HEROES[ev.hero].ultimate, wave: this.world.wave });
           break;
         }
         case 'heroDowned':
@@ -1115,6 +1125,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.shield = h.shield;
       s.level = h.level;
       s.xp = h.xp;
+      s.uCd = h.uCd;
+      s.ultT = h.ultT;
     }
 
     this.seen.clear();
@@ -1328,6 +1340,29 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       if (!this.seen.has(uid)) {
         this.wallStates.delete(uid);
         this.state.walls.delete(String(uid));
+      }
+    }
+
+    // Stage 2e: Meteor marks and Fortress domes (fixed in place; only the time left changes).
+    this.seen.clear();
+    for (let i = 0; i < w.ults.count; i++) {
+      const u = w.ults.items[i]!;
+      this.seen.add(u.uid);
+      let s = this.ultStates.get(u.uid);
+      if (!s) {
+        s = new UltState();
+        s.kind = u.kind;
+        s.x = u.x;
+        s.z = u.z;
+        this.ultStates.set(u.uid, s);
+        this.state.ults.set(String(u.uid), s);
+      }
+      s.remaining = Math.max(0, u.remaining);
+    }
+    for (const uid of this.ultStates.keys()) {
+      if (!this.seen.has(uid)) {
+        this.ultStates.delete(uid);
+        this.state.ults.delete(String(uid));
       }
     }
   }

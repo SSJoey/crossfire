@@ -48,7 +48,7 @@ export function simulateRun(o: SimOptions): RunStats {
     revives: 0,
     kills: 0,
     combos: 0,
-    casts: { q: 0, e: 0 },
+    casts: { q: 0, e: 0, u: 0 },
     slamDrainDowns: 0,
     waveSec: [],
     levelWaves: {},
@@ -112,6 +112,7 @@ export function simulateRun(o: SimOptions): RunStats {
       else if (ev.type === 'waveCleared') stats.waveSec.push(Math.round((after - waveStartSec) * 10) / 10);
       else if (ev.type === 'heroRevived') stats.revives++;
       else if (ev.type === 'comboFired') stats.combos++;
+      else if (ev.type === 'ultCast') stats.casts.u++;
       else if (ev.type === 'levelUp') {
         (stats.levelWaves[ev.level] ??= []).push(w.wave);
         if (ev.cause === 'catchUp') stats.catchUps++;
@@ -149,6 +150,8 @@ function fillUnits(w: World, out: BotUnit[]): void {
       maxHp: h.maxHp,
       qCd: h.qCd,
       eCd: h.eCd,
+      level: h.level,
+      uCd: h.uCd,
     });
 }
 

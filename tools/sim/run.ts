@@ -4,7 +4,7 @@
 import { parseArgs } from 'node:util';
 import { isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { simulateRun } from './runner';
-import { judge, levelPace, teamFor, type RunStats } from './summary';
+import { judge, levelPace, teamFor, ultPace, type RunStats } from './summary';
 
 const { values } = parseArgs({
   options: {
@@ -50,7 +50,7 @@ for (const players of sizes) {
       console.log(
         `  seed ${String(seed).padStart(3)}  ${r.result.padEnd(7)} wave ${String(r.wave).padStart(2)}  ` +
           `${r.minutes.toFixed(1).padStart(5)} min  downs ${r.downs} deaths ${r.deaths} revives ${r.revives}  ` +
-          `kills ${r.kills}  Q ${r.casts.q} E ${r.casts.e} combos ${r.combos}  slam-drain ${r.slamDrainDowns}  ` +
+          `kills ${r.kills}  Q ${r.casts.q} E ${r.casts.e} U ${r.casts.u} combos ${r.combos}  slam-drain ${r.slamDrainDowns}  ` +
           `[${r.heroes.join(' ')}]  (${((performance.now() - started) / 1000).toFixed(1)} s)`,
       );
   }
@@ -58,5 +58,6 @@ for (const players of sizes) {
   if (v.pass === false) allPass = false;
   console.log(`  => ${v.pass === null ? 'INFO' : v.pass ? 'PASS' : 'FAIL'}: ${v.line}`);
   console.log(`  => levels: ${levelPace(runs)}`);
+  console.log(`  => ${ultPace(runs)}`);
 }
 process.exit(allPass ? 0 : 1);

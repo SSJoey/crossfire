@@ -1,5 +1,6 @@
 import { dashKit, HERO_RADIUS, HEROES, type HeroId } from '@crossfire/shared/heroes';
 import { clampCast } from '@crossfire/shared/rules/abilities';
+import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
 import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
@@ -16,6 +17,9 @@ export interface BotUnit {
   maxHp: number;
   qCd: number;
   eCd: number;
+  /** Stage 2e: the hero's level and the ultimate's cooldown left (s). */
+  level: number;
+  uCd: number;
 }
 
 /** What a bot sees of an enemy. */
@@ -45,8 +49,8 @@ export interface BotControls {
   aimZ: number;
   attack: boolean;
   revive: boolean;
-  /** Stage 1e.3: a one-shot Q or E this tick. */
-  cast: 'q' | 'e' | 'none';
+  /** Stage 1e.3: a one-shot Q or E this tick (stage 2e: or the ultimate). */
+  cast: 'q' | 'e' | 'u' | 'none';
   /** A melee bot is chasing a ranged skeleton out of the ring (pass back in `BotView.chasing`). */
   chasing: boolean;
 }
@@ -102,6 +106,24 @@ const BOT = {
   surgeGuardRange: 3,
   /** Zephyr: Wind wall toward the nearest skeleton mage within this many metres. */
   zephyrWallRange: 14,
+  // Stage 2e: ultimates (NOTES.md 2026-11-17, answer 2), one rule per hero.
+  /** Meteor: a pack this big (weighted) within the cast range. */
+  meteorPack: 6,
+  /** Rampage: enemies within swing reach. */
+  rampagePack: 3,
+  /** Fortress: other standing heroes inside the dome, and an enemy this close. */
+  fortressAllies: 2,
+  fortressFoe: 4,
+  /** Earthquake: risen enemies (weighted) inside the ring. */
+  quakePack: 15,
+  /** High tide: standing heroes in range below this HP share (or any downed one). */
+  highTideHurt: 2,
+  highTideHp: 0.5,
+  /** Maelstrom and Hurricane: enemies (weighted) within their radius. */
+  maelstromPack: 5,
+  hurricanePack: 4,
+  /** Jet stream: standing heroes in range (Zephyr too) with both Q and E on cooldown. */
+  jetStreamHeroes: 2,
 };
 
 /** An enemy a bot can hit (rising enemies and telegraph marks cannot be hit). */
@@ -180,14 +202,66 @@ function dashCast(v: BotView, me: BotUnit, t: Tuning): { cast: 'e'; x: number; z
   return { cast: 'e', x: p.e.x, z: p.e.z };
 }
 
-/** Picks a Q or E (with its aim) for this tick, or null. Survival first, then Q, then the rest. */
+/** The ultimate (stage 2e) when its hero's rule says so, with its aim, or null. */
+function ultCast(
+  v: BotView,
+  me: BotUnit,
+  foe: BotEnemy | null,
+  foeD: number,
+  t: Tuning,
+): { x: number; z: number } | null {
+  if (!canCastUlt(me.status, me.level, me.uCd, t)) return null;
+  const u = t.ultimates;
+  const here = { x: foe?.x ?? me.x, z: foe?.z ?? me.z + 1 };
+  const near = (h: BotUnit, r: number) => Math.hypot(h.x - me.x, h.z - me.z) <= r;
+  switch (me.hero) {
+    case 'ember': {
+      const p = bestPack(v, me, t.zones.castRange, u.meteor.radius);
+      return p && p.n >= BOT.meteorPack ? { x: p.e.x, z: p.e.z } : null;
+    }
+    case 'brand':
+      return packAt(v, me.x, me.z, attackRange('brand', t)) >= BOT.rampagePack ? here : null;
+    case 'bastion': {
+      let allies = 0;
+      for (const h of v.heroes)
+        if (h.id !== me.id && h.status === 'standing' && near(h, u.fortress.radius)) allies++;
+      return allies >= BOT.fortressAllies && foe && foeD <= BOT.fortressFoe ? here : null;
+    }
+    case 'quarry':
+      return packAt(v, 0, 0, t.ring.radius) >= BOT.quakePack ? here : null;
+    case 'tide': {
+      let hurt = 0;
+      for (const h of v.heroes) {
+        if (!near(h, u.highTide.radius)) continue;
+        if (h.status === 'downed' && h.id !== me.id) return here;
+        if (h.status === 'standing' && h.maxHp > 0 && h.hp / h.maxHp < BOT.highTideHp) hurt++;
+      }
+      return hurt >= BOT.highTideHurt ? here : null;
+    }
+    case 'surge':
+      return packAt(v, me.x, me.z, u.maelstrom.radius) >= BOT.maelstromPack ? here : null;
+    case 'gale':
+      return packAt(v, me.x, me.z, u.hurricane.radius) >= BOT.hurricanePack ? here : null;
+    case 'zephyr': {
+      let waiting = 0;
+      for (const h of v.heroes)
+        if (h.status === 'standing' && near(h, u.jetStream.radius) && h.qCd > 0 && h.eCd > 0) waiting++;
+      return waiting >= BOT.jetStreamHeroes ? here : null;
+    }
+  }
+}
+
+/**
+ * Picks a cast (with its aim) for this tick, or null. Survival first, then the ultimate (stage 2e),
+ * then Q, then the rest.
+ */
 function chooseCast(
   v: BotView,
   me: BotUnit,
   foe: BotEnemy | null,
   foeD: number,
   t: Tuning,
-): { cast: 'q' | 'e'; x: number; z: number } | null {
+): { cast: 'q' | 'e' | 'u'; x: number; z: number } | null {
   const eReady = me.eCd <= 0;
   const share = me.maxHp > 0 ? me.hp / me.maxHp : 1;
   if (eReady && me.hero === 'ember' && foe && foeD < BOT.personalSpace && share < BOT.emberStepHp) {
@@ -209,6 +283,8 @@ function chooseCast(
   }
   if (eReady && me.hero === 'surge' && share < BOT.surgeGuardHp && foe && foeD <= BOT.surgeGuardRange)
     return { cast: 'e', x: foe.x, z: foe.z };
+  const ult = ultCast(v, me, foe, foeD, t);
+  if (ult) return { cast: 'u', x: ult.x, z: ult.z };
   if (me.qCd <= 0) {
     const p = bestPack(v, me, t.zones.castRange, t.zones.radius);
     if (p && p.n >= BOT.packSize) return { cast: 'q', x: p.e.x, z: p.e.z };

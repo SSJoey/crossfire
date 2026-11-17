@@ -345,6 +345,35 @@ export const TUNING = {
     perSoakHp: 0.05,
   },
 
+  /**
+   * Ultimates (stage 2e, NOTES.md 2026-11-17): one per hero, unlocked at `unlockLevel`, cast with
+   * Space, then `cooldownSec` of sim time in any status (Mist doesn't speed it up). No element, so
+   * they never fuse; none out-damages a well-timed combo. They don't scale with level. The boss
+   * keeps its immunities (stun, blind, root, knockback).
+   */
+  ultimates: {
+    cooldownSec: 90,
+    unlockLevel: 3,
+    /** Most Meteor marks and Fortress domes alive at once (8 heroes, one each per cooldown). */
+    cap: 16,
+    /** Ember: a mark at the aim (clamped to the zone cast range), landing `delaySec` later. */
+    meteor: { delaySec: 1.5, radius: 5, damage: 140, knockback: 8 },
+    /** Brand: basic-attack interval × `intervalMul`; each swing heals `healFrac` of what it dealt. */
+    rampage: { durationSec: 6, intervalMul: 0.5, healFrac: 0.3 },
+    /** Bastion: a dome fixed where he stands; standing heroes inside take enemy hits × this. */
+    fortress: { durationSec: 5, radius: 5, damageTakenMul: 0.3 },
+    /** Quarry: every risen enemy within the ring radius (from the centre) is stunned. No damage. */
+    earthquake: { stunSec: 2.5 },
+    /** Tide: downed heroes in range stand up (the downed-revive HP share); standing ones heal. */
+    highTide: { radius: 8, healFrac: 0.4 },
+    /** Surge: enemies in range slide to `stopAt` m from him, take `damage`, and are rooted. */
+    maelstrom: { radius: 7, stopAt: 1.5, damage: 25, rootSec: 2.5 },
+    /** Gale: enemies within `radius` of him take `dps`; no basic attack while it spins. */
+    hurricane: { durationSec: 4, radius: 3.5, dps: 35 },
+    /** Zephyr: standing heroes in range (Zephyr too) get their Q and E cooldowns set to 0. */
+    jetStream: { radius: 8 },
+  },
+
   /** Enemy types (stage 1e, NOTES.md 2026-11-11). Every type levels with the wave. */
   enemies: {
     /** A new enemy is marked on the ground this long before it starts to rise (s). */

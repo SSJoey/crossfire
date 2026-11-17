@@ -57,7 +57,8 @@ import {
 } from '@crossfire/shared/rules/obstacles';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
-import { downIfDepleted, reviveTargetOf, stepRevive } from '@crossfire/shared/rules/revive';
+import { downIfDepleted, reviveTargetOf, standUp, stepRevive } from '@crossfire/shared/rules/revive';
+import { canCastUlt, inDisc, pullSpeed, rampageHeal } from '@crossfire/shared/rules/ultimates';
 import { ringHealth } from '@crossfire/shared/rules/ring';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
@@ -89,6 +90,7 @@ import { CratePool, ShellPool, type SimShell } from './pickups';
 import { ProjectilePool, type SimProjectile } from './projectiles';
 import { lootSeed, Rng, type Seed128 } from './rng';
 import { SpatialGrid } from './spatial';
+import { UltPool } from './ults';
 import { WallPool } from './walls';
 import { WaveDirector } from './waves';
 import { ZonePool } from './zones';
@@ -116,7 +118,9 @@ export type WorldEvent =
   | { type: 'pickedUp'; id: string; kind: PickupId }
   | { type: 'used'; id: string; kind: PickupId }
   /** Stage 2d: a hero reached `level`, by its own XP, the catch-up rule or the debug key. */
-  | { type: 'levelUp'; id: string; level: number; cause: LevelCause };
+  | { type: 'levelUp'; id: string; level: number; cause: LevelCause }
+  /** Stage 2e: a hero cast its ultimate. */
+  | { type: 'ultCast'; id: string; hero: HeroId };
 
 /** Why a hero levelled up (stage 2d; the match log's `level` line). */
 export type LevelCause = 'xp' | 'catchUp' | 'debug';
@@ -153,6 +157,8 @@ export class World {
   readonly flares: FlarePool;
   /** Stage 2c: Zephyr's Wind walls. */
   readonly walls: WallPool;
+  /** Stage 2e: Meteor marks and Fortress domes. */
+  readonly ults: UltPool;
   /** Stage 1f: end-screen rows of heroes removed during this run (players who left). */
   private readonly departed: PlayerStats[] = [];
   /** How the run ended (stage 1e); null while it runs. */
@@ -202,6 +208,7 @@ export class World {
     this.enemyBolts = new EnemyBoltPool(this.t.enemies.ranged.boltCap);
     this.flares = new FlarePool(this.t.flare.cap);
     this.walls = new WallPool(this.t.heroes.zephyr.utility.cap);
+    this.ults = new UltPool(this.t.ultimates.cap);
     this.projectiles = new ProjectilePool(PROJECTILE_CAP);
     this.zones = new ZonePool(this.t.zones.cap);
     this.combos = new ComboPool(this.t.combos.cap, this.t.waves.enemyCap);
@@ -354,6 +361,7 @@ export class World {
     this.shells.clear();
     this.flares.clear();
     this.walls.clear();
+    this.ults.clear();
     this.departed.length = 0;
     this.crateTimer = this.t.pickups.firstCrateSec;
     this.kills = 0;
@@ -386,6 +394,7 @@ export class World {
     this.shells.clear();
     this.flares.clear();
     this.walls.clear();
+    this.ults.clear();
   }
 
   /** Applies a validated input. Returns false if it is out of order or the hero is unknown. */
@@ -426,6 +435,7 @@ export class World {
     this.downDepletedHeroes();
     this.stepCrates(dt);
     this.rebuildGrid();
+    this.stepUlts(dt);
     this.stepZones(dt);
     this.stepCombos(dt);
     this.stepEnemies(dt);
@@ -735,6 +745,8 @@ export class World {
       h.flareCd = Math.max(0, h.flareCd - dt);
       h.eCd = Math.max(0, h.eCd - cdStep);
       h.switchCd = Math.max(0, h.switchCd - dt);
+      // The ultimate's cooldown runs in plain sim time in any status (stage 2e; not Mist).
+      h.uCd = Math.max(0, h.uCd - dt);
       if (h.status !== 'standing') {
         // Going down loses the slot and every power-up effect (stage 1d).
         clearPickups(h);
@@ -743,9 +755,10 @@ export class World {
         h.holdingRevive = false;
         h.dashT = 0;
         h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
-        // Going down ends Tidal guard (stage 2c).
+        // Going down ends Tidal guard (stage 2c) and a Rampage or Hurricane (stage 2e).
         h.shield = 0;
         h.shieldT = 0;
+        h.ultT = 0;
         if (h.attackCd < 0) h.attackCd = 0;
         continue;
       }
@@ -759,6 +772,7 @@ export class World {
       if (cast === 'q' && canCast(h.status, h.qCd)) this.castZone(h);
       else if (cast === 'e' && canCast(h.status, h.eCd)) this.castUtility(h);
       else if (cast === 'r' && canUseSlot(h.status, h.crate, h.armed)) this.useSlot(h);
+      else if (cast === 'u' && canCastUlt(h.status, h.level, h.uCd, this.t)) this.castUltimate(h);
 
       if (h.dashT > 1e-9) this.stepDash(h, dt);
       else stepHero(h, inp.moveX, inp.moveZ, h.speed, dt, this.t.ring, h.radius, this.t.arena.obstacles);
@@ -766,12 +780,18 @@ export class World {
       // An armed gun or mortar takes the click instead of the basic attack (stage 1d). A click
       // held while arming must be released first.
       if (h.armWait && !attack) h.armWait = false;
+      // Hurricane (stage 2e): Gale spins instead of swinging.
+      const spinning = h.heroId === 'gale' && h.ultT > 1e-9;
       if (h.armed === 'gun') this.stepGun(h, dt, attack);
       else if (h.armed === 'mortar') {
         if (attack && !h.armWait) this.markMortar(h);
-      } else if (attack && h.attackCd <= 1e-9) this.basicAttack(h);
+      } else if (attack && !spinning && h.attackCd <= 1e-9) this.basicAttack(h);
       // No attack this tick: no remainder to carry.
       if (h.attackCd < 0) h.attackCd = 0;
+      if (h.ultT > 1e-9) {
+        if (spinning) this.hurricaneTick(h, dt);
+        h.ultT = h.ultT - dt > 1e-9 ? h.ultT - dt : 0;
+      }
 
       const regen = auraRegen(h.auras, this.t);
       const hp0 = h.hp;
@@ -999,6 +1019,144 @@ export class World {
     this.setAct(h, 'e');
   }
 
+  // ---- stage 2e: ultimates (NOTES.md 2026-11-17) ----
+
+  /** Casts `h`'s ultimate (already checked by `canCastUlt`). A full pool refuses a placed one. */
+  private castUltimate(h: SimHero): void {
+    const u = this.t.ultimates;
+    const items = this.enemies.items;
+    switch (h.heroId) {
+      case 'ember': {
+        const p = this.tmp;
+        clampCast(h.x, h.z, h.input.aimX, h.input.aimZ, this.t.zones.castRange, p);
+        if (!this.ults.spawn('meteor', p.x, p.z, u.meteor.delaySec, h.id)) return;
+        break;
+      }
+      case 'brand':
+        h.ultT = u.rampage.durationSec;
+        break;
+      case 'bastion':
+        if (!this.ults.spawn('fortress', h.x, h.z, u.fortress.durationSec, h.id)) return;
+        break;
+      case 'quarry': {
+        const r = this.t.ring.radius;
+        for (let i = 0; i < this.enemies.count; i++) {
+          const e = items[i]!;
+          if (!e.targetable || e.hp <= 0 || !inDisc(e.x, e.z, r)) continue;
+          // The boss's stun immunity clears this in its own step.
+          e.stunT = Math.max(e.stunT, u.earthquake.stunSec);
+        }
+        break;
+      }
+      case 'tide': {
+        const r = u.highTide.radius;
+        // Heal the standing first, so a hero stood up here gets exactly the revive share.
+        for (const o of this.heroList) {
+          // HP 0: drained earlier in this hero loop, going down after it (audit 2, F2).
+          if (o.status !== 'standing' || o.hp <= 0 || !inDisc(o.x - h.x, o.z - h.z, r)) continue;
+          const before = o.hp;
+          o.hp = healed(o.hp, o.maxHp, u.highTide.healFrac);
+          this.grantHealXp(h, o, o.hp - before);
+        }
+        // Downed only: the full-death rule stands. A stand-up counts as a revive (answer 4).
+        for (const o of this.heroList) {
+          if (o.status !== 'downed' || !inDisc(o.x - h.x, o.z - h.z, r)) continue;
+          standUp(o, this.t.revive.downedReviveHpFrac);
+          h.stats.revives++;
+          this.grantXp(h, this.t.xp.revive);
+        }
+        break;
+      }
+      case 'surge': {
+        const m = u.maelstrom;
+        for (let i = 0; i < this.enemies.count; i++) {
+          const e = items[i]!;
+          if (!e.targetable || e.hp <= 0) continue;
+          const dx = e.x - h.x;
+          const dz = e.z - h.z;
+          if (!inDisc(dx, dz, m.radius)) continue;
+          this.damageEnemy(e, m.damage, h.id);
+          if (e.hp <= 0) continue;
+          // Pulled toward Surge, then held (the boss clears both in its own step).
+          const d = Math.hypot(dx, dz);
+          const v = pullSpeed(d, m.stopAt, this.kvDecay, this.dt);
+          if (v > 0) {
+            e.kvx = (-dx / d) * v;
+            e.kvz = (-dz / d) * v;
+          }
+          e.rootT = Math.max(e.rootT, m.rootSec);
+        }
+        break;
+      }
+      case 'gale':
+        h.ultT = u.hurricane.durationSec;
+        break;
+      case 'zephyr': {
+        // Q and E only, never an ultimate (2026-11-13).
+        for (const o of this.heroList) {
+          if (o.status !== 'standing' || !inDisc(o.x - h.x, o.z - h.z, u.jetStream.radius)) continue;
+          o.qCd = 0;
+          o.eCd = 0;
+        }
+        break;
+      }
+    }
+    h.uCd = u.cooldownSec;
+    this.setAct(h, 'u');
+    this.events.push({ type: 'ultCast', id: h.id, hero: h.heroId });
+  }
+
+  /** One tick of Hurricane: damage to every enemy within its radius of Gale. */
+  private hurricaneTick(h: SimHero, dt: number): void {
+    const k = this.t.ultimates.hurricane;
+    const items = this.enemies.items;
+    for (let i = 0; i < this.enemies.count; i++) {
+      const e = items[i]!;
+      if (!e.targetable || e.hp <= 0 || !inDisc(e.x - h.x, e.z - h.z, k.radius)) continue;
+      this.damageEnemy(e, k.dps * dt, h.id);
+    }
+  }
+
+  /** Meteor marks count down and land; Fortress domes count down and go. */
+  private stepUlts(dt: number): void {
+    for (let i = this.ults.count - 1; i >= 0; i--) {
+      const u = this.ults.items[i]!;
+      u.remaining -= dt;
+      if (u.remaining > 1e-9) continue;
+      if (u.kind === 'meteor') this.meteorImpact(u.x, u.z, u.ownerId);
+      this.ults.release(i);
+    }
+  }
+
+  /** Meteor lands: damage and an outward knockback in its radius, through obstacles. */
+  private meteorImpact(x: number, z: number, ownerId: string): void {
+    const m = this.t.ultimates.meteor;
+    const items = this.enemies.items;
+    for (let i = 0; i < this.enemies.count; i++) {
+      const e = items[i]!;
+      if (!e.targetable || e.hp <= 0) continue;
+      const dx = e.x - x;
+      const dz = e.z - z;
+      if (!inDisc(dx, dz, m.radius)) continue;
+      this.damageEnemy(e, m.damage, ownerId);
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-6) {
+        e.kvx += (dx / d) * m.knockback;
+        e.kvz += (dz / d) * m.knockback;
+      }
+    }
+  }
+
+  /** Fortress: enemy hits × its factor for a hero inside a live dome (domes don't stack). */
+  private fortressMul(h: SimHero): number {
+    const f = this.t.ultimates.fortress;
+    for (let i = 0; i < this.ults.count; i++) {
+      const u = this.ults.items[i]!;
+      if (u.kind === 'fortress' && inDisc(h.x - u.x, h.z - u.z, f.radius)) return f.damageTakenMul;
+    }
+    return 1;
+  }
+
   /**
    * One tick of a dash: move, then hit every enemy the swept path touches, once per dash. Gust dash
    * knocks it aside; Charge (stage 2c) damages and stuns it.
@@ -1152,6 +1310,9 @@ export class World {
       // Lifetide (Surge): each swing that hits.
       else if (n > 0 && h.heroId === 'surge')
         h.hp = Math.min(h.maxHp, h.hp + heroKit('surge', h.level, this.t).passive.healPerHit);
+      // Rampage (Brand, stage 2e): a share of what the swing dealt, on top of Bloodfire.
+      const rampage = h.heroId === 'brand' && h.ultT > 1e-9;
+      if (n > 0 && rampage) h.hp = Math.min(h.maxHp, h.hp + rampageHeal(n * melee.damage * mult, this.t));
       for (let k = 0; k < n; k++) {
         const e = items[this.hitBuf[k]!]!;
         this.damageEnemy(e, melee.damage * mult, h.id);
@@ -1163,7 +1324,8 @@ export class World {
         e.kvx += kx * m.knockbackSpeed;
         e.kvz += kz * m.knockbackSpeed;
       }
-      h.attackCd += auraAttackInterval(melee.intervalSec, h.auras, this.t);
+      const interval = auraAttackInterval(melee.intervalSec, h.auras, this.t);
+      h.attackCd += rampage ? interval * this.t.ultimates.rampage.intervalMul : interval;
     }
     this.setAct(h, 'attack');
   }
@@ -1581,7 +1743,9 @@ export class World {
 
   /** An enemy hit on a hero (swing, slam or bolt): Steadfast, Stone skin, flak and Bulwark apply. */
   private hitHero(h: SimHero, amount: number): void {
-    const dmg = heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t, h.level);
+    const dmg =
+      heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t, h.level) *
+      this.fortressMul(h);
     // Tidal guard (stage 2c) takes the hit after the multipliers, before HP.
     const absorbed = shieldAbsorb(dmg, h.shield);
     h.shield -= absorbed;

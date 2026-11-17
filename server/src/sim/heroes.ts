@@ -4,7 +4,7 @@ import type { Tuning } from '@crossfire/shared/tuning';
 import type { ArmedId, CastId, HeroStatus, InputMessage, PickupId } from '@crossfire/shared/types';
 
 /** What the hero last did, for the client's animations (synced with a counter). */
-export type HeroAct = '' | 'attack' | 'q' | 'e' | 'r' | 'gun' | 'mortar';
+export type HeroAct = '' | 'attack' | 'q' | 'e' | 'r' | 'u' | 'gun' | 'mortar';
 
 export interface SimHero extends ReviveHero {
   name: string;
@@ -87,6 +87,12 @@ export interface SimHero extends ReviveHero {
   level: number;
   /** XP earned this run (capped at the top level's threshold). */
   xp: number;
+
+  // ---- stage 2e: the ultimate ----
+  /** Seconds left on the ultimate's cooldown (sim time, any status; Mist doesn't speed it up). */
+  uCd: number;
+  /** Seconds left on an active ultimate that lasts (Rampage, Hurricane); 0 otherwise. */
+  ultT: number;
 }
 
 export interface HeroStats {
@@ -137,6 +143,8 @@ export function clearKitEffects(h: SimHero): void {
   h.heavyCount = 0;
   h.shield = 0;
   h.shieldT = 0;
+  // Stage 2e: an active Rampage or Hurricane ends (the cooldown stays).
+  h.ultT = 0;
   h.pendingCast = 'none';
 }
 
@@ -190,6 +198,8 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     stats: { kills: 0, combos: 0, revives: 0, downs: 0 },
     level: 1,
     xp: 0,
+    uCd: 0,
+    ultT: 0,
   };
   applyKit(h, heroId, t);
   h.hp = h.maxHp;
@@ -214,6 +224,7 @@ export function resetHero(h: SimHero, slotCount: number, nowMs: number, t: Tunin
   h.stats.downs = 0;
   h.level = 1;
   h.xp = 0;
+  h.uCd = 0;
   applyKit(h, h.heroId, t);
   h.hp = h.maxHp;
   h.bleedOut = 0;

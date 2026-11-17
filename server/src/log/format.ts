@@ -50,6 +50,8 @@ export type LogEvent =
   | { ev: 'used'; name: string; kind: string }
   /** Stage 2d: a hero levelled up (its own XP, the catch-up rule or the debug key). */
   | { ev: 'level'; name: string; level: number; cause: 'xp' | 'catchUp' | 'debug'; wave: number }
+  /** Stage 2e: a hero cast its ultimate (its display name, e.g. 'Meteor'). */
+  | { ev: 'ult'; name: string; ult: string; wave: number }
   | {
       ev: 'perf';
       tickP95Ms: number;

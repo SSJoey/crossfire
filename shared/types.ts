@@ -23,8 +23,11 @@ export type EnemyStateName = 'telegraph' | 'spawning' | 'moving' | 'winding' | '
 /** How a run ended (stage 1e): the boss died, or nobody was standing. '' while running. */
 export type RunResult = 'won' | 'wiped';
 
-/** Ability ids an input can carry: nothing, the Q zone, the E utility, or R (use the Crate slot). */
-export const CAST_IDS = ['none', 'q', 'e', 'r'] as const;
+/**
+ * Ability ids an input can carry: nothing, the Q zone, the E utility, R (use the Crate slot), or
+ * the ultimate (stage 2e: Space, from level 3).
+ */
+export const CAST_IDS = ['none', 'q', 'e', 'r', 'u'] as const;
 export type CastId = (typeof CAST_IDS)[number];
 
 /** The four power-ups a crate can hold (stage 1d). */
@@ -62,8 +65,8 @@ export interface InputMessage {
   /** F held (revive). */
   revive: boolean;
   /**
-   * A one-shot cast: 'q' in the input after Q is released, 'e' or 'r' in the input after E or
-   * R is pressed, otherwise 'none'. The server drops a cast it refuses (it is never queued).
+   * A one-shot cast: 'q' in the input after Q is released, 'e', 'r' or 'u' in the input after E,
+   * R or Space is pressed, otherwise 'none'. The server drops a cast it refuses (it is never queued).
    */
   cast: CastId;
   /** Q held (zone preview). */

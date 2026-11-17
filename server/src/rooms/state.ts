@@ -60,6 +60,9 @@ export const HeroState = schema(
     /** Stage 2d: the hero's level (1 to 3) and this run's XP (computed by the server only). */
     level: t.uint8().default(1),
     xp: t.float32().default(0),
+    /** Stage 2e: the ultimate's cooldown left (s), and an active Rampage or Hurricane's time left. */
+    uCd: t.float32().default(0),
+    ultT: t.float32().default(0),
   },
   'HeroState',
 );
@@ -205,6 +208,20 @@ export const WallState = schema(
 );
 export type WallState = SchemaType<typeof WallState>;
 
+/** A placed ultimate (stage 2e): Ember's Meteor mark or Bastion's Fortress dome, fixed in place. */
+export const UltState = schema(
+  {
+    /** 'meteor' or 'fortress'. */
+    kind: t.string().default('meteor'),
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    /** Seconds left (until a Meteor lands, or a dome goes). */
+    remaining: t.float32().default(0),
+  },
+  'UltState',
+);
+export type UltState = SchemaType<typeof UltState>;
+
 export const HoldState = schema(
   {
     phase: t.string().default('lobby'),
@@ -230,6 +247,8 @@ export const HoldState = schema(
     flares: t.map(FlareState),
     /** Stage 2c. */
     walls: t.map(WallState),
+    /** Stage 2e. */
+    ults: t.map(UltState),
   },
   'HoldState',
 );

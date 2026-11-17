@@ -90,17 +90,33 @@ describe('sanitizeInput', () => {
     expect(sanitizeInput({ ...good, aimX: [1] })).toBeNull();
   });
 
-  it('accepts the four cast ids (stage 1b; r = use the Crate slot, stage 1d)', () => {
-    for (const cast of ['none', 'q', 'e', 'r']) expect(sanitizeInput({ ...good, cast })!.cast).toBe(cast);
+  it('accepts the five cast ids (stage 1b; r = use the Crate slot, stage 1d; u = the ultimate, stage 2e)', () => {
+    for (const cast of ['none', 'q', 'e', 'r', 'u'])
+      expect(sanitizeInput({ ...good, cast })!.cast).toBe(cast);
     expect(sanitizeInput({ ...good, qHeld: true })!.qHeld).toBe(true);
   });
 
-  it.each(['Q', 'E', 'R', 'use', '', 'zone', '__proto__', 'none ', 0, 1, true, null, ['q'], { q: 1 }])(
-    'rejects cast %s',
-    (cast) => {
-      expect(sanitizeInput({ ...good, cast })).toBeNull();
-    },
-  );
+  it.each([
+    'Q',
+    'E',
+    'R',
+    'U',
+    'ult',
+    ' u',
+    'use',
+    '',
+    'zone',
+    '__proto__',
+    'none ',
+    0,
+    1,
+    true,
+    null,
+    ['q'],
+    { q: 1 },
+  ])('rejects cast %s', (cast) => {
+    expect(sanitizeInput({ ...good, cast })).toBeNull();
+  });
 
   it('rejects a non-boolean qHeld and inputs without the new keys', () => {
     expect(sanitizeInput({ ...good, qHeld: 1 })).toBeNull();

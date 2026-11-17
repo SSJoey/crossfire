@@ -103,7 +103,8 @@ export function stepRevive(heroes: readonly ReviveHero[], dt: number, t = TUNING
   }
 }
 
-function standUp(b: ReviveHero, hpFrac: number): void {
+/** A downed or dead hero stands up with `hpFrac` of max HP (stage 2e: High tide uses it too). */
+export function standUp(b: ReviveHero, hpFrac: number): void {
   b.status = 'standing';
   b.hp = b.maxHp * hpFrac;
   b.bleedOut = 0;
