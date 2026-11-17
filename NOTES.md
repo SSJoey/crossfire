@@ -3575,3 +3575,11 @@ Players can now cast ultimates: Space at level 3. The client draws them, plays a
 - From 2d: should the HUD's aura and passive lines follow the level (2f planning)?
 
 **Next session** (after the 2e Docker check): "Read CLAUDE.md and NOTES.md. We are doing stage 2f."
+
+## 2026-11-18 — Docker check of 2e (JCCJ)
+
+- **Docker check of the 2e build: PASSED** (`bash tools/docker-check.sh`, run by JCCJ, on `1b97e46`). The smoke run's log is `logs/2026-11-17T19-09-55.943Z_ZZLV.jsonl`, owned by the host user, with an `end` line.
+- **Stage 2e is closed.** Its hand checks stay on the deferred list (end of Phase 2, 2026-11-15 rule).
+- **Open for the 2f planning:** the HUD's aura and passive lines show level-1 numbers. Should they follow the level?
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2f."
