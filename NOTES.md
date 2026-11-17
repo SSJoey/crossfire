@@ -3679,3 +3679,12 @@ The pick screen now shows the hero cards. Client only: no server, shared-rule, m
 - **Hand checks, added to the deferred list (end of Phase 2):** the look of the cards and the panel; the preview's framing, turn and attack beat per hero; fps on Low with the preview running in the lobby; whether "I'm ready" below the panel is fine.
 
 **Next session:** after the 2f Docker check, "Read CLAUDE.md and NOTES.md. We are planning stage 2g." (endless mode and the mode picker).
+
+## 2026-11-18 — Docker check of 2f (JCCJ)
+
+- **Passed.** Stage 2f is closed. Its hand checks stay on the deferred list (end of Phase 2).
+
+## 2026-11-18 — Idea for after Phase 2: hero stat graphics (JCCJ)
+
+- **Wanted:** a graphical view of each hero's stats on the pick screen, so that switching between heroes shows their strengths and weaknesses at a glance.
+- **Not in Phase 2.** It is planned after Phase 2 ends (after 2g, the load test and audit 4). Nothing is decided yet: which stats, the kind of chart and where it goes are for that planning session.
