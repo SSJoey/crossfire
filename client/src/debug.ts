@@ -83,6 +83,8 @@ export interface DebugView {
   motifs: number[];
   /** Stage 1g.2: the audio state ('none' before the first gesture), volume, mute, sounds started. */
   sound: { state: string; volume: number; muted: boolean; played: Record<string, number> };
+  /** Stage 2f.2: the pick screen's preview: the hero shown, frames drawn, and its tier settings. */
+  preview: { hero: string; frames: number; shadows: boolean; pixelRatio: number };
 }
 
 const view: DebugView = {
@@ -126,6 +128,7 @@ const view: DebugView = {
   flares: 0,
   dropped: false,
   settings: { tier: '', assist: true, autoFire: false, shake: true },
+  preview: { hero: '', frames: 0, shadows: false, pixelRatio: 0 },
 };
 (window as unknown as { __crossfire: DebugView }).__crossfire = view;
 

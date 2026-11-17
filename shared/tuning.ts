@@ -708,6 +708,19 @@ export const TUNING = {
     /** Camera offset from the followed hero (look test). */
     cameraOffset: { x: 0, y: 17, z: 12.5 },
     cameraFov: 42,
+    /** Stage 2f.2: the pick screen's hero preview (CSS px, seconds, metres). */
+    preview: {
+      width: 240,
+      height: 280,
+      /** One full turn of the model. */
+      turnSec: 14,
+      /** The attack clip plays this often; idle in between. */
+      attackEverySec: 4,
+      fov: 30,
+      camDistance: 5.2,
+      camHeight: 1.5,
+      lookHeight: 0.85,
+    },
     /** Stage 2d.2: the level-up moment (art pacing, not game rules). */
     levelUp: {
       /** The gold of the ring burst, the pips and the XP bar at level 3. */

@@ -3637,3 +3637,45 @@ The hero card's text now exists as data; the HUD's passive and aura lines follow
 - **Playwright** `heroes`, `auras`, `levels2d`: 7/7 (they read `#hud-passive` and `#hud-aura`).
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing slice 2f.2." (the pick screen and the preview; it closes with JCCJ's Docker check).
+
+## 2026-11-18 — Slice 2f.2 build notes (pick screen and preview)
+
+The pick screen now shows the hero cards. Client only: no server, shared-rule, message or guard change, so no regression test.
+
+### What was built
+
+- **Compact cards:** the 8 lobby cards show only the name and "Element, style", in a 4 × 2 grid on laptops (auto-fit below 720 px). `#pick-<id>` and `aria-pressed` are unchanged; a click picks, as before.
+- **`#hero-detail`** (`hud/heroDetail.ts`), below the grid: the preview on the left, then the name in the element colour, "Element, style" and a Lv 1 / Lv 2 / Lv 3 table. The table comes from the pure `detailTable(card)` (`hud/detailTable.ts`), which copies the 2f.1 card rows. Each row has the key chip, the ability name and its fixed text; E and Space have one "every level" cell across the three columns. It shows my synced hero (Ember by default on join).
+- **Dimmed until a click:** after joining, the panel is dimmed with "Click a hero to pick it" until my first click on a card (even on the hero I already have). It is not dimmed again when the run ends and the lobby comes back.
+- **`HeroPreview`** (`render/preview.ts`): its own small `WebGLRenderer` (240 × 280 CSS px, see-through background), a dark disc with an element-coloured edge, and one cached unit per hero, made the first time that hero is shown (the existing `makeUnit` and `Animator` from `render/units.ts`, now exported). It plays the idle loop with a slow turn (one turn in 14 s) and the hero's attack clip every 4 s. The turn and the beat restart on a new pick. The pure timing is in `render/previewTiming.ts` (`previewYaw`, `attackDue`).
+- **Tier:** shadows only on Medium and High; pixel ratio from `pixelRatioFor` (1 on Low). A settings change applies at once.
+- **The loop runs only in the lobby:** it starts on phase `lobby` and stops on `running`, `ended` and leaving. It also skips frames while the tab is hidden.
+- **Tuning:** `TUNING.client.preview` (size, turn, attack beat, camera).
+- **Debug view:** `preview: { hero, frames, shadows, pixelRatio }`.
+
+### Defaults taken (not asked; change at the hand check if wanted)
+
+- **No bloom in the preview**, also on High (a small canvas; shadows only).
+- **The extra debug fields** `shadows` and `pixelRatio`, beyond the planned `hero` and `frames`, so e2e can check the tier.
+- **Pure helpers in their own files** (`previewTiming.ts`, `detailTable.ts`), not in `preview.ts` and `heroDetail.ts` as planned: those touch `window` and the DOM, which the unit tests and the root typecheck don't have.
+- **The lobby is taller now:** on a 1366 × 768 laptop the player list and "I'm ready" sit below the panel, so you scroll down to reach them. Judge it at the hand check; moving them above the panel is a small change.
+
+### Tests
+
+- **Written first and seen failing:** `unit/client/preview.test.ts` (5 cases: the turn, the attack beat, junk, the tuning numbers), `unit/client/heroDetail.test.ts` (5 cases: header, rows in card order for all 8, values copied from the card, only E and Space span, follows a test tuning), `e2e/cards2f.spec.ts` (2 cases: compact cards, the dimmed panel and hint, every hero's table and preview, Low's settings; the loop stops once the run starts).
+- **One fix to the new e2e test after the first run:** `not.toContainText` also reads hidden text, so it now checks that the hint is hidden. The code was right.
+- **Layout fix after looking at screenshots:** long values (Quarry's "6 dps, enemies take 20% more damage") pushed the table out of the panel; the table now wraps (fixed layout, 40 % for the ability column). The camera moved back a little so the front of the disc isn't cut off.
+
+### Checks (2026-11-18)
+
+- `npm test`: **1523/1523** (1513 before).
+- Typecheck and lint clean.
+- **Playwright** `cards2f`, `heroes`, `heroes2c`, `auras`, `levels2d`, `smoke`: 21/21.
+- Screenshots (headless Chrome, Low and High, 1366 × 820 and 390 × 844) looked at: the grid, the panel and the preview fit at both widths.
+
+### Open
+
+- **JCCJ's Docker check of 2f.**
+- **Hand checks, added to the deferred list (end of Phase 2):** the look of the cards and the panel; the preview's framing, turn and attack beat per hero; fps on Low with the preview running in the lobby; whether "I'm ready" below the panel is fine.
+
+**Next session:** after the 2f Docker check, "Read CLAUDE.md and NOTES.md. We are planning stage 2g." (endless mode and the mode picker).

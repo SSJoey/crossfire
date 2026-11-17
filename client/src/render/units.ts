@@ -19,7 +19,7 @@ interface PlayOptions {
 }
 
 /** One mixer per unit; clips are shared between all units of a rig. */
-class Animator {
+export class Animator {
   readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private cur: THREE.AnimationAction | null = null;
@@ -78,7 +78,7 @@ class Animator {
   }
 }
 
-function makeUnit(set: ModelSet): { holder: THREE.Group; model: THREE.Object3D; anim: Animator } {
+export function makeUnit(set: ModelSet): { holder: THREE.Group; model: THREE.Object3D; anim: Animator } {
   const model = cloneSkinned(set.scene);
   model.scale.setScalar(set.scale);
   const holder = new THREE.Group();

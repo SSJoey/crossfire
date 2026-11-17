@@ -14,6 +14,8 @@ import { classifyJoinError, closeMessage, normaliseRoomCode, parseRoomCode } fro
 import type { RoomState } from '../net/state';
 import { loadModels, type Models } from '../render/assets';
 import { heroText } from './abilities';
+import { HeroDetail } from './heroDetail';
+import { HeroPreview } from '../render/preview';
 import { loadSettings, type Settings } from '../settings';
 import { Sfx } from '../sound/audio';
 
@@ -91,6 +93,12 @@ export class JoinApp {
   private readonly readyBtn = el('button', { id: 'lobby-ready', className: 'primary', text: "I'm ready" });
   private readonly lobbyLoad = el('div', { className: 'muted' });
   private readonly heroCards = new Map<HeroId, HTMLButtonElement>();
+  /** Stage 2f.2: the detail panel and its animated preview, for my synced hero. */
+  private readonly preview = new HeroPreview();
+  private readonly detail = new HeroDetail(this.preview.canvas);
+  private myHero: HeroId = HERO_IDS[0];
+  /** Dimmed with a hint until my first click on a card after joining. */
+  private picked = false;
   private readonly lobbyScreen: HTMLElement;
 
   // End screen
@@ -110,6 +118,8 @@ export class JoinApp {
     this.panel = new SettingsPanel(this.settings, store);
     this.panel.onChange = (st) => this.onSettings(st);
     this.panel.onOpen = (open) => this.game?.setInputEnabled(!open);
+    this.preview.setTier(this.settings.tier);
+    this.showDetail();
     this.sfx.setVolume(this.settings.volume, this.settings.muted);
     const unlock = () => {
       this.sfx.unlock();
@@ -156,18 +166,19 @@ export class JoinApp {
     const heroes = el('div', { id: 'lobby-heroes', className: 'heroes' });
     for (const id of HERO_IDS) {
       const t = heroText(id);
+      // Stage 2f.2: compact cards (name, element and style); the detail panel shows the kit.
       const card = el(
         'button',
         { id: `pick-${id}`, className: 'hero-card', attrs: { type: 'button', 'aria-pressed': 'false' } },
         el('span', { className: 'hn', text: t.name }),
         el('span', { className: 'hs', text: t.sub }),
-        el('span', { text: `Click: ${t.basic}` }),
-        el('span', { text: `Q: ${t.q}` }),
-        el('span', { text: `E: ${t.e}` }),
-        el('span', { className: 'hs', text: `Passive: ${t.passive}` }),
       );
-      card.style.setProperty('--el', `#${ELEMENT_COLOR[HEROES[id].element].toString(16).padStart(6, '0')}`);
-      card.addEventListener('click', () => this.room?.send(MSG.pick, { hero: id }));
+      card.style.setProperty('--el', cssColor(ELEMENT_COLOR[HEROES[id].element]));
+      card.addEventListener('click', () => {
+        this.picked = true;
+        this.showDetail();
+        this.room?.send(MSG.pick, { hero: id });
+      });
       this.heroCards.set(id, card);
       heroes.append(card);
     }
@@ -176,11 +187,12 @@ export class JoinApp {
       { className: 'screen' },
       el(
         'div',
-        { className: 'card wide' },
+        { className: 'card wide lobby' },
         el('div', { className: 'eyebrow', text: 'Lobby' }),
         el('h1', { text: 'Get ready' }),
         el('div', { className: 'k', text: 'Pick your hero' }),
         heroes,
+        this.detail.root,
         this.lobbyCount,
         this.lobbyList,
         el('div', { className: 'row' }, this.readyBtn),
@@ -239,6 +251,7 @@ export class JoinApp {
   private onSettings(st: Settings): void {
     this.sfx.setVolume(st.volume, st.muted);
     this.game?.applySettings(st);
+    this.preview.setTier(st.tier);
     this.room?.send(MSG.settings, { assist: st.assist });
     this.publishSettings();
   }
@@ -332,6 +345,12 @@ export class JoinApp {
     this.models ??= loadModels((f) =>
       setText(this.lobbyLoad, f < 1 ? `Loading characters… ${Math.round(f * 100)}%` : ''),
     );
+    this.models.then(
+      (m) => this.preview.setModels(m),
+      () => undefined,
+    );
+    this.picked = false;
+    this.showDetail();
     this.models.catch(() =>
       setText(this.lobbyLoad, 'The character models did not load. Reload the page to try again.'),
     );
@@ -354,6 +373,12 @@ export class JoinApp {
     room.send(MSG.settings, { assist: this.settings.assist });
     clearInterval(this.resumeTimer);
     this.resumeTimer = window.setInterval(() => this.keepResume(), 5000);
+  }
+
+  /** Stage 2f.2: the detail panel and the preview follow my synced hero. */
+  private showDetail(): void {
+    this.detail.set(this.myHero, this.picked);
+    this.preview.show(this.myHero);
   }
 
   /** The end-screen table (stage 1f.2): names as text only. */
@@ -418,6 +443,8 @@ export class JoinApp {
       const me = this.room ? s.players.get(this.room.sessionId) : undefined;
       setText(this.readyBtn, me?.ready ? 'Not ready' : "I'm ready");
       for (const [id, card] of this.heroCards) card.setAttribute('aria-pressed', String(me?.hero === id));
+      if (me && isHeroId(me.hero)) this.myHero = me.hero;
+      this.showDetail();
       this.readyBtn.classList.toggle('primary', !me?.ready);
     }
 
@@ -427,6 +454,8 @@ export class JoinApp {
     debugView().phase = s.phase;
     if (s.phase === 'lobby') clearResume(storage());
     else this.keepResume();
+    if (s.phase === 'lobby') this.preview.start();
+    else this.preview.stop();
     if (s.phase === 'lobby') {
       show(this.lobbyScreen, true);
       setText(this.endTeam, '');
@@ -480,6 +509,7 @@ export class JoinApp {
 
   private onLeft(code: number): void {
     clearInterval(this.resumeTimer);
+    this.preview.stop();
     // A reload closes the socket too: keep the token so the new page can take the seat back.
     if (!this.unloading) clearResume(storage());
     this.game?.dispose();
