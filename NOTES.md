@@ -3387,4 +3387,10 @@ The client side of levels and XP is built and tested. No server or guard change:
   - the XP bar filling from kills and heals;
   - catch-up with 3+ players.
 
-**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2e." (after the Docker check of 2d).
+## 2026-11-17 — Docker check of 2d (JCCJ)
+
+- **Docker check of the 2d build: PASSED** (`bash tools/docker-check.sh`, run by JCCJ, on `e8a4066`). The smoke run's log is `logs/2026-11-17T17-22-52.532Z_DTMC.jsonl`, owned by the host user, with an `end` line.
+- **Stage 2d is closed.** Its hand checks stay on the deferred list (end of Phase 2, 2026-11-15 rule).
+- **Open for the 2e/2f planning:** the HUD's aura and passive lines show level-1 numbers. Should they follow the level?
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2e."
