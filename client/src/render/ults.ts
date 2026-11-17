@@ -1,0 +1,179 @@
+import * as THREE from 'three';
+import { TUNING } from '@crossfire/shared/tuning';
+import type { Emitter } from './zoneFx';
+
+/**
+ * Stage 2e.2: the placed ultimates (synced `ults`): Ember's Meteor mark and Bastion's Fortress
+ * dome. Pooled by the game; fixed in place, only the time left changes. Plus the particles the
+ * two timed ultimates give off (Rampage, Hurricane).
+ */
+
+const K = TUNING.client.ult;
+const U = TUNING.ultimates;
+const TAU = Math.PI * 2;
+
+/** How far the Meteor mark has filled, 0 (just cast) to 1 (landing), from its time left. */
+export function markFill(remaining: number): number {
+  if (!(remaining > 0)) return 1;
+  return Math.max(0, Math.min(1, 1 - remaining / U.meteor.delaySec));
+}
+
+/** The dome's opacity factor from its time left: full, then fading over `domeFadeSec`. */
+export function domeFade(remaining: number): number {
+  if (!(remaining > 0)) return 0;
+  return Math.min(1, remaining / K.domeFadeSec);
+}
+
+const ringGeo = new THREE.RingGeometry(0.94, 1, 64);
+const discGeo = new THREE.CircleGeometry(1, 48);
+const domeGeo = new THREE.SphereGeometry(1, 32, 16, 0, TAU, 0, Math.PI / 2);
+
+function basic(color: number, opacity: number, additive = false): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+
+/** One placed ultimate: a Meteor mark (outline, filling disc, falling glow) or a Fortress dome. */
+export class UltMesh {
+  readonly group = new THREE.Group();
+  kind: 'meteor' | 'fortress' = 'meteor';
+  private readonly ring: THREE.Mesh;
+  private readonly ringMat: THREE.MeshBasicMaterial;
+  private readonly fill: THREE.Mesh;
+  private readonly fillMat: THREE.MeshBasicMaterial;
+  private readonly dome: THREE.Mesh;
+  private readonly domeMat: THREE.MeshBasicMaterial;
+  private readonly fall: THREE.Sprite;
+
+  constructor(glow: THREE.Texture) {
+    this.ringMat = basic(K.meteorColor, K.markOpacity);
+    this.ring = new THREE.Mesh(ringGeo, this.ringMat);
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.position.y = 0.09;
+    this.fillMat = basic(K.meteorColor, 0.3, true);
+    this.fill = new THREE.Mesh(discGeo, this.fillMat);
+    this.fill.rotation.x = -Math.PI / 2;
+    this.fill.position.y = 0.08;
+    this.domeMat = basic(K.domeColor, K.domeOpacity, true);
+    this.dome = new THREE.Mesh(domeGeo, this.domeMat);
+    this.fall = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glow,
+        color: 0xffc070,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    this.fall.scale.setScalar(2.4);
+    this.group.add(this.ring, this.fill, this.dome, this.fall);
+    this.group.visible = false;
+  }
+
+  show(kind: string, x: number, z: number): void {
+    this.kind = kind === 'fortress' ? 'fortress' : 'meteor';
+    const meteor = this.kind === 'meteor';
+    const r = meteor ? U.meteor.radius : U.fortress.radius;
+    this.group.position.set(x, 0, z);
+    this.ring.scale.setScalar(r);
+    this.ringMat.color.setHex(meteor ? K.meteorColor : K.domeColor);
+    this.fill.visible = meteor;
+    this.fall.visible = false;
+    this.dome.visible = !meteor;
+    this.dome.scale.setScalar(r);
+    this.group.visible = true;
+  }
+
+  hide(): void {
+    this.group.visible = false;
+  }
+
+  /** `left`: seconds left (extrapolated); `clock`: running time for the pulse. */
+  update(left: number, clock: number): void {
+    if (this.kind === 'meteor') {
+      const f = markFill(left);
+      this.fill.scale.setScalar(Math.max(0.01, f) * U.meteor.radius);
+      this.ringMat.opacity = K.markOpacity * (0.7 + 0.3 * Math.sin(clock * 12));
+      this.fall.visible = left <= K.meteorFallSec;
+      if (this.fall.visible) {
+        const k = Math.max(0, Math.min(1, left / K.meteorFallSec));
+        this.fall.position.y = K.meteorDropHeight * k;
+      }
+    } else {
+      const a = domeFade(left);
+      this.domeMat.opacity = K.domeOpacity * a * (0.85 + 0.15 * Math.sin(clock * 3));
+      this.ringMat.opacity = K.markOpacity * a;
+    }
+  }
+}
+
+/** Brand's Rampage: fire sparks rising off him (dt 0 emits nothing). */
+export function emitRampage(
+  p: Emitter,
+  x: number,
+  z: number,
+  dt: number,
+  scale: number,
+  rng: () => number,
+): void {
+  if (!(dt > 0)) return;
+  const want = K.rampageSparksPerSec * scale * dt;
+  let n = Math.floor(want) + (rng() < want - Math.floor(want) ? 1 : 0);
+  while (n-- > 0) {
+    const a = rng() * TAU;
+    p.emit(
+      x + Math.cos(a) * 0.5,
+      0.4 + rng(),
+      z + Math.sin(a) * 0.5,
+      0,
+      2 + rng() * 2,
+      0,
+      0.5,
+      K.rampageColor,
+      0.35,
+      -1,
+      1.5,
+    );
+  }
+}
+
+/** Gale's Hurricane: gusts swirling around him at its reach (dt 0 emits nothing). */
+export function emitHurricane(
+  p: Emitter,
+  x: number,
+  z: number,
+  dt: number,
+  scale: number,
+  rng: () => number,
+): void {
+  if (!(dt > 0)) return;
+  const r = U.hurricane.radius;
+  const want = K.hurricaneGustsPerSec * scale * dt;
+  let n = Math.floor(want) + (rng() < want - Math.floor(want) ? 1 : 0);
+  while (n-- > 0) {
+    const a = rng() * TAU;
+    const rr = r * (0.4 + 0.6 * rng());
+    // Tangential (counter-clockwise seen from above), a little upward.
+    const s = 6;
+    p.emit(
+      x + Math.cos(a) * rr,
+      0.3 + rng() * 1.5,
+      z + Math.sin(a) * rr,
+      -Math.sin(a) * s,
+      0.5,
+      Math.cos(a) * s,
+      0.4,
+      K.hurricaneColor,
+      0.4,
+      0,
+      1.5,
+    );
+  }
+}

@@ -41,6 +41,7 @@ describe('HUD ability slots (1b.2)', () => {
       q: 'Fire zone',
       e: 'Flame step',
       passive: 'Kindle',
+      u: 'Meteor',
     });
     expect(heroText('bastion').sub).toBe('Earth, melee');
     expect(heroText('tide').sub).toBe('Water, ranged');
@@ -75,21 +76,25 @@ describe('hero art (1b.2)', () => {
       attack: '1H_Melee_Attack_Slice_Diagonal',
       q: '1H_Melee_Attack_Chop',
       e: 'Dodge_Forward',
+      u: 'Cheer',
     });
     expect(HERO_ANIM.quarry).toEqual({
       attack: '2H_Ranged_Shoot',
       q: 'Spellcast_Raise',
       e: 'Spellcast_Long',
+      u: '2H_Melee_Attack_Chop',
     });
     expect(HERO_ANIM.surge).toEqual({
       attack: '2H_Melee_Attack_Slice',
       q: '2H_Melee_Attack_Chop',
       e: 'Block',
+      u: '2H_Melee_Attack_Chop',
     });
     expect(HERO_ANIM.zephyr).toEqual({
       attack: 'Spellcast_Shoot',
       q: 'Spellcast_Long',
       e: 'Spellcast_Raise',
+      u: 'Spellcast_Long',
     });
   });
 
@@ -100,18 +105,30 @@ describe('hero art (1b.2)', () => {
     for (const id of HERO_IDS) expect(HERO_HEIGHT[id], id).toBeGreaterThan(1.5);
   });
 
-  it('the clips fit each weapon (NOTES.md 2026-11-09, 1b.2 answer 2)', () => {
-    expect(HERO_ANIM.ember).toEqual({ attack: 'Spellcast_Shoot', q: 'Spellcast_Raise', e: null });
-    expect(HERO_ANIM.tide).toEqual({ attack: '1H_Ranged_Shoot', q: 'Spellcast_Raise', e: 'Spellcast_Raise' });
+  it('the clips fit each weapon (NOTES.md 2026-11-09, 1b.2 answer 2; u from 2e.2)', () => {
+    expect(HERO_ANIM.ember).toEqual({
+      attack: 'Spellcast_Shoot',
+      q: 'Spellcast_Raise',
+      e: null,
+      u: 'Spellcast_Raise',
+    });
+    expect(HERO_ANIM.tide).toEqual({
+      attack: '1H_Ranged_Shoot',
+      q: 'Spellcast_Raise',
+      e: 'Spellcast_Raise',
+      u: 'Spellcast_Raise',
+    });
     expect(HERO_ANIM.bastion).toEqual({
       attack: '1H_Melee_Attack_Chop',
       q: '1H_Melee_Attack_Chop',
       e: 'Block',
+      u: 'Block',
     });
     expect(HERO_ANIM.gale).toEqual({
       attack: 'Dualwield_Melee_Attack_Chop',
       q: '1H_Melee_Attack_Chop',
       e: 'Dodge_Forward',
+      u: 'Dualwield_Melee_Attack_Chop',
     });
   });
 

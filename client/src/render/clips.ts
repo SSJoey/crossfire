@@ -49,19 +49,21 @@ export interface HeroAnims {
   q: string;
   /** null: the E has no clip (Flame step is instant). */
   e: string | null;
+  /** Stage 2e.2: the ultimate's cast (kept clips only, no asset change). */
+  u: string;
 }
 
-/** Per-hero clips for the basic attack, Q and E (NOTES.md 2026-11-09, 1b.2 answer 2). */
+/** Per-hero clips for the basic attack, Q, E (NOTES.md 2026-11-09, 1b.2 answer 2) and the ultimate (2e.2). */
 export const HERO_ANIM: Readonly<Record<HeroId, HeroAnims>> = {
-  ember: { attack: HERO_CLIP.shoot, q: HERO_CLIP.raise, e: null },
-  bastion: { attack: HERO_CLIP.chop, q: HERO_CLIP.chop, e: HERO_CLIP.block },
-  tide: { attack: HERO_CLIP.crossbow, q: HERO_CLIP.raise, e: HERO_CLIP.raise },
-  gale: { attack: HERO_CLIP.dualChop, q: HERO_CLIP.chop, e: HERO_CLIP.dodge },
+  ember: { attack: HERO_CLIP.shoot, q: HERO_CLIP.raise, e: null, u: HERO_CLIP.raise },
+  bastion: { attack: HERO_CLIP.chop, q: HERO_CLIP.chop, e: HERO_CLIP.block, u: HERO_CLIP.block },
+  tide: { attack: HERO_CLIP.crossbow, q: HERO_CLIP.raise, e: HERO_CLIP.raise, u: HERO_CLIP.raise },
+  gale: { attack: HERO_CLIP.dualChop, q: HERO_CLIP.chop, e: HERO_CLIP.dodge, u: HERO_CLIP.dualChop },
   // Stage 2c.3: the mapping from the 2c.2 notes (NOTES.md 2026-11-15, answer 3).
-  brand: { attack: HERO_CLIP.slice, q: HERO_CLIP.chop, e: HERO_CLIP.dodge },
-  quarry: { attack: HERO_CLIP.crossbow2h, q: HERO_CLIP.raise, e: HERO_CLIP.castLong },
-  surge: { attack: HERO_CLIP.slice2h, q: HERO_CLIP.chop2h, e: HERO_CLIP.block },
-  zephyr: { attack: HERO_CLIP.shoot, q: HERO_CLIP.castLong, e: HERO_CLIP.raise },
+  brand: { attack: HERO_CLIP.slice, q: HERO_CLIP.chop, e: HERO_CLIP.dodge, u: HERO_CLIP.cheer },
+  quarry: { attack: HERO_CLIP.crossbow2h, q: HERO_CLIP.raise, e: HERO_CLIP.castLong, u: HERO_CLIP.chop2h },
+  surge: { attack: HERO_CLIP.slice2h, q: HERO_CLIP.chop2h, e: HERO_CLIP.block, u: HERO_CLIP.chop2h },
+  zephyr: { attack: HERO_CLIP.shoot, q: HERO_CLIP.castLong, e: HERO_CLIP.raise, u: HERO_CLIP.castLong },
 };
 
 /** Target heights in metres (look test; the new four from stage 2c.3). */

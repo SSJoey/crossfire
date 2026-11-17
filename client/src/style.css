@@ -347,6 +347,22 @@ select {
   border-color: var(--gold);
   background: rgba(242, 193, 78, 0.14);
 }
+/* Stage 2e.2: the ultimate slot. Locked (below level 3) dimmed with its "Lv 3" tag; gold edge when ready. */
+.slot .tag {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  font: normal 10px/1 var(--display);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.slot.locked {
+  opacity: 0.45;
+}
+.slot.ready {
+  border-color: var(--gold);
+  box-shadow: 0 0 12px rgba(242, 193, 78, 0.45);
+}
 /* Combo-ready cue on the Q slot (stage 1c.2, look test). */
 .slot.combo {
   border-color: var(--gold);
@@ -935,6 +951,22 @@ dialog.settings output.vol {
   font-size: 9px;
   letter-spacing: 1px;
   color: var(--gold);
+}
+
+/* Stage 2e.2: "Ana: Meteor", just below the level toast. */
+.ult-toast {
+  top: 140px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px 4px;
+  font: 500 18px/1.1 var(--display);
+  letter-spacing: 0.04em;
+  color: var(--text);
+  border-color: rgba(242, 193, 78, 0.5);
+  white-space: nowrap;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Stage 2d.2: "Ana reached level 2", under the sound toast's spot. */

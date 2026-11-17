@@ -3503,3 +3503,75 @@ Ultimates are built and tested on the server. Players can't cast them yet: the c
 - From 2d: should the HUD's aura and passive lines follow the level (2f planning)?
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2e.2."
+
+## 2026-11-18 — Slice 2e.2 build notes (client; answers from JCCJ)
+
+Players can now cast ultimates: Space at level 3. The client draws them, plays a sound per ultimate and shows a toast to everyone. No server, shared-rule or guard change: `'u'` and its regression test come from 2e.1.
+
+### Planning answers (JCCJ, 2026-11-17)
+
+1. **Slot:** a fifth slot, "Space · <ultimate>", always shown. Below level 3 it is dimmed with a small "Lv 3" tag; at level 3 it gets a gold edge when ready and the usual cooldown shade over the 90 s.
+2. **Meteor:** Space casts on press at the mouse, like the other seven (no hold preview). The 1.5 s mark shows where it lands.
+3. **Toast:** its own line, `#hud-ult`, just below the level toast, for 2.5 s. A newer ultimate replaces the older.
+
+### Defaults in the approved plan
+
+- **Client gate:** Space goes out only when `canCastUlt(status, level, uCd)` holds (the shared rule). A press that isn't ready is dropped, like an E. Order within one input: Q, E, then the ultimate, then R.
+- **Trigger:** the toast, sound and cast art fire on act `'u'` (the same path as Q and E). My own cast plays at full volume, others' by distance.
+- **Clips:** kept clips only, no `tools/assets.mjs` change (`HERO_ANIM.u`): Ember and Tide raise, Brand cheer, Bastion block, Quarry and Surge the 2H chop, Gale the dual chop, Zephyr the long cast.
+- **Rampage:** Brand's swing clip runs faster while `ultT > 0` (interval × 0.5, as on the server), with fire sparks off him.
+- **Hurricane:** Gale's model spins (2.5 turns/s) and replays the dual chop while `ultT > 0`, with gusts swirling at its 3.5 m reach.
+- **Cast art** (`TUNING.client.ult.bursts`): a ground ring per ultimate that matches its reach. Earthquake rings out from the centre to 20 m and shakes the camera. Maelstrom's ring shrinks from 7 m to 1.5 m. Plus sparks.
+- **Placed ultimates** (`render/ults.ts`, pooled `UltMesh`, cap = `TUNING.ultimates.cap`):
+  - **Meteor mark:** an orange ring at r 5 with a disc that fills as it comes down (`markFill`) and a glow falling over the last 0.6 s;
+  - **Meteor impact:** when a mark goes while the run is running: two fire rings, sparks, a shake and the `ult.meteorHit` boom. A mark only goes by landing; a run end or reset changes the phase. **Deviation from the plan,** which reused the mortar's rule (`shellLanded`: the last synced time left under 2 ticks). That rule missed landings when a slow page got its patches late (seen in a repeated e2e run). The mortar keeps its rule; it may explain the known `pickups` (mortar) flake, which is worth checking later;
+  - **Fortress dome:** a translucent gold half-sphere at r 5, fading over its last 0.5 s (`domeFade`).
+- **Sounds:** 9 placeholder recipes, `ult.meteor` … `ult.jetStream` plus `ult.meteorHit`.
+- **Help panel:** "Space ultimate (level 3, every 90 s)".
+
+### What was built
+
+- **Input:** `Space` in `USED` (no page scroll); `CastLatch` latches Space once per press; `take(standing, eReady, rReady, uReady)`.
+- **State mirror:** `HeroView.uCd` and `ultT`, `UltView`, `RoomState.ults`.
+- **`client/src/hud/ultimates.ts`** (pure): `ultSlotView` (one shared object), `ultToast`, `ultSound`, `ultBurst`.
+- **HUD:** `#hud-slot-ult` (label from `HEROES[id].ultimate` via `heroText().u`; `.locked` and `.ready` classes; a `.tag` corner text). `HudView.uCd`.
+- **`game.ts`:**
+  - `myLevel` and `myUCd` feed the Space gate;
+  - `onUlt` (toast, sound, ring, sparks, shake);
+  - an `ults` `ViewRegistry`, and `meteorImpact`;
+  - Rampage and Hurricane particles in the frame loop.
+- **`HeroUnit`:** `setUlt`, `spinning`, `act('u')`, the Rampage clip speed and the Hurricane spin.
+- **Debug view:** `me.uCd`, `me.ultT`, `ults` (meteor and fortress counts), `meteorsLanded`, `ultToasts`.
+
+### Known edges (not changed here)
+
+- **Narrow screens:** at phone width the kit bar overflows. It already did with four slots before this slice; the fifth makes it wider. The game needs a keyboard, so it is laptop-only.
+- **Pause:** at 960×540 the ultimate toast (top 140 px) sits over the bottom line of the "Paused" panel. The level toast already overlaps it the same way.
+- **Slow machines:** on this headless machine a 1280×720 page can take over a second per frame. A Meteor can then land before the first frame that would draw its mark. The impact still shows.
+
+### Tests
+
+- **Written first and seen failing:**
+  - new `unit/client/ultimates` (21 cases): Space latching, order, drops, blur; the slot locked, ready and cooling; the toast and the sound per hero; the bursts matching each reach; `markFill`; `domeFade`; `'u'` as a hero act; a kept clip for each hero;
+  - `unit/client/heroes`: `HERO_ANIM` with `u` for all 8, and `heroText().u`.
+- **Updated:** the `team` test's hero factory gains `uCd` and `ultT`.
+- **`e2e/ults2e.spec.ts`** (2 tests):
+  - the slot is locked with "Lv 3", and Space sends nothing; L twice makes it ready; Space casts Meteor (uCd > 80, cooling, the toast "Ann: Meteor", a mark, then the landing); a second press while cooling sends nothing;
+  - two players: Bo switches to Bastion and is lifted by catch-up; Bo sees "Ann: Meteor" and the landing; Ann sees "Bo: Fortress"; both see the dome, then it goes after 5 s.
+  - Written before the code but first run after it. Fixes after the first runs: the checks read a new debug counter, `meteorMarks` (marks drawn so far), not the live mark count, because on this machine the 1.5 s mark can be gone by the time the toast check passes; and the landing rule above.
+- **A look in the browser** (Playwright screenshots, Low): the locked slot, the ready slot's gold edge, the toast, the Meteor mark and the Fortress dome (frozen with the host's Pause).
+
+### Checks (2026-11-18)
+
+- `npm test`: **1504/1504** (1483 before). Typecheck and lint clean.
+- **`e2e/ults2e`:** 2/2.
+- **`e2e/ults2e`:** 2/2, then 6/6 with `--repeat-each=3` after the landing fix.
+- **Full Playwright run:** 45/46 before the landing fix. The one failure was `ults2e` (the mark race, fixed above). The usual flakes (flare, combos, pickups, `map2b` slide) all passed this time.
+
+### Still open
+
+- **JCCJ's Docker check of 2e** (`bash tools/docker-check.sh`).
+- **Added to the deferred hand checks** (end of Phase 2): each ultimate's look and sound in a real run; whether Meteor's 1.5 s mark reads in time; the toast with 8 players; Hurricane's spin and Rampage's sparks; fps on Low during Earthquake and Hurricane.
+- From 2d: should the HUD's aura and passive lines follow the level (2f planning)?
+
+**Next session** (after the 2e Docker check): "Read CLAUDE.md and NOTES.md. We are doing stage 2f."

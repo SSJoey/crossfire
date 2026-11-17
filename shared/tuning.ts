@@ -723,6 +723,43 @@ export const TUNING = {
       /** The toast ("Ana reached level 2") stays this long (s). */
       toastSec: 2.5,
     },
+    /**
+     * Stage 2e.2: ultimate art (pacing, not game rules). `bursts`: the one-shot ground ring
+     * (r0 → r1 m over `life` s), sparks and a camera shake on the cast. Rings follow each
+     * ultimate's reach in `TUNING.ultimates`.
+     */
+    ult: {
+      /** The "Ana: Meteor" toast stays this long (s), like the level toast. */
+      toastSec: 2.5,
+      meteorColor: 0xff5a1f,
+      /** The Meteor mark's outline and fill opacity. */
+      markOpacity: 0.85,
+      /** The glow falls from this height (m) over the mark's last `meteorFallSec`. */
+      meteorDropHeight: 14,
+      meteorFallSec: 0.6,
+      meteorSparks: 40,
+      meteorShake: 0.8,
+      domeColor: 0xe0b860,
+      domeOpacity: 0.28,
+      domeFadeSec: 0.5,
+      /** Rampage: fire sparks per second off Brand. */
+      rampageColor: 0xff3b1a,
+      rampageSparksPerSec: 30,
+      /** Hurricane: Gale's model spins this many turns per second, with swirling gusts. */
+      hurricaneSpin: 2.5,
+      hurricaneColor: 0xbdf5ff,
+      hurricaneGustsPerSec: 40,
+      bursts: {
+        ember: { color: 0xff6a2b, r0: 0.3, r1: 1.6, life: 0.5, sparks: 10, shake: 0 },
+        brand: { color: 0xff3b1a, r0: 0.4, r1: 2.4, life: 0.6, sparks: 24, shake: 0 },
+        bastion: { color: 0xe0b860, r0: 0.5, r1: 5, life: 0.7, sparks: 16, shake: 0.3 },
+        quarry: { color: 0xc9934a, r0: 1, r1: 20, life: 1.2, sparks: 40, shake: 1 },
+        tide: { color: 0x3fa7ff, r0: 0.5, r1: 8, life: 0.9, sparks: 30, shake: 0 },
+        surge: { color: 0x2a7fff, r0: 7, r1: 1.5, life: 0.7, sparks: 30, shake: 0.4 },
+        gale: { color: 0xbdf5ff, r0: 0.5, r1: 3.5, life: 0.6, sparks: 20, shake: 0 },
+        zephyr: { color: 0xe4ecff, r0: 0.5, r1: 8, life: 0.8, sparks: 30, shake: 0 },
+      },
+    },
     /** Combo visuals (stage 1c.2; look-test values). Art pacing, not game rules. */
     combo: {
       /** The popup: shown this long; in at `popIn`, held to `popHold` (shares of its time). */
@@ -1068,6 +1105,116 @@ export const TUNING = {
           attack: 0.005,
           gain: 0.25,
           notes: [0, 4, 7, 12, 16],
+          cap: 2,
+          gap: 150,
+        },
+        // Stage 2e.2: placeholder ultimate sounds, longer and lower than a Q, one per hero.
+        /** Ember: a rising whistle as the Meteor comes in. */
+        'ult.meteor': {
+          src: 'sine',
+          f0: 400,
+          f1: 1400,
+          dur: 0.9,
+          attack: 0.05,
+          gain: 0.22,
+          cap: 2,
+          gap: 200,
+        },
+        /** The Meteor lands: a deep noise boom. */
+        'ult.meteorHit': {
+          src: 'noise',
+          f0: 900,
+          f1: 80,
+          dur: 0.9,
+          attack: 0.005,
+          gain: 0.5,
+          filter: 600,
+          cap: 3,
+          gap: 100,
+        },
+        /** Brand: a growl of a low saw falling. */
+        'ult.rampage': {
+          src: 'sawtooth',
+          f0: 180,
+          f1: 90,
+          dur: 0.7,
+          attack: 0.02,
+          gain: 0.25,
+          filter: 900,
+          cap: 2,
+          gap: 200,
+        },
+        /** Bastion: a low square chord, like a gate closing. */
+        'ult.fortress': {
+          src: 'square',
+          f0: 110,
+          f1: 110,
+          dur: 0.8,
+          attack: 0.01,
+          gain: 0.18,
+          filter: 700,
+          notes: [0, 7, 12],
+          chord: true,
+          cap: 2,
+          gap: 200,
+        },
+        /** Quarry: a long rumble. */
+        'ult.earthquake': {
+          src: 'noise',
+          f0: 300,
+          f1: 40,
+          dur: 1.4,
+          attack: 0.05,
+          gain: 0.5,
+          filter: 250,
+          cap: 2,
+          gap: 300,
+        },
+        /** Tide: a rising swell of sine notes. */
+        'ult.highTide': {
+          src: 'sine',
+          f0: 330,
+          f1: 330,
+          dur: 0.9,
+          attack: 0.02,
+          gain: 0.25,
+          notes: [0, 5, 9, 12],
+          cap: 2,
+          gap: 200,
+        },
+        /** Surge: a falling, swirling saw. */
+        'ult.maelstrom': {
+          src: 'sawtooth',
+          f0: 900,
+          f1: 120,
+          dur: 0.8,
+          attack: 0.02,
+          gain: 0.2,
+          filter: 1200,
+          cap: 2,
+          gap: 200,
+        },
+        /** Gale: a whooshing noise sweep. */
+        'ult.hurricane': {
+          src: 'noise',
+          f0: 600,
+          f1: 2400,
+          dur: 1.0,
+          attack: 0.1,
+          gain: 0.3,
+          filter: 2000,
+          cap: 2,
+          gap: 200,
+        },
+        /** Zephyr: a bright rising triangle run. */
+        'ult.jetStream': {
+          src: 'triangle',
+          f0: 880,
+          f1: 880,
+          dur: 0.6,
+          attack: 0.005,
+          gain: 0.22,
+          notes: [0, 7, 12, 19],
           cap: 2,
           gap: 150,
         },

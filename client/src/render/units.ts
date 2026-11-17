@@ -142,10 +142,10 @@ function glowMat(glow: THREE.Texture, color: number, opacity: number): THREE.Mes
 
 /** What the hero last did, as synced in `HeroState.act`. */
 /** Acts the client animates (stage 1d.2 adds R, a gun shot and a mortar call). */
-export type HeroActName = 'attack' | 'q' | 'e' | 'r' | 'gun' | 'mortar';
+export type HeroActName = 'attack' | 'q' | 'e' | 'r' | 'gun' | 'mortar' | 'u';
 
 export function isHeroAct(a: string): a is HeroActName {
-  return a === 'attack' || a === 'q' || a === 'e' || a === 'r' || a === 'gun' || a === 'mortar';
+  return a === 'attack' || a === 'q' || a === 'e' || a === 'r' || a === 'gun' || a === 'mortar' || a === 'u';
 }
 
 /**
@@ -175,6 +175,8 @@ export class HeroUnit {
   private readonly auraRing: AuraRing;
   /** The ally auras this hero stands in (synced `AURA_BITS`): Gust speeds up its attack clip. */
   private auras = 0;
+  /** Stage 2e.2: Rampage or Hurricane time left (synced `ultT`). */
+  private ultT = 0;
   private readonly shell: THREE.Mesh;
   private readonly shellMat: THREE.MeshBasicMaterial;
   private readonly trail: THREE.Sprite[] = [];
@@ -315,6 +317,16 @@ export class HeroUnit {
     this.auras = mask;
   }
 
+  /** Stage 2e.2: Rampage or Hurricane time left (synced `ultT`; 0 = none running). */
+  setUlt(t: number): void {
+    this.ultT = t > 0 ? t : 0;
+  }
+
+  /** Gale's Hurricane is spinning (debug view and the swirl). */
+  get spinning(): boolean {
+    return this.hero === 'gale' && this.ultT > 0;
+  }
+
   /** The aura ring's style while it is drawn, else null (for the debug view). */
   get auraShown(): AuraStyle | null {
     return this.auraRing.mesh.visible ? this.auraRing.style : null;
@@ -347,10 +359,12 @@ export class HeroUnit {
     const a = HERO_ANIM[this.hero];
     if (kind === 'attack') {
       const kit = heroKit(this.hero);
-      const interval = auraAttackInterval(
+      let interval = auraAttackInterval(
         'bolt' in kit ? kit.bolt.intervalSec : kit.melee.intervalSec,
         this.auras,
       );
+      // Rampage (2e.2): the swing interval × 0.5 on the server, so the clip runs faster too.
+      if (this.hero === 'brand' && this.ultT > 0) interval *= TUNING.ultimates.rampage.intervalMul;
       const base = 'bolt' in kit ? 2 : 1.8;
       const d = this.anim.duration(a.attack);
       this.anim.play(a.attack, { once: true, fade: 0.08, timeScale: Math.max(base, d / interval) });
@@ -360,6 +374,8 @@ export class HeroUnit {
       this.anim.play(CRATE_ANIM.gun, { once: true, fade: 0.05, timeScale: CRATE_ANIM.gunSpeed });
     } else if (kind === 'mortar') {
       this.anim.play(CRATE_ANIM.mortar, { once: true, fade: 0.08, timeScale: CRATE_ANIM.mortarSpeed });
+    } else if (kind === 'u') {
+      this.anim.play(a.u, { once: true, fade: 0.08, timeScale: 1.4 });
     } else if (kind === 'r') {
       // R has no clip of its own: steroids and flak show as effects, gun and mortar on use.
     } else if (a.e) {
@@ -416,7 +432,10 @@ export class HeroUnit {
     this.last.set(x, z);
     this.hasPos = true;
     this.holder.position.set(x, 0, z);
-    this.model.rotation.y = facing;
+    // Hurricane (2e.2): Gale spins on the spot while it runs.
+    this.model.rotation.y = this.spinning
+      ? (this.time * TUNING.client.ult.hurricaneSpin * Math.PI * 2) % (Math.PI * 2)
+      : facing;
 
     const standing = status === 'standing';
     this.aura.visible = standing;
@@ -442,7 +461,9 @@ export class HeroUnit {
     if (status !== this.status) this.onStatus(status);
     this.status = status;
     if (status === 'standing') {
-      if (!this.anim.busy) {
+      if (this.spinning && !this.anim.busy) {
+        this.anim.play(HERO_ANIM.gale.u, { once: true, fade: 0.05, timeScale: 1.8 });
+      } else if (!this.anim.busy) {
         this.anim.play(this.speed > MOVING_SPEED ? HERO_CLIP.run : HERO_CLIP.idle, {
           timeScale: this.speed > MOVING_SPEED ? Math.max(0.8, this.speed / 5.2) : 1,
         });

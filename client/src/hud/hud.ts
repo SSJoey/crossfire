@@ -9,6 +9,7 @@ import { crateSlotView, flakText } from './crate';
 import { pauseHint, pauseText } from './pause';
 import { flareHint } from './spectate';
 import { xpFrac } from './levels';
+import { ultSlotView } from './ultimates';
 
 export interface HudView {
   wave: number;
@@ -60,6 +61,8 @@ export interface HudView {
   /** Stage 2d.2: my level and total XP (the XP bar). */
   level: number;
   xp: number;
+  /** Stage 2e.2: my ultimate's cooldown left (s); the slot is locked below level 3. */
+  uCd: number;
 }
 
 /** One ability slot: key, name and a cooldown shade that shrinks as it comes back. */
@@ -68,6 +71,7 @@ class Slot {
   private readonly label = el('span');
   private readonly shade = el('i', { className: 'cd' });
   private lastP = -1;
+  private tag: HTMLElement | null = null;
 
   constructor(id: string, key: string) {
     this.root = el('div', { id, className: 'slot' }, el('b', { text: key }), this.label, this.shade);
@@ -75,6 +79,15 @@ class Slot {
 
   setLabel(text: string): void {
     setText(this.label, text);
+  }
+
+  /** Extra small text in the slot's corner (the ultimate's "Lv 3"). */
+  setTag(text: string): void {
+    if (!this.tag) {
+      this.tag = el('em', { className: 'tag' });
+      this.root.append(this.tag);
+    }
+    setText(this.tag, text);
   }
 
   /** The combo-ready glow (stage 1c.2). */
@@ -134,6 +147,8 @@ export class Hud {
   private readonly q = new Slot('hud-slot-q', 'Q');
   private readonly e = new Slot('hud-slot-e', 'E');
   private readonly crate = new Slot('hud-slot-crate', 'R');
+  /** Stage 2e.2: the ultimate, shown locked below level 3 (JCCJ 2026-11-17). */
+  private readonly ult = new Slot('hud-slot-ult', 'Space');
   private readonly flak = el('div', { id: 'hud-flak', className: 'passive flak' });
   private readonly aura = el('div', { id: 'hud-aura', className: 'passive' });
   private readonly auraChipsEl = el('div', { id: 'hud-aura-chips', className: 'aura-chips' });
@@ -187,6 +202,7 @@ export class Hud {
       el('div', {}, el('kbd', { text: 'Q' }), ' hold to aim your zone, release to cast'),
       el('div', {}, el('kbd', { text: 'E' }), ' utility'),
       el('div', {}, el('kbd', { text: 'R' }), ' use your crate'),
+      el('div', {}, el('kbd', { text: 'Space' }), ' ultimate (level 3, every 90 s)'),
       el('div', {}, el('kbd', { text: 'F' }), ' hold near a fallen teammate to revive'),
       el('div', {}, el('kbd', { text: 'Right-click' }), ' flare a ping for your team (every 10 s)'),
       el('div', {}, el('kbd', { text: 'Esc' }), ' menu: pause for everyone, leave game'),
@@ -239,6 +255,7 @@ export class Hud {
           this.q.root,
           this.e.root,
           this.crate.root,
+          this.ult.root,
           this.qCombo,
         ),
         this.xpBar,
@@ -292,12 +309,18 @@ export class Hud {
     this.basic.setLabel(t.basic);
     this.q.setLabel(t.q);
     this.e.setLabel(t.e);
+    this.ult.setLabel(t.u);
   }
 
   update(v: HudView): void {
     if (v.hero !== this.shownHero) this.showHero(v.hero);
     this.q.setCooldown(cdFrac(v.qCd, TUNING.zones.cooldownSec));
     this.e.setCooldown(cdFrac(v.eCd, heroKit(v.hero).utility.cooldownSec));
+    const us = ultSlotView(v.level, v.uCd);
+    this.ult.setCooldown(us.frac);
+    this.ult.setTag(us.tag);
+    this.ult.root.classList.toggle('locked', us.locked);
+    this.ult.root.classList.toggle('ready', us.ready && v.status === 'standing');
     const cs = crateSlotView(v.crate, v.armed, v.ammo);
     this.crate.setLabel(cs.label);
     this.crate.root.classList.toggle('armed', cs.armed);

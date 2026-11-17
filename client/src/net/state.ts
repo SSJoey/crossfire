@@ -56,6 +56,9 @@ export interface HeroView {
   /** Stage 2d: the hero's level (1..3) and its total XP (server-computed). */
   level: number;
   xp: number;
+  /** Stage 2e: the ultimate's cooldown left (s), and Rampage or Hurricane time left (s). */
+  uCd: number;
+  ultT: number;
 }
 
 /** Synced enemy states (stage 1e adds telegraph, casting and slamming). */
@@ -164,6 +167,16 @@ export interface WallView {
   remaining: number;
 }
 
+/** A placed ultimate (stage 2e): a Meteor mark or a Fortress dome, fixed in place. */
+export interface UltView {
+  /** 'meteor' or 'fortress'. */
+  kind: string;
+  x: number;
+  z: number;
+  /** Seconds left (until a Meteor lands, or a dome goes). */
+  remaining: number;
+}
+
 export interface RoomState {
   phase: Phase;
   playerCount: number;
@@ -190,4 +203,6 @@ export interface RoomState {
   flares: SyncMap<FlareView>;
   /** Stage 2c. */
   walls: SyncMap<WallView>;
+  /** Stage 2e. */
+  ults: SyncMap<UltView>;
 }

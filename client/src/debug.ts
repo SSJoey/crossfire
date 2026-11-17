@@ -22,7 +22,15 @@ export interface DebugView {
     /** Stage 2d.2: my level and total XP. */
     level: number;
     xp: number;
+    uCd: number;
+    ultT: number;
   } | null;
+  /** Stage 2e.2: placed ultimates drawn, Meteors seen landing, ultimate toasts shown. */
+  ults: { meteor: number; fortress: number };
+  meteorsLanded: number;
+  /** Meteor marks drawn so far (a mark lasts 1.5 s; tests on slow machines can miss it live). */
+  meteorMarks: number;
+  ultToasts: number;
   /** Zones on the ground. */
   zones: number;
   /** Stage 2c.3: the zone id of each zone drawn, Wind walls drawn, my Tidal guard bubble is
@@ -83,6 +91,10 @@ const view: DebugView = {
   zones: 0,
   zoneIds: [],
   walls: 0,
+  ults: { meteor: 0, fortress: 0 },
+  meteorsLanded: 0,
+  meteorMarks: 0,
+  ultToasts: 0,
   shieldBubble: false,
   spikeBursts: 0,
   qPreview: false,

@@ -14,6 +14,8 @@ export interface HeroText {
   q: string;
   e: string;
   passive: string;
+  /** Stage 2e.2: the ultimate's name. */
+  u: string;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -28,5 +30,6 @@ export function heroText(id: HeroId): HeroText {
     q: d.zone,
     e: d.utility,
     passive: d.passive,
+    u: d.ultimate,
   };
 }

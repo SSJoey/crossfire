@@ -70,6 +70,9 @@ import { attackSound } from './sound/recipes';
 import { HitFx, hpDropped } from './render/hitFx';
 import { emitSpikeLine, emitZone, zoneAnim } from './render/zoneFx';
 import { WallMesh } from './render/walls';
+import { emitHurricane, emitRampage, UltMesh } from './render/ults';
+import { ultBurst, ultSound, ultToast } from './hud/ultimates';
+import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { Flares } from './render/flares';
 import { NameTags } from './render/tags';
 import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
@@ -111,6 +114,8 @@ interface HeroEntry {
   drawn: boolean;
   /** Stage 2d.2: last synced level (the pips; a rise is a level-up moment). */
   level: number;
+  /** Stage 2e.2: Rampage or Hurricane time left (synced). */
+  ultT: number;
 }
 
 interface EnemyEntry {
@@ -150,6 +155,17 @@ interface ZoneEntry {
 }
 
 /** Zephyr's Wind wall (stage 2c.3). */
+/** Stage 2e.2: a placed ultimate (Meteor mark or Fortress dome). */
+interface UltEntry {
+  mesh: UltMesh;
+  kind: string;
+  x: number;
+  z: number;
+  remaining: number;
+  /** When `remaining` arrived (ms). */
+  at: number;
+}
+
 interface WallEntry {
   wall: WallMesh;
   remaining: number;
@@ -219,6 +235,16 @@ export class Game {
     attrs: { role: 'status', 'aria-live': 'polite' },
   });
   private levelUntil = 0;
+  /** Stage 2e.2: "Ana: Meteor", for everyone, just below the level toast. */
+  private readonly ultEl = el('div', {
+    id: 'hud-ult',
+    className: 'hud panel ult-toast',
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  });
+  private ultUntil = 0;
+  /** My level and ultimate cooldown left (synced), for the Space gate. */
+  private myLevel = 1;
+  private myUCd = 0;
   /** M pressed in game (stage 1g.2): the join screen flips the saved setting and calls `showMute`. */
   onMute: (() => void) | null = null;
   /** Stage 2a.2: "Leave game" was confirmed in the Esc menu (the app leaves the room). */
@@ -248,6 +274,7 @@ export class Game {
   private result = '';
   private readonly zones: ViewRegistry<ZoneEntry>;
   private readonly walls: ViewRegistry<WallEntry>;
+  private readonly ults: ViewRegistry<UltEntry>;
   private readonly combos: ViewRegistry<ComboEntry>;
   private readonly particles = new Particles(Math.max(...Object.values(TUNING.client.combo.particles)), null);
   /** Hit, death, spawn and hurt bursts (stage 1g.1). */
@@ -330,6 +357,7 @@ export class Game {
     pickupMsg: '',
     level: 1,
     xp: 0,
+    uCd: 0,
     auras: 0,
   };
   // ---- power-ups (stage 1d.2) ----
@@ -407,7 +435,8 @@ export class Game {
     this.dropEl.hidden = true;
     this.soundEl.hidden = true;
     this.levelEl.hidden = true;
-    this.root.append(this.team.root, this.spectateEl, this.dropEl, this.soundEl, this.levelEl);
+    this.ultEl.hidden = true;
+    this.root.append(this.team.root, this.spectateEl, this.dropEl, this.soundEl, this.levelEl, this.ultEl);
     for (let i = 0; i < TUNING.lobby.maxPlayers; i++)
       this.spectatePool.push({ id: '', name: '', color: 0, x: 0, z: 0, standing: false });
     this.controls.onCycle = () => this.cycleSpectate();
@@ -492,6 +521,18 @@ export class Game {
           v.disc.mesh.visible = false;
           v.disc.setCue(false, 0);
         },
+      },
+    );
+    this.ults = new ViewRegistry<UltEntry>(
+      () => {
+        const mesh = new UltMesh(this.stage.glow);
+        this.stage.scene.add(mesh.group);
+        return { mesh, kind: '', x: 0, z: 0, remaining: 0, at: 0 };
+      },
+      {
+        max: TUNING.ultimates.cap,
+        onShow: () => {},
+        onHide: (v) => v.mesh.hide(),
       },
     );
     this.walls = new ViewRegistry<WallEntry>(
@@ -635,6 +676,10 @@ export class Game {
     this.result = '';
     this.zones.releaseAll();
     this.walls.releaseAll();
+    this.ults.releaseAll();
+    this.ultEl.hidden = true;
+    this.myLevel = 1;
+    this.myUCd = 0;
     this.combos.releaseAll();
     this.particles.clear();
     this.stage.clearShake();
@@ -736,6 +781,7 @@ export class Game {
       drawZ: h.z,
       drawn: false,
       level: h.level,
+      ultT: h.ultT,
     };
   }
 
@@ -794,6 +840,8 @@ export class Game {
       e.dashing = h.dashing;
       e.unit.setStoneSkin(h.stoneSkin);
       e.unit.setShield(h.shield);
+      e.unit.setUlt(h.status === 'standing' ? h.ultT : 0);
+      e.ultT = h.status === 'standing' ? h.ultT : 0;
       const need = h.status === 'dead' ? TUNING.revive.deadReviveSec : TUNING.revive.downedReviveSec;
       e.reviveProgress = h.status === 'standing' ? 0 : Math.min(1, h.reviveProgress / need);
       if (id === myId) this.reconcileMe(h);
@@ -930,6 +978,28 @@ export class Game {
     this.walls.forEachActive((_v, id) => {
       if (!s.walls.get(id)) this.walls.release(id);
     });
+    // Placed ultimates (stage 2e.2). A Meteor mark only goes by landing while the run runs (a run
+    // end or reset changes the phase). Not the mortar's "under 2 ticks left" rule: a slow client
+    // can miss the last patches before the mark goes.
+    this.ults.forEachActive((v, id) => {
+      if (s.ults.get(id)) return;
+      if (v.kind === 'meteor' && s.phase === 'running') this.meteorImpact(v.x, v.z);
+      this.ults.release(id);
+    });
+    s.ults.forEach((u, id) => {
+      const known = this.ults.get(id);
+      const v = known ?? this.ults.acquire(id);
+      if (!v) return;
+      if (!known) {
+        v.mesh.show(u.kind, u.x, u.z);
+        if (u.kind === 'meteor') debugView().meteorMarks++;
+        v.kind = u.kind;
+        v.x = u.x;
+        v.z = u.z;
+      }
+      v.remaining = u.remaining;
+      v.at = now;
+    });
 
     // Combos (stage 1c.2). Combo uids only grow: an id without a view is a new fuse.
     let lastCombo: { kind: string; shape: string } | null = null;
@@ -974,6 +1044,8 @@ export class Game {
           shield: me.shield,
           level: me.level,
           xp: me.xp,
+          uCd: me.uCd,
+          ultT: me.ultT,
         }
       : null;
     dbg.crates = s.crates.size;
@@ -984,6 +1056,12 @@ export class Game {
     dbg.zoneIds = [];
     this.zones.forEachActive((z) => dbg.zoneIds.push(z.zone));
     dbg.walls = this.walls.activeCount;
+    dbg.ults.meteor = 0;
+    dbg.ults.fortress = 0;
+    this.ults.forEachActive((u) => {
+      if (u.kind === 'fortress') dbg.ults.fortress++;
+      else dbg.ults.meteor++;
+    });
     dbg.shieldBubble = this.heroes.get(myId)?.unit.shieldShown ?? false;
     dbg.combos = this.combos.activeCount;
     if (lastCombo) dbg.lastCombo = lastCombo;
@@ -1006,6 +1084,9 @@ export class Game {
       v.auras = me.auras;
       v.level = me.level;
       v.xp = me.xp;
+      v.uCd = me.uCd;
+      this.myLevel = me.level;
+      this.myUCd = me.uCd;
       this.onMyPowerUps(me, now);
     }
     let standing = 0;
@@ -1061,6 +1142,64 @@ export class Game {
     setText(this.levelEl, levelToast(h.name, level));
     this.levelEl.hidden = false;
     this.levelUntil = now + K.toastSec * 1000;
+  }
+
+  /**
+   * Stage 2e.2: a hero cast its ultimate. Everyone gets the toast ("Ana: Meteor"), its sound
+   * (mine at full volume) and the cast burst; the Meteor's impact comes when its mark goes.
+   */
+  private onUlt(h: HeroView, hero: HeroId, mine: boolean): void {
+    const b = ultBurst(hero);
+    // Earthquake rings out from the centre of the ring, every other one from the caster.
+    const x = hero === 'quarry' ? 0 : h.x;
+    const z = hero === 'quarry' ? 0 : h.z;
+    this.pulses.fire(x, z, b.color, b.r0, b.r1, b.life);
+    if (b.sparks > 0)
+      particleBurst(
+        this.particles,
+        h.x,
+        h.z,
+        b.color,
+        Math.round(b.sparks * this.fxScale),
+        5,
+        0.8,
+        0.9,
+        1.2,
+        2,
+        Math.random,
+      );
+    if (b.shake > 0) this.stage.shake(b.shake);
+    const snd = ultSound(hero);
+    if (mine) this.sfx.play(snd);
+    else this.sfx.play(snd, h.x, h.z);
+    setText(this.ultEl, ultToast(h.name, hero));
+    this.ultEl.hidden = false;
+    this.ultUntil = performance.now() + TUNING.client.ult.toastSec * 1000;
+    debugView().ultToasts++;
+  }
+
+  /** Stage 2e.2: the Meteor lands: a big fire ring, sparks, a boom and a shake. */
+  private meteorImpact(x: number, z: number): void {
+    const K = TUNING.client.ult;
+    const r = TUNING.ultimates.meteor.radius;
+    this.pulses.fire(x, z, K.meteorColor, 0.5, r, 0.7);
+    this.pulses.fire(x, z, 0xffd060, 0.3, r * 0.6, 0.5);
+    particleBurst(
+      this.particles,
+      x,
+      z,
+      K.meteorColor,
+      Math.round(K.meteorSparks * this.fxScale),
+      9,
+      1.2,
+      1,
+      1.4,
+      6,
+      Math.random,
+    );
+    this.stage.shake(K.meteorShake);
+    this.sfx.play('ult.meteorHit', x, z);
+    debugView().meteorsLanded++;
   }
 
   /** M in game (stage 1g.2): shows "Sound off" / "Sound on" for a moment. */
@@ -1193,6 +1332,7 @@ export class Game {
       if (mine) this.sfx.play(snd);
       else this.sfx.play(snd, h.x, h.z);
     }
+    if (act === 'u' && isHeroId(h.hero)) this.onUlt(h, h.hero, mine);
     if (act === 'r' && h.hp > e.hp + 1e-3) {
       // Steroids: a green pulse and sparks (stage 1d.2).
       const k = TUNING.client.pickups;
@@ -1277,6 +1417,8 @@ export class Game {
       standing,
       this.predictor.eReady(),
       canSendR(this.myStatus ?? 'standing', this.myCrate, this.myArmed),
+      // Stage 2e.2: Space only when the server would take it (level 3, off cooldown).
+      canCastUlt(this.myStatus ?? 'dead', this.myLevel, this.myUCd),
     );
     this.room.send(MSG.input, inp);
     if (standing) this.predictor.applyInput(inp.seq, inp.moveX, inp.moveZ, inp.cast, inp.aimX, inp.aimZ);
@@ -1312,6 +1454,7 @@ export class Game {
     this.sfx.setListener(this.stage.focusX, this.stage.focusZ);
     if (!this.soundEl.hidden && now >= this.soundUntil) this.soundEl.hidden = true;
     if (!this.levelEl.hidden && now >= this.levelUntil) this.levelEl.hidden = true;
+    if (!this.ultEl.hidden && now >= this.ultUntil) this.ultEl.hidden = true;
     if (this.powerUps.landed > this.soundShells) this.sfx.play('mortar');
     this.soundShells = this.powerUps.landed;
     if (this.hudView.pickupMsg && now >= this.pickupUntil) this.hudView.pickupMsg = '';
@@ -1470,6 +1613,18 @@ export class Game {
       if (paused) w.at = now;
       w.wall.update(dt, w.remaining - (now - w.at) / 1000);
     });
+    this.ults.forEachActive((u) => {
+      if (paused) u.at = now;
+      u.mesh.update(u.remaining - (now - u.at) / 1000, this.clock);
+    });
+    // Rampage sparks and Hurricane gusts (stage 2e.2), while they run.
+    for (const h of this.heroes.values()) {
+      if (!(h.ultT > 0) || !h.drawn || h.status !== 'standing') continue;
+      if (h.unit.hero === 'brand')
+        emitRampage(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
+      else if (h.unit.hero === 'gale')
+        emitHurricane(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
+    }
     this.powerUps.update(dt, now, paused, this.clock);
 
     // Reticle, aim line and the aim-assist target (same rule as the server).
