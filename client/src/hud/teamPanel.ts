@@ -1,6 +1,7 @@
 import { el, setText } from '../dom';
 import type { HeroView, PlayerView, SyncMap } from '../net/state';
 import { cssColor } from './colors';
+import { pipText } from './levels';
 import { newTeamRows, teamRows, type TeamStatus } from './team';
 
 const ME_CLASS: Record<TeamStatus, string> = {
@@ -20,6 +21,8 @@ interface RowEls {
   /** Stage 2a.2: health % and the crate held. */
   pctEl: HTMLElement;
   crate: HTMLElement;
+  /** Stage 2d.2: the level pips. */
+  lv: HTMLElement;
   /** Last values drawn (-1 / '' = none), so a patch writes only what changed. */
   color: number;
   pct: number;
@@ -42,10 +45,22 @@ export class TeamPanel {
       const status = el('span', { className: 'st' });
       const pctEl = el('span', { className: 'pct' });
       const crate = el('span', { className: 'cr' });
-      const li = el('li', {}, dot, name, crate, hero, el('div', { className: 'hpbar' }, fill), pctEl, status);
+      const lv = el('span', { className: 'lv' });
+      const li = el(
+        'li',
+        {},
+        dot,
+        name,
+        lv,
+        crate,
+        hero,
+        el('div', { className: 'hpbar' }, fill),
+        pctEl,
+        status,
+      );
       li.hidden = true;
       this.root.append(li);
-      this.els.push({ li, dot, name, hero, fill, status, pctEl, crate, color: -1, pct: -1, cls: '' });
+      this.els.push({ li, dot, name, hero, fill, status, pctEl, crate, lv, color: -1, pct: -1, cls: '' });
     }
   }
 
@@ -74,6 +89,7 @@ export class TeamPanel {
       setText(e.status, r.statusText);
       setText(e.pctEl, r.hpText);
       setText(e.crate, r.crate);
+      setText(e.lv, r.level > 0 ? pipText(r.level) : '');
       const pct = Math.round(r.hpFrac * 100);
       if (e.pct !== pct) {
         e.pct = pct;

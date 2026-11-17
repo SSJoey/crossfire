@@ -19,6 +19,9 @@ export interface DebugView {
     auras: number;
     /** Stage 2c.3: Tidal guard's shield points left. */
     shield: number;
+    /** Stage 2d.2: my level and total XP. */
+    level: number;
+    xp: number;
   } | null;
   /** Zones on the ground. */
   zones: number;

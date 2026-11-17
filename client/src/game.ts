@@ -49,6 +49,7 @@ import {
   type SpectateCandidate,
 } from './hud/spectate';
 import { TeamPanel } from './hud/teamPanel';
+import { levelToast, levelUpTo } from './hud/levels';
 import { el, setText, show } from './dom';
 import { EscMenu } from './hud/escMenu';
 import { Hud, type HudView } from './hud/hud';
@@ -62,7 +63,7 @@ import { PerfReporter } from './net/perfReport';
 import { Predictor } from './net/prediction';
 import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
-import { ComboMesh, emitCombo, emitFuse } from './render/combos';
+import { ComboMesh, emitCombo, emitFuse, particleBurst } from './render/combos';
 import { emitBrazier } from './render/env';
 import type { Sfx } from './sound/audio';
 import { attackSound } from './sound/recipes';
@@ -108,6 +109,8 @@ interface HeroEntry {
   drawX: number;
   drawZ: number;
   drawn: boolean;
+  /** Stage 2d.2: last synced level (the pips; a rise is a level-up moment). */
+  level: number;
 }
 
 interface EnemyEntry {
@@ -209,6 +212,13 @@ export class Game {
     attrs: { role: 'status', 'aria-live': 'polite' },
   });
   private soundUntil = 0;
+  /** Stage 2d.2: "Ana reached level 2", for everyone, for a moment. */
+  private readonly levelEl = el('div', {
+    id: 'hud-level',
+    className: 'hud panel level-toast',
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  });
+  private levelUntil = 0;
   /** M pressed in game (stage 1g.2): the join screen flips the saved setting and calls `showMute`. */
   onMute: (() => void) | null = null;
   /** Stage 2a.2: "Leave game" was confirmed in the Esc menu (the app leaves the room). */
@@ -318,6 +328,8 @@ export class Game {
     ammo: 0,
     flakT: 0,
     pickupMsg: '',
+    level: 1,
+    xp: 0,
     auras: 0,
   };
   // ---- power-ups (stage 1d.2) ----
@@ -368,6 +380,7 @@ export class Game {
     this.controls = new Controls(this.canvas, this.debug);
     // The server also needs CROSSFIRE_DEBUG=1; otherwise it ignores this.
     this.controls.onDebugHero = (hero) => this.room.send(MSG.debugHero, { hero });
+    this.controls.onDebugLevel = () => this.room.send(MSG.debugLevel, {});
     // Stage 2a.2: Esc opens the menu; its "Pause for everyone" is the old Esc pause.
     this.controls.onPause = () => this.openMenu();
     this.menu.onPause = () => this.requestPause();
@@ -393,7 +406,8 @@ export class Game {
     this.spectateEl.hidden = true;
     this.dropEl.hidden = true;
     this.soundEl.hidden = true;
-    this.root.append(this.team.root, this.spectateEl, this.dropEl, this.soundEl);
+    this.levelEl.hidden = true;
+    this.root.append(this.team.root, this.spectateEl, this.dropEl, this.soundEl, this.levelEl);
     for (let i = 0; i < TUNING.lobby.maxPlayers; i++)
       this.spectatePool.push({ id: '', name: '', color: 0, x: 0, z: 0, standing: false });
     this.controls.onCycle = () => this.cycleSpectate();
@@ -721,6 +735,7 @@ export class Game {
       drawX: h.x,
       drawZ: h.z,
       drawn: false,
+      level: h.level,
     };
   }
 
@@ -732,15 +747,23 @@ export class Game {
 
     s.heroes.forEach((h, id) => {
       let e = this.heroes.get(id);
+      let keptLevel = 0;
       if (e && e.unit.hero !== h.hero) {
-        // Debug hero switch: a new body for the new hero.
+        // Debug hero switch: a new body for the new hero (the level and XP stay).
         this.stage.scene.remove(e.unit.holder);
+        keptLevel = e.level;
         e = undefined;
       }
       if (!e) {
         e = this.newHeroEntry(h, id, myId);
+        if (keptLevel > 0) e.level = keptLevel;
         this.heroes.set(id, e);
       }
+      // Stage 2d.2: a level-up (from XP, catch-up or the debug key) gets a gold burst, a chime
+      // and a toast for everyone. First sight and a run reset don't.
+      const reached = levelUpTo(e.level, h.level);
+      if (reached > 0 && s.phase === 'running') this.onLevelUp(h, reached, now);
+      e.level = h.level;
       if (h.actSeq !== e.lastActSeq) {
         e.lastActSeq = h.actSeq;
         if (isHeroAct(h.act)) this.onAct(e, h, id === myId);
@@ -949,6 +972,8 @@ export class Game {
           flakT: me.flakT,
           auras: me.auras,
           shield: me.shield,
+          level: me.level,
+          xp: me.xp,
         }
       : null;
     dbg.crates = s.crates.size;
@@ -979,6 +1004,8 @@ export class Game {
       v.qCd = me.qCd;
       v.eCd = me.eCd;
       v.auras = me.auras;
+      v.level = me.level;
+      v.xp = me.xp;
       this.onMyPowerUps(me, now);
     }
     let standing = 0;
@@ -1011,6 +1038,29 @@ export class Game {
     this.soundWave = wave;
     if (this.flares.count > this.soundFlares && running) this.sfx.play('flare');
     this.soundFlares = this.flares.count;
+  }
+
+  /** Stage 2d.2: the level-up moment, the same for every hero and every cause. */
+  private onLevelUp(h: HeroView, level: number, now: number): void {
+    const K = TUNING.client.levelUp;
+    for (const r of K.rings) this.pulses.fire(h.x, h.z, K.color, r.r0, r.r1, r.life);
+    particleBurst(
+      this.particles,
+      h.x,
+      h.z,
+      K.color,
+      Math.round(K.sparks * this.fxScale),
+      K.sparkSpeed,
+      0.8,
+      1,
+      1.6,
+      -0.5,
+      Math.random,
+    );
+    this.sfx.play('levelUp', h.x, h.z);
+    setText(this.levelEl, levelToast(h.name, level));
+    this.levelEl.hidden = false;
+    this.levelUntil = now + K.toastSec * 1000;
   }
 
   /** M in game (stage 1g.2): shows "Sound off" / "Sound on" for a moment. */
@@ -1261,6 +1311,7 @@ export class Game {
     this.sfx.setPaused(paused);
     this.sfx.setListener(this.stage.focusX, this.stage.focusZ);
     if (!this.soundEl.hidden && now >= this.soundUntil) this.soundEl.hidden = true;
+    if (!this.levelEl.hidden && now >= this.levelUntil) this.levelEl.hidden = true;
     if (this.powerUps.landed > this.soundShells) this.sfx.play('mortar');
     this.soundShells = this.powerUps.landed;
     if (this.hudView.pickupMsg && now >= this.pickupUntil) this.hudView.pickupMsg = '';
@@ -1462,7 +1513,7 @@ export class Game {
     // Name tags over every hero and flare (after the camera moved).
     this.tags.begin();
     for (const h of this.heroes.values()) {
-      if (h.drawn) this.tags.place(h.drawX, h.unit.tagHeight, h.drawZ, h.name, h.color, h.dim);
+      if (h.drawn) this.tags.place(h.drawX, h.unit.tagHeight, h.drawZ, h.name, h.color, h.dim, h.level);
     }
     this.flares.update(now, paused, this.clock, this.tags);
     this.tags.end();

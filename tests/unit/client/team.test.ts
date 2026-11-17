@@ -33,6 +33,8 @@ function hero(name: string, extra: Partial<HeroView> = {}): HeroView {
     flakT: 0,
     auras: 0,
     shield: 0,
+    level: 1,
+    xp: 0,
     ...extra,
   };
 }
@@ -172,6 +174,16 @@ describe('team panel: health % and the crate held (2a.2)', () => {
     expect(one({ armed: 'gun', ammo: 12 }).crate).toBe('Gun, 12 left');
     expect(one({ armed: 'mortar' }).crate).toBe('Mortar: click');
     expect(one({ crate: 'banana' }).crate).toBe('');
+  });
+});
+
+describe('team panel: level pips (2d.2)', () => {
+  it('the row carries the hero level; no hero yet reads as 0 (no pips)', () => {
+    const rows = newTeamRows();
+    teamRows(new Map([['a', player('Ann', 0)]]), new Map([['a', hero('Ann', { level: 2 })]]), 'a', rows);
+    expect(rows[0]!.level).toBe(2);
+    teamRows(new Map([['a', player('Ann', 0)]]), new Map(), 'a', rows);
+    expect(rows[0]!.level).toBe(0);
   });
 });
 

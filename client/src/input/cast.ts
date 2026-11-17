@@ -93,6 +93,11 @@ export function debugHeroKey(code: string, debug: boolean, shift = false): HeroI
   return i >= 0 ? HERO_IDS[i + (shift ? 4 : 0)]! : null;
 }
 
+/** Debug only (?debug=1): L raises my hero one level, to 3 at most (stage 2d.2). */
+export function debugLevelKey(code: string, debug: boolean): boolean {
+  return debug && code === 'KeyL';
+}
+
 const CRATE_DIGITS = ['Digit5', 'Digit6', 'Digit7', 'Digit8'];
 
 /** Debug only (?debug=1): 5–8 drop a gun, mortar, steroids or flak crate at my feet (1d.2). */

@@ -679,6 +679,21 @@ export const TUNING = {
     /** Camera offset from the followed hero (look test). */
     cameraOffset: { x: 0, y: 17, z: 12.5 },
     cameraFov: 42,
+    /** Stage 2d.2: the level-up moment (art pacing, not game rules). */
+    levelUp: {
+      /** The gold of the ring burst, the pips and the XP bar at level 3. */
+      color: 0xf2c14e,
+      /** Two ground rings: start and end radii (m), staggered. */
+      rings: [
+        { r0: 0.4, r1: 2.6, life: 0.7 },
+        { r0: 0.2, r1: 1.8, life: 0.9 },
+      ],
+      /** Gold sparks and their speed (m/s). */
+      sparks: 18,
+      sparkSpeed: 3.5,
+      /** The toast ("Ana reached level 2") stays this long (s). */
+      toastSec: 2.5,
+    },
     /** Combo visuals (stage 1c.2; look-test values). Art pacing, not game rules. */
     combo: {
       /** The popup: shown this long; in at `popIn`, held to `popHold` (shares of its time). */
@@ -1014,6 +1029,18 @@ export const TUNING = {
           notes: [0, 4, 7, 12],
           cap: 2,
           gap: 200,
+        },
+        /** Stage 2d.2: a short rising placeholder chime, higher and brighter than `revived`. */
+        levelUp: {
+          src: 'triangle',
+          f0: 660,
+          f1: 660,
+          dur: 0.6,
+          attack: 0.005,
+          gain: 0.25,
+          notes: [0, 4, 7, 12, 16],
+          cap: 2,
+          gap: 150,
         },
         waveStart: {
           src: 'sawtooth',

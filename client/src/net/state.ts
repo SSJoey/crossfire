@@ -53,6 +53,9 @@ export interface HeroView {
   auras: number;
   /** Stage 2c: Tidal guard's shield points left (0 = none). */
   shield: number;
+  /** Stage 2d: the hero's level (1..3) and its total XP (server-computed). */
+  level: number;
+  xp: number;
 }
 
 /** Synced enemy states (stage 1e adds telegraph, casting and slamming). */

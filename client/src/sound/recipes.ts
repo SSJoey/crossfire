@@ -30,6 +30,7 @@ export const SOUND_NAMES = [
   'fuse',
   'downed',
   'revived',
+  'levelUp',
   'waveStart',
   'waveClear',
   'boss',

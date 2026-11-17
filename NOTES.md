@@ -3315,3 +3315,76 @@ Levels and XP are built and tested. The table alone couldn't meet the new bands,
 - **Load test** (2 minutes, 8 bots one per hero, 120 enemies; `logs/load/2026-11-16T04-56-16.382Z_CQLH.jsonl`): PASSED. Tick 1.4 + patch 0.75 = **2.2 ms**, **37.3 kB/s** per client (2c.3: 2.5 ms, 37.7 kB/s).
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2d.2."
+
+## 2026-11-17 — Slice 2d.2 build notes (client; answers from JCCJ)
+
+The client side of levels and XP is built and tested. No server or guard change: 2d.1 has the `debugLevel` handler and its regression test.
+
+### Planning answers (JCCJ, 2026-11-17)
+
+1. **Pips:** three gold dots, filled up to the level (●○○, ●●○, ●●●), on the name tag and the team row.
+2. **Chime:** everyone hears it, placed at the hero like other world sounds.
+3. **Causes:** catch-up and debug level-ups get the same burst, chime and toast (the client sees only the level change). A two-level jump shows one toast with the final level.
+4. **XP bar:** under the ability slots, full width of the kit panel. It fills toward the next level and stays full and gold at level 3.
+
+### What was built
+
+- **`client/src/hud/levels.ts`** (pure):
+  - `pipText` (precomputed strings);
+  - `xpFrac` (progress between `TUNING.levels.xpToLevel` thresholds, 1 at the top);
+  - `levelUpTo` (the new level, or 0 for no rise, first sight or a run reset);
+  - `levelToast` ("Ana reached level 2").
+- **Level-up detection** in `game.ts` `onPatch`: `HeroEntry.level` is compared with the synced level. The server still broadcasts no level-up event; its `levelUp` event only reaches the log. The debug hero switch keeps the stored level, so a switch never fires a level-up.
+- **The moment (`onLevelUp`):**
+  - two staggered gold `Pulses` rings and a gold `particleBurst` (scaled by the tier's `fxScale`);
+  - `sfx.play('levelUp', x, z)`;
+  - the `#hud-level` toast (`role=status`).
+  - Numbers are in `TUNING.client.levelUp`: colour `0xf2c14e` (the CSS gold), rings, sparks, `toastSec` 2.5. The chime recipe is `TUNING.client.sound.recipes.levelUp`: a triangle wave, notes 0/4/7/12/16 from 660 Hz.
+- **Name tags:** each tag now holds a name span and a pips span. `place(..., level = 0)`, so flares (which share the pool) get no pips. The pips are rewritten only when the level changes.
+- **Team panel:** `TeamRow.level` (0 = no hero yet) and a `.lv` span between the name and the crate.
+- **XP bar:** `#hud-xp` after `.slots` in `.bar`. The bar now wraps, and the XP bar takes the full width. The fill is a `scaleX` transform; the bar gets the `.max` class at level 3. `HudView` and `DebugView.me` gain `level` and `xp`.
+- **Debug key L:** `debugLevelKey` (`input/cast.ts`), `Controls.onDebugLevel` (non-repeat keydown), `room.send(MSG.debugLevel, {})`, plus an "L level up (debug)" help line.
+- **Mist prediction and Farsight aim assist already followed the level.** They pass the packed uint32 to `auraCooldownRate` and `auraRangeMul`, which read `auraLevel` (2d.1). Pinned by a test; no code change.
+
+### Known edges (not changed here)
+
+- **The HUD aura line** ("Aura: Heat · enemies within 4 m burn 3/s") and the passive line still show level-1 numbers. Text per level belongs to the hero cards (2f), which read the kit by level. Raise it at the 2f planning if wanted.
+
+### Tests
+
+- New `unit/client/levels` (14 cases):
+  - the pips (including clamping and no allocation);
+  - the XP fraction;
+  - level-up detection (a jump, first sight, a reset);
+  - the toast text;
+  - debug key L;
+  - Mist and Farsight at levels 2 and 3 through the packed word.
+- `unit/client/team`: the row carries the level (the `hero()` factory gains `level` and `xp`).
+- `unit/client/soundRecipes`: the `levelUp` chime exists and rises.
+- **Written first:** the unit tests were seen failing (the module didn't exist, `level` was missing on rows, there was no chime).
+- `e2e/levels2d.spec.ts`:
+  - L takes you to level 2 and then 3, with the toast, the team row's and name tag's pips, and the XP bar at max; a third press stays at 3;
+  - two players: Ann's L lifts Bo by catch-up, and Bo sees the toast and ●●○ on both rows.
+  - **Not run before the code:** it was written before the code but first run after it.
+- **A look in the browser** (Playwright screenshots, 1280×720, Low): the rings, the toast, the pips on the tag and row, and the full gold bar at level 3 all show.
+
+### Checks (2026-11-17)
+
+- `npm test`: **1426/1426** (1410 before). Typecheck and lint clean.
+- **`e2e/levels2d`:** 2/2.
+- **Full Playwright run:** 39/44. Each of the five failures was checked:
+  - **Flake, passed when rerun alone:** `combos` (cue, popup and pause), `pickups` (mortar), and the `map2b` slide (known since 2d.1).
+  - **The flare test fails on `5b1348b` too, without any 2d.2 change.** The flare lasts 6 s, and on this slow headless machine the steps from the first right-click to the last check take longer, so it has already expired. It is no longer a rare flake (it failed 3 of 3 here). Not fixed: a candidate for later, like the smoke "adds and removes bots".
+- **Fixed in `2a.spec.ts`, "the end screen greys out…":** once Ada leaves, Ben alone can be wiped (2d.1's enemy damage ×1.4) before his walk-out click. The end screen then catches that click. The walk is now skipped when the run has already ended.
+- **Known start-up flake:** run first against a fresh server, a test can time out waiting for `me` (cold model load). It failed once like that and passed on the repeat.
+
+### Still open
+
+- **JCCJ's Docker check of 2d** (`bash tools/docker-check.sh`).
+- **Hand checks** (deferred to the end of Phase 2):
+  - the burst, chime and toast in a real run;
+  - the pips at 8 players;
+  - the XP bar filling from kills and heals;
+  - catch-up with 3+ players.
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing stage 2e." (after the Docker check of 2d).

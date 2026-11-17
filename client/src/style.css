@@ -244,9 +244,29 @@ select {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
   padding: 10px 14px;
+}
+/* Stage 2d.2: the thin XP bar under the kit; full and gold at the top level. */
+.bar .xp {
+  flex: 0 0 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.bar .xp i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: rgba(242, 193, 78, 0.6);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.bar .xp.max i {
+  background: var(--gold);
 }
 .heroid {
   display: grid;
@@ -791,8 +811,8 @@ dialog.settings output.vol {
 }
 .team li {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
-  grid-template-areas: 'dot nm cr hr' 'bar bar pct st';
+  grid-template-columns: auto 1fr auto auto auto;
+  grid-template-areas: 'dot nm lv cr hr' 'bar bar bar pct st';
   column-gap: 6px;
   row-gap: 2px;
   align-items: center;
@@ -819,6 +839,15 @@ dialog.settings output.vol {
   grid-area: hr;
   color: var(--muted);
   font-size: 12px;
+}
+.team .lv {
+  grid-area: lv;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--gold);
+}
+.team .lv:empty {
+  display: none;
 }
 .team .cr {
   grid-area: cr;
@@ -899,6 +928,29 @@ dialog.settings output.vol {
 }
 .name-tag.dim {
   opacity: 0.5;
+}
+/* Stage 2d.2: level pips after the name. */
+.name-tag .pips {
+  margin-left: 5px;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--gold);
+}
+
+/* Stage 2d.2: "Ana reached level 2", under the sound toast's spot. */
+.level-toast {
+  top: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px 4px;
+  font: 500 20px/1.1 var(--display);
+  letter-spacing: 0.04em;
+  color: var(--gold);
+  border-color: rgba(242, 193, 78, 0.5);
+  white-space: nowrap;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .spectate {

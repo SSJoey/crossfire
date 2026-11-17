@@ -25,6 +25,8 @@ export interface TeamRow {
   crate: string;
   me: boolean;
   bot: boolean;
+  /** Stage 2d.2: the hero's level for the pips, 0 for no hero yet. */
+  level: number;
 }
 
 /** The row pool: one per seat. */
@@ -44,6 +46,7 @@ export function newTeamRows(): TeamRow[] {
       crate: '',
       me: false,
       bot: false,
+      level: 0,
     });
   }
   return rows;
@@ -73,6 +76,7 @@ export function teamRows(
     r.bot = p.bot;
     r.hpFrac = h && h.maxHp > 0 ? Math.min(1, Math.max(0, h.hp / h.maxHp)) : 0;
     r.crate = h ? crateText(h) : '';
+    r.level = h ? h.level : 0;
     if (!p.connected) {
       r.status = 'reconnecting';
       r.statusText = 'Reconnecting…';

@@ -27,6 +27,13 @@ describe('sound recipes (1g.2)', () => {
     }
   });
 
+  it('stage 2d.2: the level-up chime is a rising arpeggio', () => {
+    expect(SOUND_NAMES).toContain('levelUp');
+    const notes = R.levelUp?.notes ?? [];
+    expect(notes.length).toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < notes.length; i++) expect(notes[i]!).toBeGreaterThan(notes[i - 1]!);
+  });
+
   it('notes are semitones: 12 up is an octave', () => {
     expect(noteFreq(440, 12)).toBeCloseTo(880, 6);
     expect(noteFreq(440, 0)).toBe(440);

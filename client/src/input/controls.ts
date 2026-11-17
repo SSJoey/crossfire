@@ -2,7 +2,7 @@ import type { HeroId } from '@crossfire/shared/heroes';
 import type { PickupId } from '@crossfire/shared/types';
 import type { HeroStatus } from '@crossfire/shared/types';
 import { isCycleKey, pointerAction } from '../hud/spectate';
-import { CastLatch, debugCrateKey, debugHeroKey } from './cast';
+import { CastLatch, debugCrateKey, debugHeroKey, debugLevelKey } from './cast';
 import { AttackLatch, isGameKey, isMuteKey, isPauseKey, KeyState } from './keys';
 
 /**
@@ -19,6 +19,8 @@ export class Controls {
   onPause: (() => void) | null = null;
   /** Debug mode: 5–8 drop a crate (stage 1d.2). */
   onDebugCrate: ((kind: PickupId) => void) | null = null;
+  /** Stage 2d.2: debug L, one level up for my hero. */
+  onDebugLevel: (() => void) | null = null;
   /** Stage 1f.2: my hero's status, so a dead player's clicks cycle the camera and flare. */
   status: HeroStatus | null = null;
   /** A dead player's click or Tab: the next teammate to watch. */
@@ -67,6 +69,7 @@ export class Controls {
       if (hero) this.onDebugHero?.(hero);
       const crate = debugCrateKey(e.code, this.debug);
       if (crate) this.onDebugCrate?.(crate);
+      if (debugLevelKey(e.code, this.debug)) this.onDebugLevel?.();
     });
     on(window, 'keyup', (e: KeyboardEvent) => {
       this.keys.up(e.code);

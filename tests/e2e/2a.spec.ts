@@ -166,9 +166,15 @@ test('the end screen greys out and marks a player who left', async ({ browser })
   await a.locator('#menu-leave-yes').click();
   await expect(host.locator('#host-players li')).toHaveCount(1);
 
-  // Ben walks out of the ring and bleeds out: a wipe, with the end table.
-  await b.locator('#game-canvas').click({ position: { x: 20, y: 20 } });
-  await b.keyboard.down('KeyD');
+  // Ben walks out of the ring and bleeds out: a wipe, with the end table. Since the 2d.1 retune
+  // (enemy damage ×1.4) a lone idle hero may already be wiped, so the walk is skipped then.
+  if ((await debugState(b)).phase !== 'ended') {
+    await b
+      .locator('#game-canvas')
+      .click({ position: { x: 20, y: 20 }, timeout: 5000 })
+      .catch(() => {});
+    await b.keyboard.down('KeyD');
+  }
   await expect.poll(async () => (await debugState(b)).phase, { timeout: 90_000 }).toBe('ended');
   await b.keyboard.up('KeyD');
   const row = b.locator('#end-table tbody tr', { hasText: 'Ada' });

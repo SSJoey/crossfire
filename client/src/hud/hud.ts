@@ -8,6 +8,7 @@ import { popupFrame, type PopupFrame } from './combo';
 import { crateSlotView, flakText } from './crate';
 import { pauseHint, pauseText } from './pause';
 import { flareHint } from './spectate';
+import { xpFrac } from './levels';
 
 export interface HudView {
   wave: number;
@@ -56,6 +57,9 @@ export interface HudView {
   pickupMsg: string;
   /** Stage 1d.3: the ally auras I stand in (`AURA_BITS`). */
   auras: number;
+  /** Stage 2d.2: my level and total XP (the XP bar). */
+  level: number;
+  xp: number;
 }
 
 /** One ability slot: key, name and a cooldown shade that shrinks as it comes back. */
@@ -94,6 +98,14 @@ export class Hud {
   private readonly horde = el('span', { id: 'hud-horde', className: 'v', text: '0' });
   private readonly hpFill = el('i');
   private readonly hpText = el('div', { className: 'hptext' });
+  /** Stage 2d.2: the thin XP bar under the slots; full and gold at the top level. */
+  private readonly xpFill = el('i');
+  private readonly xpBar = el(
+    'div',
+    { id: 'hud-xp', className: 'xp', attrs: { 'aria-hidden': 'true' } },
+    this.xpFill,
+  );
+  private shownXp = -1;
   private readonly banner = el('div', { id: 'hud-banner', className: 'hud panel banner' });
   private readonly statusTitle = el('div', { className: 't' });
   private readonly statusText = el('div', { className: 's' });
@@ -194,6 +206,7 @@ export class Hud {
           ' new heroes (debug)',
         ),
         el('div', {}, el('kbd', { text: '5' }), '–', el('kbd', { text: '8' }), ' drop a crate (debug)'),
+        el('div', {}, el('kbd', { text: 'L' }), ' level up (debug)'),
       );
     this.root = el(
       'div',
@@ -228,6 +241,7 @@ export class Hud {
           this.crate.root,
           this.qCombo,
         ),
+        this.xpBar,
       ),
       this.pop,
       this.banner,
@@ -301,6 +315,12 @@ export class Hud {
     const frac = v.maxHp > 0 ? Math.max(0, Math.min(1, v.hp / v.maxHp)) : 0;
     this.hpFill.style.transform = `scaleX(${frac})`;
     this.hpFill.classList.toggle('low', frac < 0.3);
+    const xf = Math.round(xpFrac(v.level, v.xp) * 1000) / 1000;
+    if (xf !== this.shownXp) {
+      this.shownXp = xf;
+      this.xpFill.style.transform = `scaleX(${xf})`;
+    }
+    this.xpBar.classList.toggle('max', v.level >= TUNING.levels.max);
     setText(this.hpText, `${Math.ceil(v.hp)} / ${Math.round(v.maxHp)}`);
 
     // Banner: one line, most urgent first.
