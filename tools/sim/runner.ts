@@ -1,6 +1,6 @@
 import type { HeroId } from '@crossfire/shared/heroes';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import type { InputMessage } from '@crossfire/shared/types';
+import type { GameMode, InputMessage } from '@crossfire/shared/types';
 import { decide, type BotEnemy, type BotUnit, type BotView } from '../../server/src/bots/brain';
 import { World } from '../../server/src/sim/world';
 import type { RunStats } from './summary';
@@ -12,6 +12,10 @@ export interface SimOptions {
   tuning?: Tuning;
   /** Stop after this many sim minutes. */
   maxMinutes?: number;
+  /** Stage 2g: the game mode (default the 10 waves). */
+  mode?: GameMode;
+  /** Stage 2g: an endless run stops ('capped') when the wave after this one starts. Default 40. */
+  maxWave?: number;
 }
 
 /** A down within this many seconds of a slam landing, outside the ring, counts as a slam drain. */
@@ -34,7 +38,8 @@ export function simulateRun(o: SimOptions): RunStats {
   const tickMs = 1000 / t.tickHz;
   const maxTicks = Math.ceil(((o.maxMinutes ?? 30) * 60 * 1000) / tickMs);
   let now = 0;
-  w.start(now);
+  w.start(now, o.mode ?? 'waves');
+  const maxWave = o.maxWave ?? 40;
 
   const stats: RunStats = {
     seed: o.seed,
@@ -53,6 +58,7 @@ export function simulateRun(o: SimOptions): RunStats {
     waveSec: [],
     levelWaves: {},
     catchUps: 0,
+    bosses: 0,
   };
   const views = new Map<string, BotView>();
   for (const id of ids)
@@ -113,6 +119,7 @@ export function simulateRun(o: SimOptions): RunStats {
       else if (ev.type === 'heroRevived') stats.revives++;
       else if (ev.type === 'comboFired') stats.combos++;
       else if (ev.type === 'ultCast') stats.casts.u++;
+      else if (ev.type === 'bossKilled') stats.bosses++;
       else if (ev.type === 'levelUp') {
         (stats.levelWaves[ev.level] ??= []).push(w.wave);
         if (ev.cause === 'catchUp') stats.catchUps++;
@@ -127,6 +134,10 @@ export function simulateRun(o: SimOptions): RunStats {
     stats.minutes = after / 60;
     if (w.waveState === 'done') {
       stats.result = 'cleared';
+      break;
+    }
+    if (w.mode === 'endless' && w.wave > maxWave && w.phase === 'running') {
+      stats.result = 'capped';
       break;
     }
   }

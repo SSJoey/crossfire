@@ -3,7 +3,7 @@ import { HERO_IDS } from '@crossfire/shared/heroes';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { TUNING } from '@crossfire/shared/tuning';
 import { simulateRun } from '../../../tools/sim/runner';
-import { judge, levelPace, teamFor, ultPace, type RunStats } from '../../../tools/sim/summary';
+import { endlessPace, judge, levelPace, teamFor, ultPace, type RunStats } from '../../../tools/sim/summary';
 
 // Stage 1e.3: the headless run tool (npm run sim).
 
@@ -25,6 +25,7 @@ function run(p: Partial<RunStats>): RunStats {
     waveSec: [],
     levelWaves: {},
     catchUps: 0,
+    bosses: 0,
     ...p,
   };
 }
@@ -168,5 +169,43 @@ describe('simulateRun', () => {
     const r = simulateRun({ players: 1, seed: 1, heroes: ['ember'], tuning: t, maxMinutes: 0.5 });
     expect(r.result).toBe('timeout');
     expect(r.minutes).toBeCloseTo(0.5, 1);
+  });
+
+  it('endless: plays past the table and stops at the wave limit (stage 2g)', () => {
+    const t = small();
+    t.waves.table = [{ rusher: 1 }, { rusher: 1, boss: 1 }];
+    t.waves.endless = { bossEvery: 2, baseWave: 1, bossWave: 2, growthPerWave: 0, bossHpMulPerBoss: 1 };
+    t.enemies.boss.baseHp = 1;
+    t.enemies.boss.summon.atHpFrac = [];
+    t.enemies.rusher.baseHp = 1;
+    t.enemies.rusher.damage = 0;
+    t.enemies.boss.damage = 0;
+    t.enemies.boss.slam.damage = 0;
+    t.ring.drainPerSec = 0;
+    const r = simulateRun({
+      players: 1,
+      seed: 1,
+      heroes: ['ember'],
+      tuning: t,
+      maxMinutes: 10,
+      mode: 'endless',
+      maxWave: 4,
+    });
+    expect(r.result).toBe('capped');
+    expect(r.wave).toBe(5);
+    expect(r.bosses).toBe(2);
+  });
+});
+
+describe('endlessPace (stage 2g)', () => {
+  it('the median wave reached, the median length, bosses killed and runs that hit the limit', () => {
+    const runs = [
+      run({ wave: 12, minutes: 20, bosses: 1 }),
+      run({ wave: 15, minutes: 26, bosses: 1 }),
+      run({ wave: 41, minutes: 70, bosses: 4, result: 'capped' }),
+    ];
+    expect(endlessPace(runs)).toBe(
+      'endless: median wave reached 15, median 26.0 min, bosses killed 6, runs at the wave limit 1/3',
+    );
   });
 });

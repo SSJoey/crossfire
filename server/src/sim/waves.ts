@@ -1,6 +1,6 @@
 import { spawnInterval, waveCounts } from '@crossfire/shared/rules/scaling';
 import type { Tuning } from '@crossfire/shared/tuning';
-import { ENEMY_KINDS, type EnemyKind, type WaveState } from '@crossfire/shared/types';
+import { ENEMY_KINDS, type EnemyKind, type GameMode, type WaveState } from '@crossfire/shared/types';
 
 /**
  * The fixed wave table (stage 1e, NOTES.md 2026-11-11). Wave N spawns its row of the table
@@ -15,6 +15,9 @@ import { ENEMY_KINDS, type EnemyKind, type WaveState } from '@crossfire/shared/t
  * `telegraphSec` before the break ends (at the next wave's level), so their telegraph marks show
  * during the break and they rise as it ends. The state stays `break` and `wave` stays the old
  * number until then.
+ *
+ * Stage 2g: in endless mode the waves go on past the table by formula (`waveCounts`), and the
+ * director never reaches `done`.
  */
 export class WaveDirector {
   wave = 1;
@@ -23,6 +26,7 @@ export class WaveDirector {
   spawned = 0;
   private spawnTimer = 0;
   breakTimer = 0;
+  mode: GameMode = 'waves';
   /** This wave's spawn order (reused between waves). */
   private readonly queue: EnemyKind[] = [];
 
@@ -31,7 +35,8 @@ export class WaveDirector {
     private readonly random: () => number,
   ) {}
 
-  start(players: number): void {
+  start(players: number, mode: GameMode = 'waves'): void {
+    this.mode = mode;
     this.prepare(1, players);
     this.wave = 1;
     this.state = 'spawning';
@@ -39,7 +44,7 @@ export class WaveDirector {
 
   /** Fills the spawn queue for `wave` (no state change). */
   private prepare(wave: number, players: number): void {
-    const c = waveCounts(wave, players, this.t.waves);
+    const c = waveCounts(wave, players, this.t.waves, this.mode);
     const q = this.queue;
     q.length = 0;
     for (const k of ENEMY_KINDS) if (k !== 'boss') for (let i = 0; i < c[k]; i++) q.push(k);
@@ -112,7 +117,7 @@ export class WaveDirector {
       return null;
     }
     if (alive === 0) {
-      this.state = this.wave >= this.t.waves.table.length ? 'done' : 'break';
+      this.state = this.mode === 'waves' && this.wave >= this.t.waves.table.length ? 'done' : 'break';
       this.breakTimer = this.t.waves.breakSec;
       if (this.state === 'break') this.prepare(this.wave + 1, players);
       return 'cleared';

@@ -230,6 +230,8 @@ export const HoldState = schema(
     waveState: t.string().default('spawning'),
     /** How the run ended (stage 1e): 'won', 'wiped', or '' while it runs. */
     result: t.string().default(''),
+    /** Stage 2g: the game mode ('waves' or 'endless'), set by the host page in the lobby. */
+    mode: t.string().default('waves'),
     /** The run is paused (stage 1b.3): the simulation does not step. */
     paused: t.boolean().default(false),
     /** Who paused: a player's name, or '' for the host page. */

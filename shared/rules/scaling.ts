@@ -1,5 +1,5 @@
 import { TUNING } from '../tuning';
-import type { EnemyKind } from '../types';
+import type { EnemyKind, GameMode } from '../types';
 
 /** Wave-size multiplier for the number of players (clamped to 1..maxPlayers). */
 export function playerFactor(players: number, waves = TUNING.waves): number {
@@ -23,20 +23,57 @@ export type WaveCounts = Record<EnemyKind, number>;
 
 /**
  * How many of each enemy type wave `wave` (1-based) spawns for `players` players: the table row
- * × the player factor, rounded up. The boss never scales. Outside the table: no enemies.
- * Stage 2d: the product is rounded to 6 decimals first, so a fractional factor's float error
- * (20 × 4.3 = 86.00000000000003) doesn't add an enemy.
+ * × the player factor, rounded up. The boss never scales. Outside the table: no enemies, except
+ * in endless mode (stage 2g), where a wave past the table is the `endless.baseWave` row (the
+ * `endless.bossWave` row on a boss wave, with exactly one boss) × (1 + growth per wave past that
+ * row) × the player factor. Stage 2d: the product is rounded to 6 decimals first, so a fractional
+ * factor's float error (20 × 4.3 = 86.00000000000003) doesn't add an enemy.
  */
-export function waveCounts(wave: number, players: number, waves = TUNING.waves): WaveCounts {
-  const row = Number.isInteger(wave) && wave >= 1 ? waves.table[wave - 1] : undefined;
-  const f = playerFactor(players, waves);
+export function waveCounts(
+  wave: number,
+  players: number,
+  waves = TUNING.waves,
+  mode: GameMode = 'waves',
+): WaveCounts {
+  const valid = Number.isInteger(wave) && wave >= 1;
+  let row = valid ? waves.table[wave - 1] : undefined;
+  let grow = 1;
+  let boss = row?.boss ?? 0;
+  if (valid && !row && mode === 'endless') {
+    const e = waves.endless;
+    const from = isBossWave(wave, mode, waves) ? e.bossWave : e.baseWave;
+    row = waves.table[from - 1];
+    grow = 1 + e.growthPerWave * (wave - from);
+    boss = from === e.bossWave ? 1 : 0;
+  }
+  const f = playerFactor(players, waves) * grow;
   const n = (v: number | undefined) => Math.ceil(Math.round((v ?? 0) * f * 1e6) / 1e6);
   return {
     rusher: n(row?.rusher),
     brute: n(row?.brute),
     ranged: n(row?.ranged),
-    boss: row?.boss ?? 0,
+    boss: row ? boss : 0,
   };
+}
+
+/**
+ * A boss wave (stage 2g): in the 10-wave mode, a table row with a boss; in endless, every
+ * `endless.bossEvery`th wave.
+ */
+export function isBossWave(wave: number, mode: GameMode, waves = TUNING.waves): boolean {
+  if (!Number.isInteger(wave) || wave < 1) return false;
+  if (mode === 'endless') return wave % waves.endless.bossEvery === 0;
+  return (waves.table[wave - 1]?.boss ?? 0) > 0;
+}
+
+/**
+ * The boss's extra HP factor on wave `wave` (stage 2g): × `bossHpMulPerBoss` per earlier boss
+ * wave (1 on wave 10, so the 10-wave mode is unchanged), never below 1.
+ */
+export function bossHpMul(wave: number, waves = TUNING.waves): number {
+  const e = waves.endless;
+  const earlier = Math.floor(wave / e.bossEvery) - 1;
+  return Number.isFinite(earlier) && earlier > 0 ? e.bossHpMulPerBoss ** earlier : 1;
 }
 
 export interface EnemyStats {

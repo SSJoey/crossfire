@@ -3,7 +3,9 @@ import { TUNING } from '../tuning';
 import {
   CAST_IDS,
   GFX_TIERS,
+  isGameMode,
   JOIN_ERRORS,
+  type GameMode,
   type CastId,
   type GfxTier,
   type InputMessage,
@@ -64,6 +66,16 @@ export function sanitizePick(raw: unknown): HeroId | null {
   if (keys.length !== 1 || keys[0] !== 'hero') return null;
   const hero = (raw as Record<string, unknown>).hero;
   return isHeroId(hero) ? hero : null;
+}
+
+/** Validates a mode picker payload `{ mode }` (stage 2g): exactly that own key, a known mode. */
+export function sanitizeMode(raw: unknown): GameMode | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
+  const keys = Object.keys(raw);
+  if (keys.length !== 1 || keys[0] !== 'mode') return null;
+  const mode = (raw as Record<string, unknown>).mode;
+  return isGameMode(mode) ? mode : null;
 }
 
 /** Validates an Add bot payload `{ hero }` (stage 1e.3): exactly that own key, a HeroId or 'random'. */

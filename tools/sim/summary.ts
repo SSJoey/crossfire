@@ -5,8 +5,11 @@ export interface RunStats {
   seed: number;
   players: number;
   heroes: HeroId[];
-  /** `cleared`: a table without a boss ran out of waves; `timeout`: the time limit hit first. */
-  result: 'won' | 'wiped' | 'cleared' | 'timeout';
+  /**
+   * `cleared`: a table without a boss ran out of waves; `timeout`: the time limit hit first;
+   * `capped`: an endless run started the wave after the wave limit (stage 2g).
+   */
+  result: 'won' | 'wiped' | 'cleared' | 'timeout' | 'capped';
   /** The wave the run ended on. */
   wave: number;
   /** Sim minutes from the start to the end. */
@@ -28,6 +31,8 @@ export interface RunStats {
    */
   levelWaves: Record<number, number[]>;
   catchUps: number;
+  /** Stage 2g: bosses killed in the run. */
+  bosses: number;
 }
 
 /**
@@ -51,6 +56,21 @@ export function ultPace(runs: RunStats[]): string {
   const m = median(runs.map((r) => r.casts.u));
   const all = runs.reduce((n, r) => n + r.casts.u, 0);
   return `ultimates per run ${Number.isNaN(m) ? '-' : m} (${all} in all)`;
+}
+
+/**
+ * Stage 2g, endless runs (report only, no band; JCCJ 2026-11-18): the median wave reached, the
+ * median run length, the bosses killed in all, and how many runs hit the wave limit.
+ */
+export function endlessPace(runs: RunStats[]): string {
+  const w = median(runs.map((r) => r.wave));
+  const m = median(runs.map((r) => r.minutes));
+  const bosses = runs.reduce((n, r) => n + r.bosses, 0);
+  const capped = runs.filter((r) => r.result === 'capped').length;
+  return (
+    `endless: median wave reached ${Number.isNaN(w) ? '-' : w}, median ${Number.isNaN(m) ? '-' : m.toFixed(1)} min, ` +
+    `bosses killed ${bosses}, runs at the wave limit ${capped}/${runs.length}`
+  );
 }
 
 /**

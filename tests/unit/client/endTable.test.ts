@@ -8,7 +8,7 @@ function row(name: string, extra: Partial<PlayerStats> = {}): PlayerStats {
 }
 
 function ended(players: PlayerStats[]): RunEndedMessage {
-  return { wave: 7, durationSec: 425, result: 'wiped', players };
+  return { wave: 7, durationSec: 425, result: 'wiped', mode: 'waves', players };
 }
 
 describe('end-screen table (1f.2)', () => {

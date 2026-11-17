@@ -518,6 +518,13 @@ export const TUNING = {
      */
     breakSec: 2,
     enemyCap: 120,
+    /**
+     * Endless mode (stage 2g, JCCJ, NOTES.md 2026-11-18): past the table, a normal wave is the
+     * `baseWave` row and a boss wave (every `bossEvery`th) the `bossWave` row, each × (1 +
+     * `growthPerWave` per wave past that row), then × the player factor. One boss per boss wave,
+     * its HP × `bossHpMulPerBoss` per earlier boss on top of its level growth. Starting values.
+     */
+    endless: { bossEvery: 10, baseWave: 9, bossWave: 10, growthPerWave: 0.08, bossHpMulPerBoss: 1.25 },
     /** Divided by the player factor (`spawnInterval`, slice 1e.3). */
     spawnIntervalSec: 0.3,
     /** 21–26 → 27–32 m with the 20 m ring (stage 2b): still 7–12 m past the edge. */

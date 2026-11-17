@@ -19,6 +19,8 @@ export type LogEvent =
       code: string;
       /** 128 bits as 32 hex characters (audit 2, F1). */
       seed: string;
+      /** Stage 2g: 'waves' or 'endless'. */
+      mode: string;
       players: string[];
       bots: string[];
       /** Hero per player name (stage 1b). */

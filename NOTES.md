@@ -3688,3 +3688,79 @@ The pick screen now shows the hero cards. Client only: no server, shared-rule, m
 
 - **Wanted:** a graphical view of each hero's stats on the pick screen, so that switching between heroes shows their strengths and weaknesses at a glance.
 - **Not in Phase 2.** It is planned after Phase 2 ends (after 2g, the load test and audit 4). Nothing is decided yet: which stats, the kind of chart and where it goes are for that planning session.
+
+## 2026-11-18 — Stage 2g planning (endless mode and the mode picker; answers from JCCJ)
+
+The 2g spec ("Phase 2 plan", 2026-11-13, "Spec: hero cards (2f) and endless mode (2g)") was checked against the code and its open points were put to JCCJ. Plan approved; 2g.1 is built in the same session.
+
+### Checked against the code
+
+- `WaveDirector` (`server/src/sim/waves.ts`) goes to `done` after `table.length` waves; `waveCounts` (`shared/rules/scaling.ts`) gives no enemies outside the table.
+- Enemy level = wave number. `enemyStats` grows HP without a cap; damage, speed and size are capped. So waves 11+ already get tougher per enemy. `EnemyState.level` is a uint16.
+- `World.bossKilled` is a once-per-run flag, and `checkRunEnd` ends the run as `won` on it. Boss HP = base × level growth × the player factor.
+- **The enemy cap of 120 holds** (open point 12): the director waits for room with no banked burst; 8 players at wave 9 already queue over 300.
+- No mode in `HoldState`, no set-mode message, no mode in the `start` log line.
+
+### JCCJ's answers (2026-11-18)
+
+1. **Formula:** grow the counts, one tougher boss every 10th wave (defaults below, starting values).
+2. **Sim:** endless is report only, no band. The 10-wave bands are unchanged.
+3. **Late join:** unchanged. A player who arrives during an endless run waits for it to end; the host can press Back to lobby.
+4. **Session:** plan, then build 2g.1 in this session. 2g.2 (client) is its own session.
+
+### Defaults in the approved plan (`TUNING.waves.endless`)
+
+- `bossEvery: 10`, `growthPerWave: 0.08`, `bossHpMulPerBoss: 1.25`.
+- **Wave N > 10, not a boss wave:** the wave-9 row × (1 + 0.08 × (N − 9)), then × the player factor, rounded up as today.
+- **Boss wave** (N a multiple of 10): the wave-10 row × (1 + 0.08 × (N − 10)), plus exactly 1 boss. Boss HP × 1.25^(N/10 − 1) on top of its level growth (×1 at wave 10, so the 10-wave mode is unchanged).
+- Waves 1–10 are the same in both modes.
+- **Modes** `'waves'` (default) and `'endless'`, in `HoldState.mode`. Set only in the lobby by the host (new message `setMode`, through the guard, with a regression test). Kept across Back to lobby; a new room starts on `'waves'`. A change doesn't reset anyone's ready.
+- **Endless end:** only a wipe, so the result stays `'wiped'`; the ended message carries `mode` and the wave reached. A boss kill doesn't end an endless run; every boss kill writes a `boss killed` log line.
+- The match log's `start` line carries `mode`.
+
+### Slices (tests written first and seen failing)
+
+- **2g.1 shared, server, bots and sim** (this session): the mode type and message, the endless rows, the boss HP step, the director, the run end, the synced mode, the log, `npm run sim` with an endless option (a safety stop at 40 waves) reporting the wave reached, run length and bosses killed for 1, 4 and 8 bots.
+- **2g.2 client** (next session): the host page mode picker, the mode in the player lobby, the HUD wave label and boss-wave banner in endless, "Wave N reached" on the end screen and host line, an e2e spec. It closes with JCCJ's Docker check; then the 15-minute load test and security audit 4.
+
+## 2026-11-18 — Slice 2g.1 build notes (shared, server and sim)
+
+Endless mode works on the server, and the host page message to pick it exists. Players can't pick it yet: the host page's picker comes in 2g.2. Bots needed no change (they don't read the wave count).
+
+### What was built
+
+- **Shared:** `GAME_MODES` (`'waves'`, `'endless'`), `isGameMode`, `MSG.setMode`, `RunEndedMessage.mode`; `TUNING.waves.endless` (`bossEvery 10`, `baseWave 9`, `bossWave 10`, `growthPerWave 0.08`, `bossHpMulPerBoss 1.25`); `waveCounts(wave, players, waves, mode)` past the table in endless; `isBossWave`; `bossHpMul`; `sanitizeMode`.
+- **Server:** `WaveDirector.start(players, mode)` never reaches `done` in endless. `World.start(nowMs, mode = 'waves')`, `World.mode`. The once-per-run `bossKilled` flag is now a count, `World.bossKills`, with a `bossKilled` event (and log line) for every boss. Only the 10-wave mode wins on a boss kill. The boss's HP × `bossHpMul(wave)`, which is 1 on wave 10.
+- **Room:** `HoldState.mode` (default `'waves'`). `setMode`: host page only (a player's is ignored, like the other host-only messages), lobby only, exactly `{ mode }`; refusals count as rejected. Kept across Back to lobby. The run starts in the room's mode. The `start` log line and the ended message carry `mode`.
+- **Sim:** `npm run sim -- --mode endless [--max-wave 40]`. The time limit defaults to 120 min in endless (30 in the 10-wave mode). A run that starts the wave after the limit stops as `capped`. Endless prints an INFO line and never fails. Every run now reports `bosses` killed.
+
+### Decision made while building (not asked)
+
+- `baseWave` and `bossWave` are tuning fields, not fixed to rows 9 and 10, so the tests can use a short table.
+
+### Sim (2026-11-18, 5 seeds each, mixed heroes)
+
+- **10-wave bands, unchanged: all pass.** 1 bot: median wave 6, 0/5 wins. 4 bots: median wave 10, 3/5 wins, median win 9.5 min. 8 bots: 5/5 wins, median win 11.2 min.
+- **Endless (report only):**
+
+| Bots | Median wave reached | Median length | Bosses killed | At the 40-wave limit |
+| ---- | ------------------- | ------------- | ------------- | -------------------- |
+| 1    | 6 (4–7)             | 3.6 min       | 0             | 0/5                  |
+| 4    | 11 (8–13)           | 10.3 min      | 3             | 0/5                  |
+| 8    | 26 (22–30)          | 61.4 min      | 10            | 0/5                  |
+
+- **For JCCJ:** 8 bots last about an hour in endless (they beat the wave-20 boss, never the wave-30 one), and humans play slower than bots. If that's too long for a game night, raise `growthPerWave` (e.g. 0.15) or `bossHpMulPerBoss`. Nothing changed here, since endless is report only.
+
+### Tests
+
+- **Written first and seen failing (23 + 2):** `unit/shared/endless.test.ts` (the tuning; waves 1–10 the same in both modes; normal and boss rows past 10, pinned wave 11; junk waves; `isBossWave`; `bossHpMul`; `sanitizeMode`), `unit/server/endless2g.test.ts` (the director past the table, bosses every 2nd wave on a short table; a boss kill doesn't end an endless run; only a wipe ends it, with the wave; the second boss's HP × 1.25; the 10-wave win unchanged; a new run resets), `regression/set-mode.test.ts` (default; host in the lobby, then the run and the ended message; kept across Back to lobby; a player can't; refused in a run; junk payloads, each counted), the `start` line's `mode` in `integration/matchlog.test.ts`, and the endless run and `endlessPace` in `unit/tools/sim.test.ts`.
+- Fixtures updated for the new required `mode` field: `unit/client/endTable.test.ts`, `unit/server/matchlog.test.ts`.
+
+### Checks (2026-11-18)
+
+- `npm test`: **1551/1551** (1523 before) in 3 of 4 runs. One run showed 1 failure among 1551 that didn't come back in the next two runs; its name wasn't captured (the same as in 2f.1).
+- Typecheck and lint clean.
+- `npm run sim` (both modes): above.
+- **Load test** (2 min, 8 bots, cap 120): PASSED. p95 tick 2.05 ms + patch 0.85 ms = 2.9 ms (budget 10); 100% of samples had ≥ 114 enemies; 8/8 bots; about 38 kB/s per client.
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing slice 2g.2." (the client: mode picker, lobby label, HUD, end screen, e2e; it closes with JCCJ's Docker check).

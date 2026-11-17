@@ -24,6 +24,17 @@ export type EnemyStateName = 'telegraph' | 'spawning' | 'moving' | 'winding' | '
 export type RunResult = 'won' | 'wiped';
 
 /**
+ * Game modes (stage 2g, JCCJ, NOTES.md 2026-11-18): the 10 waves (default), or endless (the
+ * waves go on by formula after wave 10 and only a wipe ends the run). `HoldState.mode` syncs it.
+ */
+export const GAME_MODES = ['waves', 'endless'] as const;
+export type GameMode = (typeof GAME_MODES)[number];
+
+export function isGameMode(v: unknown): v is GameMode {
+  return typeof v === 'string' && (GAME_MODES as readonly string[]).includes(v);
+}
+
+/**
  * Ability ids an input can carry: nothing, the Q zone, the E utility, R (use the Crate slot), or
  * the ultimate (stage 2e: Space, from level 3).
  */
@@ -122,6 +133,8 @@ export const MSG = {
   flare: 'flare',
   /** Stage 1f: a player's settings the server needs, any phase: `{ assist: boolean }`. */
   settings: 'settings',
+  /** Host only, lobby only (stage 2g): `{ mode: GameMode }`; kept across Back to lobby. */
+  setMode: 'setMode',
 } as const;
 
 /** Bits of `EnemyState.fx`: status effects the client shows. */
@@ -161,6 +174,8 @@ export interface RunEndedMessage {
   durationSec: number;
   /** Stage 1e. */
   result: RunResult;
+  /** Stage 2g: the run's mode (an endless run ends only with 'wiped'; `wave` is the wave reached). */
+  mode: GameMode;
   /** Stage 1f: a row per player, those who left mid-run included. */
   players: PlayerStats[];
 }

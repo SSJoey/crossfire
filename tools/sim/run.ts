@@ -1,10 +1,13 @@
 // Headless bot runs for tuning the run length (stage 1e.3):
 //   npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30] [--json]
+//                  [--mode waves|endless] [--max-wave 40]   (--max defaults to 120 in endless)
+// Endless (stage 2g) is report only: no bands, so it never fails.
 // Each run is the real World with bot-brain heroes, stepped as fast as the CPU allows.
 import { parseArgs } from 'node:util';
 import { isHeroId, type HeroId } from '@crossfire/shared/heroes';
+import { isGameMode } from '@crossfire/shared/types';
 import { simulateRun } from './runner';
-import { judge, levelPace, teamFor, ultPace, type RunStats } from './summary';
+import { endlessPace, judge, levelPace, teamFor, ultPace, type RunStats } from './summary';
 
 const { values } = parseArgs({
   options: {
@@ -12,25 +15,33 @@ const { values } = parseArgs({
     seeds: { type: 'string', default: '5' },
     seed0: { type: 'string', default: '1' },
     heroes: { type: 'string', default: 'mix' },
-    max: { type: 'string', default: '30' },
+    max: { type: 'string' },
     json: { type: 'boolean', default: false },
+    mode: { type: 'string', default: 'waves' },
+    'max-wave': { type: 'string', default: '40' },
   },
 });
 
 const sizes = values.players.split(',').map(Number);
 const seeds = Number(values.seeds);
 const seed0 = Number(values.seed0);
-const maxMinutes = Number(values.max);
+const mode = values.mode;
+// Endless runs with 8 bots last about an hour (stage 2g), so their default limit is longer.
+const maxMinutes = Number(values.max ?? (mode === 'endless' ? '120' : '30'));
+const maxWave = Number(values['max-wave']);
 const heroList = values.heroes === 'mix' ? 'mix' : values.heroes.split(',').map((h) => h.trim());
 if (
   !sizes.every((n) => Number.isInteger(n) && n >= 1 && n <= 8) ||
   !(seeds >= 1) ||
   !Number.isInteger(seed0) ||
   !(maxMinutes > 0) ||
+  !isGameMode(mode) ||
+  !(Number.isInteger(maxWave) && maxWave >= 1) ||
   (heroList !== 'mix' && !heroList.every(isHeroId))
 ) {
   console.error(
-    'Usage: npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30]',
+    'Usage: npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30] ' +
+      '[--mode waves|endless] [--max-wave 40]',
   );
   process.exit(2);
 }
@@ -43,20 +54,23 @@ for (const players of sizes) {
   for (let i = 0; i < seeds; i++) {
     const seed = seed0 + i;
     const started = performance.now();
-    const r = simulateRun({ players, seed, heroes: teamFor(players, i, heroes), maxMinutes });
+    const r = simulateRun({ players, seed, heroes: teamFor(players, i, heroes), maxMinutes, mode, maxWave });
     runs.push(r);
     if (values.json) console.log(JSON.stringify(r));
     else
       console.log(
         `  seed ${String(seed).padStart(3)}  ${r.result.padEnd(7)} wave ${String(r.wave).padStart(2)}  ` +
           `${r.minutes.toFixed(1).padStart(5)} min  downs ${r.downs} deaths ${r.deaths} revives ${r.revives}  ` +
-          `kills ${r.kills}  Q ${r.casts.q} E ${r.casts.e} U ${r.casts.u} combos ${r.combos}  slam-drain ${r.slamDrainDowns}  ` +
+          `kills ${r.kills}  bosses ${r.bosses}  Q ${r.casts.q} E ${r.casts.e} U ${r.casts.u} combos ${r.combos}  slam-drain ${r.slamDrainDowns}  ` +
           `[${r.heroes.join(' ')}]  (${((performance.now() - started) / 1000).toFixed(1)} s)`,
       );
   }
-  const v = judge(players, runs);
-  if (v.pass === false) allPass = false;
-  console.log(`  => ${v.pass === null ? 'INFO' : v.pass ? 'PASS' : 'FAIL'}: ${v.line}`);
+  if (mode === 'endless') console.log(`  => INFO: ${endlessPace(runs)}`);
+  else {
+    const v = judge(players, runs);
+    if (v.pass === false) allPass = false;
+    console.log(`  => ${v.pass === null ? 'INFO' : v.pass ? 'PASS' : 'FAIL'}: ${v.line}`);
+  }
   console.log(`  => levels: ${levelPace(runs)}`);
   console.log(`  => ${ultPace(runs)}`);
 }

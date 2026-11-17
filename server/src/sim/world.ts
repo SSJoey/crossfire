@@ -55,7 +55,7 @@ import {
   segmentsCross,
   steerAround,
 } from '@crossfire/shared/rules/obstacles';
-import { playerFactor } from '@crossfire/shared/rules/scaling';
+import { bossHpMul, playerFactor } from '@crossfire/shared/rules/scaling';
 import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
 import { downIfDepleted, reviveTargetOf, standUp, stepRevive } from '@crossfire/shared/rules/revive';
 import { canCastUlt, inDisc, pullSpeed, rampageHeal } from '@crossfire/shared/rules/ultimates';
@@ -66,6 +66,7 @@ import {
   AURA_BITS,
   ENEMY_KINDS,
   type EnemyKind,
+  type GameMode,
   type InputMessage,
   type PickupId,
   type PlayerStats,
@@ -163,8 +164,13 @@ export class World {
   private readonly departed: PlayerStats[] = [];
   /** How the run ended (stage 1e); null while it runs. */
   result: RunResult | null = null;
-  /** The boss died this run: checked before the wipe, so a same-tick kill is a win. */
-  private bossKilled = false;
+  /**
+   * Bosses killed this run. In the 10-wave mode one is a win, checked before the wipe, so a
+   * same-tick kill is a win. Stage 2g: in endless a boss kill doesn't end the run.
+   */
+  bossKills = 0;
+  /** Stage 2g: this run's mode (set by `start`). */
+  mode: GameMode = 'waves';
   /** The largest enemy radius at the level cap (grid query reach). */
   private readonly maxEnemyRadius: number;
   private crateTimer = 0;
@@ -349,11 +355,12 @@ export class World {
   }
 
   /** Starts a fresh run with the current heroes. */
-  start(nowMs: number): void {
+  start(nowMs: number, mode: GameMode = 'waves'): void {
+    this.mode = mode;
     this.enemies.clear();
     this.enemyBolts.clear();
     this.result = null;
-    this.bossKilled = false;
+    this.bossKills = 0;
     this.projectiles.clear();
     this.zones.clear();
     this.combos.clear();
@@ -370,7 +377,7 @@ export class World {
     this.nowMs = nowMs;
     const slots = Math.max(this.t.lobby.maxPlayers, this.heroes.size);
     for (const h of this.heroList) resetHero(h, slots, nowMs, this.t);
-    this.waves.start(this.heroes.size);
+    this.waves.start(this.heroes.size, mode);
     this.phase = 'running';
     this.events.length = 0;
   }
@@ -2003,8 +2010,8 @@ export class World {
     for (let i = this.enemies.count - 1; i >= 0; i--) {
       const e = items[i]!;
       if (e.hp > 0) continue;
-      if (e.kind === 'boss' && !this.bossKilled) {
-        this.bossKilled = true;
+      if (e.kind === 'boss') {
+        this.bossKills++;
         this.events.push({ type: 'bossKilled' });
       }
       this.enemies.release(i);
@@ -2039,7 +2046,9 @@ export class World {
     const a = this.rng.next() * Math.PI * 2;
     const r = this.rng.range(this.t.waves.spawnRadiusMin, this.t.waves.spawnRadiusMax);
     const v = this.rng.range(E.speedVarMin, E.speedVarMax);
-    const hpMul = kind === 'boss' ? playerFactor(this.heroes.size, this.t.waves) : 1;
+    // Stage 2g: a later boss (endless) also gets × bossHpMulPerBoss per earlier boss; 1 on wave 10.
+    const hpMul =
+      kind === 'boss' ? playerFactor(this.heroes.size, this.t.waves) * bossHpMul(level, this.t.waves) : 1;
     const e = this.enemies.spawn(Math.cos(a) * r, Math.sin(a) * r, level, this.t, kind, v, hpMul, true);
     if (e && kind === 'boss') this.events.push({ type: 'bossSpawned' });
     return e !== null;
@@ -2057,8 +2066,9 @@ export class World {
   private checkRunEnd(): void {
     if (this.heroList.length === 0) return;
     // The boss first: a boss kill in the same tick as the wipe is a team win (BRIEF.md 1e).
-    if (!this.bossKilled) for (const h of this.heroList) if (h.status === 'standing') return;
-    this.result = this.bossKilled ? 'won' : 'wiped';
+    const won = this.mode === 'waves' && this.bossKills > 0;
+    if (!won) for (const h of this.heroList) if (h.status === 'standing') return;
+    this.result = won ? 'won' : 'wiped';
     this.phase = 'ended';
     this.enemyBolts.clear();
     this.projectiles.clear();

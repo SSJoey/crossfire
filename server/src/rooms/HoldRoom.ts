@@ -22,6 +22,7 @@ import {
   isEmptyPayload,
   sanitizeFlare,
   sanitizeInput,
+  sanitizeMode,
   sanitizeName,
   sanitizePerfReport,
   sanitizePick,
@@ -33,6 +34,7 @@ import { TUNING } from '@crossfire/shared/tuning';
 import {
   CLOSE,
   ENEMY_KINDS,
+  isGameMode,
   JOIN_ERRORS,
   MSG,
   ROOM_CODE_LETTERS,
@@ -410,6 +412,15 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       if (!msg || !p?.bot || this.state.phase !== 'lobby') return this.reject(client);
       this.accept(client);
       p.hero = msg.hero;
+    });
+
+    // Stage 2g: the mode picker. Host only, lobby only; kept across Back to lobby.
+    this.onMessage(MSG.setMode, (client, payload: unknown) => {
+      if (!this.isHost(client)) return;
+      const mode = sanitizeMode(payload);
+      if (!mode || this.state.phase !== 'lobby') return this.reject(client);
+      this.accept(client);
+      this.state.mode = mode;
     });
 
     this.onMessage(MSG.removeBots, (client) => {
@@ -852,7 +863,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       this.state.heroes.set(id, hs);
     }
     const t = now();
-    this.world.start(t);
+    this.world.start(t, isGameMode(this.state.mode) ? this.state.mode : 'waves');
     this.setPhase('running');
     this.syncState();
     // Null-prototype map keyed by player name (a player called __proto__ gets a real key).
@@ -928,6 +939,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
             wave: ev.wave,
             durationSec: ev.durationSec,
             result: ev.result,
+            mode: this.world.mode,
             players: this.world.playerStats(),
           };
           this.broadcast(SERVER_MSG.ended, msg);
@@ -1007,6 +1019,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       at: new Date().toISOString(),
       code: this.roomId,
       seed: seedHex(this.seed),
+      mode: this.world.mode,
       players: names,
       bots,
       heroes,
