@@ -14,6 +14,10 @@ import { ultSlotView } from './ultimates';
 
 export interface HudView {
   wave: number;
+  /** Stage 2g.2: the wave stat's key ("Wave", or "Endless wave"). */
+  waveKey: string;
+  /** Stage 2g.2: the endless boss-wave banner, or '' (shown for a few seconds as it starts). */
+  bossMsg: string;
   waveBreak: boolean;
   horde: number;
   hp: number;
@@ -109,6 +113,7 @@ class Slot {
 export class Hud {
   readonly root: HTMLElement;
   private readonly wave = el('span', { id: 'hud-wave', className: 'v', text: '0' });
+  private readonly waveKey = el('span', { id: 'hud-wave-key', className: 'k', text: 'Wave' });
   private readonly horde = el('span', { id: 'hud-horde', className: 'v', text: '0' });
   private readonly hpFill = el('i');
   private readonly hpText = el('div', { className: 'hptext' });
@@ -234,7 +239,7 @@ export class Hud {
       el(
         'div',
         { className: 'hud panel topbar' },
-        el('div', { className: 'stat' }, el('span', { className: 'k', text: 'Wave' }), this.wave),
+        el('div', { className: 'stat' }, this.waveKey, this.wave),
         el('div', { className: 'stat' }, el('span', { className: 'k', text: 'Horde' }), this.horde),
       ),
       el(
@@ -343,6 +348,7 @@ export class Hud {
     this.q.setCombo(v.cue !== null);
     setText(this.qCombo, v.cue ? `Q now: ${COMBOS[v.cue].name}` : '');
     this.updatePop(v);
+    setText(this.waveKey, v.waveKey);
     setText(this.wave, String(v.wave));
     setText(this.horde, String(v.horde));
     const frac = v.maxHp > 0 ? Math.max(0, Math.min(1, v.hp / v.maxHp)) : 0;
@@ -365,6 +371,9 @@ export class Hud {
       else if (v.canRevive) banner = `Hold F to revive ${v.canRevive}`;
       else if (v.outsideRing) {
         banner = 'Outside the ring: you are losing health. Get back in!';
+        warn = true;
+      } else if (v.bossMsg) {
+        banner = v.bossMsg;
         warn = true;
       } else if (v.waveBreak) banner = `Wave ${v.wave} cleared. Next wave coming…`;
     }

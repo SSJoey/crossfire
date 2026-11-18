@@ -1,6 +1,7 @@
 import { HEROES, isHeroId } from '@crossfire/shared/heroes';
 import type { PlayerStats, RunEndedMessage } from '@crossfire/shared/types';
 import { playerColor } from './colors';
+import { asMode } from './mode';
 
 /** End-of-run text (stage 1e.2): a team win or a wipe. Anything but 'won' reads as a wipe. */
 export interface EndScreenText {
@@ -8,14 +9,18 @@ export interface EndScreenText {
   title: string;
 }
 
-export function endScreenText(result: string): EndScreenText {
+export function endScreenText(result: string, mode = 'waves', wave = 0): EndScreenText {
+  // Stage 2g.2: an endless run only ends on a wipe; it shows the wave reached.
+  if (asMode(mode) === 'endless') return { eyebrow: 'Endless run over', title: `Wave ${wave} reached` };
   return result === 'won'
     ? { eyebrow: 'Run won', title: 'Victory!' }
     : { eyebrow: 'Run over', title: 'The hold has fallen' };
 }
 
 /** The host page's line once the run has ended. */
-export function hostEndLine(result: string, wave: number): string {
+export function hostEndLine(result: string, wave: number, mode = 'waves'): string {
+  if (asMode(mode) === 'endless')
+    return `Endless run over: wave ${wave} reached. Press "Back to lobby" for a new run.`;
   return result === 'won'
     ? `Run won: the Bone King fell on wave ${wave}. Press "Back to lobby" for a new run.`
     : `Run over at wave ${wave}. Press "Back to lobby" for a new run.`;

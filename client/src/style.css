@@ -1197,3 +1197,14 @@ dialog.menu::backdrop {
 .end-table tr.left td {
   opacity: 0.55;
 }
+
+/* Stage 2g.2: the room's mode in the lobby (picked on the host page). */
+.lobby-mode {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.lobby-mode .mode-v {
+  font-weight: 600;
+}

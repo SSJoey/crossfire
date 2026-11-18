@@ -9,6 +9,8 @@ import type { RoomState } from '../net/state';
 import { hostHeroText } from './team';
 import { cssColor, playerColor } from './colors';
 import { hostEndLine } from './end';
+import { asMode } from './mode';
+import type { GameMode } from '@crossfire/shared/types';
 
 /**
  * The host control page (only works on the host laptop). It is not a player: the host plays
@@ -40,6 +42,17 @@ export class HostApp {
   /** Pause during a run, Resume while paused (stage 1b.3). */
   private readonly pauseBtn = el('button', { id: 'host-pause', text: 'Pause' });
   private paused = false;
+  /** Stage 2g.2: the mode picker, two toggle buttons (lobby only; the server checks it again). */
+  private readonly modeWaves = el('button', {
+    id: 'host-mode-waves',
+    text: '10 waves',
+    attrs: { type: 'button', 'aria-pressed': 'true' },
+  });
+  private readonly modeEndless = el('button', {
+    id: 'host-mode-endless',
+    text: 'Endless',
+    attrs: { type: 'button', 'aria-pressed': 'false' },
+  });
   private readonly addBotBtn = el('button', { id: 'host-add-bot', text: 'Add bot' });
   /** The new bot's hero (stage 1e.3): Random or one of the four. */
   private readonly botHero = el(
@@ -58,6 +71,11 @@ export class HostApp {
     this.addBotBtn.disabled = true;
     this.removeBotsBtn.disabled = true;
     this.addrLabel.hidden = true;
+    this.modeWaves.disabled = true;
+    this.modeEndless.disabled = true;
+    const pickMode = (mode: GameMode) => this.room?.send(MSG.setMode, { mode });
+    this.modeWaves.addEventListener('click', () => pickMode('waves'));
+    this.modeEndless.addEventListener('click', () => pickMode('endless'));
     this.addBotBtn.addEventListener('click', () =>
       this.room?.send(MSG.addBot, { hero: this.botHero.value as HeroId | 'random' }),
     );
@@ -99,6 +117,13 @@ export class HostApp {
           el('div', { className: 'row' }, el('div', { className: 'k', text: 'Players' }), this.count),
           this.list,
           this.phaseText,
+          el(
+            'div',
+            { className: 'row mode-row' },
+            el('div', { className: 'k', text: 'Mode' }),
+            this.modeWaves,
+            this.modeEndless,
+          ),
           el('div', { className: 'row' }, this.startBtn, this.pauseBtn, this.restartBtn),
           el('div', { className: 'row' }, this.botHero, this.addBotBtn, this.removeBotsBtn),
           el('div', { className: 'muted', text: 'To play yourself, open the link in another tab.' }),
@@ -197,6 +222,15 @@ export class HostApp {
     this.addBotBtn.disabled = phase !== 'lobby' || s.players.size >= TUNING.lobby.maxPlayers;
     this.botHero.disabled = phase !== 'lobby';
     this.removeBotsBtn.disabled = phase !== 'lobby' || botCount === 0;
+    const endless = asMode(s.mode) === 'endless';
+    for (const [btn, on] of [
+      [this.modeWaves, !endless],
+      [this.modeEndless, endless],
+    ] as const) {
+      btn.disabled = phase !== 'lobby';
+      btn.setAttribute('aria-pressed', String(on));
+      btn.classList.toggle('primary', on);
+    }
     setText(
       this.phaseText,
       phase === 'lobby'
@@ -207,7 +241,7 @@ export class HostApp {
           ? `Paused by ${s.pausedBy === '' ? 'the host' : s.pausedBy}. Press "Resume" to play on.`
           : phase === 'running'
             ? `Run in progress: wave ${s.wave}.`
-            : hostEndLine(s.result, s.wave),
+            : hostEndLine(s.result, s.wave, s.mode),
     );
   }
 }

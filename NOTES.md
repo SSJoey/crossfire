@@ -3764,3 +3764,38 @@ Endless mode works on the server, and the host page message to pick it exists. P
 - **Load test** (2 min, 8 bots, cap 120): PASSED. p95 tick 2.05 ms + patch 0.85 ms = 2.9 ms (budget 10); 100% of samples had ≥ 114 enemies; 8/8 bots; about 38 kB/s per client.
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing slice 2g.2." (the client: mode picker, lobby label, HUD, end screen, e2e; it closes with JCCJ's Docker check).
+
+## 2026-11-18 — Slice 2g.2 build notes (client; answers from JCCJ)
+
+Endless can now be picked and played from the client. Stage 2g is built; it closes with JCCJ's Docker check.
+
+### JCCJ's answers (2026-11-18)
+
+1. **Host picker:** two toggle buttons, "10 waves" and "Endless", in a "Mode" row above Start run. The active one is pressed (`aria-pressed`, `primary`) from the synced mode, not from the click. Both disabled outside the lobby.
+2. **HUD:** in endless the wave stat's key reads "Endless wave" (waves 1–10 too); the number is unchanged. The 10-wave mode keeps "Wave".
+3. **Boss banner:** endless only, as a boss wave (10, 20, 30…) starts spawning: "Wave 20: boss wave!" in the HUD banner for 3 s (`TUNING.client.bossBannerSec`, starting value). It sits below the revive, pickup and ring lines, above the break line.
+4. **Lobby and end:** lobby line "Mode: 10 waves" / "Mode: Endless" with "The host picks the mode". Endless end screen: eyebrow "Endless run over", title "Wave N reached" (the "Wave reached" stat stays). Host line: "Endless run over: wave N reached. Press "Back to lobby" for a new run." The 10-wave texts are unchanged.
+
+### What was built
+
+- `client/src/hud/mode.ts`: `asMode`, `modeName`, `lobbyModeLine`, `waveKey`, `bossWaveBanner` (uses the shared `isBossWave`). An unknown synced mode reads as `'waves'`.
+- `hud/end.ts`: `endScreenText(result, mode, wave)` and `hostEndLine(result, wave, mode)`; the old one-argument calls give the same text as before.
+- `hud/host.ts`: `#host-mode-waves` and `#host-mode-endless`, sending `setMode { mode }`.
+- `hud/join.ts`: `#lobby-mode`; the end screen gets the mode and wave from the ended message (or the state on a late arrival).
+- `hud/hud.ts` and `game.ts`: `#hud-wave-key`; `HudView.waveKey` and `bossMsg`. The banner is checked once per wave as its state turns to spawning (no per-frame strings), and cleared by `resetRun`.
+- `net/state.ts`: `RoomState.mode`.
+
+### Decision made while building (not asked)
+
+- The boss banner uses the warning style (like the ring line), so it stands out from the break line.
+
+### Tests
+
+- **Written first and seen failing:** `unit/client/mode2g.test.ts` (9: names, lobby line, HUD key, boss banner on 10/20/30 only in endless, the tuning value, the endless end texts and host line, the 10-wave texts unchanged) and `e2e/mode2g.spec.ts` (the host picks Endless, the lobby and the HUD show it, the buttons lock in a run, Endless stays after Back to lobby, and back to 10 waves). Wave 10+ and the end screen aren't reachable in an e2e; their texts are unit-tested.
+
+### Checks (2026-11-18)
+
+- `npm test`: **1560/1560** (1551 before). Typecheck and lint clean.
+- `npx playwright test`: 46/49 in the full run (15.8 min). The 3 that failed (`2a.spec.ts` Esc menu and Leave game, `f1.spec.ts` name tags and spectate, `ults2e.spec.ts` Meteor slot: a closed page, a missing name tag, a level-up poll that read 2 for 3) don't touch the mode, and all 3 passed when run again alone (2.1 min). Flaky under the long run; not chased in this slice. `mode2g.spec.ts` passed in both runs.
+
+**Next session:** JCCJ's Docker check of 2g (pick Endless on /host, play a few waves; see the "Endless wave" key, and the boss banner if a run reaches wave 10). Then the 15-minute load test and security audit 4.

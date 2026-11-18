@@ -37,6 +37,7 @@ import {
 import { bossBarView, type BossBarEnemy } from './hud/boss';
 import { BossBar } from './hud/bossBar';
 import { canSendR, pickupBanner } from './hud/crate';
+import { bossWaveBanner, waveKey } from './hud/mode';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
 import { playerColor } from './hud/colors';
 import {
@@ -325,6 +326,8 @@ export class Game {
   private readonly ndc = new THREE.Vector2();
   private readonly hudView: HudView = {
     wave: 0,
+    waveKey: 'Wave',
+    bossMsg: '',
     waveBreak: false,
     horde: 0,
     hp: 0,
@@ -365,6 +368,9 @@ export class Game {
   /** The crate in my slot at the last patch (a change from '' is a pickup). */
   private myCrate = '';
   private pickupUntil = 0;
+  /** Stage 2g.2: the boss-wave banner's end, and the last wave it was checked for. */
+  private bossUntil = 0;
+  private bossWaveSeen = 0;
   private myStanding = false;
   private myArmed = '';
   private gunBolts = 0;
@@ -691,6 +697,9 @@ export class Game {
     this.powerUps.clear();
     this.myCrate = '';
     this.pickupUntil = 0;
+    this.bossUntil = 0;
+    this.bossWaveSeen = 0;
+    this.hudView.bossMsg = '';
     this.gunBolts = 0;
     this.hudView.auras = 0;
     this.flares.clear();
@@ -1072,6 +1081,16 @@ export class Game {
     const v = this.hudView;
     v.wave = s.wave;
     v.waveBreak = s.waveState === 'break';
+    v.waveKey = waveKey(s.mode);
+    // Stage 2g.2: once per wave, as it starts spawning; only endless boss waves have a line.
+    if (s.phase === 'running' && s.waveState === 'spawning' && s.wave !== this.bossWaveSeen) {
+      this.bossWaveSeen = s.wave;
+      const msg = bossWaveBanner(s.wave, s.mode);
+      if (msg) {
+        v.bossMsg = msg;
+        this.bossUntil = now + TUNING.client.bossBannerSec * 1000;
+      }
+    }
     v.horde = s.enemies.size;
     if (me) {
       v.hp = me.hp;
@@ -1458,6 +1477,7 @@ export class Game {
     if (this.powerUps.landed > this.soundShells) this.sfx.play('mortar');
     this.soundShells = this.powerUps.landed;
     if (this.hudView.pickupMsg && now >= this.pickupUntil) this.hudView.pickupMsg = '';
+    if (this.hudView.bossMsg && now >= this.bossUntil) this.hudView.bossMsg = '';
     const renderTime = now - TUNING.client.interpDelayMs;
     const myId = this.room.sessionId;
 

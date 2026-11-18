@@ -3,6 +3,7 @@ import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, SERVER_MSG, type RunEndedMessage } from '@crossfire/shared/types';
 import { cssColor, playerColor } from './colors';
 import { endRows, endScreenText, teamLine } from './end';
+import { lobbyModeLine } from './mode';
 import { LEFT_STATUS } from './menu';
 import { SettingsPanel } from './settings';
 import { debugView } from '../debug';
@@ -92,6 +93,8 @@ export class JoinApp {
   private readonly lobbyCount = el('div', { className: 'muted' });
   private readonly readyBtn = el('button', { id: 'lobby-ready', className: 'primary', text: "I'm ready" });
   private readonly lobbyLoad = el('div', { className: 'muted' });
+  /** Stage 2g.2: the room's mode, picked on the host page. */
+  private readonly lobbyMode = el('div', { id: 'lobby-mode', className: 'mode-v', text: 'Mode: 10 waves' });
   private readonly heroCards = new Map<HeroId, HTMLButtonElement>();
   /** Stage 2f.2: the detail panel and its animated preview, for my synced hero. */
   private readonly preview = new HeroPreview();
@@ -190,6 +193,12 @@ export class JoinApp {
         { className: 'card wide lobby' },
         el('div', { className: 'eyebrow', text: 'Lobby' }),
         el('h1', { text: 'Get ready' }),
+        el(
+          'div',
+          { className: 'lobby-mode' },
+          this.lobbyMode,
+          el('span', { className: 'muted', text: 'The host picks the mode' }),
+        ),
         el('div', { className: 'k', text: 'Pick your hero' }),
         heroes,
         this.detail.root,
@@ -359,7 +368,7 @@ export class JoinApp {
     room.onMessage(SERVER_MSG.ended, (m: RunEndedMessage) => {
       setText(this.endWave, String(m.wave));
       setText(this.endTime, formatTime(m.durationSec));
-      this.showResult(m.result);
+      this.showResult(m.result, m.mode, m.wave);
       this.showTable(m);
     });
     room.onLeave((code) => this.onLeft(code));
@@ -448,6 +457,8 @@ export class JoinApp {
       this.readyBtn.classList.toggle('primary', !me?.ready);
     }
 
+    setText(this.lobbyMode, lobbyModeLine(s.mode));
+
     if (s.phase === this.phase) return;
     const prev = this.phase;
     this.phase = s.phase;
@@ -472,14 +483,14 @@ export class JoinApp {
       void this.startGame();
     } else if (s.phase === 'ended') {
       show(this.endScreen, true);
-      this.showResult(s.result);
+      this.showResult(s.result, s.mode, s.wave);
       if (prev === '') setText(this.endWave, String(s.wave));
     }
   }
 
   /** Victory or wipe (stage 1e.2). A win lightens the screen so the cheering team shows behind. */
-  private showResult(result: string): void {
-    const t = endScreenText(result);
+  private showResult(result: string, mode: string, wave: number): void {
+    const t = endScreenText(result, mode, wave);
     setText(this.endEyebrow, t.eyebrow);
     setText(this.endTitle, t.title);
     this.endScreen.classList.toggle('won', result === 'won');

@@ -696,6 +696,8 @@ export const TUNING = {
   },
 
   client: {
+    /** Stage 2g.2: the endless boss-wave banner ("Wave 20: boss wave!") shows this long (s). */
+    bossBannerSec: 3,
     /** Remote entities render this far behind the newest snapshot (ms). */
     interpDelayMs: 100,
     /** Snapshots kept per entity for interpolation. */

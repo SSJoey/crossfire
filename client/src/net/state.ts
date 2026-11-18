@@ -182,6 +182,8 @@ export interface RoomState {
   playerCount: number;
   wave: number;
   waveState: WaveState;
+  /** Stage 2g: 'waves' or 'endless' (read with `asMode` from hud/mode). */
+  mode: string;
   /** How the run ended (stage 1e): 'won', 'wiped', or '' while it runs. */
   result: string;
   /** The run is paused (stage 1b.3). */
