@@ -3806,3 +3806,21 @@ Endless can now be picked and played from the client. Stage 2g is built; it clos
 - **Decision (JCCJ):** added to Phase 2 as **stage 2h**, after 2g and before the 15-minute load test and security audit 4 (so both cover it). This changes the Phase 2 scope frozen on 2026-11-13.
 - **Order now:** 2g's Docker check, then 2h planning in its own session, then 2h, then the load test and audit 4. The deferred hand checks stay at the end of Phase 2.
 - **Open for the 2h planning session (nothing decided):** which hits show a number (hero hits, enemy hits on heroes, combos, damage over time, heals, shield absorbs); who sees which numbers (everyone, or only my own hits and my own damage taken); the look (size, colour by element or by player, crits or big hits); performance with 120 enemies (a pooled number budget, Low tier); and how the client learns the amount (from health changes between patches, or a new server hit event, which would need the guard and a regression test only if it adds a client message).
+
+## 2026-11-18 — Stage 2h, first answers (damage numbers; JCCJ)
+
+### Decided (JCCJ)
+
+- **What shows:** all amounts, for enemies and heroes alike: damage I deal, damage I take, and healing.
+- **Who sees it:** each player sees only their own: the hits they deal, the damage they take, and their heals.
+- **Counted:** ring drain as damage taken; self-heals (Brand and Surge passives, Rampage, Steroids, ring regen) as healed; heals I give allies (shown over the ally, to me only); damage dealt and received. **Not counted:** shield absorbs (Tidal guard).
+- **Look:** float up about 1 m over 0.8 s and fade. Dealt = white, taken = red, healed = green; the font grows a little with the amount. From a pool.
+- **Setting:** a "Damage numbers" switch in the settings panel, on by default, remembered per browser.
+- **Source:** the server (JCCJ's view; agreed). The client can't tell whose hit a health change was, and same-patch hits and heals would merge.
+
+### Proposed, to confirm in the 2h planning session
+
+- Much damage and healing is per tick (zones, burn, auras, combo fields, ring drain, Rampage). The server sums each player's amounts per target over a short window (starting value 0.4 s, in `TUNING`), so one number per target per window; single hits (bolts, Meteor) go out at once.
+- A private server-to-client message per player (not synced state), compact (target, kind, amount); the client places it from the positions it already has. Server-to-client only, so the guard is unchanged; the load test measures its bandwidth.
+- Hook points found: `World.damageEnemy(e, amount, by)` already carries the attacker; hero damage (`world.ts` ~1760) and the heal sites need the source added.
+- Still open: the window length, a cap on numbers on screen (and on Low), the number format (rounding, "+15" / "-24"), and the slicing (likely 2h.1 server, 2h.2 client).
