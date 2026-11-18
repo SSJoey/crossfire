@@ -3824,3 +3824,9 @@ Endless can now be picked and played from the client. Stage 2g is built; it clos
 - A private server-to-client message per player (not synced state), compact (target, kind, amount); the client places it from the positions it already has. Server-to-client only, so the guard is unchanged; the load test measures its bandwidth.
 - Hook points found: `World.damageEnemy(e, amount, by)` already carries the attacker; hero damage (`world.ts` ~1760) and the heal sites need the source added.
 - Still open: the window length, a cap on numbers on screen (and on Low), the number format (rounding, "+15" / "-24"), and the slicing (likely 2h.1 server, 2h.2 client).
+
+## 2026-11-18 — Docker check of 2g (JCCJ)
+
+- **Passed.** Stage 2g is closed. Its hand checks stay on the deferred list (end of Phase 2).
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are planning stage 2h." (damage numbers; first answers above).
