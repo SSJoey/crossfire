@@ -695,6 +695,15 @@ export const TUNING = {
     loadSampleShare: 0.9,
   },
 
+  /** Stage 2h: damage numbers (NOTES.md 2026-11-18, "Stage 2h planning"). */
+  numbers: {
+    /**
+     * Per-tick amounts (zones, burn, auras, combo fields, ring drain and regen, Rain, Wellspring)
+     * are summed per player per target over this window; single hits go out at once (s).
+     */
+    windowSec: 0.4,
+  },
+
   client: {
     /** Stage 2g.2: the endless boss-wave banner ("Wave 20: boss wave!") shows this long (s). */
     bossBannerSec: 3,

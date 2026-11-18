@@ -51,6 +51,7 @@ import { logDir, MatchLog } from '../log/MatchLog';
 import { kBps, memoryMB, socketBytesWritten, TickStats } from '../log/perf';
 import { enemyFx } from '../sim/enemies';
 import { FixedTicker } from '../sim/tick';
+import { numbersMessage } from '../sim/numbers';
 import { World, type WorldOptions } from '../sim/world';
 import { newRunSeed, seedHex, type Seed128 } from '../sim/rng';
 import {
@@ -919,12 +920,26 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const t0 = now();
     this.world.step(t0);
     const ended = this.handleEvents(t0);
+    this.sendNumbers();
     this.syncState();
     const ms = now() - t0;
     this.runTicks.add(ms);
     this.windowTicks.add(ms);
     if (ended) void this.endLog(this.world.result === 'won' ? 'won' : 'wiped');
     else if (t0 - this.lastPerfMs >= this.perfIntervalMs) this.writePerf(t0);
+  }
+
+  /**
+   * Stage 2h: each player's own damage numbers from this step, as a private message (none when
+   * empty). Server to client only; the host page has no hero, so it gets none.
+   */
+  private sendNumbers(): void {
+    const out = this.world.numbers.out;
+    if (out.size === 0) return;
+    for (const c of this.clients) {
+      const o = out.get(c.sessionId);
+      if (o) c.send(SERVER_MSG.numbers, numbersMessage(o));
+    }
   }
 
   /** Logs the World's events from the last step (or debug command); true if the run ended. */

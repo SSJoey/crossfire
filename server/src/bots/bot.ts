@@ -1,7 +1,14 @@
 import type { Client, Room } from '@colyseus/sdk';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { HeroId } from '@crossfire/shared/heroes';
-import { MSG, type EnemyKind, type HeroStatus, type InputMessage, type Phase } from '@crossfire/shared/types';
+import {
+  MSG,
+  SERVER_MSG,
+  type EnemyKind,
+  type HeroStatus,
+  type InputMessage,
+  type Phase,
+} from '@crossfire/shared/types';
 import { decide, type BotEnemy, type BotUnit, type BotView } from './brain';
 
 const INPUT_MS = 1000 / TUNING.tickHz;
@@ -78,6 +85,8 @@ export class Bot {
       this.clearTimers();
     });
     room.onStateChange((s: unknown) => this.onState(s as BotRoomState));
+    // Stage 2h: a bot's own damage numbers come too; it has no use for them.
+    room.onMessage(SERVER_MSG.numbers, () => {});
     if (this.pick) room.send(MSG.pick, { hero: this.pick });
     room.send(MSG.ready, { ready: true });
     this.inputTimer = setInterval(() => this.sendInput(), INPUT_MS);

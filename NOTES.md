@@ -3830,3 +3830,55 @@ Endless can now be picked and played from the client. Stage 2g is built; it clos
 - **Passed.** Stage 2g is closed. Its hand checks stay on the deferred list (end of Phase 2).
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are planning stage 2h." (damage numbers; first answers above).
+
+## 2026-11-18 — Stage 2h planning (damage numbers; answers from JCCJ)
+
+The open points from "Stage 2h, first answers" were put to JCCJ. Plan approved; 2h.1 is built in the same session.
+
+### JCCJ's answers (2026-11-18)
+
+1. **Window:** 0.4 s (`TUNING.numbers.windowSec`, starting value). Per-tick sources (zones, burn, auras, combo fields, ring drain and regen, Rain heal, Wellspring) are summed per viewer per target per window. Single hits (bolts, swings, slams, enemy bolts, ultimates, mortar, crate heals, Tide E) go out at once.
+2. **Cap on screen:** 40, Low 20; when full, the oldest number is reused.
+3. **Format:** whole numbers with signs: dealt "24", taken "-24", healed "+15". **Dealt numbers show over the enemy that was hit**, one per enemy (an area hit on 5 enemies gives 5 numbers, one over each).
+4. **Combos:** both partners see the combo's damage (the credited player and the older zone's owner). Kill credit is unchanged.
+5. **Amount:** the full hit after multipliers (Rockfall, Fortress, Steadfast…), not clamped to the HP left: an overkill shows the full hit. Heals show only what was restored (nothing at full HP). Shield absorbs are taken out (a hit fully absorbed by Tidal guard shows nothing).
+6. **Switch:** the settings switch only hides the numbers on the client; the server always sends them. No new client message, so `guard.ts` is unchanged and no regression test is needed.
+7. **Not shown:** revives and the HP gained on a level-up.
+8. **Slices:** 2h.1 shared and server (this session); 2h.2 client (its own session, ending with JCCJ's Docker check).
+
+### Design (approved plan)
+
+- A private server-to-client message `numbers` per player, at most one per tick, none when empty: `{ d?: [enemyUid, amount, …], t?: amount, h?: [heroId, amount, …] }`, whole numbers. Host-added bots get none.
+- A summed amount under 0.5 carries into the next window; an instant amount under 0.5 joins that target's window.
+
+## 2026-11-19 — Slice 2h.1 build notes (shared and server)
+
+The server now sends each player their own damage numbers. Nothing shows yet: the client part comes in 2h.2.
+
+### What was built
+
+- **Shared:** `TUNING.numbers.windowSec` (0.4); `SERVER_MSG.numbers` and `NumbersMessage` (`d` dealt `[enemyUid, amount, …]`, `t` taken, `h` healed `[heroId, amount, …]`, whole numbers, empty fields left out); `shared/rules/numbers.ts`: `numberText` ("24" / "-24" / "+15", `''` under 0.5), `shownAmount`, `roundAmount`, `windowDue`.
+- **Server:** `server/src/sim/numbers.ts`, `NumberLedger` (`dealt`, `taken`, `healed`, `flush`, `drop`, `clear`; sums and viewers reused) and `numbersMessage`. `World.numbers` flushes at the end of every step; cleared on start and stop; a hero who leaves is dropped.
+- **Hooks in `world.ts`:** `damageEnemy(e, amount, by, over, partner)` adds the full hit after Rockfall to the dealer (and a combo's partner). Summed (`over`): zones, burn, Ember's Heat, Hurricane, combo fields. `hitHero`: taken = the hit after multipliers minus the shield. Ring: drain as taken, regen as healed to me, Wellspring's share to the Tide giving it (summed). Heals: Tide E and High Tide (at once), Rain (summed, to the caster), Bloodfire + Lifetide + Rampage as one number per swing, Steroids.
+- **Combos:** `SimCombo.partnerId` (the older zone's owner). Kill credit unchanged.
+- **Room:** `HoldRoom.sendNumbers()` after each step: `client.send(SERVER_MSG.numbers, …)` to each client with numbers this tick (the host page has none). Colyseus 0.18.25 (installed source checked) encodes on send, so the shared arrays are safe.
+- **Bots:** `server/src/bots/bot.ts` registers an empty `numbers` handler, so the SDK doesn't warn 20 times a second.
+
+### Deviations from the approved plan (not asked)
+
+- **Host-added bots get numbers too.** The plan said they would get none, but they are real loopback clients (a child process), not in-server players. Harmless; they ignore them.
+- **No separate bandwidth counter in the load test.** The load test's per-client bandwidth is socket bytes, so it already includes the numbers; it is compared with 2g's figure instead.
+- **The window opens at the last flush** (the tick before the first amount), so a 0.4 s window holds exactly 8 ticks.
+
+### Tests
+
+- **Written first and seen failing:** `unit/shared/numbers.test.ts` (8), `unit/server/numbers2h.test.ts` (23: the ledger; dealt at once, one per enemy, overkill, Rockfall, burn summed, dead enemy; combos to both partners, checked by a mutation; taken after the shield, fully absorbed shows nothing, ring drain; healed: ring regen, Tide E to the Tide over the ally, full HP nothing, Bloodfire, Steroids; no number for a level-up or a revive; stop/start and a leaver), `integration/numbers2h.test.ts` (2: only my own, compact and whole, none to the other player or the host page; none in the lobby or on a quiet start).
+- No regression test: no new client message, `guard.ts` untouched.
+
+### Checks (2026-11-19)
+
+- `npm test`: **1593/1593** (1560 before). Typecheck and lint clean.
+- `npm run sim` (10-wave bands): all pass, same figures as 2g.1 (1 bot median wave 6, 0/5 wins; 4 bots median wave 10, 3/5 wins, 9.5 min; 8 bots 5/5 wins, 11.2 min).
+- **Load test** (2 min, 8 bots, cap 120): PASSED. p95 tick 2.75 ms + patch 0.95 ms = 3.7 ms (budget 10); 100% of samples ≥ 114 enemies; 8/8 bots; **36.8 kB/s per client** (2g.1: about 38). A first run stopped after 22 s (end reason aborted, 2 samples, so the load check failed); not explained, and the run right after it passed. Watch for it in the 15-minute load test.
+
+**Next session:** "Read CLAUDE.md and NOTES.md. We are doing slice 2h.2." (the client: number pool, look, settings switch, e2e; it closes with JCCJ's Docker check).

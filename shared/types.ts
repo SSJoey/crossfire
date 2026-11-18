@@ -153,7 +153,20 @@ export const ENEMY_FX = {
 /** Server → client message types. */
 export const SERVER_MSG = {
   ended: 'ended',
+  /** Stage 2h: my own damage numbers, at most one per tick, none when empty (`NumbersMessage`). */
+  numbers: 'numbers',
 } as const;
+
+/**
+ * Stage 2h: one player's damage numbers from one tick, in whole numbers. Fields are left out
+ * when empty. `d`: dealt, flat `[enemyUid, amount, …]`; `t`: taken by me; `h`: healed by me,
+ * flat `[heroId, amount, …]` (the hero healed, me included).
+ */
+export interface NumbersMessage {
+  d?: number[];
+  t?: number;
+  h?: (string | number)[];
+}
 
 /** One player's row on the end screen (stage 1f). */
 export interface PlayerStats {

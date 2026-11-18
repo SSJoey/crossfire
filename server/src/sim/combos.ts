@@ -22,6 +22,8 @@ export interface SimCombo {
   nameB: string;
   /** Stage 1f: the newer caster's hero id, credited with the combo's kills. */
   creditId: string;
+  /** Stage 2h: the older zone's owner, who also sees the combo's damage numbers (no kill credit). */
+  partnerId: string;
   /** Enemy uids a burst has already hit (each enemy is hit once): hits[0..hitCount). */
   readonly hits: Int32Array;
   hitCount: number;
@@ -38,6 +40,7 @@ export interface ComboSpawn {
   nameA: string;
   nameB: string;
   creditId: string;
+  partnerId: string;
 }
 
 /** Fixed-size pool of combos. Active ones are items[0..count); release swaps with the last. */
@@ -64,6 +67,7 @@ export class ComboPool {
       nameA: '',
       nameB: '',
       creditId: '',
+      partnerId: '',
       hits: new Int32Array(enemyCap),
       hitCount: 0,
     }));
@@ -89,6 +93,7 @@ export class ComboPool {
     c.nameA = s.nameA;
     c.nameB = s.nameB;
     c.creditId = s.creditId;
+    c.partnerId = s.partnerId;
     c.hitCount = 0;
     return c;
   }

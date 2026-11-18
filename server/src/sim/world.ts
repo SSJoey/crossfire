@@ -60,6 +60,7 @@ import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
 import { downIfDepleted, reviveTargetOf, standUp, stepRevive } from '@crossfire/shared/rules/revive';
 import { canCastUlt, inDisc, pullSpeed, rampageHeal } from '@crossfire/shared/rules/ultimates';
 import { ringHealth } from '@crossfire/shared/rules/ring';
+import { NumberLedger } from './numbers';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import {
@@ -187,6 +188,8 @@ export class World {
   phase: WorldPhase = 'idle';
   /** Events produced by the last step(). */
   readonly events: WorldEvent[] = [];
+  /** Stage 2h: each player's own damage numbers; `numbers.out` holds the last step's. */
+  readonly numbers: NumberLedger;
   private startMs = 0;
   private nowMs = 0;
   kills = 0;
@@ -232,6 +235,7 @@ export class World {
     this.boltReach = hit + this.maxEnemyRadius;
     this.grid = new SpatialGrid(this.t.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
     this.waves = new WaveDirector(this.t, () => this.rng.next());
+    this.numbers = new NumberLedger(this.t);
   }
 
   get wave(): number {
@@ -270,6 +274,7 @@ export class World {
     if (h && this.phase !== 'idle') this.departed.push(statsRow(h, true));
     this.heroes.delete(id);
     this.heroList = [...this.heroes.values()];
+    this.numbers.drop(id);
   }
 
   /** Stage 1f: a row per player for the end screen, those who left this run included. */
@@ -380,6 +385,7 @@ export class World {
     this.waves.start(this.heroes.size, mode);
     this.phase = 'running';
     this.events.length = 0;
+    this.numbers.clear();
   }
 
   /**
@@ -392,6 +398,7 @@ export class World {
 
   stop(): void {
     this.phase = 'idle';
+    this.numbers.clear();
     this.enemies.clear();
     this.enemyBolts.clear();
     this.projectiles.clear();
@@ -458,6 +465,7 @@ export class World {
     this.stepFlares(dt);
     this.stepWaves(dt);
     this.checkRunEnd();
+    this.numbers.flush(this.simSec);
   }
 
   /** Crates: the spawn timer, then grabs (nearest standing hero with a free slot). */
@@ -504,9 +512,12 @@ export class World {
     const p = this.t.pickups;
     h.crate = '';
     switch (kind) {
-      case 'steroids':
+      case 'steroids': {
+        const before = h.hp;
         h.hp = steroidsHp(h.hp, h.maxHp, this.t);
+        this.healNumber(h, h, h.hp - before, true);
         break;
+      }
       case 'flak':
         h.flakT = p.flak.durationSec;
         break;
@@ -642,10 +653,14 @@ export class World {
    * Damages an enemy; a kill makes it untargetable and counts. `by` is the hero whose damage
    * this is: the last one gets the kill (stage 1f).
    */
-  private damageEnemy(e: SimEnemy, amount: number, by: string): void {
+  private damageEnemy(e: SimEnemy, amount: number, by: string, over = false, partner = ''): void {
     if (e.hp <= 0) return;
     // Rockfall (stage 2c): more from every hero source while it holds (at its caster's level, 2d).
     if (by !== '' && e.vulnT > 1e-9) amount *= e.vulnMul;
+    // Stage 2h: the full hit (overkill too) to the hero who dealt it, and a combo's partner.
+    if (by !== '' && this.heroes.has(by)) this.numbers.dealt(by, e.uid, amount, !over);
+    if (partner !== '' && partner !== by && this.heroes.has(partner))
+      this.numbers.dealt(partner, e.uid, amount, !over);
     e.hp = applyDamage(e.hp, amount);
     if (by !== '') e.lastHitBy = by;
     if (e.hp <= 0) {
@@ -674,6 +689,11 @@ export class World {
   /** XP for HP `healer` restored to another hero (never for a self-heal). */
   private grantHealXp(healer: SimHero | undefined, target: SimHero, restored: number): void {
     if (healer && healer !== target && restored > 0) this.grantXp(healer, restored * this.t.xp.perHealHp);
+  }
+
+  /** Stage 2h: HP `healer` restored to `target` (itself included), as a number to the healer. */
+  private healNumber(healer: SimHero, target: SimHero, restored: number, instant: boolean): void {
+    if (restored > 0) this.numbers.healed(healer.id, target.id, restored, instant);
   }
 
   /** One level up: the kit at the new level; current HP rises by the max-HP gain when standing. */
@@ -803,11 +823,20 @@ export class World {
       const regen = auraRegen(h.auras, this.t);
       const hp0 = h.hp;
       h.hp = ringHealth(hp0, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, regen);
+      // Stage 2h: ring drain as taken, summed.
+      if (h.hp < hp0) this.numbers.taken(h.id, hp0 - h.hp, false);
       // Healing XP for the Tide (stage 2d): only what Wellspring added on top of the ring.
+      let well = 0;
       if (regen > 0 && h.hp > hp0) {
         const without = ringHealth(hp0, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, 0);
-        this.grantHealXp(this.wellspringSource(h), h, h.hp - Math.max(hp0, without));
+        well = h.hp - Math.max(hp0, without);
+        const src = this.wellspringSource(h);
+        this.grantHealXp(src, h, well);
+        // Stage 2h: Wellspring's share to the Tide giving it (to me without one), summed.
+        this.healNumber(src ?? h, h, well, false);
       }
+      // Stage 2h: the ring's own regen to me, summed.
+      if (h.hp > hp0) this.healNumber(h, h, h.hp - hp0 - well, false);
       h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
       h.flakT = h.flakT - dt > 1e-9 ? h.flakT - dt : 0;
       h.shieldT = h.shieldT - dt > 1e-9 ? h.shieldT - dt : 0;
@@ -908,6 +937,7 @@ export class World {
       nameA: older.ownerName,
       nameB: newer.ownerName,
       creditId: newer.ownerId,
+      partnerId: older.ownerId,
     });
     for (const z of [older, newer]) {
       const owner = this.heroes.get(z.ownerId);
@@ -968,6 +998,7 @@ export class World {
           const before = o.hp;
           o.hp = healed(o.hp, o.maxHp, u.healFrac);
           this.grantHealXp(h, o, o.hp - before);
+          this.healNumber(h, o, o.hp - before, true);
         }
         h.eCd = u.cooldownSec;
         break;
@@ -1064,6 +1095,7 @@ export class World {
           const before = o.hp;
           o.hp = healed(o.hp, o.maxHp, u.highTide.healFrac);
           this.grantHealXp(h, o, o.hp - before);
+          this.healNumber(h, o, o.hp - before, true);
         }
         // Downed only: the full-death rule stands. A stand-up counts as a revive (answer 4).
         for (const o of this.heroList) {
@@ -1120,7 +1152,7 @@ export class World {
     for (let i = 0; i < this.enemies.count; i++) {
       const e = items[i]!;
       if (!e.targetable || e.hp <= 0 || !inDisc(e.x - h.x, e.z - h.z, k.radius)) continue;
-      this.damageEnemy(e, k.dps * dt, h.id);
+      this.damageEnemy(e, k.dps * dt, h.id, true);
     }
   }
 
@@ -1312,6 +1344,8 @@ export class World {
       // Stage 2c: Bloodfire (Brand) needs a burning enemy among the hits, seen before this swing.
       let burning = false;
       for (let k = 0; k < n && !burning; k++) burning = items[this.hitBuf[k]!]!.burnT > 0;
+      // Stage 2h: Bloodfire, Lifetide and Rampage together make one number over me.
+      const hpSwing = h.hp;
       if (n > 0 && h.heroId === 'brand' && burning)
         h.hp = Math.min(h.maxHp, h.hp + heroKit('brand', h.level, this.t).passive.healPerHit);
       // Lifetide (Surge): each swing that hits.
@@ -1320,6 +1354,7 @@ export class World {
       // Rampage (Brand, stage 2e): a share of what the swing dealt, on top of Bloodfire.
       const rampage = h.heroId === 'brand' && h.ultT > 1e-9;
       if (n > 0 && rampage) h.hp = Math.min(h.maxHp, h.hp + rampageHeal(n * melee.damage * mult, this.t));
+      this.healNumber(h, h, h.hp - hpSwing, true);
       for (let k = 0; k < n; k++) {
         const e = items[this.hitBuf[k]!]!;
         this.damageEnemy(e, melee.damage * mult, h.id);
@@ -1363,7 +1398,7 @@ export class World {
         const dz = zn.z - e.z;
         const d2 = dx * dx + dz * dz;
         if (d2 > r2) continue;
-        this.damageEnemy(e, dps * dt, zn.ownerId);
+        this.damageEnemy(e, dps * dt, zn.ownerId, true);
         switch (id) {
           case 'water': {
             const slow = zoneKit('water', zn.level, this.t).slowFrac;
@@ -1404,6 +1439,7 @@ export class World {
           const before = o.hp;
           o.hp = Math.min(o.maxHp, o.hp + heal);
           this.grantHealXp(caster, o, o.hp - before);
+          if (caster) this.healNumber(caster, o, o.hp - before, false);
         }
       }
       zn.remaining -= dt;
@@ -1466,7 +1502,7 @@ export class World {
             break;
         }
         const dps = c.effect === 'burn' ? ct.dps.burn : c.effect === 'storm' ? ct.dps.storm : ct.dps.other;
-        this.damageEnemy(e, dps * dt, c.creditId);
+        this.damageEnemy(e, dps * dt, c.creditId, true, c.partnerId);
       }
       if (c.age >= c.life - 1e-9) this.combos.release(ci);
     }
@@ -1493,7 +1529,8 @@ export class World {
       default:
         break;
     }
-    this.damageEnemy(e, c.effect === 'burn' || c.effect === 'storm' ? b.burnDamage : b.damage, c.creditId);
+    const dmg = c.effect === 'burn' || c.effect === 'storm' ? b.burnDamage : b.damage;
+    this.damageEnemy(e, dmg, c.creditId, false, c.partnerId);
   }
 
   /** Firestorm's zone drifts toward the nearest risen enemy within reach. */
@@ -1758,6 +1795,8 @@ export class World {
     h.shield -= absorbed;
     const before = h.hp;
     h.hp = applyDamage(h.hp, dmg - absorbed);
+    // Stage 2h: the full hit after the multipliers, minus what the shield took.
+    this.numbers.taken(h.id, dmg - absorbed, true);
     // Soak XP (stage 2d): HP Bastion loses while Stone skin (his taunt) is up.
     if (h.heroId === 'bastion' && h.stoneSkinT > 0) this.grantXp(h, (before - h.hp) * this.t.xp.perSoakHp);
   }
@@ -1881,10 +1920,10 @@ export class World {
       const lvl = heatLevel(e.x, e.z, this.heroList, this.t, out);
       if (lvl > 0) {
         e.heated = true;
-        this.damageEnemy(e, heroKit('ember', lvl, this.t).aura.dps * dt, this.heroList[out.index]!.id);
+        this.damageEnemy(e, heroKit('ember', lvl, this.t).aura.dps * dt, this.heroList[out.index]!.id, true);
       }
       if (e.burnT <= 0 || e.hp <= 0) continue;
-      this.damageEnemy(e, e.burnDps * Math.min(dt, e.burnT), e.burnBy);
+      this.damageEnemy(e, e.burnDps * Math.min(dt, e.burnT), e.burnBy, true);
       e.burnT -= dt;
       if (e.burnT <= 1e-9) e.burnT = 0;
     }
