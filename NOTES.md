@@ -3799,3 +3799,10 @@ Endless can now be picked and played from the client. Stage 2g is built; it clos
 - `npx playwright test`: 46/49 in the full run (15.8 min). The 3 that failed (`2a.spec.ts` Esc menu and Leave game, `f1.spec.ts` name tags and spectate, `ults2e.spec.ts` Meteor slot: a closed page, a missing name tag, a level-up poll that read 2 for 3) don't touch the mode, and all 3 passed when run again alone (2.1 min). Flaky under the long run; not chased in this slice. `mode2g.spec.ts` passed in both runs.
 
 **Next session:** JCCJ's Docker check of 2g (pick Endless on /host, play a few waves; see the "Endless wave" key, and the boss banner if a run reaches wave 10). Then the 15-minute load test and security audit 4.
+
+## 2026-11-18 — Phase 2 grows: stage 2h, damage numbers (JCCJ)
+
+- **Wanted:** show the damage dealt or taken on each hit, for enemies and heroes alike.
+- **Decision (JCCJ):** added to Phase 2 as **stage 2h**, after 2g and before the 15-minute load test and security audit 4 (so both cover it). This changes the Phase 2 scope frozen on 2026-11-13.
+- **Order now:** 2g's Docker check, then 2h planning in its own session, then 2h, then the load test and audit 4. The deferred hand checks stay at the end of Phase 2.
+- **Open for the 2h planning session (nothing decided):** which hits show a number (hero hits, enemy hits on heroes, combos, damage over time, heals, shield absorbs); who sees which numbers (everyone, or only my own hits and my own damage taken); the look (size, colour by element or by player, crits or big hits); performance with 120 enemies (a pooled number budget, Low tier); and how the client learns the amount (from health changes between patches, or a new server hit event, which would need the guard and a regression test only if it adds a client message).
