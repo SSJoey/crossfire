@@ -4004,4 +4004,10 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 ## 2026-11-19 — Docker check of the audit 4 fixes (JCCJ)
 
 - **Docker check: PASSED** (`bash tools/docker-check.sh`, run by JCCJ, on `830ad60`). The smoke run's log is `logs/2026-11-19T16-40-45.979Z_RCDX.jsonl`, owned by the host user, with an `end` line.
-- **Still open:** the sudo-only host checks from `audits/audit-4-findings.md` item 19 (JCCJ is running them). Then the deferred hand checks (end of Phase 2).
+- **Host checks (audit 4 item 19), run by JCCJ with sudo, from his screenshot:**
+  - `docker ps`: `crossfire-crossfire-1` from `crossfire:local`, healthy. Also running: the planningpoker project's adminer (`0.0.0.0:5003`) and MySQL (`0.0.0.0:3316`).
+  - `docker inspect`: `1073741824 256 no true [ALL]`; environment `PORT=2567 BIND_HOST=0.0.0.0 LOG_DIR=/app/logs NODE_ENV=production`, no `CROSSFIRE_*`. As expected.
+  - Image created 2026-11-19 22:10:40 +05:30, after `830ad60` (the fixes).
+  - `ufw status`: inactive (at home; the game-night checklist turns it on away from home).
+  - Ports 80 (apache2), 3316 and 5003 (docker-proxy, planningpoker), 7070 (anydesk) on all interfaces: audit 3's A2, unchanged; covered by the game-night checklist.
+- **Security audit 4 is closed.** Next: the deferred hand checks (end of Phase 2).
