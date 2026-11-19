@@ -3936,3 +3936,22 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 - **Stage 2h is closed,** and with it every Phase 2 stage (2a–2h). Its hand checks join the deferred list (end of Phase 2, 2026-11-15 rule). Open note for those checks: Ember's Heat aura makes many small "-1"s in a crowd (3 burn/s summed over 0.4 s); no change asked.
 
 **Next session:** the 15-minute load test (`npm run load-test`), then security audit 4. Then the deferred hand checks (end of Phase 2).
+
+## 2026-11-19 — Every wave × 1.3 (JCCJ)
+
+### JCCJ's answers (2026-11-19)
+
+1. **Which counts:** rushers, brutes and rangeds in all 10 rows × 1.3, rounded to the nearest; the boss stays one. Endless follows from rows 9 and 10 (no change to its formula).
+2. **Sim targets:** dropped for now. `TARGETS_ACTIVE = false` in `tools/sim/summary.ts`: `npm run sim` prints "INFO (targets paused)" and never fails, and `tests/regression/runlength.test.ts` is skipped. The targets themselves are unchanged; set the flag back to true (with new bands, if needed) at the next retune.
+3. **Enemy cap:** stays 120 alive at once (the load test's measure), so big teams get longer waves, not denser ones.
+
+### What changed
+
+- `TUNING.waves.table`: 13 · 16/3/0 · 16/0/7 · 22/7/7 · 26/8/8 · 30/9/9 · 34/10/10 · 38/13/13 · 47/18/18 · 25/9/9 + boss (rusher/brute/ranged at 1 player; was 10 · 12/2 · 12/–/5 · 17/5/5 · 20/6/6 · 23/7/7 · 26/8/8 · 29/10/10 · 36/14/14 · 19/7/7 + boss).
+- Tests: `unit/shared/waves30.test.ts` (new, written first and seen failing: the table, the cap, the paused flag); `unit/shared/scaling.test.ts` and `unit/shared/endless.test.ts` updated to the new rows and new pinned values (wave 5 at 4 players 112/35/35, wave 10 at 8 players 218/79/79 + boss, endless wave 11 at 1 player 55/21/21).
+
+### Checks (2026-11-19)
+
+- `npm test`: 1602 passed, 3 skipped (the paused run-length check). Typecheck and lint clean. `integration/hostbots.test.ts` failed once in a run of the unit and integration tests together, then passed alone and in the full run.
+- `npm run sim` (5 seeds, report only): 1 bot median wave 5, 0/5 wins (was 6; the paused target is 6–8); 4 bots median wave 10, 1/5 wins, 9.9 min (was 3/5); 8 bots 5/5 wins, 13.3 min (was 11.2). Only the 1-bot figure is outside the paused targets.
+- No load test: the cap is unchanged and the 2h.1/2h.2 load tests already held ≥ 114 enemies in every sample.

@@ -25,19 +25,19 @@ describe('wave scaling', () => {
 
 /**
  * The 10-wave table at 1 player (tuned in 1e.3, NOTES.md 2026-11-11; waves 4-10 × 1.2 in the 2d
- * retune, JCCJ 2026-11-16): [rusher, brute, ranged, boss].
+ * retune, JCCJ 2026-11-16; every wave × 1.3, JCCJ 2026-11-19): [rusher, brute, ranged, boss].
  */
 const TABLE: [number, number, number, number][] = [
-  [10, 0, 0, 0],
-  [12, 2, 0, 0],
-  [12, 0, 5, 0],
-  [17, 5, 5, 0],
-  [20, 6, 6, 0],
-  [23, 7, 7, 0],
+  [13, 0, 0, 0],
+  [16, 3, 0, 0],
+  [16, 0, 7, 0],
+  [22, 7, 7, 0],
   [26, 8, 8, 0],
-  [29, 10, 10, 0],
-  [36, 14, 14, 0],
-  [19, 7, 7, 1],
+  [30, 9, 9, 0],
+  [34, 10, 10, 0],
+  [38, 13, 13, 0],
+  [47, 18, 18, 0],
+  [25, 9, 9, 1],
 ];
 
 describe('the 10-wave table (stage 1e)', () => {
@@ -65,9 +65,11 @@ describe('the 10-wave table (stage 1e)', () => {
         expect(c.boss).toBe(row[3]);
       }
     }
-    // 20 × 4.3 = 86 exactly (not 87 from the float error); 6 × 4.3 = 25.8 → 26.
-    expect(waveCounts(5, 4)).toEqual({ rusher: 86, brute: 26, ranged: 26, boss: 0 });
-    expect(waveCounts(10, 8)).toEqual({ rusher: 166, brute: 61, ranged: 61, boss: 1 });
+    // 20 × 4.3 = 86 exactly (not 87 from the float error), pinned in 2d on the old wave 5.
+    expect(Math.ceil(+(20 * playerFactor(4)).toFixed(6))).toBe(86);
+    // 26 × 4.3 = 111.8 → 112; 8 × 4.3 = 34.4 → 35; 25 × 8.7 = 217.5 → 218; 9 × 8.7 = 78.3 → 79.
+    expect(waveCounts(5, 4)).toEqual({ rusher: 112, brute: 35, ranged: 35, boss: 0 });
+    expect(waveCounts(10, 8)).toEqual({ rusher: 218, brute: 79, ranged: 79, boss: 1 });
   });
 
   it('there is no wave 11 (or 0): no enemies', () => {

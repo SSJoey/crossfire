@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { isGameMode } from '@crossfire/shared/types';
 import { simulateRun } from './runner';
-import { endlessPace, judge, levelPace, teamFor, ultPace, type RunStats } from './summary';
+import { endlessPace, judge, levelPace, TARGETS_ACTIVE, teamFor, ultPace, type RunStats } from './summary';
 
 const { values } = parseArgs({
   options: {
@@ -68,8 +68,13 @@ for (const players of sizes) {
   if (mode === 'endless') console.log(`  => INFO: ${endlessPace(runs)}`);
   else {
     const v = judge(players, runs);
-    if (v.pass === false) allPass = false;
-    console.log(`  => ${v.pass === null ? 'INFO' : v.pass ? 'PASS' : 'FAIL'}: ${v.line}`);
+    if (!TARGETS_ACTIVE) {
+      // Targets paused (JCCJ 2026-11-19): report only.
+      console.log(`  => INFO (targets paused): ${v.line}`);
+    } else {
+      if (v.pass === false) allPass = false;
+      console.log(`  => ${v.pass === null ? 'INFO' : v.pass ? 'PASS' : 'FAIL'}: ${v.line}`);
+    }
   }
   console.log(`  => levels: ${levelPace(runs)}`);
   console.log(`  => ${ultPace(runs)}`);

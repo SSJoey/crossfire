@@ -58,8 +58,8 @@ describe('waveCounts in endless', () => {
   });
 
   it('pinned: wave 11 at 1 player', () => {
-    // 36 × 1.16 = 41.76, 14 × 1.16 = 16.24.
-    expect(waveCounts(11, 1, W, 'endless')).toEqual({ rusher: 42, brute: 17, ranged: 17, boss: 0 });
+    // Waves × 1.3 (JCCJ 2026-11-19): 47 × 1.16 = 54.52, 18 × 1.16 = 20.88.
+    expect(waveCounts(11, 1, W, 'endless')).toEqual({ rusher: 55, brute: 21, ranged: 21, boss: 0 });
   });
 
   it('a boss wave is the wave-10 row grown 8% per wave past 10, with exactly one boss', () => {
