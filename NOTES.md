@@ -3976,3 +3976,12 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 
 - **Checklist and prompt:** `audits/audit-4.md` (20 items). New in the threat model: a player in the game is hostile too (a modified client that cheats XP, levels, ultimates or movement).
 - **Order note:** the Phase 2 plan (2026-11-13) put audit 4 before the 15-minute load test; the later entries (2h, 2026-11-18) put the load test first, which is what happened.
+
+## 2026-11-19 — Security audit 4 run; decisions on its findings (JCCJ)
+
+- **Run:** cold subagent with only the `audits/audit-4.md` prompt, on `58e5699`. Report: `audits/audit-4-findings.md`. Three findings; everything else passed and audits 1–3 still hold. I checked B1 and B2's causes against the code before JCCJ decided.
+- **B1 (medium), dashes and the blink pass through obstacles from a touching start:** **fix.** `hitT` in `shared/rules/obstacles.ts` counts a start as inside only deeper than 1e-6; a hero pushed out of a column sits a rounding error inside its edge, so a dash finds no hit and goes through (37 of 120 tries; Gust dash, Flame step, Charge). Fix: a start on or a hair inside the edge, moving inward, is blocked at once. Regression test.
+- **B2 (low), the damage-number ledger keeps sub-0.5 sums of dead enemies until the run ends (endless):** **fix.** A summed amount still under 0.5 when its window is due carries once more at most, then is dropped. This changes the 2h rule ("a sum under 0.5 carries into the next window") to one carry. Regression test.
+- **B3 (low), XP farming without enemies** (combo pairs, Mending wave on allies outside the ring, down-and-revive loops): **accepted.** Co-op among friends; XP stops at 300, so it only brings level 3 and the ultimate sooner.
+- **Side notes, both done:** the flare-in-any-state, bot hero pick and `numbers` privacy tests get copies in `tests/regression/` (CLAUDE.md: new messages get one there); the game-night checklist gets "never run `npm test` at the venue" (`@colyseus/testing` listens on all interfaces, port 2568).
+- **Not run by the audit:** Playwright, and the sudo-only Docker and ufw commands (listed under item 19 for JCCJ).
