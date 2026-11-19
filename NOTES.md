@@ -4065,3 +4065,9 @@ The first stage after Phase 2 (JCCJ's 2026-11-18 idea). Client only: no server, 
 - **JCCJ's Docker check** of the stat bars (open the lobby, click through the heroes).
 - **Hand check, added to the deferred list:** the bars' look and whether the five stats tell the heroes apart well.
 - **The long e2e run is getting flaky** (timing checks on a loaded machine): not chased; worth its own look.
+
+## 2026-11-19 — Docker check of the hero stat bars (JCCJ)
+
+- **Docker check: PASSED** (`bash tools/docker-check.sh`, run by JCCJ, on `ca7e97c`). The smoke run's log is `logs/2026-11-19T17-33-44.346Z_NQEZ.jsonl`, owned by the host user, with an `end` line.
+- **The hero stat bars stage is closed.** Its hand check (the bars' look, whether the five stats tell the heroes apart) joins the deferred list; JCCJ decides when to run them.
+- **Next:** nothing planned yet. Open, not scheduled: the flaky long e2e run; the paused sim targets (since the waves × 1.3); the deferred hand checks.
