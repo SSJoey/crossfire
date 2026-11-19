@@ -3967,3 +3967,12 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 - Log: `logs/load/2026-11-19T12-12-33.998Z_RNML.jsonl`.
 
 **Next session:** security audit 4 (a cold subagent, like audits 1 to 3). Then the deferred hand checks (end of Phase 2).
+
+## 2026-11-19 — Security audit 4 planning (answers from JCCJ)
+
+1. **Focus:** all four areas: server authority over what Phase 2 added (XP and levels, ultimates, the four new kits, obstacles and movement); the new messages and synced state (incl. the private `numbers` message and the consented leave); endless mode and long runs (overflow, memory, logs); a regression pass on audits 1–3 (guard, reconnect, Docker, the client).
+2. **Host checks:** as in audit 3: read-only on the real laptop (`ss`, `ufw status`, `docker compose config`, `docker ps`/`inspect`); anything that needs sudo is written down for JCCJ. The audit runs its own server on a spare port and stops it; port 2567 is never used.
+3. **Run as:** a cold subagent from this session (the same deviation as audits 1–3), with only the prompt in `audits/audit-4.md`. Report to `audits/audit-4-findings.md`. JCCJ decides on each finding before any fix; each fix gets a regression test.
+
+- **Checklist and prompt:** `audits/audit-4.md` (20 items). New in the threat model: a player in the game is hostile too (a modified client that cheats XP, levels, ultimates or movement).
+- **Order note:** the Phase 2 plan (2026-11-13) put audit 4 before the 15-minute load test; the later entries (2h, 2026-11-18) put the load test first, which is what happened.
