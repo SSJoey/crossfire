@@ -4000,3 +4000,8 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 - `npx playwright test`: 49/50 in the full run (14.4 min). `ults2e.spec.ts` failed on its level-up poll (read 1 for 2, the flake noted in 2g.2) and passed when run again alone. `map2b.spec.ts` passed this time.
 
 **Next:** JCCJ's Docker check of the audit 4 fixes (`bash tools/docker-check.sh`), and the sudo-only commands in `audits/audit-4-findings.md` item 19. Then the deferred hand checks (end of Phase 2).
+
+## 2026-11-19 — Docker check of the audit 4 fixes (JCCJ)
+
+- **Docker check: PASSED** (`bash tools/docker-check.sh`, run by JCCJ, on `830ad60`). The smoke run's log is `logs/2026-11-19T16-40-45.979Z_RCDX.jsonl`, owned by the host user, with an `end` line.
+- **Still open:** the sudo-only host checks from `audits/audit-4-findings.md` item 19 (JCCJ is running them). Then the deferred hand checks (end of Phase 2).
