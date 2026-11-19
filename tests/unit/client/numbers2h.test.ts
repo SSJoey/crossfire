@@ -98,7 +98,7 @@ describe('damage numbers, the client (2h.2)', () => {
     const a = p.spawn('dealt', 24, 1, 2, 3, 0);
     expect(a).toBe(0);
     const s = p.slots[a]!;
-    expect(s.text).toBe('24');
+    expect(s.text).toBe('-24');
     expect(s.px).toBe(numberPx(24));
     expect(s.x).toBeCloseTo(1 + N.jitterM);
     expect(s.y).toBe(2);
@@ -111,7 +111,7 @@ describe('damage numbers, the client (2h.2)', () => {
     expect(p.liveCount).toBe(3);
     // Full: the oldest (slot 0) is reused.
     expect(p.spawn('dealt', 99, 0, 0, 0, 0.3)).toBe(0);
-    expect(p.slots[0]!.text).toBe('99');
+    expect(p.slots[0]!.text).toBe('-99');
     expect(p.liveCount).toBe(3);
     expect(p.spawned).toBe(4);
     // Jitter spans both sides.

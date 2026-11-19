@@ -57,7 +57,7 @@ test('damage numbers show on hits; the settings switch hides them and is remembe
     .poll(async () => (await debugState(player)).numbers.spawned, { timeout: 90_000 })
     .toBeGreaterThan(0);
   const n = (await debugState(player)).numbers;
-  expect(n.last).toMatch(/^[-+]?\d+$/);
+  expect(n.last).toMatch(/^[-+]\d+$/);
   await expect(player.locator('.dmg-num.dealt, .dmg-num.taken, .dmg-num.healed').first()).toBeAttached();
 
   // Off: nothing new spawns and none stay on screen.

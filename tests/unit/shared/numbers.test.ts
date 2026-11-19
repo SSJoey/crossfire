@@ -1,6 +1,6 @@
 /**
  * Stage 2h.1: damage numbers, the pure rules (JCCJ, NOTES.md 2026-11-18, "Stage 2h planning").
- * Whole numbers with signs: dealt "24", taken "-24", healed "+15". Per-tick amounts are summed
+ * Whole numbers with signs: dealt "-24" (JCCJ 2026-11-19), taken "-24", healed "+15". Per-tick amounts are summed
  * over a 0.4 s window; an amount under 0.5 shows nothing.
  */
 import { describe, expect, it } from 'vitest';
@@ -16,15 +16,15 @@ describe('the numbers tuning and message', () => {
 });
 
 describe('numberText', () => {
-  it('dealt has no sign, taken a minus, healed a plus', () => {
-    expect(numberText('dealt', 24)).toBe('24');
+  it('dealt and taken a minus, healed a plus (JCCJ 2026-11-19)', () => {
+    expect(numberText('dealt', 24)).toBe('-24');
     expect(numberText('taken', 24)).toBe('-24');
     expect(numberText('healed', 15)).toBe('+15');
   });
 
   it('rounds to whole numbers', () => {
-    expect(numberText('dealt', 23.6)).toBe('24');
-    expect(numberText('dealt', 23.4)).toBe('23');
+    expect(numberText('dealt', 23.6)).toBe('-24');
+    expect(numberText('dealt', 23.4)).toBe('-23');
     expect(numberText('healed', 0.5)).toBe('+1');
   });
 

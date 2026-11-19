@@ -3921,3 +3921,10 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 - Load test (2 min, 8 bots, cap 120): PASSED. p95 tick 1.25 ms + patch 0.55 ms = 1.8 ms; 100% of samples ≥ 114 enemies; 8/8 bots; 36.8 kB/s per client (same as 2h.1). The server is unchanged in this slice. A 15-minute run started by mistake (the default length) was stopped after a few minutes; its log in `logs/load/` says aborted.
 
 **Next session:** JCCJ's Docker check of 2h (white numbers over enemies on hits, red over me when hit, green on heals, a crowd on Low capped at 20, the "Damage numbers" switch and its reload). Then the 15-minute load test and security audit 4.
+
+## 2026-11-19 — Dealt numbers get a minus sign (JCCJ, after trying 2h.2 in a game)
+
+- **Decision (JCCJ):** the white dealt number over an enemy shows a minus sign: "-24", not "24". This replaces the dealt format of 2h planning answer 3 (2026-11-18). Taken stays "-24" (red), healed "+15" (green); the colour tells dealt from taken.
+- **Changed:** `numberText` in `shared/rules/numbers.ts` (the server doesn't use the text; the message still carries plain amounts). Tests updated first and seen failing: `unit/shared/numbers.test.ts`, `unit/client/numbers2h.test.ts`, and `e2e/numbers2h.spec.ts` (the last text now always has a sign).
+- **Checks:** the four 2h unit and integration files 41/41, typecheck and lint clean, `e2e/numbers2h.spec.ts` passed.
+- JCCJ tried 2h.2 in a game and said "looks good". At first no numbers showed: the game was running an old build, not the new one (a local production build of the current code showed them). The formal `tools/docker-check.sh` run of 2h is still open.

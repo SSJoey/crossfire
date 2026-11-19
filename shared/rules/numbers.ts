@@ -1,6 +1,7 @@
 /**
  * Stage 2h: damage numbers (NOTES.md 2026-11-18, "Stage 2h planning"). Whole numbers with signs:
- * dealt "24", taken "-24", healed "+15". An amount under 0.5 shows nothing.
+ * dealt "-24" (a minus since JCCJ, 2026-11-19), taken "-24", healed "+15". An amount under 0.5
+ * shows nothing.
  */
 
 export type NumberKind = 'dealt' | 'taken' | 'healed';
@@ -22,7 +23,7 @@ export function roundAmount(amount: number): number {
 export function numberText(kind: NumberKind, amount: number): string {
   if (!shownAmount(amount)) return '';
   const n = String(roundAmount(amount));
-  return kind === 'taken' ? `-${n}` : kind === 'healed' ? `+${n}` : n;
+  return kind === 'healed' ? `+${n}` : `-${n}`;
 }
 
 /** A summing window opened at `startSec` is due at `nowSec` (with slack for float ticks). */
