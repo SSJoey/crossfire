@@ -4016,3 +4016,5 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 
 - **Decision (JCCJ):** the deferred hand checks (NOTES.md 2026-11-15 list, plus every later stage's) no longer close Phase 2 at a fixed point. JCCJ decides when to run them; Claude reminds JCCJ of them at the end of each stage (and before a game night away from home).
 - **Next (JCCJ):** hero stat graphics on the pick screen (2026-11-18 idea), and what to do about Ember's Heat aura making many small "-1" damage numbers. Both start with planning.
+- **Heat "-1" noise (JCCJ, 2026-11-19): left as it is.** No change to the damage numbers.
+- **Hero stat graphics is planned in this same session (JCCJ, 2026-11-19).** Deviation from "one stage per session"; this session already ran 2h.2, the waves × 1.3, the load test and audit 4.
