@@ -4011,3 +4011,8 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
   - `ufw status`: inactive (at home; the game-night checklist turns it on away from home).
   - Ports 80 (apache2), 3316 and 5003 (docker-proxy, planningpoker), 7070 (anydesk) on all interfaces: audit 3's A2, unchanged; covered by the game-night checklist.
 - **Security audit 4 is closed.** Next: the deferred hand checks (end of Phase 2).
+
+## 2026-11-19 — Hand checks: JCCJ decides when (JCCJ)
+
+- **Decision (JCCJ):** the deferred hand checks (NOTES.md 2026-11-15 list, plus every later stage's) no longer close Phase 2 at a fixed point. JCCJ decides when to run them; Claude reminds JCCJ of them at the end of each stage (and before a game night away from home).
+- **Next (JCCJ):** hero stat graphics on the pick screen (2026-11-18 idea), and what to do about Ember's Heat aura making many small "-1" damage numbers. Both start with planning.
