@@ -3955,3 +3955,15 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 - `npm test`: 1602 passed, 3 skipped (the paused run-length check). Typecheck and lint clean. `integration/hostbots.test.ts` failed once in a run of the unit and integration tests together, then passed alone and in the full run.
 - `npm run sim` (5 seeds, report only): 1 bot median wave 5, 0/5 wins (was 6; the paused target is 6–8); 4 bots median wave 10, 1/5 wins, 9.9 min (was 3/5); 8 bots 5/5 wins, 13.3 min (was 11.2). Only the 1-bot figure is outside the paused targets.
 - No load test: the cap is unchanged and the 2h.1/2h.2 load tests already held ≥ 114 enemies in every sample.
+
+## 2026-11-19 — Phase 2's 15-minute load test: PASSED
+
+- `npm run load-test` (15 min, 8 bots one per hero, cap 120, server with `--trace-gc`), on `48fe166` (2h and the waves × 1.3). Nothing else ran alongside.
+- **tick:** p95 1.4 ms + patch 0.65 ms = **2.1 ms** (budget 10; Phase 1's 1g run: 2 ms).
+- **memory:** live heap 97.4 → 97.5 MB (limit 112.1); heap used 109.3 → 114.1 MB, RSS 211.4 → 231 MB (info only, 2026-11-11 decision).
+- **load:** 100% of samples had ≥ 114 enemies (120 nearly throughout); **bots:** 8/8 connected at the end; 89 perf samples.
+- **bandwidth:** 38.2 kB/s per client on average, peak 42 (2h.1's 2-minute run: 36.8; Phase 1: 41.5). The damage-number messages are included.
+- The 22 s stop seen once in 2h.1 did not happen. "End reason aborted" is how the tool ends the room, as in every load test.
+- Log: `logs/load/2026-11-19T12-12-33.998Z_RNML.jsonl`.
+
+**Next session:** security audit 4 (a cold subagent, like audits 1 to 3). Then the deferred hand checks (end of Phase 2).
