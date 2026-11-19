@@ -3928,3 +3928,11 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 - **Changed:** `numberText` in `shared/rules/numbers.ts` (the server doesn't use the text; the message still carries plain amounts). Tests updated first and seen failing: `unit/shared/numbers.test.ts`, `unit/client/numbers2h.test.ts`, and `e2e/numbers2h.spec.ts` (the last text now always has a sign).
 - **Checks:** the four 2h unit and integration files 41/41, typecheck and lint clean, `e2e/numbers2h.spec.ts` passed.
 - JCCJ tried 2h.2 in a game and said "looks good". At first no numbers showed: the game was running an old build, not the new one (a local production build of the current code showed them). The formal `tools/docker-check.sh` run of 2h is still open.
+
+## 2026-11-19 — Docker check of 2h (JCCJ)
+
+- **Docker check of the 2h build: PASSED** (`bash tools/docker-check.sh`, run by JCCJ, on `76320ac`, with the dealt minus sign). The smoke run's log is `logs/2026-11-19T11-26-50.697Z_ADKS.jsonl`, owned by the host user, with an `end` line.
+- JCCJ also played 2h.2 in a game ("looks good").
+- **Stage 2h is closed,** and with it every Phase 2 stage (2a–2h). Its hand checks join the deferred list (end of Phase 2, 2026-11-15 rule). Open note for those checks: Ember's Heat aura makes many small "-1"s in a crowd (3 burn/s summed over 0.4 s); no change asked.
+
+**Next session:** the 15-minute load test (`npm run load-test`), then security audit 4. Then the deferred hand checks (end of Phase 2).
