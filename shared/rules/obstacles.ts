@@ -79,6 +79,9 @@ function hitT(o: Obstacle, x0: number, z0: number, dx: number, dz: number, pad: 
   const a = dx * dx + dz * dz;
   if (a < 1e-12) return -1;
   const b = fx * dx + fz * dz;
+  // Audit 4, B1: a start on the edge (float noise either side) that heads in is blocked at once;
+  // one that heads away stays clear.
+  if (c <= INSIDE_EPS && b < 0) return 0;
   const disc = b * b - a * c;
   if (disc <= 0) return -1;
   const t = (-b - Math.sqrt(disc)) / a;

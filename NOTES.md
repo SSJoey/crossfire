@@ -2074,6 +2074,7 @@ Not planned into any stage yet. Each needs its own planning (and, per the brief,
 2. **At the friend's house, on the host laptop:**
    - Stop everything else that listens on the network: `sudo systemctl stop apache2 anydesk`, and `docker compose down` in the projects that publish 3316 and 5003.
    - Don't run `npm run dev`, Vite or `vite preview`, or anything with `CROSSFIRE_DEBUG` or `CROSSFIRE_LOAD_ROOM`.
+   - Don't run `npm test` either (audit 4): its test rooms listen on all interfaces (port 2568) while it runs.
 3. **Firewall:** `sudo ufw default deny incoming && sudo ufw allow from <subnet>/24 to any port 2567 proto tcp && sudo ufw enable`. Docker-published ports skip ufw, so those containers must be stopped.
 4. **Start:** `sudo docker compose up -d`, not `npm run server`, which lacks `NODE_ENV=production`. Then:
    - Run `npm run lan-check`. It must say PASS for the port.
@@ -3985,3 +3986,17 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 - **B3 (low), XP farming without enemies** (combo pairs, Mending wave on allies outside the ring, down-and-revive loops): **accepted.** Co-op among friends; XP stops at 300, so it only brings level 3 and the ultimate sooner.
 - **Side notes, both done:** the flare-in-any-state, bot hero pick and `numbers` privacy tests get copies in `tests/regression/` (CLAUDE.md: new messages get one there); the game-night checklist gets "never run `npm test` at the venue" (`@colyseus/testing` listens on all interfaces, port 2568).
 - **Not run by the audit:** Playwright, and the sudo-only Docker and ufw commands (listed under item 19 for JCCJ).
+
+## 2026-11-19 — Audit 4 fixes, build notes
+
+- **B1, dashes and the blink through obstacles:** in `hitT` (`shared/rules/obstacles.ts`), a start on the edge (float noise either side, within 1e-6) that heads in (`b < 0`) is blocked at once; heading away stays clear. Gust dash, Flame step and Charge (`blinkTarget`, `dashStep`), own-hero prediction and enemy steering all use it. Regression test `tests/regression/obstacle-touch.test.ts`: walk into each of the 10 obstacles from 360 directions, blink and dash in with 4 aim offsets, never come out on the far side (6,344 pass-throughs before the fix, 0 after); dashing or blinking away still covers the full distance. Written first and seen failing.
+- **B2, the damage-number ledger:** a summed amount still under 0.5 when its window is due carries into one more window, then goes (`Sum.carried`; `NumberLedger.pending` for the test). Regression test `tests/regression/numbers-ledger.test.ts` (1,000 enemies hit once for under 0.5: nothing pending a second later; 0.3 + 0.3 still shows "-1"; a lone 0.2 taken is dropped). Written first and seen failing. Side effect: a steady amount under about 0.6/s to one target never shows a number (none known).
+- **Side notes:** `tests/regression/flare-any-state.test.ts` (standing, downed and dead flare; clamped to the map; one per cooldown; junk incl. NaN, 1e6 and extra keys refused and counted; not from the host page or in the lobby), `bot-hero.test.ts` (host only, lobby only, bots only, real heroes only, junk counted), `numbers-private.test.ts` (Ann's dealt and Bob's taken reach only their owners; none to the host page or in the lobby). The game-night checklist says not to run `npm test` at the venue.
+
+### Checks (2026-11-19)
+
+- `npm test`: **1613 passed**, 3 skipped (the paused run-length check). Typecheck and lint clean.
+- `npm run sim` (report only, B1 touches enemy steering): 1 bot median wave 5, 0/5 wins (same); 4 bots median wave 9, 2/5 wins, 10.5 min (was 10, 1/5); 8 bots 5/5 wins, 13.3 min (same).
+- `npx playwright test`: 49/50 in the full run (14.4 min). `ults2e.spec.ts` failed on its level-up poll (read 1 for 2, the flake noted in 2g.2) and passed when run again alone. `map2b.spec.ts` passed this time.
+
+**Next:** JCCJ's Docker check of the audit 4 fixes (`bash tools/docker-check.sh`), and the sudo-only commands in `audits/audit-4-findings.md` item 19. Then the deferred hand checks (end of Phase 2).
