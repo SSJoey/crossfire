@@ -3882,3 +3882,42 @@ The server now sends each player their own damage numbers. Nothing shows yet: th
 - **Load test** (2 min, 8 bots, cap 120): PASSED. p95 tick 2.75 ms + patch 0.95 ms = 3.7 ms (budget 10); 100% of samples ≥ 114 enemies; 8/8 bots; **36.8 kB/s per client** (2g.1: about 38). A first run stopped after 22 s (end reason aborted, 2 samples, so the load check failed); not explained, and the run right after it passed. Watch for it in the 15-minute load test.
 
 **Next session:** "Read CLAUDE.md and NOTES.md. We are doing slice 2h.2." (the client: number pool, look, settings switch, e2e; it closes with JCCJ's Docker check).
+
+## 2026-11-19 — Slice 2h.2 build notes (client; answers from JCCJ)
+
+Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Docker check.
+
+### JCCJ's answers (2026-11-19)
+
+1. **Anchor:** a number stays where the hit happened (over the unit at that moment) and rises from there. It doesn't follow the unit.
+2. **Size:** 14 px up to 22 px, growing with log10 of the amount (1–9 → 14, about 100 → 18, 1000 and up → 22). Starting values in `TUNING.client.numbers`.
+3. **Stacking:** each number starts up to ±0.4 m to the side, at random, so two in a row don't fully overlap.
+
+### What was built
+
+- **`TUNING.client.numbers`:** `riseM` 1, `lifeSec` 0.8, `cap` 40, `capLow` 20, `minPx` 14, `maxPx` 22, `jitterM` 0.4, `fadeFrom` 0.5 (all starting values).
+- **`client/src/hud/numbers.ts`** (no DOM): `numberPx`, `numberClass`, `numberCap(tier)`, `numberFrame` (eased rise, fade over the second half), `unpackNumbers` (walks the flat `d`/`h` arrays, skips bad pairs and amounts under 0.5; text from the shared `numberText`), and `NumberPool` (fixed slots, the oldest reused when full, nothing when off, a lower cap frees the slots above it).
+- **`client/src/render/numbers.ts`:** `DamageNumbers`, a fixed pool of 40 DOM labels like the name tags. Text, colour and size are set once per spawn; each frame only the position and opacity change, with one reused `Vector3`.
+- **`game.ts`:** `room.onMessage(SERVER_MSG.numbers)` (removed on dispose). Dealt over the enemy hit (its drawn spot, at its model height × scale; a dying enemy's view still counts; an unknown uid is skipped), taken over my hero, healed over the hero healed (at name-tag height). The tier sets the cap; the run reset clears them. Debug view `numbers` (spawned per kind, on screen, cap, last text).
+- **Settings:** `Settings.damageNumbers` (on by default, saved with the others) and a "Damage numbers" switch (`#set-numbers`) in the settings panel. Off hides and stops them on this client only.
+- **CSS:** `.dmg-num` (display font, dark outline), `.taken` red (`--danger`), `.healed` green (`--ok`), dealt white.
+
+### Decisions made while building (not asked)
+
+- The rise is eased out (fast first, slowing down); the fade runs over the second half of the 0.8 s (`fadeFrom` 0.5).
+- The sideways jitter is along world X, which is screen-horizontal with this camera.
+- A taken or healed number needs the hero to be drawn this frame; otherwise it is skipped.
+
+### Tests
+
+- **Written first and seen failing:** `unit/client/numbers2h.test.ts` (8: tuning values, the size curve, classes and caps, rise and fade, unpacking with bad input, the pool's reuse, jitter, off and cap changes) and the `damageNumbers` cases in `unit/client/settings.test.ts` (2 new, 2 updated).
+- `e2e/numbers2h.spec.ts` (written with the code, not run against the old build): a run with Ember on auto-fire; a number shows (dealt or taken); the switch stops new ones and hides the rest; "off" is kept after a reload. Sizes and colours are unit-tested.
+- `e2e/f1.spec.ts`: the settings check now expects `damageNumbers: true` in the debug view.
+
+### Checks (2026-11-19)
+
+- `npm test`: **1603/1603** (1593 before). Typecheck and lint clean.
+- `npx playwright test`: 47/50 in the full run (13.3 min). `f1.spec.ts` settings failed on the new debug field (fixed above; passed when run again). `sound.spec.ts` passed when run again alone. `map2b.spec.ts` "walking into a column" failed alone too, on its frame count (16 frames in 3.5 s, needs more than 20); it fails the same way on the 2h.1 commit (17 frames), so it is this machine's software WebGL speed today, not 2h.2. Not chased. `numbers2h.spec.ts` passed in both runs.
+- Load test (2 min, 8 bots, cap 120): PASSED. p95 tick 1.25 ms + patch 0.55 ms = 1.8 ms; 100% of samples ≥ 114 enemies; 8/8 bots; 36.8 kB/s per client (same as 2h.1). The server is unchanged in this slice. A 15-minute run started by mistake (the default length) was stopped after a few minutes; its log in `logs/load/` says aborted.
+
+**Next session:** JCCJ's Docker check of 2h (white numbers over enemies on hits, red over me when hit, green on heals, a crowd on Low capped at 20, the "Damage numbers" switch and its reload). Then the 15-minute load test and security audit 4.

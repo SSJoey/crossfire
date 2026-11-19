@@ -20,9 +20,11 @@ import { TUNING } from '@crossfire/shared/tuning';
 import {
   ENEMY_KINDS,
   MSG,
+  SERVER_MSG,
   type EnemyKind,
   type HeroStatus,
   type InputMessage,
+  type NumbersMessage,
 } from '@crossfire/shared/types';
 import { debugView } from './debug';
 import {
@@ -76,6 +78,8 @@ import { ultBurst, ultSound, ultToast } from './hud/ultimates';
 import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { Flares } from './render/flares';
 import { NameTags } from './render/tags';
+import { DamageNumbers } from './render/numbers';
+import { numberCap, unpackNumbers, type NumberSink } from './hud/numbers';
 import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
 import { kindAt } from './render/enemyView';
 import { zoneOpacity } from './render/fx';
@@ -215,6 +219,27 @@ export class Game {
   // ---- stage 1f.2: team panel, name tags, flares, spectate, drop ----
   private readonly team = new TeamPanel();
   private readonly tags: NameTags;
+  /** Stage 2h.2: my own damage numbers (the server's private `numbers` message). */
+  private readonly dmgNums: DamageNumbers;
+  private readonly offNumbers: () => void;
+  private readonly numberSink: NumberSink = {
+    dealt: (uid, a) => {
+      const e = this.enemies.get(uid);
+      if (!e) return;
+      const k = TUNING.client.enemies.height[e.unit.kind] * e.scale;
+      this.dmgNums.spawn('dealt', a, e.x, k, e.z, performance.now() / 1000);
+    },
+    taken: (a) => {
+      const me = this.heroes.get(this.room.sessionId);
+      if (me?.drawn)
+        this.dmgNums.spawn('taken', a, me.drawX, me.unit.tagHeight, me.drawZ, performance.now() / 1000);
+    },
+    healed: (id, a) => {
+      const h = this.heroes.get(id);
+      if (h?.drawn)
+        this.dmgNums.spawn('healed', a, h.drawX, h.unit.tagHeight, h.drawZ, performance.now() / 1000);
+    },
+  };
   private readonly flares: Flares;
   private readonly spectateEl = el('div', { id: 'hud-spectate', className: 'hud panel spectate' });
   private readonly dropEl = el('div', {
@@ -436,6 +461,11 @@ export class Game {
       'name-tag',
     );
     this.root.insertBefore(this.tags.root, this.hud.root);
+    this.dmgNums = new DamageNumbers(this.stage.camera, this.canvas);
+    this.root.insertBefore(this.dmgNums.root, this.hud.root);
+    this.offNumbers = room.onMessage(SERVER_MSG.numbers, (m: NumbersMessage) =>
+      unpackNumbers(m, this.numberSink),
+    );
     this.flares = new Flares(this.stage.scene);
     this.spectateEl.hidden = true;
     this.dropEl.hidden = true;
@@ -603,6 +633,7 @@ export class Game {
     this.stage.shakeOn = s.shake;
     if (!s.shake) this.stage.clearShake();
     this.hud.setHelpOpen(s.helpOpen);
+    this.dmgNums.enabled = s.damageNumbers;
   }
 
   private tierSet = false;
@@ -640,6 +671,7 @@ export class Game {
     this.tierName = tier;
     this.enemyShadows = tier === 'high';
     this.particles.setCap(TUNING.client.combo.particles[tier]);
+    this.dmgNums.setCap(numberCap(tier));
     this.fxScale = TUNING.client.fxScale[tier];
     const heroShadows = this.stage.shadows;
     for (const h of this.heroes.values()) h.unit.setShadows(heroShadows);
@@ -704,6 +736,7 @@ export class Game {
     this.hudView.auras = 0;
     this.flares.clear();
     this.tags.hideAll();
+    this.dmgNums.clear();
     this.spectateId = null;
     this.lastFlareAt = -Infinity;
     this.flareHintUntil = 0;
@@ -760,6 +793,7 @@ export class Game {
 
   dispose(): void {
     this.stop();
+    this.offNumbers();
     this.controls.dispose();
     this.stage.dispose();
     this.root.remove();
@@ -1693,6 +1727,14 @@ export class Game {
     this.flares.update(now, paused, this.clock, this.tags);
     this.tags.end();
     debugView().tags = this.tags.shown;
+    const nv = debugView().numbers;
+    nv.live = this.dmgNums.update(now / 1000);
+    nv.spawned = this.dmgNums.pool.spawned;
+    nv.dealt = this.dmgNums.counts.dealt;
+    nv.taken = this.dmgNums.counts.taken;
+    nv.healed = this.dmgNums.counts.healed;
+    nv.cap = this.dmgNums.pool.cap;
+    nv.last = this.dmgNums.last;
     if (this.dropped) {
       const left = Math.max(0, Math.ceil((this.droppedUntil - now) / 1000));
       setText(this.dropEl, `Connection lost, reconnecting… ${left} s`);

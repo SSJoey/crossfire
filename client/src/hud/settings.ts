@@ -15,7 +15,7 @@ function check(id: string, label: string, hint: string): { row: HTMLElement; box
 
 /**
  * The settings panel (stage 1f.2): a gear button that stays in the top right corner on every
- * screen, and a dialog with the four settings. Changes apply at once and are saved.
+ * screen, and a dialog with the settings. Changes apply at once and are saved.
  */
 export class SettingsPanel {
   readonly button = el('button', {
@@ -41,6 +41,12 @@ export class SettingsPanel {
     'Your basic attack keeps firing. Handy on a trackpad that stops while you type.',
   );
   private readonly shake = check('set-shake', 'Camera shake', 'On combos and the boss slam.');
+  /** Stage 2h.2: floating damage numbers. */
+  private readonly numbers = check(
+    'set-numbers',
+    'Damage numbers',
+    'Your hits, damage taken and heals float over the target.',
+  );
   /** Stage 1g.2: sound volume (0–100 %) and mute (M in game). */
   private readonly volume = el('input', {
     id: 'set-volume',
@@ -69,6 +75,7 @@ export class SettingsPanel {
       this.assist.row,
       this.autoFire.row,
       this.shake.row,
+      this.numbers.row,
       el(
         'label',
         { className: 'volume' },
@@ -95,6 +102,7 @@ export class SettingsPanel {
       [this.assist, 'assist'],
       [this.autoFire, 'autoFire'],
       [this.shake, 'shake'],
+      [this.numbers, 'damageNumbers'],
       [this.mute, 'muted'],
     ] as const) {
       c.box.addEventListener('change', () => {
@@ -140,6 +148,7 @@ export class SettingsPanel {
     this.assist.box.checked = this.settings.assist;
     this.autoFire.box.checked = this.settings.autoFire;
     this.shake.box.checked = this.settings.shake;
+    this.numbers.box.checked = this.settings.damageNumbers;
     this.mute.box.checked = this.settings.muted;
     const pct = Math.round(this.settings.volume * 100);
     this.volume.value = String(pct);

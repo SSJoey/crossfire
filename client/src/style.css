@@ -1060,6 +1060,29 @@ dialog.settings output.vol {
   color: var(--gold);
 }
 
+/* Stage 2h.2: floating damage numbers (white dealt, red taken, green healed). */
+.dmg-num {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow:
+    0 0 2px var(--ink),
+    0 1px 2px var(--ink),
+    0 0 4px rgba(13, 15, 18, 0.8);
+  will-change: transform, opacity;
+}
+.dmg-num.taken {
+  color: var(--danger);
+}
+.dmg-num.healed {
+  color: var(--ok);
+}
+
 /* Stage 2e.2: "Ana: Meteor", just below the level toast. */
 .ult-toast {
   top: 140px;

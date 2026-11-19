@@ -267,7 +267,13 @@ export class JoinApp {
 
   private publishSettings(): void {
     const st = this.settings;
-    debugView().settings = { tier: st.tier, assist: st.assist, autoFire: st.autoFire, shake: st.shake };
+    debugView().settings = {
+      tier: st.tier,
+      assist: st.assist,
+      autoFire: st.autoFire,
+      shake: st.shake,
+      damageNumbers: st.damageNumbers,
+    };
     const snd = debugView().sound;
     snd.volume = st.volume;
     snd.muted = st.muted;

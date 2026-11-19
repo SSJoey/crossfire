@@ -154,6 +154,7 @@ test('settings: the gear opens the panel, changes apply and survive a reload', a
     assist: false,
     autoFire: true,
     shake: false,
+    damageNumbers: true,
   });
 
   await p.reload();
@@ -162,6 +163,7 @@ test('settings: the gear opens the panel, changes apply and survive a reload', a
     assist: false,
     autoFire: true,
     shake: false,
+    damageNumbers: true,
   });
   // The panel also opens in the lobby and in the game.
   await p.locator('#join-name').fill('Set');

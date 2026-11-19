@@ -32,6 +32,7 @@ describe('player settings (1f.2)', () => {
       volume: 0.7,
       muted: false,
       helpOpen: true,
+      damageNumbers: true,
     });
     expect(loadSettings('', memStore())).toEqual(DEFAULT_SETTINGS);
   });
@@ -46,6 +47,7 @@ describe('player settings (1f.2)', () => {
       volume: 0.25,
       muted: true,
       helpOpen: false,
+      damageNumbers: false,
     } as const;
     saveSettings(s, { ...v });
     expect(loadSettings('', s)).toEqual(v);
@@ -110,5 +112,21 @@ describe('the controls list toggle (2a.2)', () => {
   it('blocked storage: open, and saving does not throw', () => {
     expect(loadSettings('', throwing).helpOpen).toBe(true);
     expect(() => saveSettings(throwing, { ...DEFAULT_SETTINGS, helpOpen: false })).not.toThrow();
+  });
+});
+
+describe('the damage numbers switch (2h.2)', () => {
+  it('on by default; a saved "off" comes back', () => {
+    expect(loadSettings('', memStore()).damageNumbers).toBe(true);
+    const s = memStore();
+    saveSettings(s, { ...DEFAULT_SETTINGS, damageNumbers: false });
+    expect(JSON.parse(s.data[SETTINGS_KEY]!).damageNumbers).toBe(false);
+    expect(loadSettings('', s).damageNumbers).toBe(false);
+  });
+
+  it('junk or blocked storage: on', () => {
+    const s = memStore({ [SETTINGS_KEY]: JSON.stringify({ damageNumbers: 0 }) });
+    expect(loadSettings('', s).damageNumbers).toBe(true);
+    expect(loadSettings('', throwing).damageNumbers).toBe(true);
   });
 });

@@ -72,7 +72,17 @@ export interface DebugView {
   spectating: string;
   flares: number;
   dropped: boolean;
-  settings: { tier: string; assist: boolean; autoFire: boolean; shake: boolean };
+  settings: { tier: string; assist: boolean; autoFire: boolean; shake: boolean; damageNumbers: boolean };
+  /** Stage 2h.2: damage numbers spawned (by kind), on screen now, the cap and the last text. */
+  numbers: {
+    spawned: number;
+    dealt: number;
+    taken: number;
+    healed: number;
+    live: number;
+    cap: number;
+    last: string;
+  };
   /** Stage 1g.1: the arena (props placed, flame points), live particles, draw calls last frame,
    * and the aura motif of each hero drawn (-1 before the player's colour is known). */
   env: { props: number; flames: number };
@@ -127,7 +137,8 @@ const view: DebugView = {
   spectating: '',
   flares: 0,
   dropped: false,
-  settings: { tier: '', assist: true, autoFire: false, shake: true },
+  settings: { tier: '', assist: true, autoFire: false, shake: true, damageNumbers: true },
+  numbers: { spawned: 0, dealt: 0, taken: 0, healed: 0, live: 0, cap: 0, last: '' },
   preview: { hero: '', frames: 0, shadows: false, pixelRatio: 0 },
 };
 (window as unknown as { __crossfire: DebugView }).__crossfire = view;
