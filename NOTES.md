@@ -4018,3 +4018,50 @@ Damage numbers now show on screen. Stage 2h is built; it closes with JCCJ's Dock
 - **Next (JCCJ):** hero stat graphics on the pick screen (2026-11-18 idea), and what to do about Ember's Heat aura making many small "-1" damage numbers. Both start with planning.
 - **Heat "-1" noise (JCCJ, 2026-11-19): left as it is.** No change to the damage numbers.
 - **Hero stat graphics is planned in this same session (JCCJ, 2026-11-19).** Deviation from "one stage per session"; this session already ran 2h.2, the waves × 1.3, the load test and audit 4.
+
+## 2026-11-19 — Hero stat bars on the pick screen (planning answers and build notes; JCCJ)
+
+The first stage after Phase 2 (JCCJ's 2026-11-18 idea). Client only: no server, shared-rule, message or guard change, so no regression test.
+
+### JCCJ's answers (2026-11-19)
+
+1. **Stats:** five, all computed from the kit at level 1, so they can't drift from the game: Health, Damage, Range, Area, Speed. Support was dropped for Speed: allies' benefits (heals, damage cut, attack speed, range, cooldowns) don't reduce to one honest number, and the kit table already describes each aura.
+2. **Graphic:** horizontal bars in the hero's element colour, with the value beside each; they slide on a hero switch.
+3. **Place:** the detail panel (`#hero-detail`), between "Element, style" and the Lv 1–3 table. Level 1.
+4. **Scale:** the weakest of the 8 gets a short bar (`TUNING.client.statBars.minFrac` 0.15, starting value), the strongest a full one, linear in between.
+
+### Definitions
+
+- **Health:** `maxHp`. **Damage:** basic attack `damage / intervalSec` (passives not counted). **Range:** `bolt.range`, or `melee.reach`. **Area:** one zone cast's damage to an enemy standing in it: `dps × zones.durationSec + impactDamage + burnDps × burnSec` (Rockfall's damage-taken bonus and Rain's heal not counted). **Speed:** `speed`.
+- Today: Health 380 (Gale, Zephyr) – 480 (Bastion); Damage 29.4/s (Tide) – 47.5/s (Bastion); Range 2.2 m (Gale) – 14.4 m (Tide); Area 16.8 (Surge's Rain) – 67.2 (Brand's Scorch); Speed 4.8 (Bastion) – 6.8 m/s (Gale).
+
+### What was built
+
+- `client/src/hud/statBars.ts` (pure, cached per tuning): `STAT_KEYS`, `STAT_LABEL`, `heroStats(id)`, `statBars(id)` (`{ key, label, text, frac }`). Text uses the card's rounding (`num`, now exported from `hud/cards.ts`; card text unchanged).
+- `hud/heroDetail.ts`: `#hero-stats`, five `.stat` rows (label, `.track > .fill`, value), built once; a hero switch changes only widths, texts and each row's `aria-label` ("Health 480").
+- `style.css`: the rows; a 0.3 s width slide, off with `prefers-reduced-motion`.
+
+### Decisions made while building (not asked)
+
+- **The track's class is `.track`, not `.bar`:** the HUD's bottom bar already uses a global `.bar` (padding, transform); the first version picked it up and a full bar drew at 94 %. The e2e test caught it.
+- **Values are labelled "36.4/s", "12 m", "58.8 per zone", "4.8 m/s"** (one decimal at most, like the card).
+
+### Fix outside this stage (test only)
+
+- `tests/integration/hostbots.test.ts` "the match log start line lists the bots" failed now and then (twice today). Cause: it is the only test that reads the shared test log folder (`$TMPDIR/crossfire-test-logs`, 3,413 old files, 22 room codes repeated) and took the first file with its 4-letter code, sometimes an old run's. It now takes the newest file with that code. Every other log-reading test uses its own fresh temp folder.
+
+### Tests
+
+- **Written first and seen failing:** `unit/client/statBars.test.ts` (6 cases: the keys and the starting minimum; every value equals the kit formula for all 8, computed not pinned; weakest → 0.15, strongest → 1, linear between; labels and text forms with one pinned example; all equal → full bars; follows a test tuning, cached).
+- `e2e/statBars.spec.ts` (written after the code): five rows with labels and Ember's values; Gale's Speed bar full; Bastion's Health full and longer than Gale's, his Speed short; screenshots at 1366 × 820 and 390 × 844, looked at.
+
+### Checks (2026-11-19)
+
+- `npm test`: 1618 passed, 1 failed (the `hostbots` flake, before its fix; it then passed 4 times alone), 3 skipped (the paused run-length check). Typecheck and lint clean.
+- `npx playwright test`: 47/51 in the full run (15.2 min). `2a.spec.ts` flare, `map2b.spec.ts` column (19 frames, needs > 20), `pickups.spec.ts` mortar and `sound.spec.ts` failed on time limits; all passed when run again alone (1.5 min). `statBars.spec.ts` passed.
+
+### Open
+
+- **JCCJ's Docker check** of the stat bars (open the lobby, click through the heroes).
+- **Hand check, added to the deferred list:** the bars' look and whether the five stats tell the heroes apart well.
+- **The long e2e run is getting flaky** (timing checks on a loaded machine): not chased; worth its own look.

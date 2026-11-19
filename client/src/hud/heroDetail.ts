@@ -3,6 +3,13 @@ import { el, setText } from '../dom';
 import { heroCard } from './cards';
 import { cssColor } from './colors';
 import { DETAIL_HEADER, detailTable } from './detailTable';
+import { STAT_KEYS, STAT_LABEL, statBars } from './statBars';
+
+interface StatRow {
+  row: HTMLElement;
+  fill: HTMLElement;
+  value: HTMLElement;
+}
 
 /**
  * The pick screen's detail panel (stage 2f.2, NOTES.md 2026-11-18): the preview, the hero's name
@@ -18,10 +25,28 @@ export class HeroDetail {
   private readonly sub = el('div', { className: 'hs' });
   private readonly hint = el('div', { className: 'hint', text: PICK_HINT });
   private readonly body = el('tbody');
+  /** Hero stat bars (NOTES.md 2026-11-19): built once, `set` changes only widths and texts. */
+  private readonly stats = el('div', { id: 'hero-stats', className: 'stats' });
+  private readonly statRows: StatRow[] = [];
   private shown: HeroId | null = null;
 
   constructor(preview: HTMLCanvasElement) {
     const head = el('thead', {}, el('tr', {}, ...DETAIL_HEADER.map((h) => el('th', { text: h }))));
+    for (const key of STAT_KEYS) {
+      const fill = el('div', { className: 'fill' });
+      const value = el('span', { className: 'sv' });
+      const label = el('span', { className: 'sl' });
+      const row = el(
+        'div',
+        { className: 'stat', attrs: { 'data-stat': key, role: 'img' } },
+        label,
+        el('div', { className: 'track' }, fill),
+        value,
+      );
+      this.stats.append(row);
+      this.statRows.push({ row, fill, value });
+      setText(label, STAT_LABEL[key]);
+    }
     this.root = el(
       'div',
       { id: 'hero-detail', className: 'hero-detail dim' },
@@ -32,6 +57,7 @@ export class HeroDetail {
         this.name,
         this.sub,
         this.hint,
+        this.stats,
         el('table', { className: 'kit' }, head, this.body),
       ),
     );
@@ -47,6 +73,12 @@ export class HeroDetail {
     this.root.style.setProperty('--el', cssColor(ELEMENT_COLOR[HEROES[id].element]));
     setText(this.name, t.name);
     setText(this.sub, t.sub);
+    statBars(id).forEach((b, i) => {
+      const r = this.statRows[i]!;
+      r.fill.style.width = `${(b.frac * 100).toFixed(1)}%`;
+      setText(r.value, b.text);
+      r.row.setAttribute('aria-label', `${b.label} ${b.text}`);
+    });
     this.body.replaceChildren(
       ...t.rows.map((r) => {
         const label = el(

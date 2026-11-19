@@ -31,8 +31,8 @@ export interface HeroCard {
   rows: readonly CardRow[];
 }
 
-/** At most `d` decimals (a nudge so 3.45 shows as 3.5, not 3.4). */
-function num(x: number, d = 1): string {
+/** At most `d` decimals (a nudge so 3.45 shows as 3.5, not 3.4). Shared with the stat bars. */
+export function num(x: number, d = 1): string {
   const p = 10 ** d;
   return String(Math.round(x * p + 1e-6) / p);
 }

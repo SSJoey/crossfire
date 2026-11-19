@@ -198,8 +198,13 @@ describe('bots added from the host page', () => {
     host.send(MSG.start, {});
     await until(() => room.state.phase === 'running', 3000, 'running');
     const startLine = () => {
+      // The newest file with this code: the shared test log folder keeps old runs, and a 4-letter
+      // room code can repeat (names start with the time, so the last in sorted order is newest).
       const f = existsSync(logDir())
-        ? readdirSync(logDir()).find((n) => n.endsWith(`_${code}.jsonl`))
+        ? readdirSync(logDir())
+            .filter((n) => n.endsWith(`_${code}.jsonl`))
+            .sort()
+            .at(-1)
         : undefined;
       return f ? (JSON.parse(readFileSync(join(logDir(), f), 'utf8').split('\n')[0]!) as object) : undefined;
     };

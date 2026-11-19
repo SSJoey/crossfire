@@ -547,6 +547,44 @@ select {
   font-style: italic;
   text-align: center;
 }
+/* Hero stat bars (NOTES.md 2026-11-19): label, bar in the element colour, value. */
+.hero-detail .stats {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.hero-detail .stat {
+  display: grid;
+  grid-template-columns: 62px 1fr 92px;
+  gap: 8px;
+  align-items: center;
+}
+.hero-detail .stat .sl {
+  color: var(--muted);
+}
+.hero-detail .stat .track {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.hero-detail .stat .fill {
+  height: 100%;
+  width: 0;
+  border-radius: 4px;
+  background: var(--el, var(--gold));
+  transition: width 0.3s ease-out;
+}
+.hero-detail .stat .sv {
+  text-align: right;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-detail .stat .fill {
+    transition: none;
+  }
+}
 @media (max-width: 640px) {
   .hero-detail {
     grid-template-columns: 1fr;

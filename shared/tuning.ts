@@ -706,6 +706,11 @@ export const TUNING = {
   },
 
   client: {
+    /**
+     * Hero stat bars on the pick screen (JCCJ, NOTES.md 2026-11-19): the weakest of the 8 heroes
+     * on a stat gets this share of a full bar; the strongest a full one (starting value).
+     */
+    statBars: { minFrac: 0.15 },
     /** Stage 2g.2: the endless boss-wave banner ("Wave 20: boss wave!") shows this long (s). */
     bossBannerSec: 3,
     /**
