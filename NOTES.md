@@ -4110,3 +4110,4 @@ The full Playwright run had failed 1–4 tests per run (each passing alone). Pla
 ## 2026-11-20 — Docker check of the flaky-test fixes (JCCJ)
 
 - JCCJ ran `bash tools/docker-check.sh` after commit 8ca7a08 (the reconnect handshake hold and the mortar blast rule change the client): **all passed**.
+- **Next (JCCJ, 2026-11-20):** JCCJ is working out what comes next in a separate browser chat; no stage is planned until JCCJ brings it back. Still open: the paused sim targets and the deferred hand checks (JCCJ decides when; remind at each stage end).
