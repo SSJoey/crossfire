@@ -54,13 +54,3 @@ export function canSendR(status: HeroStatus, crate: string, armed: string): bool
   if (armed !== '' && armed !== 'gun' && armed !== 'mortar') return false;
   return canUseSlot(status, crate, armed);
 }
-
-const TICK = 1 / TUNING.tickHz;
-
-/**
- * A shell that left the synced state with under 2 ticks to go has landed (explode it); one
- * that vanished earlier was cleared with the run.
- */
-export function shellLanded(lastRemaining: number): boolean {
-  return lastRemaining < 2 * TICK;
-}

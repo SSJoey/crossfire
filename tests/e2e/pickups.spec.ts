@@ -81,7 +81,7 @@ test('a gun crate: picked up, shown in the Crate slot, R arms it and clicks spen
   await player.mouse.down();
   await expect.poll(async () => (await debugState(player)).me?.ammo, { timeout: 4000 }).toBeLessThan(25);
   await player.mouse.up();
-  expect((await debugState(player)).gunBolts).toBeGreaterThan(0);
+  await expect.poll(async () => (await debugState(player)).gunBolts).toBeGreaterThan(0);
   await expect(slot(player)).toContainText(/Gun, \d+ left/);
 });
 
@@ -96,10 +96,21 @@ test('a mortar crate: R arms it, a click marks the ground, three shells land', a
   await player.mouse.down();
   await player.waitForTimeout(150);
   await player.mouse.up();
-  await expect.poll(async () => (await debugState(player)).shells, { timeout: 3000 }).toBe(3);
+  // Three shells fired: in the air plus landed. Not "3 in the air": they land 0.32 s apart, so by
+  // the first look the first one can be down already (NOTES.md 2026-11-20).
+  await expect
+    .poll(
+      async () => {
+        const d = await debugState(player);
+        return d.shells + d.shellsLanded;
+      },
+      { timeout: 3000 },
+    )
+    .toBe(3);
   await expect(slot(player)).toContainText('None');
-  await expect.poll(async () => (await debugState(player)).shellsLanded, { timeout: 5000 }).toBe(3);
-  expect((await debugState(player)).shells).toBe(0);
+  // The shells land over about 2 s of game time; a loaded machine stretches that.
+  await expect.poll(async () => (await debugState(player)).shellsLanded, { timeout: 10_000 }).toBe(3);
+  await expect.poll(async () => (await debugState(player)).shells).toBe(0);
 });
 
 test('flak vest: R starts the timer under the HP line and frees the slot', async ({ browser }) => {

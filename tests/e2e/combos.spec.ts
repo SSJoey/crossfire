@@ -153,10 +153,15 @@ test('Ember + Tide fuse a Steam burst line; both players see the popup', async (
     await expect(p.locator('#hud-combo-pop .cn')).toHaveText('Steam burst');
     await expect.poll(async () => (await debugState(p)).lastCombo).toEqual({ kind: 'steam', shape: 'line' });
   }
-  await expect(ann.locator('#hud-combo-pop .cb')).toHaveText('You + Bo · enemies miss');
-  await expect(bo.locator('#hud-combo-pop .cb')).toHaveText('Ann + You · enemies miss');
+  // The older zone's owner comes first. Bo casts 0.4 s after Ann, but on a loaded machine the
+  // releases can land in either order, so either is right as long as both pages agree.
+  await expect(ann.locator('#hud-combo-pop .cb')).toHaveText(/^(You \+ Bo|Bo \+ You) · enemies miss$/);
+  const annFirst = (await ann.locator('#hud-combo-pop .cb').textContent())!.startsWith('You');
+  await expect(bo.locator('#hud-combo-pop .cb')).toHaveText(
+    annFirst ? 'Ann + You · enemies miss' : 'You + Ann · enemies miss',
+  );
   // Both zones fused (and Bo's Q is cooling down): no cue.
-  expect((await debugState(bo)).cue).toBe('');
+  await expect.poll(async () => (await debugState(bo)).cue).toBe('');
   expect((await debugState(ann)).combos).toBeLessThanOrEqual(1);
   // The popup goes away on its own.
   await expect(ann.locator('#hud-combo-pop')).toBeHidden({ timeout: 6000 });

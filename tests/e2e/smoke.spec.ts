@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { Client } from '@colyseus/sdk';
 import { expect, test, type Page } from '@playwright/test';
 import { JOIN_ERRORS } from '@crossfire/shared/types';
+import { closeTracked, track } from './pages';
 
 /** Read-only debug view the client exposes for this test (see client/src/debug.ts). */
 interface CrossfireDebug {
@@ -45,9 +46,11 @@ async function joinAs(page: Page, code: string, name: string): Promise<void> {
   await page.locator('#join-btn').click();
 }
 
+test.afterEach(closeTracked);
+
 test('host, join, play, go down, end screen, restart', async ({ browser }) => {
-  const hostPage = await browser.newPage();
-  const player = await browser.newPage();
+  const hostPage = track(await browser.newPage());
+  const player = track(await browser.newPage());
   failOnDialog(hostPage);
   failOnDialog(player);
 
@@ -114,8 +117,8 @@ test('host, join, play, go down, end screen, restart', async ({ browser }) => {
 });
 
 test('?fps=1 shows the fps overlay in the game', async ({ browser }) => {
-  const hostPage = await browser.newPage();
-  const player = await browser.newPage();
+  const hostPage = track(await browser.newPage());
+  const player = track(await browser.newPage());
   const code = await openHost(hostPage);
   await player.goto(`/?code=${code}&gfx=low&fps=1`);
   await player.locator('#join-name').fill('Counter');
@@ -132,14 +135,17 @@ test('?fps=1 shows the fps overlay in the game', async ({ browser }) => {
 });
 
 test('the host page adds and removes bots', async ({ browser }) => {
-  const hostPage = await browser.newPage();
+  const hostPage = track(await browser.newPage());
   failOnDialog(hostPage);
   await openHost(hostPage);
   await expect(hostPage.locator('#host-remove-bots')).toBeDisabled();
   await hostPage.locator('#host-add-bot').click();
   await hostPage.locator('#host-add-bot').click();
   await expect(hostPage.locator('#host-count')).toHaveText('2 / 8', { timeout: 10_000 });
-  await expect(hostPage.locator('#host-players li .nm')).toHaveText(['Bot 1', 'Bot 2']);
+  // Two bots join side by side, so the list can show them in either order.
+  await expect
+    .poll(async () => (await hostPage.locator('#host-players li .nm').allTextContents()).sort())
+    .toEqual(['Bot 1', 'Bot 2']);
   await expect(hostPage.locator('#host-players li .bot')).toHaveText(['(bot)', '(bot)']);
   // Bots get ready by themselves, so the run can start.
   await expect(hostPage.locator('#host-start')).toBeEnabled({ timeout: 5000 });
@@ -149,7 +155,7 @@ test('the host page adds and removes bots', async ({ browser }) => {
 });
 
 test('a 9th player is told the game is full', async ({ browser, baseURL }) => {
-  const hostPage = await browser.newPage();
+  const hostPage = track(await browser.newPage());
   const code = await openHost(hostPage);
   const sdk = new Client(baseURL!);
   const rooms = await Promise.all(
@@ -157,14 +163,14 @@ test('a 9th player is told the game is full', async ({ browser, baseURL }) => {
   );
   await expect(hostPage.locator('#host-count')).toHaveText('8 / 8');
 
-  const ninth = await browser.newPage();
+  const ninth = track(await browser.newPage());
   await joinAs(ninth, code, 'Nine');
   await expect(ninth.locator('#join-error')).toHaveText(JOIN_ERRORS.full);
   await Promise.all(rooms.map((r) => r.leave()));
 });
 
 test('a wrong room code says the host cannot be reached', async ({ browser }) => {
-  const page = await browser.newPage();
+  const page = track(await browser.newPage());
   await joinAs(page, 'ZZZZ', 'Lost');
   await expect(page.locator('#join-error')).toContainText("Can't reach the host");
 });

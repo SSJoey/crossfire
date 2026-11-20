@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { closeTracked, track } from './pages';
 
 /**
  * Stage 1g.2 in the browser: the sound starts on the first gesture, my attack plays, M mutes and
@@ -18,9 +19,11 @@ async function played(page: Page, name: string): Promise<number> {
   return (await dbg(page)).sound.played[name] ?? 0;
 }
 
+test.afterEach(closeTracked);
+
 test('sound: starts on Join, my attack plays, M mutes, the volume is saved', async ({ browser }) => {
-  const host = await browser.newPage();
-  const p = await browser.newPage({ viewport: { width: 800, height: 450 } });
+  const host = track(await browser.newPage());
+  const p = track(await browser.newPage({ viewport: { width: 800, height: 450 } }));
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));
   await host.goto('/host');
@@ -45,8 +48,12 @@ test('sound: starts on Join, my attack plays, M mutes, the volume is saved', asy
 
   // My attack: a fire bolt sound.
   const canvas = p.locator('#game-canvas');
-  await canvas.click({ position: { x: 500, y: 200 } });
-  await expect.poll(() => played(p, 'attack.fire')).toBeGreaterThan(0);
+  // Click again until a bolt fires: on a loaded machine the first click can land before the
+  // hero's attack is ready.
+  await expect(async () => {
+    await canvas.click({ position: { x: 500, y: 200 } });
+    await expect.poll(() => played(p, 'attack.fire'), { timeout: 2000 }).toBeGreaterThan(0);
+  }).toPass({ timeout: 20_000 });
 
   // M mutes: no new sounds; the toast says so. M again: back on.
   await p.keyboard.press('KeyM');

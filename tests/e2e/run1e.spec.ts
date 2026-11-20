@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { closeTracked, track } from './pages';
 
 /**
  * Stage 1e.2 in the browser, on the real room: a new enemy shows as a telegraph mark on the
@@ -20,9 +21,11 @@ async function debugState(page: Page): Promise<CrossfireDebug> {
   return page.evaluate(() => (globalThis as unknown as { __crossfire: CrossfireDebug }).__crossfire);
 }
 
+test.afterEach(closeTracked);
+
 test('telegraph marks show before wave 1’s rushers rise with their own model', async ({ browser }) => {
-  const host = await browser.newPage();
-  const player = await browser.newPage();
+  const host = track(await browser.newPage());
+  const player = track(await browser.newPage());
   const errors: string[] = [];
   player.on('pageerror', (e) => errors.push(e.message));
   player.on('console', (m) => {

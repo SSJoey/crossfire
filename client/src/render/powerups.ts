@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { isPickupId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { el, setText } from '../dom';
-import { crateTagText, shellLanded } from '../hud/crate';
+import { crateTagText } from '../hud/crate';
 import type { RoomState } from '../net/state';
 import type { Particles } from './particles';
 import {
@@ -126,12 +126,14 @@ export class PowerUps {
       this.seenCrates.add(id);
     });
 
-    // Shells: one that vanishes with under 2 ticks to go has landed; earlier means the run ended.
+    // Shells: one that vanishes while the run runs has landed (a run end or reset changes the phase
+    // in the same patch). Not "under 2 ticks to go": a slow client can miss the last patches before
+    // a shell goes, and then drew no blast (NOTES.md 2026-11-20; the Meteor rule from 2g.2).
     this.gone.length = 0;
     for (const id of this.seenShells) if (!s.shells.get(id)) this.gone.push(id);
     for (const id of this.gone) {
       const v = this.shells.get(id);
-      if (v && running && shellLanded(v.remaining)) this.explode(v.x, v.z);
+      if (v && running) this.explode(v.x, v.z);
       this.shells.release(id);
       this.seenShells.delete(id);
     }

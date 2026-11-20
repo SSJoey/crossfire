@@ -102,8 +102,11 @@ test('a standing player right-clicks a flare', async ({ browser }) => {
   // A second right-click inside the 10 s cooldown sends nothing and says when the next one is ready.
   await p.locator('#game-canvas').click({ button: 'right', position: { x: 420, y: 320 } });
   await expect(p.locator('#hud-pause-hint')).toContainText('Flare in');
-  await p.waitForTimeout(300);
-  expect((await debugState(p)).flares).toBe(1);
+  // Never a second flare. Not "still 1": on a slow page the first one's 6 s can run out by now.
+  for (let i = 0; i < 3; i++) {
+    expect((await debugState(p)).flares).toBeLessThanOrEqual(1);
+    await p.waitForTimeout(100);
+  }
 });
 
 test('Esc menu: Esc opens and closes it; Leave game asks first, then frees the seat', async ({ browser }) => {

@@ -52,8 +52,15 @@ async function start(browser: Browser, names: string[]): Promise<{ host: Page; p
 
 /** Presses L and waits for the level (the server allows one debug action per second). */
 async function levelUp(page: Page, to: number): Promise<void> {
-  await page.keyboard.press('KeyL');
-  await expect.poll(async () => (await debugState(page)).me?.level, { timeout: 5000 }).toBe(to);
+  // Press again if refused: the server allows one debug action per second (NOTES.md 2026-11-20).
+  await expect(async () => {
+    // Only while below the target: a slow first press that lands late must not overshoot.
+    if (((await debugState(page)).me?.level ?? 0) < to) await page.keyboard.press('KeyL');
+    await expect
+      .poll(async () => (await debugState(page)).me?.level ?? 0, { timeout: 3000 })
+      .toBeGreaterThanOrEqual(to);
+  }).toPass({ timeout: 20_000 });
+  expect((await debugState(page)).me?.level).toBe(to);
   await page.waitForTimeout(1100);
 }
 

@@ -4071,3 +4071,38 @@ The first stage after Phase 2 (JCCJ's 2026-11-18 idea). Client only: no server, 
 - **Docker check: PASSED** (`bash tools/docker-check.sh`, run by JCCJ, on `ca7e97c`). The smoke run's log is `logs/2026-11-19T17-33-44.346Z_NQEZ.jsonl`, owned by the host user, with an `end` line.
 - **The hero stat bars stage is closed.** Its hand check (the bars' look, whether the five stats tell the heroes apart) joins the deferred list; JCCJ decides when to run them.
 - **Next:** nothing planned yet. Open, not scheduled: the flaky long e2e run; the paused sim targets (since the waves × 1.3); the deferred hand checks.
+
+## 2026-11-20 — Flaky browser tests fixed (answers from JCCJ)
+
+The full Playwright run had failed 1–4 tests per run (each passing alone). Planned and approved in the same session as the stat bars (deviation, as before).
+
+### JCCJ's answers (2026-11-19)
+
+1. **No retries.** Fix the causes; a failure stays a failure.
+2. **Done when** three full runs in a row pass with no failure.
+
+### Measured first (2026-11-19, before any change)
+
+- One full run with a sampler (every 10 s): 2–4 Playwright pages at a time, the server at about 3% CPU, **the load average 7–9 on 8 cores all run long**. Software WebGL (SwiftShader) renders on the CPU, so the run fills the machine. That run failed 4 (the `2a` flare, `combos` Steam burst, `smoke` bots, `ults2e` two players), a different set from every earlier run.
+- **On battery the laptop runs at 400–1,300 MHz (`powersave`)**, and the browser tests take 2–3× as long and fail far more. Run them on mains power.
+
+### Causes and fixes
+
+- **A real game bug: an automatic reconnect could get the player kicked.** After a short drop, the SDK (`@colyseus/sdk` 0.18.9) opens a new socket, and `room.send` writes to it at once, before the reconnect's JOIN handshake is done. The server only takes JOIN or LEAVE frames from a client that is still joining (audit 1), so a game input in that gap kicks the player as "protocol": seat and hero gone. On a busy laptop the game loop easily lands in the gap (seen in the `ults2e` failure: both players dropped together, reconnected, then left as `protocol`). **Fix (JCCJ: in the client):** `client/src/net/handshake.ts`, `holdDuringHandshake(room)` wraps `room.send` for every room (player and host page, in `net/connection.ts`): nothing goes out while the socket is open but the handshake isn't done (inputs are resent every tick). While the socket is still closed the SDK queues as before. The server's rule is unchanged. Regression test `tests/regression/reconnect-handshake.test.ts` (a reconnect with the handshake handled 300 ms late while the game sends at 20 Hz: without the guard the player is kicked, which checks the setup; with it the player is back in the same seat and inputs flow; `inHandshakeGap` cases). Written first and seen failing.
+- **A small visual bug: a mortar shell could land with no blast.** The client drew a blast only if the shell's last seen patch had it within 2 ticks of impact; a slow client misses the last patches. Now a shell that vanishes while the run runs has landed (the Meteor rule from 2g.2: a run end or reset changes the phase in the same patch). `shellLanded` and its unit test are gone. Found by the `pickups` mortar test (3 fired, 2 counted).
+- **Leaked pages:** Playwright's `browser` lives for the whole run. `smoke` opened about 10 pages and never closed them; `art`, `run1e` and `sound` closed theirs only at the end of the test body. New `tests/e2e/pages.ts` (`track(page)`, `test.afterEach(closeTracked)`): closed after each test, also on a failure.
+- **Races in single tests (test code only):**
+  - `2a` flare: "still 1 flare" read after the 6 s flare could expire; now "never more than 1".
+  - `combos` Steam burst: the names follow the older zone, and the two Q releases can land in either order under load; either order passes if both pages agree.
+  - `smoke` bots: two bots join side by side; their order is not checked.
+  - `sound`: click again until a bolt sound plays (the first click can land before the attack is ready).
+  - `levels2d` and `ults2e` `levelUp`: press L again only while below the target, 3 s per try (the server allows one debug action per second; an early retry overshot to level 3).
+  - `pickups` mortar: "3 fired" is shells in the air plus landed (they land 0.32 s apart, so "3 in the air" could be missed); the landing wait is 10 s.
+  - One-shot reads after an action turned into polls: `combos` (cue), `pickups` (gun bolts, shells), `ults2e` (Meteor gone).
+- **Tried and dropped:** sampling `map2b`'s walk on a 50 ms timer instead of every frame. A page that isn't the active tab gets its timers throttled harder than its frames (6 samples in 3.5 s), so it was reverted; with the leaks gone the per-frame sampling held in every run.
+- **Not changed:** `expect.timeout`, retries, the server.
+
+### Checks (2026-11-20, on mains power)
+
+- `npm test`: **1621 passed**, 3 skipped (the paused run-length check). Typecheck and lint clean.
+- `npx playwright test`: the first run after the fixes failed 1 (the mortar); after its two fixes, **three full runs in a row: 51/51, 51/51, 51/51** (13.5, 13.5, 13.2 min).

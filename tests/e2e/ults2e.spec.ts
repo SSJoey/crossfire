@@ -53,10 +53,19 @@ async function start(browser: Browser, names: string[]): Promise<Page[]> {
   return pages;
 }
 
-/** Presses L and waits for the level (the server allows one debug action per second). */
+/**
+ * Presses L until the level shows (the server allows one debug action per second, so a press
+ * soon after the last one is refused; on a loaded machine "soon" stretches).
+ */
 async function levelUp(page: Page, to: number): Promise<void> {
-  await page.keyboard.press('KeyL');
-  await expect.poll(async () => (await debugState(page)).me?.level, { timeout: 5000 }).toBe(to);
+  await expect(async () => {
+    // Only while below the target: a slow first press that lands late must not overshoot.
+    if (((await debugState(page)).me?.level ?? 0) < to) await page.keyboard.press('KeyL');
+    await expect
+      .poll(async () => (await debugState(page)).me?.level ?? 0, { timeout: 3000 })
+      .toBeGreaterThanOrEqual(to);
+  }).toPass({ timeout: 20_000 });
+  expect((await debugState(page)).me?.level).toBe(to);
   await page.waitForTimeout(1100);
 }
 
@@ -88,7 +97,7 @@ test('the slot is locked below level 3; Space casts Meteor at 3 and the slot coo
   // The mark is drawn, then lands 1.5 s later (on a slow machine it can be gone before we look).
   await expect.poll(async () => (await debugState(p)).meteorMarks, { timeout: 3000 }).toBe(1);
   await expect.poll(async () => (await debugState(p)).meteorsLanded, { timeout: 5000 }).toBe(1);
-  expect((await debugState(p)).ults.meteor).toBe(0);
+  await expect.poll(async () => (await debugState(p)).ults.meteor).toBe(0);
 
   // Cooling: a second press sends nothing.
   const toasts = (await debugState(p)).ultToasts;

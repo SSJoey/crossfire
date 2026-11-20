@@ -7,10 +7,7 @@ import {
   crateTagText,
   flakText,
   pickupBanner,
-  shellLanded,
 } from '../../../client/src/hud/crate';
-
-const TICK = 1 / TUNING.tickHz;
 
 describe('the Crate slot (1d.2, look test)', () => {
   it('is "None" when empty and not armed; the Click slot keeps the hero attack', () => {
@@ -86,15 +83,5 @@ describe('when R is sent (R is not predicted)', () => {
     expect(canSendR('standing', '', '')).toBe(false);
     expect(canSendR('standing', 'gun', 'mortar')).toBe(false);
     expect(canSendR('standing', 'rocket', '')).toBe(false);
-  });
-});
-
-describe('mortar shells', () => {
-  it('a shell that leaves the state with under 2 ticks left has landed; earlier means the run ended', () => {
-    expect(shellLanded(TICK)).toBe(true);
-    expect(shellLanded(1.9 * TICK)).toBe(true);
-    expect(shellLanded(0)).toBe(true);
-    expect(shellLanded(2.5 * TICK)).toBe(false);
-    expect(shellLanded(1.1)).toBe(false);
   });
 });

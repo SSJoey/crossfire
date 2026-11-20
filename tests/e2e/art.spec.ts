@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { closeTracked, track } from './pages';
 
 /**
  * Stage 1g.1 in the browser: the arena is built, the frame stays within a draw-call budget,
@@ -23,9 +24,11 @@ async function dbg(page: Page): Promise<ArtDebug> {
 /** Starting value (NOTES.md 2026-11-12): 48 measured on Low with one hero in the first wave; about twice that. */
 const DRAW_CALL_BUDGET = 100;
 
+test.afterEach(closeTracked);
+
 test('the arena, the draw-call budget, zone particles and the aura motif', async ({ browser }) => {
-  const host = await browser.newPage();
-  const p = await browser.newPage({ viewport: { width: 800, height: 450 } });
+  const host = track(await browser.newPage());
+  const p = track(await browser.newPage({ viewport: { width: 800, height: 450 } }));
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));
   await host.goto('/host');

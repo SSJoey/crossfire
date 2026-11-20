@@ -1,6 +1,7 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { ROOM_NAME } from '@crossfire/shared/types';
 import { serverUrl } from '../config';
+import { holdDuringHandshake } from './handshake';
 import type { RoomState } from './state';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the client has no server room type
@@ -17,10 +18,11 @@ function sdk(): Client {
  * Automatic reconnection after a Wi-Fi drop (stage 1f.2): the SDK's defaults (15 tries,
  * 100 ms–5 s backoff, about 56 s) outlast the server's 30 s window. `minUptime` drops to 0 so a
  * room just rejoined after a reload still retries (the default 5 s would give up at once).
+ * Messages are held while a reconnect's handshake is in progress (`holdDuringHandshake`).
  */
 function withReconnection(room: GameRoom): GameRoom {
   room.reconnection.minUptime = 0;
-  return room;
+  return holdDuringHandshake(room);
 }
 
 /** Joins a lobby as a player. Throws the SDK's error on refusal (see joinflow.ts). */
@@ -35,7 +37,7 @@ export async function reconnectAsPlayer(token: string): Promise<GameRoom> {
 
 /** Opens a new room as the host page (only allowed from the host laptop). */
 export async function openAsHost(): Promise<GameRoom> {
-  return sdk().create<RoomState>(ROOM_NAME, { role: 'host' });
+  return holdDuringHandshake(await sdk().create<RoomState>(ROOM_NAME, { role: 'host' }));
 }
 
 /** Asks the server which LAN addresses players can use. */
