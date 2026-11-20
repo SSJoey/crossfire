@@ -127,4 +127,221 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 ## Phase 3
 
-Being planned with JCCJ on claude.ai (2026-11-20); scope not frozen.
+## 2026-11-20: Phase 3 plan (worked out by JCCJ with Claude on claude.ai, outside this repo)
+
+Append this entry at the end of NOTES.md **after** the notes clean-up (`cleanup-prompt.md`) has run, so it isn't archived with Phases 1 and 2. Then replace NOTES.md's one-line Phase 3 marker with: "Phase 3: see the entry '2026-11-20: Phase 3 plan'. Not frozen."
+
+### Where the planning stands
+
+- **Approved by JCCJ:** the Phase 3 scope (7 must-haves and the out-of-scope list) and the spec below.
+- **Done the Phase 2 way (JCCJ, 2026-11-20):** the scope and spec were settled on claude.ai; the critique, the scope freeze, the test plan and `BRIEF-3.md` happen in the repo.
+- **So the first Phase 3 session is a planning session** (plan mode, no code):
+  - read this entry and check it against the code and `shared/tuning.ts`;
+  - critique it (risky assumptions, silent failures, tick cost, bad inputs, the new message types);
+  - ask JCCJ about the open points at the end, one group at a time, and record the answers here;
+  - freeze the scope, write `BRIEF-3.md` (goal, out of scope, stages with acceptance criteria and tests, audit 5) and get JCCJ's approval;
+  - then plan stage 3a with its tests.
+- **Nothing here was checked against the code.** Every number is a starting value; none is in `shared/tuning.ts` yet.
+- **The game night is deferred (JCCJ, 2026-11-20):** it will happen ad hoc and does not block the freeze. When one happens, its match logs feed in; a bug becomes a regression test first, and a design change follows the freeze rule (adding means removing something of equal size).
+
+### Phase 3 must-haves (7), in build order
+
+| # | Item | Priority |
+|---|---|---|
+| 1 | **Citadel mode** | a |
+| 2 | **Citadel powers** (one per element) | a |
+| 3 | **One new map** (3 gates) and a map picker | a |
+| 4 | **Magnet crate** | b |
+| 5 | **Sentry turret, rocket launcher, amphetamines** crates | b |
+| 6 | **Better sounds** | c (cut first) |
+| 7 | **Camera option** (Close or Overview) | c (cut first) |
+
+JCCJ's priority: a) new ways to play, b) more tools within a run, c) feel and polish.
+
+### Out of scope for Phase 3
+
+- More than 2 maps; a map editor.
+- More heroes.
+- Any mode beyond the four below (10 waves, Endless, Citadel, Endless citadel). **Endless citadel is JCCJ's exception (2026-11-20).**
+- Crates beyond the four new ones.
+- A citadel zone that fuses with heroes' zones (parked follow-up: combos assume two hero owners today).
+- Citadel upgrades between waves (a picking screen, like the removed passive picks).
+- Anything that carries over between runs.
+- Mobile and touch, internet play, PvP, more than 8 players.
+- **Rule, unchanged:** adding to Phase 3 means removing something of equal size.
+
+### JCCJ's answers (2026-11-20)
+
+1. Phase 3 = everything in the pool: Citadel mode and its powers, a new map and map picker, the magnet crate, more crates, better sounds, a camera option.
+2. **New maps: one.**
+3. **Magnet:** pulls whatever is clicked: a crate, an enemy or a downed teammate. **Pulling crates freely is fine** (no range limit to protect the ring-edge bait).
+4. **Crates:** sentry turret, rocket launcher (off the parked list), amphetamines (the parked adrenaline, renamed).
+5. **Citadel targeting:** enemies attack both the citadel and heroes: they head for the citadel, and turn on a hero who is in the way or who attacks them.
+6. **Citadel powers come from the heroes picked, one per element** (not one per hero).
+7. **Power strength depends on the standing heroes of that element:** none standing = off, one = tier 1, two or more = tier 2.
+8. **Trigger: both.** Each power runs passively; a hero of that element can also overcharge it.
+9. **Only heroes of that element can overcharge its power.**
+10. **The four powers (table below) are approved as starting points.**
+11. **New map: enemies come through 3 gates.**
+12. **Citadel works in 10-wave and endless runs.**
+13. **Build in the repo the Phase 2 way;** the game night is deferred and ad hoc.
+
+### Spec: Citadel mode (3a)
+
+- **The citadel replaces the brazier at the hold point:** a solid round obstacle about 2.5 m in radius (in `TUNING`'s obstacle data, so steering, bolts, dashes and aim assist treat it like a column).
+- **Health:** about 2,000 + 400 per player (starting values). Shown as a bar at the top centre.
+- **Lost** when the citadel falls, even with heroes standing. A hero wipe still ends the run, as today.
+- **Won:** 10-wave Citadel ends on the boss's death, as today. Endless citadel ends only when the citadel falls or on a wipe.
+- **Targeting:**
+  - Every enemy's default target is the citadel.
+  - An enemy switches to a hero who **blocks its path** (within about 2 m ahead) or **damages it**, and keeps that hero for about 6 s, renewed by every hit.
+  - It goes back to the citadel when that hero is downed, dead or more than 10 m away.
+  - Ranged enemies shoot the citadel from about 9 m. The boss follows the same rule.
+- **Unchanged:** the ring and its drain, crates, XP, levels, ultimates, the full-death rule.
+- **HUD:** the citadel bar with the four power icons (lit by tier); an "under attack" marker at the screen edge pointing to where it is hit.
+- **End screen:** "Citadel fell on wave N" or the win screen.
+- **Match log:** citadel damage taken (summed, like other per-tick amounts) and a `citadelFell` line.
+- **Mode picker:** suggested as two host-page toggles, "10 waves / Endless" × "Citadel on / off", rather than four buttons. Host only, lobby only, synced, in the `start` log line.
+
+### Spec: Citadel powers (3b)
+
+- **One power per element**, active while at least one hero of that element is standing:
+
+| Element | Passive, tier 1 (one standing) | Passive, tier 2 (two or more) | Overcharge (G) |
+|---|---|---|---|
+| Fire: Firebolts | shoots an enemy attacking it once a second; the hit burns | twice a second, or 2 targets | a ring of fire around the citadel for 5 s |
+| Earth: Stone ward | 20% less damage to the citadel; enemies hitting it are slowed | 35% less damage | spikes root every enemy within 6 m for 2 s |
+| Water: Spring | slowly repairs itself; heals heroes within 4 m | double repair and heal | repairs 15% of its health at once and heals heroes nearby |
+| Air: Gale pulse | knocks back nearby enemies every 20 s | every 12 s | a big 8 m pulse at once |
+
+- **Overcharge:** a standing hero of that element within 3 m of the citadel presses **G** (free today). Cooldown 45 s **per element**, shared by that element's heroes.
+- **No element for fusing:** powers and overcharges never combo. The boss keeps its immunities (stun, blind, root, knockback).
+- **Bots** count like players for tiers. Whether bots overcharge is an open point.
+- **HUD:** a "G: <power>" cue when I'm in range, of that element, and it's ready.
+- **Hero cards:** a "Citadel: <power>" line; the lobby shows which powers the current team gives.
+- **Match log:** an `overcharge` line (element, name).
+
+### Spec: the new map and map picker (3c)
+
+- **Gates:** a wall around the field with **3 gates**; enemies spawn outside and come in only through them. Walls are chains of circles, so the physics doesn't change.
+- **Map data in `shared/`:** ring radius, obstacles, walls, gates and spawn areas, crate spawn rules, prop layout seed. The current arena becomes map 1 in the same format.
+- **Art:** KayKit packs only (dungeon or nature candidates). Check that each is free and CC0 before use; nothing paid without asking JCCJ.
+- **Map picker:** on the host page, host only, lobby only; synced; in the `start` log line. **Every mode works on both maps.**
+
+### Spec: crates (3d)
+
+All four use the existing slot and R. Every crate type at even odds (8 types).
+
+- **Magnet:** R arms it; the next left click within 15 m picks the target under the cursor, in this order: downed teammate, crate, enemy.
+  - Crate: flies to you and goes into your slot (freed by the magnet).
+  - Enemy: pulled to you and stunned 1 s. The boss is immune.
+  - Downed teammate: dragged to you, ready to revive.
+  - One use. A pull stops at an obstacle (the dash rule, incl. audit 4's B1 fix).
+- **Sentry turret:** R places it at your feet; it shoots the nearest enemy within 10 m for 15 s. It can't be attacked. At most one per player.
+- **Rocket launcher:** 3 shots, 60 damage in a 3 m splash with knockback. No friendly fire.
+- **Amphetamines:** +30% move speed for 8 s, self only. Own-hero prediction reads it (as with flak).
+
+### Spec: sounds (3e) and camera (3f)
+
+- **Sounds:** CC0 sound files (Kenney's packs are the usual source) replace the synthesized sounds for hits, casts, ultimates, crates, the citadel and the HUD. About 3 MB in all, loaded after the lobby. Synthesis stays as the fallback. The 70% default and M to mute stay. Licence files go into the repo. This changes the 1g.2 decision ("synthesized, no sound files").
+- **Camera:** a per-player setting, remembered per browser: **Close** (today's) or **Overview** (higher and wider, the whole ring in view, centred on the hold point or citadel). Aim still projects onto the ground.
+
+### Stages (to confirm in BRIEF-3.md)
+
+3a Citadel mode · 3b Citadel powers · 3c new map and map picker · 3d the four crates · 3e sounds · 3f camera. Then the 15-minute load test and **security audit 5**. 3e and 3f are cut first if the phase drags. Each stage: a server slice and a client slice, tests first, a Docker check at the end, and a reminder of the deferred hand checks.
+
+### Data, security and messages
+
+- **New synced state:** citadel health and power tiers, overcharge cooldowns, map id, the citadel flag, sentry turrets, magnet pulls.
+- **New messages (each through the frame gate and validation, each with a regression test in `tests/regression/`):** overcharge (G), the host's map pick and citadel toggle. The magnet click should reuse the attack input with its aim point, resolved on the server, not a new message.
+- **Audit 5 threat model** adds: a modified client faking overcharges, magnet targets or map picks.
+
+### Open points for the planning session (ask JCCJ; nothing here is decided)
+
+1. **Targeting cost:** the switch rule (blocking, aggro timer, return) for 120 enemies; measure tick time.
+2. **The citadel as an obstacle:** steering jams when 120 enemies converge on one point; ranged enemies keeping 9 m from it; the boss's radius.
+3. **Citadel numbers:** health and its scaling, endless scaling, every power value, overcharge cooldowns.
+4. **Mode picker form:** two toggles or four buttons.
+5. **Bots:** do they overcharge, use the magnet, place turrets?
+6. **Downed and dead heroes and the tiers:** confirm "standing" means not downed and not dead (as for auras).
+7. **The gate map:** wall layout, gate width, where crates spawn, the ring radius, props and their licences.
+8. **Magnet click resolution:** what "under the cursor" means on the server (radius around the aim point), what happens when the target dies or is revived mid-pull, pulls of downed teammates through enemies.
+9. **Sentry turret:** a pool, targeting, and its cost in the load test.
+10. **Sound licences and size;** the camera's fps on Low.
+11. **The sim:** its targets are paused since the waves × 1.3; 2 maps × 4 modes × 1–8 players needs either new targets or a decision to keep them paused.
+12. **Still open from Phases 1 and 2:** the deferred hand checks (JCCJ decides when).
+
+## 2026-11-21: Phase 3 planning session
+
+The first Phase 3 session (plan mode, no code). The 2026-11-20 entry was checked against the code and `shared/tuning.ts`, critiqued, and its open points settled with JCCJ. **The Phase 3 scope is frozen today; `BRIEF-3.md` is the Phase 3 brief** (approved by JCCJ, 2026-11-21).
+
+### Critique (the entry against the code)
+
+1. The hold point is already solid: `ring.holdRadius` 2.6 m, clamped in `constrainToArena` (shared/rules/movement.ts) and in `stepEnemies` (server/src/sim/world.ts). It is not in `TUNING.arena.obstacles`, so shots, aim assist and dashes ignore it today.
+2. Silent failure: `steerAround` turns a unit along the tangent of the nearest obstacle ahead. With the citadel in the obstacle list, enemies walking at it would slide off and circle it. Steering must skip the enemy's target.
+3. Silent failure: melee reach is centre to centre (`attackReach` 1.35 × scale). An enemy held off a 2.6 m platform is never "in reach", so the citadel would never take a melee hit. Reach to the citadel is measured to its surface (ranged `keepDist` / `attackReach` too).
+4. Enemy bolts only hit heroes; an obstacle just deletes them. A bolt touching the citadel needs to damage it.
+5. "Damages it" taken literally (zone ticks, burns, Heat, Quicksand) would turn whole crowds off the citadel.
+6. Stone skin's taunt already exists (`tauntId`), so the targets need an order.
+7. Tick cost: the "in the way" test fits the existing per-enemy loop over heroes (120 × 8). Still measured in the load test.
+8. Crowding: about 20 rushers fit the first row around the platform; 120 alive reach about 7 m out, where heroes stand.
+9. Scaling: waves grow ×8.7 from 1 to 8 players (player factor), the citadel's 2,000 + 400/player ×2.4. With nobody defending, wave-9 contact damage (about 150 dps) takes 2,000 HP in about 14 s.
+10. The overcharge needs no new message (a cast id); the citadel toggle and the map pick fit `setMode`.
+11. The 3a HUD's power icons are 3b work; the under-attack marker needs a synced hit direction.
+
+### JCCJ's answers (2026-11-21)
+
+Citadel body
+1. **The citadel is today's hold platform,** radius `ring.holdRadius` 2.6 m (not a new 2.5 m body).
+2. **With the citadel on, it blocks shots like a column:** hero bolts, gun shots, enemy bolts and the aim-assist line of sight. Melee, zones, combos, mortar shells and Spike line pass, as with columns. An enemy bolt that touches it damages it. **With the citadel off, the platform stays as today** (shots pass over it).
+3. **Look:** a KayKit model if a free CC0 pack has a fitting tower (checked at the start of 3a); otherwise built from three.js shapes on the platform.
+4. **The boss slam hits the citadel** (same damage) when the citadel is within the slam radius.
+
+Targeting
+5. **Aggro: any hero damage except auras and damage over time.** Counts: basic attacks, bolts, the gun, E, Q impacts, combo impacts, mortar shells, ultimates. Doesn't count: zone ticks, burns, Heat, Quicksand, a combo's lingering ticks. A combo aggroes on the nearer of its two casters (default; JCCJ approved the plan with it).
+6. **"In the way":** a standing hero whose edge is within 2 m of the enemy's edge and within 60° of the enemy's heading to the citadel; the nearest such hero wins.
+7. **Priority:** taunt > aggro (the latest counted hit wins) > a hero in the way > the citadel. Aggro lasts 6 s, renewed by every counted hit, and ends early when the hero is downed, dead or more than 10 m away.
+
+Numbers and endings
+8. **Health: 2,000 + 400 per player** at run start (bots count), as the starting value; 3a's sim reports citadel runs for a retune.
+9. **No repair** between waves (only 3b's Spring repairs).
+10. **Tie:** the boss dying and the citadel falling in the same tick is a **win**.
+11. **Endless citadel:** max health is fixed for the whole run.
+
+Mode picker and 3a scope
+12. **Two host-page toggles** ("10 waves / Endless", "Citadel off / on"), one message: `setMode` gets an optional `citadel` boolean (3c adds the map the same way). Host only, lobby only, synced, kept across Back to lobby, in the `start` log line.
+13. **The power icons come in 3b;** 3a's bar shows health only.
+14. **Under-attack marker:** when the citadel was hit in the last 1.5 s and is off screen, an arrow at the screen edge points at it; on screen, the hit side flashes. Synced: the latest hit's angle and a hit counter (no new message).
+15. **Sim:** citadel runs are reported only; `TARGETS_ACTIVE` stays false.
+
+Later stages
+16. **The details of 3b–3f are settled at each stage's planning session.** `BRIEF-3.md` freezes what each stage delivers and how it is accepted.
+17. **Bots overcharge** when in range and ready; they keep ignoring crates (no magnet, no turret).
+18. **The overcharge is a cast id `'g'`** in the input message, not a new message; a regression test covers faked ones.
+19. **Power tiers count standing heroes only** (not downed, not dead), as auras do.
+
+Defaults taken (JCCJ approved the plan with them)
+- The citadel bar sits top centre; on boss waves the boss bar sits just below it.
+- Log: a `citadelDamage` total on each `waveCleared` line and on `runEnded`, plus a `citadelFell` line (wave, time).
+- `RunResult` gains `'fell'`; the end screen says "Citadel fell on wave N".
+- With the citadel on, Stone skin's taunt also pulls enemies off the citadel (taunt is top priority).
+- Security audit 5 runs after the 15-minute load test, after 3d (or after 3f if 3e and 3f are kept).
+
+### Stage 3a tests (to write before the code)
+
+- **Unit, shared** (`tests/unit/shared/citadel3a.test.ts`): max HP at 1, 4, 8 players; the priority (taunt beats aggro, aggro beats in the way, the latest hit wins); in the way at exactly 2 m, behind, at the 60° edge; surface distance; the tie is a win; `obstaclesFor` with the citadel on and off; `steerAround` skipping the target; aggro sources (a bolt yes; a zone tick, burn, Heat, Quicksand no; a combo impact to the nearer caster).
+- **Unit, server** (`tests/unit/server/citadel3a.test.ts`): a rusher walks in and its swing lands on the citadel; enemies don't circle it (they reach it within a set time); a ranged skeleton stops about 9 m from the surface and its bolt damages it; a hero in a bolt's line is hit first; the boss slam hits it; aggro for 6 s, renewed by hits, ended by the leash, downed and dead; the run ends `'fell'` with heroes standing; a wipe still ends it; endless citadel never wins; the citadel blocks hero bolts and aim assist only when on; HP never below 0.
+- **Edge:** hits after it fell; the boss dying and the citadel falling in one tick; 120 enemies converging (none inside the platform, none stuck without swinging for more than a set time); a pause freezes it.
+- **Integration** (`tests/integration/citadel3a.test.ts`): the toggle syncs, survives Back to lobby and appears in the `start` line; `citadelFell` and `citadelDamage` in the log; the `ended` message.
+- **Regression** (`tests/regression/set-mode-citadel.test.ts`): non-host, mid-run, `citadel: "yes"`, 1, null, extra keys and oversized payloads rejected; the old `{ mode }` payload still works.
+- **Client unit:** the bar's fraction and text; the arrow's angle and the off-screen rule over 1.5 s; the end-screen text; the host toggles.
+- **E2E** (`tests/e2e/citadel3a.spec.ts`): the host toggles Citadel, the run starts, the bar and the model show; with the citadel off the brazier stays.
+- **Load:** the 15-minute load test in Citadel mode within the tick budget (p95 ≤ 10 ms); the existing load test unchanged.
+
+### Stage 3a outline (for the 3a session, which starts in plan mode)
+
+- First: check the current three.js and Colyseus docs for what 3a touches; look through KayKit's free CC0 packs for a tower and record the pick and its licence here.
+- Shared: `TUNING.citadel` (baseHp 2000, hpPerPlayer 400, aggroSec 6, aggroLeash 10, blockAhead 2, blockConeDeg 60, rangedKeepDist 9, hitMarkerSec 1.5; the radius stays `ring.holdRadius`); `RunResult` + `'fell'`; `setMode` `{ mode, citadel? }`; a new `shared/rules/citadel.ts` (max HP, in the way, the target pick, surface distance, the outcome, `obstaclesFor`, aggro sources); `steerAround` with an obstacle to skip; `sanitizeMode`.
+- Server: citadel state and `hitCitadel` in world.ts, enemy aggro fields, surface reach, bolts and the slam, run end `'fell'`, synced fields (`citadel`, `citadelHp`, `citadelMaxHp`, `citadelHitAngle`, `citadelHits`), `setMode`, log lines, a `--citadel` sim flag.
+- Client: the host toggle, the citadel look (`render/citadel.ts`), the bar and arrow (`hud/citadelBar.ts`), the end-screen text, `obstaclesFor` in aim and prediction.
+- Hand checks still deferred (JCCJ decides when): see Open items.

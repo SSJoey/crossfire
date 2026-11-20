@@ -59,12 +59,12 @@ Aim assist is on by default: basic attacks snap to the nearest enemy in a cone a
 
 ## Status
 Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19).
-Phase 3 is being planned with JCCJ on claude.ai (2026-11-20). Nothing is planned in this repo until JCCJ brings it back.
+Phase 3 was planned with JCCJ (claude.ai 2026-11-20, then in the repo 2026-11-21); its scope is frozen in BRIEF-3.md.
 Before planning anything, read NOTES.md's Standing decisions and Open items (deferred hand checks, paused sim targets).
 The full history of Phases 1 and 2 is in NOTES-archive.md.
 
 ## Phase 3
-Phase 3: in planning (see NOTES.md). Not frozen.
+Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session". Next: stage 3a (start in plan mode).
 Everything in this file above "Status" describes the game as built today. Change it only when a stage lands.
 
 ## Working style
