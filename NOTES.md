@@ -4106,3 +4106,7 @@ The full Playwright run had failed 1–4 tests per run (each passing alone). Pla
 
 - `npm test`: **1621 passed**, 3 skipped (the paused run-length check). Typecheck and lint clean.
 - `npx playwright test`: the first run after the fixes failed 1 (the mortar); after its two fixes, **three full runs in a row: 51/51, 51/51, 51/51** (13.5, 13.5, 13.2 min).
+
+## 2026-11-20 — Docker check of the flaky-test fixes (JCCJ)
+
+- JCCJ ran `bash tools/docker-check.sh` after commit 8ca7a08 (the reconnect handshake hold and the mortar blast rule change the client): **all passed**.
