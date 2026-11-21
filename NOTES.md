@@ -365,6 +365,8 @@ Stage 3a (Citadel mode) is built in the same session as the Phase 3 planning, wi
 - **Load test, Citadel mode, 15 min, 8 bots, 120 enemies:** tick p95 1.9 ms + patch 0.75 ms = 2.7 ms (budget 10); live heap 98.1 → 97.5 MB; 100% of samples with ≥ 114 enemies; 8/8 bots; 35.4 kB/s per client.
 - **Sim, Citadel mode (report only), 5 seeds each:** 1 bot: fell 5/5, median wave 4; 4 bots: fell 5/5, median wave 4; 8 bots: fell 5/5, median wave 6 (waves 6–7). No hero went down in any run (enemies attack the citadel). **For JCCJ:** with these starting values Citadel mode isn't winnable by bots, partly because the bots don't defend the citadel (they fight the nearest enemy in the ring). The knobs are `citadel.baseHp` / `hpPerPlayer`, the aggro rule's numbers, and (3b) the powers. No retune without JCCJ.
 
+- **Docker check (JCCJ, 2026-11-21):** `bash tools/docker-check.sh` passed ("all tests passed"). Stage 3a is closed; the 3a hand checks wait with the others (Open items).
+
 ### Found on the way (not changed)
 
 - **The lose sound never plays:** `client/src/game.ts` plays `'lost'` when `state.result === 'lost'`, but the server sends `'wiped'` (and now `'fell'`). Pre-existing; left for JCCJ to decide.
