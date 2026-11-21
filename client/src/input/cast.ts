@@ -130,9 +130,12 @@ export function debugLevelKey(code: string, debug: boolean): boolean {
 
 const CRATE_DIGITS = ['Digit5', 'Digit6', 'Digit7', 'Digit8'];
 
-/** Debug only (?debug=1): 5–8 drop a gun, mortar, steroids or flak crate at my feet (1d.2). */
-export function debugCrateKey(code: string, debug: boolean): PickupId | null {
+/**
+ * Debug only (?debug=1): 5–8 drop a gun, mortar, steroids or flak crate at my feet (1d.2);
+ * Shift+5–8 a magnet, sentry turret, rocket launcher or amphetamines (stage 3d).
+ */
+export function debugCrateKey(code: string, debug: boolean, shift = false): PickupId | null {
   if (!debug) return null;
   const i = CRATE_DIGITS.indexOf(code);
-  return i >= 0 ? PICKUP_IDS[i]! : null;
+  return i >= 0 ? PICKUP_IDS[i + (shift ? 4 : 0)]! : null;
 }

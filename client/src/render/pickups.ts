@@ -78,6 +78,11 @@ export class CrateMesh {
     this.group.visible = false;
   }
 
+  /** Stage 3d: a magnet pulls the crate along the ground. */
+  moveTo(x: number, z: number): void {
+    this.group.position.set(x, 0, z);
+  }
+
   setShadows(on: boolean): void {
     this.box.castShadow = on;
   }
@@ -206,8 +211,14 @@ export function emitSteroids(p: Particles, x: number, z: number, rng: () => numb
 }
 
 /** A shell impact (look test): fire, embers and smoke. */
-export function emitShellBlast(p: Particles, x: number, z: number, rng: () => number): void {
-  const [a, b, c] = K.shellBurst;
+export function emitShellBlast(
+  p: Particles,
+  x: number,
+  z: number,
+  rng: () => number,
+  counts: readonly [number, number, number] = K.shellBurst,
+): void {
+  const [a, b, c] = counts;
   particleBurst(p, x, z, 0xffb040, a, 8, 1.1, 0.7, 0.9, 6, rng);
   particleBurst(p, x, z, 0xff5a20, b, 5, 1.4, 0.9, 1.2, 2, rng);
   particleBurst(p, x, z, 0x6a6460, c, 2.5, 1.6, 1.4, 1.4, -0.5, rng);

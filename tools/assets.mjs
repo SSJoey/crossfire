@@ -202,6 +202,8 @@ const JOBS = [
   // Stage 3c: the Three gates wall: a straight piece and the tower beside each gate.
   { out: 'Wall.glb', src: 'medieval-hexagon/wall_straight.gltf', kind: 'static' },
   { out: 'Wall_Tower.glb', src: 'medieval-hexagon/building_tower_A_green.gltf', kind: 'static' },
+  // Stage 3d: the sentry turret's crossbow (KayKit Adventurers' prop, CC0), on a post drawn in code.
+  { out: 'Sentry_Crossbow.glb', src: 'adventurers/props/crossbow_2handed.gltf', kind: 'static' },
 ];
 
 /**

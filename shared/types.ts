@@ -66,11 +66,33 @@ export interface ModeChoice {
 export const CAST_IDS = ['none', 'q', 'e', 'r', 'u', 'g'] as const;
 export type CastId = (typeof CAST_IDS)[number];
 
-/** The four power-ups a crate can hold (stage 1d). */
-export const PICKUP_IDS = ['gun', 'mortar', 'steroids', 'flak'] as const;
+/**
+ * The power-ups a crate can hold: the four of stage 1d, then stage 3d's magnet, sentry turret,
+ * rocket launcher and amphetamines. Each at even odds.
+ */
+export const PICKUP_IDS = [
+  'gun',
+  'mortar',
+  'steroids',
+  'flak',
+  'magnet',
+  'turret',
+  'rockets',
+  'amphetamines',
+] as const;
 export type PickupId = (typeof PICKUP_IDS)[number];
-/** What a hero has armed after R: the gun (clicks shoot it) or the mortar (the next click marks). */
-export type ArmedId = '' | 'gun' | 'mortar';
+/**
+ * What a hero has armed after R: the gun or (stage 3d) the rockets (clicks shoot them), the mortar
+ * (the next click marks), or (stage 3d) the magnet (the next click that catches something pulls it).
+ */
+export type ArmedId = '' | 'gun' | 'mortar' | 'magnet' | 'rockets';
+export const ARMED_IDS: readonly ArmedId[] = ['', 'gun', 'mortar', 'magnet', 'rockets'];
+
+/** Stage 3d: what a hero's magnet is pulling (synced as `pullKind`). */
+export const PULL_KINDS = { none: 0, hero: 1, crate: 2, enemy: 3 } as const;
+export type PullKind = (typeof PULL_KINDS)[keyof typeof PULL_KINDS];
+/** Stage 3d: a synced bolt's look (`BoltState.look`). */
+export const BOLT_LOOKS = { bolt: 0, rocket: 1, turret: 2 } as const;
 
 /**
  * Bits of `HeroState.auras` (stage 1d.3): the ally auras a hero stands in. Each kind counts once.

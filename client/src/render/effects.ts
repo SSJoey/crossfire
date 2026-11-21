@@ -54,6 +54,24 @@ export class BoltSprite {
     this.trail.scale.setScalar(k.gunSize * 1.6);
   }
 
+  /** Stage 3d: a rocket: a big pale core and a grey smoke trail. */
+  setRocket(): void {
+    const k = TUNING.client.pickups;
+    this.core.material.color.setHex(k.rocketCore);
+    this.trail.material.color.setHex(k.rocketTrail);
+    this.core.scale.setScalar(k.rocketSize);
+    this.trail.scale.setScalar(k.rocketSize * 2.2);
+  }
+
+  /** Stage 3d: a sentry turret's bolt: small and ice blue, whoever placed it. */
+  setTurret(): void {
+    const k = TUNING.client.pickups;
+    this.core.material.color.setHex(k.turretCore);
+    this.trail.material.color.setHex(k.turretTrail);
+    this.core.scale.setScalar(k.turretSize);
+    this.trail.scale.setScalar(k.turretSize * 1.6);
+  }
+
   /** A ranged skeleton's bolt (stage 1e.2): violet, unlike every hero element. */
   setEnemy(): void {
     const k = TUNING.client.enemies.bolt;

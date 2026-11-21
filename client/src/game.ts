@@ -18,6 +18,7 @@ import { assistTarget, type AimTarget } from '@crossfire/shared/rules/aim';
 import { pauseCooldownLeft } from '@crossfire/shared/rules/pause';
 import { TUNING } from '@crossfire/shared/tuning';
 import {
+  BOLT_LOOKS,
   ENEMY_KINDS,
   MSG,
   SERVER_MSG,
@@ -95,6 +96,7 @@ import { Stage } from './render/scene';
 import { Particles } from './render/particles';
 import { emitSteroids } from './render/pickups';
 import { PowerUps } from './render/powerups';
+import { Turrets } from './render/turrets';
 import { ringGlowTexture, zoneTexture } from './render/textures';
 import type { Tier } from './render/tiers';
 import type { Settings } from './settings';
@@ -151,6 +153,10 @@ interface BoltEntry {
   buf: SnapshotBuffer;
   dirX: number;
   dirZ: number;
+  /** Stage 3d: the look (`BOLT_LOOKS`) and the last synced place (a rocket bursts there). */
+  look: number;
+  lx: number;
+  lz: number;
 }
 
 interface ZoneEntry {
@@ -230,6 +236,16 @@ export class Game {
   private citadelOnNow = false;
   /** Stage 3c: the drawn wall and the map this view plays on (prediction and aim assist use it). */
   private readonly wallsView: WallsView;
+  /** Stage 3d: sentry turrets and magnet lines. */
+  private readonly turretsView: Turrets;
+  /** Stage 3d: the last turret tick sound (ms), so 8 turrets don't chatter. */
+  private turretSoundAt = 0;
+  private readonly heroAt = (id: string, out: THREE.Vector3): boolean => {
+    const e = this.heroes.get(id);
+    if (!e || !e.drawn) return false;
+    out.set(e.drawX, 0, e.drawZ);
+    return true;
+  };
   private layout: MapLayout = mapLayout('field');
   private citadelFrac = 1;
   private citadelLastHits = -1;
@@ -407,6 +423,7 @@ export class Game {
     armed: '',
     ammo: 0,
     flakT: 0,
+    ampT: 0,
     pickupMsg: '',
     level: 1,
     xp: 0,
@@ -424,6 +441,8 @@ export class Game {
   private myStanding = false;
   private myArmed = '';
   private gunBolts = 0;
+  /** Stage 3d: rockets seen bursting this run (for the browser tests). */
+  private rocketBursts = 0;
   // ---- pause (stage 1b.3) ----
   private paused = false;
   /** Who paused the open pause ('' = the host page); remembered for the resume. */
@@ -484,6 +503,8 @@ export class Game {
     this.stage.addShadowCasters(this.citadelView.shadowCasters());
     this.wallsView = new WallsView(models.walls);
     this.stage.scene.add(this.wallsView.group);
+    this.turretsView = new Turrets(models.sentry);
+    this.stage.scene.add(this.turretsView.group);
     debugView().arena = { map: 'field', wallPieces: 0 };
     this.tags = new NameTags(
       this.stage.camera,
@@ -541,7 +562,15 @@ export class Game {
       () => {
         const sprite = new BoltSprite(this.stage.glow);
         this.stage.scene.add(sprite.group);
-        return { sprite, buf: new SnapshotBuffer(TUNING.client.snapshotBuffer), dirX: 0, dirZ: 1 };
+        return {
+          sprite,
+          buf: new SnapshotBuffer(TUNING.client.snapshotBuffer),
+          dirX: 0,
+          dirZ: 1,
+          look: 0,
+          lx: 0,
+          lz: 0,
+        };
       },
       {
         max: MAX_BOLTS,
@@ -559,7 +588,15 @@ export class Game {
         const sprite = new BoltSprite(this.stage.glow);
         sprite.setEnemy();
         this.stage.scene.add(sprite.group);
-        return { sprite, buf: new SnapshotBuffer(TUNING.client.snapshotBuffer), dirX: 0, dirZ: 1 };
+        return {
+          sprite,
+          buf: new SnapshotBuffer(TUNING.client.snapshotBuffer),
+          dirX: 0,
+          dirZ: 1,
+          look: 0,
+          lx: 0,
+          lz: 0,
+        };
       },
       {
         max: TUNING.enemies.ranged.boltCap,
@@ -770,12 +807,14 @@ export class Game {
     this.pulses.clear();
     this.preview.hide();
     this.powerUps.clear();
+    this.turretsView.clear();
     this.myCrate = '';
     this.pickupUntil = 0;
     this.bossUntil = 0;
     this.bossWaveSeen = 0;
     this.hudView.bossMsg = '';
     this.gunBolts = 0;
+    this.rocketBursts = 0;
     this.hudView.auras = 0;
     this.flares.clear();
     this.tags.hideAll();
@@ -987,15 +1026,33 @@ export class Game {
       if (!known) {
         v.dirX = b.dirX;
         v.dirZ = b.dirZ;
-        if (b.gun) {
+        v.look = b.look;
+        if (b.look === BOLT_LOOKS.rocket) v.sprite.setRocket();
+        else if (b.look === BOLT_LOOKS.turret) {
+          v.sprite.setTurret();
+          // Stage 3d: a soft tick at the turret, at most one every 90 ms for all of them.
+          if (now - this.turretSoundAt > 90) {
+            this.turretSoundAt = now;
+            this.sfx.play('turret', b.x, b.z);
+          }
+        } else if (b.gun) {
           v.sprite.setGun();
           this.gunBolts++;
         } else v.sprite.setElement(elementAt(b.element));
       }
+      v.lx = b.x;
+      v.lz = b.z;
       v.buf.push(now, b.x, b.z, 0);
     });
-    this.bolts.forEachActive((_v, id) => {
-      if (!s.bolts.get(id)) this.bolts.release(id);
+    this.bolts.forEachActive((v, id) => {
+      if (s.bolts.get(id)) return;
+      // Stage 3d: a rocket that goes during a run has burst where it was last seen.
+      if (v.look === BOLT_LOOKS.rocket && s.phase === 'running') {
+        this.powerUps.rocketBurst(v.lx, v.lz);
+        this.rocketBursts++;
+        this.sfx.play('rocketBlast', v.lx, v.lz);
+      }
+      this.bolts.release(id);
     });
 
     // Enemy bolts (stage 1e.2): violet, interpolated like hero bolts.
@@ -1162,6 +1219,7 @@ export class Game {
     });
     if (s.phase === 'running') this.combosPrimed = true;
     this.powerUps.onPatch(s, now);
+    this.turretsView.onPatch(s, (owner) => playerColor(s.players.get(owner)?.color ?? 0));
 
     const dbg = debugView();
     dbg.phase = s.phase;
@@ -1178,6 +1236,8 @@ export class Game {
           armed: me.armed,
           ammo: me.ammo,
           flakT: me.flakT,
+          ampT: me.ampT,
+          pullKind: me.pullKind,
           auras: me.auras,
           shield: me.shield,
           level: me.level,
@@ -1190,6 +1250,8 @@ export class Game {
     dbg.shells = s.shells.size;
     dbg.shellsLanded = this.powerUps.landed;
     dbg.gunBolts = this.gunBolts;
+    dbg.turrets = this.turretsView.count;
+    dbg.rocketBursts = this.rocketBursts;
     dbg.zones = s.zones.size;
     dbg.zoneIds = [];
     this.zones.forEachActive((z) => dbg.zoneIds.push(z.zone));
@@ -1440,6 +1502,7 @@ export class Game {
     v.armed = me.armed;
     v.ammo = me.ammo;
     v.flakT = me.flakT;
+    v.ampT = me.ampT;
   }
 
   /** A new combo fused: the popup, the flash, the shake and both casters cheer (stage 1c.2). */
@@ -1475,7 +1538,11 @@ export class Game {
             ? 'e'
             : act === 'gun'
               ? 'gun'
-              : null;
+              : act === 'rocket'
+                ? 'rocket'
+                : act === 'magnet'
+                  ? 'magnet'
+                  : null;
     if (snd) {
       if (mine) this.sfx.play(snd);
       else this.sfx.play(snd, h.x, h.z);
@@ -1536,6 +1603,8 @@ export class Game {
     }
     // Stage 2c.3: Mist speeds the predicted E cooldown, as it does on the server.
     this.predictor.setAuras(h.auras);
+    // Stage 3d: amphetamines speed my predicted walk, as on the server.
+    this.predictor.setAmp(h.ampT);
     if (h.status !== 'standing') {
       this.predictor.reset(h.x, h.z);
     } else if (this.myStatus !== 'standing') {
@@ -1787,6 +1856,7 @@ export class Game {
         emitHurricane(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
     }
     this.powerUps.update(dt, now, paused, this.clock);
+    this.turretsView.update(this.room.state, this.heroAt);
 
     // Reticle, aim line and the aim-assist target (same rule as the server).
     const standing = this.myStatus === 'standing';
@@ -1797,7 +1867,9 @@ export class Game {
       const range =
         this.myArmed === 'gun'
           ? TUNING.pickups.gun.range
-          : assistRange(this.myHero, TUNING, auraRangeMul(this.hudView.auras));
+          : this.myArmed === 'rockets'
+            ? TUNING.pickups.rockets.range
+            : assistRange(this.myHero, TUNING, auraRangeMul(this.hudView.auras));
       this.reticle.update(meX, meZ, this.aim.x, this.aim.z, range);
       const i =
         TUNING.aim.assistOn && this.settings.assist
@@ -1884,6 +1956,14 @@ export class Game {
     const ht = this.canvas.clientHeight;
     h.x = ((this.holdNdc.x + 1) / 2) * w;
     h.y = ((1 - this.holdNdc.y) / 2) * ht;
+    const me = this.heroes.get(this.room.sessionId);
+    if (me?.drawn) {
+      this.holdNdc.set(me.drawX, 0, me.drawZ).project(this.stage.camera);
+      const m = debugView().meScreen;
+      m.x = ((this.holdNdc.x + 1) / 2) * w;
+      m.y = ((1 - this.holdNdc.y) / 2) * ht;
+      this.holdNdc.set(0, 0, 0).project(this.stage.camera);
+    }
     // Stage 3a: the under-attack arrow while the citadel is hit off screen. A point behind the
     // camera projects mirrored, so it is flipped back first.
     let arrow = null;

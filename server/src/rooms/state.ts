@@ -63,6 +63,12 @@ export const HeroState = schema(
     /** Stage 2e: the ultimate's cooldown left (s), and an active Rampage or Hurricane's time left. */
     uCd: t.float32().default(0),
     ultT: t.float32().default(0),
+    /** Stage 3d: amphetamines time left (s), and what my magnet is pulling (`PULL_KINDS`). */
+    ampT: t.float32().default(0),
+    pullKind: t.uint8().default(0),
+    /** Stage 3d: where the pulled target is (the client's magnet line), while `pullKind` is set. */
+    pullX: t.float32().default(0),
+    pullZ: t.float32().default(0),
   },
   'HeroState',
 );
@@ -97,6 +103,8 @@ export const BoltState = schema(
     element: t.uint8().default(0),
     /** A gun shot (stage 1d). */
     gun: t.boolean().default(false),
+    /** Stage 3d: the look: 0 a bolt or gun shot, 1 a rocket, 2 a sentry turret's bolt (`BOLT_LOOKS`). */
+    look: t.uint8().default(0),
   },
   'BoltState',
 );
@@ -154,6 +162,19 @@ export const CrateState = schema(
   'CrateState',
 );
 export type CrateState = SchemaType<typeof CrateState>;
+
+/** Stage 3d: a sentry turret: its owner (a player id, for the ring colour), place, aim and time left. */
+export const TurretState = schema(
+  {
+    owner: t.string().default(''),
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    facing: t.angle(),
+    remaining: t.float32().default(0),
+  },
+  'TurretState',
+);
+export type TurretState = SchemaType<typeof TurretState>;
 
 /** A mortar shell on its way down (stage 1d). */
 export const ShellState = schema(
@@ -277,6 +298,8 @@ export const HoldState = schema(
     walls: t.map(WallState),
     /** Stage 2e. */
     ults: t.map(UltState),
+    /** Stage 3d. */
+    turrets: t.map(TurretState),
   },
   'HoldState',
 );

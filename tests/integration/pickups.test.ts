@@ -5,7 +5,7 @@ import type { Room as ClientRoom } from '@colyseus/sdk';
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
-import { MSG } from '@crossfire/shared/types';
+import { MSG, PICKUP_IDS } from '@crossfire/shared/types';
 import { QUICK_ROOM } from '../../server/src/rooms/HoldRoom';
 import { bootServer, input, joinPlayer, openLobby, sleep, until } from './helpers';
 
@@ -73,7 +73,8 @@ describe('crates through real inputs (1d)', () => {
     const ann = players[0]!;
     await until(() => room.state.crates.size === 1, 3000, 'a crate');
     const crate = [...room.state.crates.values()][0]!;
-    expect(['gun', 'mortar', 'steroids', 'flak']).toContain(crate.kind);
+    // Stage 3d: any of the eight kinds.
+    expect([...PICKUP_IDS] as string[]).toContain(crate.kind);
     const d = Math.hypot(crate.x, crate.z);
     expect(d).toBeGreaterThanOrEqual(TUNING.ring.radius + 1.8 - 1e-3);
     expect(d).toBeLessThanOrEqual(TUNING.ring.radius + 4.2 + 1e-3);

@@ -6,7 +6,7 @@ import { cdFrac, heroText } from './abilities';
 import { auraChips, auraLine } from './auras';
 import { passiveLine } from './cards';
 import { popupFrame, type PopupFrame } from './combo';
-import { crateSlotView, flakText } from './crate';
+import { ampText, crateSlotView, flakText } from './crate';
 import { pauseHint, pauseText } from './pause';
 import { flareHint } from './spectate';
 import { xpFrac } from './levels';
@@ -59,6 +59,8 @@ export interface HudView {
   armed: string;
   ammo: number;
   flakT: number;
+  /** Stage 3d: amphetamines time left (s), shown on the flak line. */
+  ampT: number;
   /** The pickup banner, or '' (shown for a few seconds after I take a crate). */
   pickupMsg: string;
   /** Stage 1d.3: the ally auras I stand in (`AURA_BITS`). */
@@ -341,7 +343,8 @@ export class Hud {
     this.crate.setLabel(cs.label);
     this.crate.root.classList.toggle('armed', cs.armed);
     this.basic.setLabel(cs.attack ?? this.basicLabel);
-    const flak = flakText(v.flakT);
+    // Stage 3d: amphetamines share the flak vest's line.
+    const flak = [flakText(v.flakT), ampText(v.ampT)].filter((x) => x !== '').join(' · ');
     setText(this.flak, flak);
     show(this.flak, flak !== '');
     if (v.auras !== this.shownAuras) this.showAuras(v.auras);

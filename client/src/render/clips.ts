@@ -20,6 +20,8 @@ export const MODEL_FILES = {
   /** Stage 3c: the Three gates wall (KayKit Medieval Hexagon): a straight piece and a gate tower. */
   wall: 'Wall.glb',
   tower: 'Wall_Tower.glb',
+  /** Stage 3d: the sentry turret's crossbow (KayKit Adventurers' prop), on a post drawn in code. */
+  sentry: 'Sentry_Crossbow.glb',
 } as const;
 
 /** Hero clips the client plays (KayKit Adventurers names; every hero model shares them). */

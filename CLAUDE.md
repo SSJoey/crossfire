@@ -39,6 +39,7 @@ If this file and the brief disagree, stop and ask. A later dated decision by JCC
 - Enemies: KayKit Skeletons (CC0): Minion = rusher, Warrior = brute, Mage or Rogue = ranged, scaled-up Warrior = boss.
 - Citadel (stage 3a): KayKit Medieval Hexagon (CC0) `building_castle_green`, and `building_destroyed` after a fall.
 - Three gates wall (stage 3c): the same pack's `wall_straight` and `building_tower_A_green` (a tower each side of each gate).
+- Sentry turret (stage 3d): KayKit Adventurers' `crossbow_2handed` on a post drawn in code, with a countdown ring in the owner's colour.
 - `tools/assets.mjs` slims the models: strip unused clips, keep one shared animation set per rig, compress geometry.
 - Visual identity: body = model, element = aura and effects colour, player = ground ring colour + name tag.
 - Three graphics tiers: High (shadows + bloom), Medium (shadows), Low (no shadows, pixel ratio 1).
@@ -55,18 +56,18 @@ assets/       source KayKit files (not served)
 WASD move, mouse aims on the ground, left click basic attack (hold to repeat),
 hold Q to preview the zone and release to cast, E utility, R use the crate pick-up, Space ultimate (level 3, every 90 s), G overcharge the citadel's power of my element (Citadel mode, within 3 m of its wall, every 45 s per element), hold F to revive,
 right-click flare (any state, every 10 s), Esc menu (pause for everyone, leave game), M mute,
-1 to 4 debug hero switch, Shift+1 to 4 for the four new heroes, 5 to 8 debug crates, L one level up (debug keys only with ?debug=1 on the page and CROSSFIRE_DEBUG=1 on the server).
+1 to 4 debug hero switch, Shift+1 to 4 for the four new heroes, 5 to 8 debug crates (Shift+5 to 8 for the four new ones: magnet, turret, rockets, amphetamines), L one level up (debug keys only with ?debug=1 on the page and CROSSFIRE_DEBUG=1 on the server).
 The controls list (bottom right) can be hidden to a "? Controls" tab; the choice is remembered per browser.
 Aim assist is on by default: basic attacks snap to the nearest enemy in a cone around the aim direction.
 
 ## Status
-Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19). Phase 3: stage 3a (Citadel mode), stage 3b (Citadel powers and the overcharge) and stage 3c (the Three gates map and the map pick) are built (2026-11-21).
+Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19). Phase 3: stage 3a (Citadel mode), stage 3b (Citadel powers and the overcharge) stage 3c (the Three gates map and the map pick) and stage 3d (four new crates: magnet, sentry turret, rocket launcher, amphetamines; 8 crate kinds at even odds, more crates with more heroes) are built (2026-11-21).
 Phase 3 was planned with JCCJ (claude.ai 2026-11-20, then in the repo 2026-11-21); its scope is frozen in BRIEF-3.md.
 Before planning anything, read NOTES.md's Standing decisions and Open items (deferred hand checks, paused sim targets).
 The full history of Phases 1 and 2 is in NOTES-archive.md.
 
 ## Phase 3
-Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session", "Stage 3a build notes", "Stage 3b planning", "Stage 3b build notes", "Stage 3c planning" and "Stage 3c build notes". 3a, 3b and 3c are built; next: stage 3d (start in plan mode).
+Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session", "Stage 3a build notes", "Stage 3b planning", "Stage 3b build notes", "Stage 3c planning", "Stage 3c build notes", "Stage 3d planning" and "Stage 3d build notes". 3a to 3d are built; next: stage 3e (start in plan mode).
 Everything in this file above "Status" describes the game as built today. Change it only when a stage lands.
 
 ## Working style

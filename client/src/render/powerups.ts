@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { isPickupId } from '@crossfire/shared/heroes';
+import { crateCap } from '@crossfire/shared/rules/pickups';
 import { TUNING } from '@crossfire/shared/tuning';
 import { el, setText } from '../dom';
 import { crateTagText } from '../hud/crate';
@@ -68,8 +69,8 @@ export class PowerUps {
         return { mesh, tag, x: 0, z: 0 };
       },
       {
-        // The natural cap plus room for debug crates (DEBUG_CRATES_EXTRA on the server).
-        max: TUNING.pickups.maxCrates + 2,
+        // The biggest team's cap (stage 3d) plus room for debug crates (DEBUG_CRATES_EXTRA on the server).
+        max: crateCap(TUNING.lobby.maxPlayers) + 2,
         onShow: () => {},
         onHide: (v) => {
           v.mesh.hide();
@@ -120,9 +121,10 @@ export class PowerUps {
       if (!known) {
         v.mesh.show(c.kind, c.x, c.z);
         setText(v.tag, crateTagText(c.kind));
-        v.x = c.x;
-        v.z = c.z;
-      }
+      } else if (c.x !== v.x || c.z !== v.z) v.mesh.moveTo(c.x, c.z);
+      // Stage 3d: a crate moves only while a magnet pulls it in.
+      v.x = c.x;
+      v.z = c.z;
       this.seenCrates.add(id);
     });
 
@@ -181,6 +183,14 @@ export class PowerUps {
     this.seenShells.clear();
     this.flashes.clear();
     this.landed = 0;
+  }
+
+  /** Stage 3d: a rocket burst: a smaller blast and flash than a shell's, a light shake. */
+  rocketBurst(x: number, z: number): void {
+    const k = TUNING.client.pickups;
+    emitShellBlast(this.particles, x, z, Math.random, k.rocketBurst);
+    this.flashes.fire(x, z);
+    this.stage.shake(k.rocketShake);
   }
 
   private explode(x: number, z: number): void {

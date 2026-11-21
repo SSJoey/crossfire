@@ -384,6 +384,11 @@ export const PICKUPS: Readonly<Record<PickupId, { name: string; text: string }>>
   mortar: { name: 'Mortar strike', text: 'click the ground to call it in' },
   steroids: { name: 'Steroids', text: 'restores 40% health' },
   flak: { name: 'Flak vest', text: 'takes far less damage for 8 s' },
+  // Stage 3d.
+  magnet: { name: 'Magnet', text: 'click a downed teammate, a crate or an enemy to pull it in' },
+  turret: { name: 'Sentry turret', text: 'shoots nearby enemies for 15 s' },
+  rockets: { name: 'Rocket launcher', text: '3 rockets that blow up what they hit' },
+  amphetamines: { name: 'Amphetamines', text: 'run 30% faster for 8 s' },
 };
 
 export function isPickupId(x: unknown): x is PickupId {

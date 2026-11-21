@@ -59,6 +59,11 @@ export interface HeroView {
   /** Stage 2e: the ultimate's cooldown left (s), and Rampage or Hurricane time left (s). */
   uCd: number;
   ultT: number;
+  /** Stage 3d: amphetamines time left (s); what my magnet pulls (`PULL_KINDS`) and where it is. */
+  ampT: number;
+  pullKind: number;
+  pullX: number;
+  pullZ: number;
 }
 
 /** Synced enemy states (stage 1e adds telegraph, casting and slamming). */
@@ -97,6 +102,17 @@ export interface BoltView {
   element: number;
   /** A gun shot (stage 1d). */
   gun: boolean;
+  /** Stage 3d: 0 a bolt or gun shot, 1 a rocket, 2 a sentry turret's bolt (`BOLT_LOOKS`). */
+  look: number;
+}
+
+/** Stage 3d: a sentry turret: its owner (a player id), place, aim and time left (s). */
+export interface TurretView {
+  owner: string;
+  x: number;
+  z: number;
+  facing: number;
+  remaining: number;
 }
 
 export interface ZoneView {
@@ -227,4 +243,6 @@ export interface RoomState {
   walls: SyncMap<WallView>;
   /** Stage 2e. */
   ults: SyncMap<UltView>;
+  /** Stage 3d. */
+  turrets: SyncMap<TurretView>;
 }

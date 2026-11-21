@@ -32,6 +32,7 @@ import {
 import { nextColor } from '@crossfire/shared/rules/players';
 import { TUNING } from '@crossfire/shared/tuning';
 import {
+  BOLT_LOOKS,
   CLOSE,
   ENEMY_KINDS,
   isGameMode,
@@ -66,6 +67,7 @@ import {
   HoldState,
   PlayerState,
   ShellState,
+  TurretState,
   UltState,
   WallState,
   ZoneState,
@@ -243,6 +245,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private readonly flareStates = new Map<number, FlareState>();
   private readonly wallStates = new Map<number, WallState>();
   private readonly ultStates = new Map<number, UltState>();
+  private readonly turretStates = new Map<number, TurretState>();
   private readonly seen = new Set<number>();
 
   // ---- match log and perf ----
@@ -908,6 +911,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.wallStates.clear();
     this.state.ults.clear();
     this.ultStates.clear();
+    this.state.turrets.clear();
+    this.turretStates.clear();
     this.crateStates.clear();
     this.shellStates.clear();
     this.enemyStates.clear();
@@ -1204,6 +1209,10 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.xp = h.xp;
       s.uCd = h.uCd;
       s.ultT = h.ultT;
+      s.ampT = h.ampT;
+      s.pullKind = h.pullKind;
+      s.pullX = h.pullX;
+      s.pullZ = h.pullZ;
     }
 
     this.seen.clear();
@@ -1245,6 +1254,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         s.dirZ = p.dirZ;
         s.element = elementIndex(HEROES[p.kit].element);
         s.gun = p.gun;
+        s.look = p.rocket ? BOLT_LOOKS.rocket : p.turret ? BOLT_LOOKS.turret : BOLT_LOOKS.bolt;
         this.boltStates.set(p.uid, s);
         this.state.bolts.set(String(p.uid), s);
       }
@@ -1337,18 +1347,45 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     for (let i = 0; i < w.crates.count; i++) {
       const c = w.crates.items[i]!;
       this.seen.add(c.uid);
-      if (this.crateStates.has(c.uid)) continue; // crates never move
-      const s = new CrateState();
-      s.kind = c.kind;
+      let s = this.crateStates.get(c.uid);
+      if (!s) {
+        s = new CrateState();
+        s.kind = c.kind;
+        this.crateStates.set(c.uid, s);
+        this.state.crates.set(String(c.uid), s);
+      }
+      // Stage 3d: a crate moves only while a magnet pulls it (unchanged values send nothing).
       s.x = c.x;
       s.z = c.z;
-      this.crateStates.set(c.uid, s);
-      this.state.crates.set(String(c.uid), s);
     }
     for (const uid of this.crateStates.keys()) {
       if (!this.seen.has(uid)) {
         this.crateStates.delete(uid);
         this.state.crates.delete(String(uid));
+      }
+    }
+
+    // Stage 3d: sentry turrets.
+    this.seen.clear();
+    for (let i = 0; i < w.turrets.count; i++) {
+      const tu = w.turrets.items[i]!;
+      this.seen.add(tu.uid);
+      let s = this.turretStates.get(tu.uid);
+      if (!s) {
+        s = new TurretState();
+        s.owner = tu.ownerId;
+        s.x = tu.x;
+        s.z = tu.z;
+        this.turretStates.set(tu.uid, s);
+        this.state.turrets.set(String(tu.uid), s);
+      }
+      s.facing = tu.facing;
+      s.remaining = tu.t;
+    }
+    for (const uid of this.turretStates.keys()) {
+      if (!this.seen.has(uid)) {
+        this.turretStates.delete(uid);
+        this.state.turrets.delete(String(uid));
       }
     }
 
@@ -1469,15 +1506,14 @@ export class RemoteOnlyHoldRoom extends HoldRoom {
 /**
  * Test-only load room (`hold_load`), registered only when the server runs with
  * CROSSFIRE_LOAD_ROOM=1. Heroes take no damage and the field stays at the enemy cap the host
- * asks for (`enemyCap` create option, at most the game cap). Everything else is a normal room.
+ * asks for (`enemyCap` create option, at most the game cap). With `turrets: true` (stage 3d) every
+ * standing bot always has a sentry turret. Everything else is a normal room.
  */
 export class LoadHoldRoom extends HoldRoom {
   protected override worldOptions(options: unknown): WorldOptions {
-    const cap =
-      typeof options === 'object' && options !== null
-        ? (options as Record<string, unknown>).enemyCap
-        : undefined;
-    return { tuning: loadTuning(TUNING, cap) };
+    const o = typeof options === 'object' && options !== null ? (options as Record<string, unknown>) : {};
+    // Stage 3d: `turrets: true` keeps a sentry turret by every standing bot (the 8-turret load test).
+    return { tuning: loadTuning(TUNING, o.enemyCap), loadTurrets: o.turrets === true };
   }
 }
 

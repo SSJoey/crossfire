@@ -34,6 +34,28 @@ describe('load room (CROSSFIRE_LOAD_ROOM)', () => {
     await colyseus.cleanup();
   });
 
+  it('stage 3d: with turrets: true every standing hero keeps a sentry turret; without it, none', async () => {
+    for (const turrets of [true, false]) {
+      const host = await colyseus.sdk.create(LOAD_ROOM, { role: 'host', enemyCap: 10, turrets });
+      const room = colyseus.getRoomById<HoldRoom>(host.roomId);
+      const players = [
+        await joinPlayer(colyseus, host.roomId, 'Bot 1'),
+        await joinPlayer(colyseus, host.roomId, 'Bot 2'),
+      ];
+      for (const p of players) p.send(MSG.ready, { ready: true });
+      await until(() => [...room.state.players.values()].every((p) => p.ready), 3000, 'ready');
+      host.send(MSG.start, {});
+      await until(() => room.state.phase === 'running', 3000, 'running');
+      if (turrets) await until(() => room.state.turrets.size === 2, 3000, 'two turrets');
+      else {
+        await new Promise((r) => setTimeout(r, 500));
+        expect(room.world.turrets.count).toBe(0);
+      }
+      await host.leave();
+      for (const p of players) await p.leave();
+    }
+  });
+
   it('only a host page can open it: a player cannot create one', async () => {
     await expect(colyseus.sdk.create(LOAD_ROOM, { name: 'Mallory' })).rejects.toThrow();
   });

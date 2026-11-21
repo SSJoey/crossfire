@@ -1,10 +1,18 @@
 import { heroKit, type HeroId } from '@crossfire/shared/heroes';
 import type { ReviveHero } from '@crossfire/shared/rules/revive';
 import type { Tuning } from '@crossfire/shared/tuning';
-import type { ArmedId, CastId, HeroStatus, InputMessage, PickupId } from '@crossfire/shared/types';
+import {
+  PULL_KINDS,
+  type ArmedId,
+  type CastId,
+  type HeroStatus,
+  type InputMessage,
+  type PickupId,
+  type PullKind,
+} from '@crossfire/shared/types';
 
 /** What the hero last did, for the client's animations (synced with a counter). */
-export type HeroAct = '' | 'attack' | 'q' | 'e' | 'r' | 'u' | 'gun' | 'mortar';
+export type HeroAct = '' | 'attack' | 'q' | 'e' | 'r' | 'u' | 'gun' | 'mortar' | 'rocket' | 'magnet';
 
 export interface SimHero extends ReviveHero {
   name: string;
@@ -68,6 +76,20 @@ export interface SimHero extends ReviveHero {
   /** Flak vest time left (s). */
   flakT: number;
 
+  // ---- stage 3d: the four new crates ----
+  /** Amphetamines time left (s). */
+  ampT: number;
+  /**
+   * What my magnet is pulling (`PULL_KINDS`), and which: a crate's or an enemy's uid
+   * (`pullUid`), or a downed teammate's id (`pullHero`). One pull per hero at a time.
+   */
+  pullKind: PullKind;
+  pullUid: number;
+  pullHero: string;
+  /** Where the pulled target is now (for the client's magnet line). */
+  pullX: number;
+  pullZ: number;
+
   // ---- stage 1d.3: auras ----
   /** The ally auras this hero stands in this tick (`AURA_BITS`), worked out at the tick's start. */
   auras: number;
@@ -125,7 +147,10 @@ export function applyKit(h: SimHero, heroId: HeroId, t: Tuning): void {
   h.radius = k.radius;
 }
 
-/** Empties the Crate slot and ends every power-up effect (going down, a new run). */
+/**
+ * Empties the Crate slot and ends every power-up effect (going down, a new run). A running magnet
+ * pull is forgotten here; the World lets go of its crate first (stage 3d).
+ */
 export function clearPickups(h: SimHero): void {
   h.crate = '';
   h.armed = '';
@@ -133,6 +158,10 @@ export function clearPickups(h: SimHero): void {
   h.gunCd = 0;
   h.armWait = false;
   h.flakT = 0;
+  h.ampT = 0;
+  h.pullKind = PULL_KINDS.none;
+  h.pullUid = 0;
+  h.pullHero = '';
 }
 
 /** Ends every effect that belongs to one kit (on run start and on a hero switch). */
@@ -191,6 +220,12 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     gunCd: 0,
     armWait: false,
     flakT: 0,
+    ampT: 0,
+    pullKind: PULL_KINDS.none,
+    pullUid: 0,
+    pullHero: '',
+    pullX: 0,
+    pullZ: 0,
     auras: 0,
     color: 0,
     assist: true,

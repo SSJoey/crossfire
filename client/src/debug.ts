@@ -24,6 +24,9 @@ export interface DebugView {
     xp: number;
     uCd: number;
     ultT: number;
+    /** Stage 3d: amphetamines time left and what my magnet pulls. */
+    ampT: number;
+    pullKind: number;
   } | null;
   /** Stage 2e.2: placed ultimates drawn, Meteors seen landing, ultimate toasts shown. */
   ults: { meteor: number; fortress: number };
@@ -50,11 +53,16 @@ export interface DebugView {
   cue: string;
   /** Where the hold point is on the canvas (CSS px from its top left). */
   holdScreen: { x: number; y: number };
+  /** Stage 3d: where my hero is drawn on the canvas (CSS px), for aiming at my own feet. */
+  meScreen: { x: number; y: number };
   /** Stage 1d.2: crates and shells in the state, shells seen landing, gun bolts seen. */
   crates: number;
   shells: number;
   shellsLanded: number;
   gunBolts: number;
+  /** Stage 3d: sentry turrets drawn now, rockets seen bursting. */
+  turrets: number;
+  rocketBursts: number;
   /** Stage 1d.3: the aura rings drawn now, by style. */
   auraRings: string[];
   /** Stage 1e.2: telegraph marks and enemies drawn now (by kind), enemy bolts, the boss bar's
@@ -120,10 +128,13 @@ const view: DebugView = {
   lastCombo: null,
   cue: '',
   holdScreen: { x: 0, y: 0 },
+  meScreen: { x: 0, y: 0 },
   crates: 0,
   shells: 0,
   shellsLanded: 0,
   gunBolts: 0,
+  turrets: 0,
+  rocketBursts: 0,
   auraRings: [],
   telegraphs: 0,
   enemyKinds: {},

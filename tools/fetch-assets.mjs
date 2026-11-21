@@ -25,6 +25,10 @@ export const PACKS = [
         ...['axe_2handed', 'shield_spikes'].flatMap((p) => [`${p}.gltf`, `${p}.bin`]),
         'barbarian_texture.png',
         'knight_texture.png',
+        // Stage 3d: the sentry turret's crossbow (NOTES.md 2026-11-21, "Stage 3d planning").
+        'crossbow_2handed.gltf',
+        'crossbow_2handed.bin',
+        'rogue_texture.png',
       ],
     },
   },

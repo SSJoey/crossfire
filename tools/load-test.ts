@@ -1,5 +1,6 @@
-// Load test: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--url http://127.0.0.1:2567 --log-dir logs]
+// Load test: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates] [--url http://127.0.0.1:2567 --log-dir logs]
 // --citadel (stage 3a): the run is in Citadel mode; the load room's citadel never falls.
+// --turrets (stage 3d): every standing bot always has a sentry turret (8 bots: 8 turrets).
 //
 // Starts a server with the test-only load room (unless --url is given), fills it with bots,
 // runs for the given time, then judges the run's match log against the performance budget.
@@ -27,6 +28,7 @@ const { values } = parseArgs({
     url: { type: 'string' },
     'log-dir': { type: 'string' },
     citadel: { type: 'boolean', default: false },
+    turrets: { type: 'boolean', default: false },
     map: { type: 'string', default: 'field' },
   },
 });
@@ -36,7 +38,7 @@ const botCount = Math.max(1, Math.min(TUNING.lobby.maxPlayers, Math.floor(Number
 const cap = Math.max(1, Math.min(TUNING.waves.enemyCap, Math.floor(Number(values.cap))));
 if (!(minutes > 0) || !Number.isFinite(botCount) || !Number.isFinite(cap) || !isMapId(values.map)) {
   console.error(
-    'Usage: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--map field|gates]',
+    'Usage: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates]',
   );
   process.exit(2);
 }
@@ -112,11 +114,11 @@ try {
   }
 
   const sdk = new Client(url);
-  const host = await sdk.create(LOAD_ROOM_NAME, { role: 'host', enemyCap: cap });
+  const host = await sdk.create(LOAD_ROOM_NAME, { role: 'host', enemyCap: cap, turrets: values.turrets });
   const code = host.roomId;
   const state = () => host.state as unknown as RoomState;
   console.log(
-    `Load room ${code}: ${botCount} bots, enemy cap ${cap}, ${minutes} min${values.citadel ? ', Citadel mode' : ''}, ` +
+    `Load room ${code}: ${botCount} bots, enemy cap ${cap}, ${minutes} min${values.citadel ? ', Citadel mode' : ''}${values.turrets ? ', turrets' : ''}, ` +
       `map ${values.map}. ` +
       `Logs in ${logDir}`,
   );

@@ -122,6 +122,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3a** (2026-11-21): the castle's size and look on the platform (scale 1.4: does it hide heroes behind it?), the damaged sparks and the ruin; the bar and the boss bar together on wave 10; the under-attack arrow (placement and angle); the feel of the targeting (do enemies peel off to heroes in the way often enough?); fps on Low in Citadel mode.
 - **3b** (2026-11-21): the power chips' look and readability; the "G: <power>" cue's place above the kit bar; each overcharge's look and sound, and the Gale pulse's whoosh; do Firebolts read as the citadel's (not a hero's); the lobby and host-page power summary; the power balance in a real run (the sim: 8 bots now win easily, small teams still fall).
 - **3c** (2026-11-21): the Three gates wall's look (height, the reddish walkway top, the towers at scale 2.7) and whether it hides units behind it; the choke at the gates in a real run; do 3 random gates feel fair; fps on Low on Three gates; the host page's Map row and the lobby's map line.
+- **3d** (2026-11-21): each new crate's look and feel (the crossbow turret and its ring, rocket trails and bursts, the magnet line, a crate flying in); the 1.5 m magnet click on a trackpad; dragging a downed teammate; do 8 turrets read in a fight; fps on Low with 8 turrets; the crate rate with 4–8 players.
 
 ### Other open items
 
@@ -499,3 +500,74 @@ Stage 3c (the gate map and the map picker) is built in the session of its planni
 ### Still open
 
 - Hand checks (JCCJ decides when): the wall's look (its height, the reddish walkway top, the towers' size at scale 2.7); does the wall hide heroes or skeletons behind it; the choke at the gates in a real run; do 3 random gates feel fair; fps on Low on Three gates; the host page's Map row and the lobby's map line.
+
+## 2026-11-21: Stage 3d planning
+
+Stage 3d (four new crates) planning session, plan mode. The plan was approved by JCCJ with the answers and defaults below.
+
+### JCCJ's answers (2026-11-21)
+
+1. **Magnet click:** a target counts when its centre is within 1.5 m of the aim point and within 15 m of the hero. The order is downed teammate, crate, enemy; within a class the one nearest the click wins.
+2. **A missed magnet click** (nothing caught) leaves it armed. The slot stays full until a pull starts or the hero goes down.
+3. **Mid-pull: the pull ends, nothing refunded,** when the enemy dies, the teammate stands up or bleeds out (they stay where they are), or the puller goes down (a flying crate drops where it is). 14 m/s for all three. A pull stops at touching distance and at an obstacle (the dash rule, incl. audit 4's B1).
+4. **The drag passes through enemies;** only solids stop it (columns, rocks, the wall, the citadel when on).
+5. **Turret fire:** 8-damage bolts, 5 a second, from the hero bolt pool (blocked like hero bolts, they can miss), at the nearest enemy within 10 m in line of sight.
+6. **Turret credit: the owner, with aggro.** Kills, XP and damage numbers go to the owner; each hit aggroes the enemy onto the owner (a counted single hit).
+7. **Turret lifecycle:** a new one replaces my old one; it keeps shooting while I'm downed or dead until its 15 s are up; it's removed when I leave. Not solid, can't be attacked.
+8. **Rockets:** armed like the gun, 3 shots. A click fires toward the aim (aim assist as for the gun), 20 m/s, 0.5 s apart, hold repeats. A rocket bursts on the first enemy, obstacle or the citadel's wall, or at 18 m.
+9. **Rocket splash:** the full 60 to every enemy centre within 3 m, knockback 9 m/s (the mortar's). The boss takes the damage, ignores the knockback. No friendly fire; the citadel takes nothing.
+10. **Amphetamines like flak:** the slot frees at once, a second use resets to 8 s, going down ends it. ×1.3 on walking only (not dashes, blinks or Charge). Synced `ampT`; my prediction reads it.
+11. **More crates with more heroes** (JCCJ: "minimum 2 on the ground, the more heroes the more crates"), counted at run start, bots count (as the citadel's HP): the cap is 2 + floor((n − 1) / 2) (2, 2, 3, 3, 4, 4, 5, 5 for 1–8); the 9–13 s gap is divided by 1 + 0.25 × (n − 1) (8 heroes: one every 3.3–4.7 s). Solo runs unchanged.
+12. **Turret look:** KayKit Adventurers' `crossbow_2handed` (CC0, the pinned pack) on a post built from shapes, turning to its target, with a ring in the owner's colour running down its 15 s. No KayKit pack has a real turret: Medieval Hexagon has only a catapult tower; Space Base, Dungeon and Prototype have none.
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- The boss is never a magnet target (it's immune): a click on it catches nothing and the magnet stays armed.
+- A pulled enemy is stunned during the pull and 1 s after it.
+- A crate in flight can't be grabbed by anyone else; the puller's slot stays reserved for it.
+- Only a standing hero uses the magnet. A dragged teammate's bleed-out keeps running; the ring's drain applies as usual. One pull per hero at a time (pool of 8).
+- The turret aims at the enemy's current position and re-picks every shot; bolts 30 m/s, 11 m range. Pool of 8. Turrets never fuse and don't scale with level (no crate does).
+- Rockets use `ammo` and `armed = 'rockets'` with `armWait`, as the gun does; they are hero-pool projectiles with a burst flag. Each enemy in the splash takes aggro.
+- Debug keys: Shift+5 to 8 drop magnet, turret, rockets and amphetamines (same gates as 5 to 8).
+- Bots keep ignoring crates. The load room gives each bot a turret whenever it has none (test only), for "the load test with 8 turrets".
+- Synced: hero `ampT` (float32) and `pullKind` (uint8: 0 none, 1 hero, 2 crate, 3 enemy); `armed` gains `'magnet' | 'rockets'`; a `turrets` map (owner, x, z, facing, t); crates in flight update their x/z.
+- Log: the existing crate and use lines carry the new kinds; no new lines.
+- HUD: "Magnet: click a target", "Rockets, N left", "Amphetamines N s"; boxes MAGNET, TURRET, ROCKETS, AMPS.
+- Sounds: synthesized cues (rocket launch and blast, a soft turret tick, a magnet hum); 3e may replace them.
+- Earlier tests that change: `crateKind`'s bins in `tests/unit/shared/pickups.test.ts` (8 kinds) and its `maxCrates` constant.
+
+## 2026-11-21: Stage 3d build notes
+
+Stage 3d (four new crates) is built in the session of its planning, with JCCJ's go-ahead on the plan.
+
+### Implementation choices and deviations
+
+1. **Docs check:** Colyseus 0.18 / schema 5's docs still define state with `schema({...})`, `t.*` builders and `t.map(Child)`; a schema holds at most 63 fields (HeroState has 27, HoldState 37 before 3d). three.js r187's `Line` (in the installed source; the docs page didn't load for the fetcher) is the class `render/effects.ts` already uses. No new library API.
+2. **Tests first, two slips:** the shared rules (`shared/rules/pickups.ts`) were written before their tests; I parked them, restored the file, wrote `tests/unit/shared/crates3d.test.ts`, saw it fail (16 of 21) and put the rules back. The two regression files (`magnet-target`, `turret-cap`) and the model test (`sentryAssets`) were written after the code they check (the model test failed first, until the file was registered). Every World behaviour had its failing test first (`tests/unit/server/crates3d.test.ts`, 25 of 27 failing).
+3. **Pulls live on the puller's hero record** (`pullKind`, `pullUid`, `pullHero`), not in a separate pool: one per hero, so bounded by the seats. `stepPulls` runs after the revives, so a stand-up or a bleed-out ends a pull in that tick.
+4. **One synced pair more than planned:** hero `pullX` / `pullZ` (where the pulled target is), for the client's magnet line. HeroState now has 31 fields, HoldState 38 (limit 63).
+5. **Bolts gain a `look`** (0 bolt or gun, 1 rocket, 2 turret; `BOLT_LOOKS`). A rocket's burst is drawn on the client when a rocket bolt disappears during a run, at its last synced place (no new synced field), as the shells and Meteors do.
+6. **A rocket bursts where it is when it touches an enemy** (about the enemy's edge), not at the enemy's centre; the 3 m splash is measured from there.
+7. **The magnet click:** holding the button retries each tick until something is caught (a held click counts as repeated clicks). A crate is pulled to the puller's edge (`stopAt` = the hero's radius, the crate a point); heroes and enemies stop touching.
+8. **Turret bolts are gun-type shots** (no passive, no Kindle or Undertow) credited to the owner, so kills, XP, damage numbers and aggro follow from the existing `damageEnemy`.
+9. **The load test:** `npm run load-test -- --turrets` makes the load room keep a sentry turret by every standing bot (`WorldOptions.loadTurrets`, test only); `tests/integration/loadroom.test.ts` checks it.
+10. **HUD:** amphetamines share the flak vest's line ("Flak vest 5 s · Amphetamines 3 s"); the Click slot reads "Magnet" or "Rocket" while armed; the reticle's assist range is the rockets' 18 m while they're armed.
+11. **Looks:** the turret is the crossbow at scale 1.2 on a 0.8 m post, turning to its aim, with a ring in the owner's colour running down; rockets are a pale core with a grey smoke trail and burst as a smaller shell blast with a light shake; turret bolts are small and ice blue; the magnet line is pale cyan. Numbers in `TUNING.client.pickups`.
+12. **Sounds:** `rocket`, `rocketBlast`, `turret` (at most one tick every 90 ms for all turrets together) and `magnet`, synthesized.
+13. **Debug view:** `me.ampT`, `me.pullKind`, `turrets`, `rocketBursts` and `meScreen` (my hero on the canvas, for the browser test's click on my own feet).
+14. **Assets:** `crossbow_2handed.gltf/.bin` and `rogue_texture.png` from the pinned Adventurers commit (CC0); `Sentry_Crossbow.glb` 53 → 32 KB.
+15. **Earlier tests that changed:** `tests/unit/shared/pickups.test.ts` (`crateKind`'s bins are eighths now) and `tests/integration/pickups.test.ts` (the seeded first crate may be any of the 8 kinds; with this seed it is now a turret); `tests/unit/client/team.test.ts`'s hero fixture gained the new fields.
+
+### Results
+
+- **Tests:** Vitest 1897 passed, 3 skipped, plus the known `run1e` flake (below). The 3d files: 21 shared, 28 server, 4 integration (+1 in `loadroom`), 8 regression, 10 client and 1 asset test (73). Lint and both typechecks are clean.
+- **Browser suite:** 58 of 58 passed on mains (14.3 min), including the 4 tests of `crates3d.spec.ts`.
+- **Load test, 15 min, 8 bots with 8 turrets, Citadel mode, 120 enemies:**
+  - Three gates: tick p95 3.9 ms + patch 0.75 ms = 4.7 ms (budget 10; 3c without turrets: 4.5). Live heap 98.9 → 98.2 MB. 100% of samples had ≥ 114 enemies. 8/8 bots. 39.9 kB/s per client (3c: 37.8).
+  - Open field: tick p95 2.1 ms + patch 0.75 ms = 2.9 ms (3b without turrets: 2.7). Live heap 98.1 → 98.0 MB. 100% ≥ 114 enemies. 8/8 bots. 38.6 kB/s per client (3b: 35.8).
+- **Sim (report only):** unchanged, as bots ignore crates: 1 bot median wave 5, 0/5 wins; 4 bots median wave 9, 2/5 wins, 10.5 min; 8 bots 5/5 wins, 13.3 min.
+- **`run1e` flake:** it failed in 2 of 3 full Vitest runs this session, both times with the recorded cause (`sawEnemyBolt` false), and passed 11 of 11 runs alone. Its test room has no crates or turrets, so no 3d code runs in it; the extra test files only add load. JCCJ's 2026-11-21 choice (leave it) stands; the one-line fix (Heat off in `BossHoldRoom`) is still there to take.
+
+### Still open
+
+- Hand checks (JCCJ decides when): each new crate's look and feel (the crossbow turret and its ring, rocket trails and bursts, the magnet line, the crate flying in); the 1.5 m magnet click on a trackpad; dragging a downed teammate; whether 8 turrets read in a fight; fps on Low with 8 turrets; the "Amphetamines N s" text on the flak line; the crate rate with 4–8 players (more crates, a third of a solo player's share each).

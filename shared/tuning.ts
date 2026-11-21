@@ -314,6 +314,51 @@ export const TUNING = {
     flak: { durationSec: 8, damageTakenMul: 0.4 },
     /** Most mortar shells in the air at once (8 heroes × 3). */
     shellCap: 32,
+    /**
+     * Stage 3d (NOTES.md 2026-11-21): more crates with more heroes, counted at run start (bots
+     * count). The cap is `maxCrates` + 1 per `capPerHeroes` extra heroes; the gap between crates
+     * is divided by 1 + `gapPerHero` × (heroes − 1).
+     */
+    capPerHeroes: 2,
+    gapPerHero: 0.25,
+    /**
+     * Magnet: R arms it; the next click that catches something within `range` m of me and
+     * `clickRadius` m of the aim pulls it (a downed teammate, else a crate, else an enemy; never
+     * the boss) at `pullSpeed` m/s. A pulled enemy is stunned while pulled and `stunSec` after.
+     */
+    magnet: { range: 15, clickRadius: 1.5, pullSpeed: 14, stunSec: 1 },
+    /**
+     * Sentry turret: placed at my feet for `durationSec`; shoots the nearest enemy in line of sight
+     * within `range` m, `ratePerSec` bolts a second (`damage` each, `boltSpeed` m/s, `boltRange` m).
+     * One per player; `cap` in the pool.
+     */
+    turret: {
+      durationSec: 15,
+      range: 10,
+      ratePerSec: 5,
+      damage: 8,
+      boltSpeed: 30,
+      boltRange: 11,
+      hitRadius: 0.15,
+      cap: 8,
+    },
+    /**
+     * Rocket launcher: replaces the click for `shots` rockets, `intervalSec` apart. A rocket bursts
+     * on the first enemy, obstacle or the citadel's wall, or at `range` m: `damage` to every enemy
+     * centre within `radius` m, pushed out at `knockback` m/s (the boss ignores the push).
+     */
+    rockets: {
+      shots: 3,
+      intervalSec: 0.5,
+      speed: 20,
+      range: 18,
+      hitRadius: 0.25,
+      damage: 60,
+      radius: 3,
+      knockback: 9,
+    },
+    /** Amphetamines: my walking speed × `speedMul` for `durationSec` (not dashes or blinks). */
+    amphetamines: { durationSec: 8, speedMul: 1.3 },
   },
 
   /** Debug hero switch (1–4, only with ?debug=1 and CROSSFIRE_DEBUG=1): at most once per this. */
@@ -997,6 +1042,24 @@ export const TUNING = {
       flakColor: 0x9fb3c8,
       /** The mortar's red target ring and reticle. */
       markColor: 0xff3a2a,
+      /**
+       * Stage 3d (art, not rules): rockets (core, smoke trail, size; a burst of `rocketBurst`
+       * particles, a shake), turret bolts (core, trail, size), the turret (post height, crossbow
+       * height above the ground and scale, countdown ring radius), the magnet line's colour.
+       */
+      rocketCore: 0xfff0d0,
+      rocketTrail: 0x9a8f86,
+      rocketSize: 0.5,
+      rocketBurst: [40, 24, 18] as [number, number, number],
+      rocketShake: 0.3,
+      turretCore: 0xd8f4ff,
+      turretTrail: 0x7fc8ff,
+      turretSize: 0.24,
+      turretPost: 0.8,
+      turretBowY: 0.9,
+      turretBowScale: 1.2,
+      turretRing: 0.7,
+      magnetColor: 0x9fe8ff,
     },
     /** Aura rings (stage 1d.3): placeholders, faint so they read under the fight. Art, not rules. */
     aura: {
@@ -1254,6 +1317,21 @@ export const TUNING = {
         bossSlam: { src: 'sine', f0: 70, f1: 30, dur: 0.9, attack: 0.005, gain: 0.8, cap: 1, gap: 300 },
         heroHurt: { src: 'triangle', f0: 220, f1: 110, dur: 0.12, attack: 0.003, gain: 0.3, cap: 3, gap: 80 },
         mortar: { src: 'noise', f0: 900, f1: 80, dur: 0.8, attack: 0.005, gain: 0.6, cap: 3, gap: 80 },
+        // Stage 3d: a rocket's launch and burst, a sentry turret's soft tick, the magnet's hum.
+        rocket: {
+          src: 'noise',
+          f0: 300,
+          f1: 1400,
+          dur: 0.3,
+          attack: 0.01,
+          gain: 0.25,
+          filter: 1600,
+          cap: 3,
+          gap: 80,
+        },
+        rocketBlast: { src: 'noise', f0: 700, f1: 60, dur: 0.6, attack: 0.005, gain: 0.45, cap: 3, gap: 80 },
+        turret: { src: 'square', f0: 1600, f1: 1100, dur: 0.03, attack: 0.002, gain: 0.035, cap: 2, gap: 90 },
+        magnet: { src: 'sine', f0: 160, f1: 420, dur: 0.45, attack: 0.05, gain: 0.2, cap: 1, gap: 200 },
         crate: {
           src: 'square',
           f0: 660,

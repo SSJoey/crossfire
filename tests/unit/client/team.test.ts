@@ -37,6 +37,10 @@ function hero(name: string, extra: Partial<HeroView> = {}): HeroView {
     xp: 0,
     uCd: 0,
     ultT: 0,
+    ampT: 0,
+    pullKind: 0,
+    pullX: 0,
+    pullZ: 0,
     ...extra,
   };
 }

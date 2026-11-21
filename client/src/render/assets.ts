@@ -22,6 +22,8 @@ export interface Models {
   citadel: { castle: THREE.Group; ruin: THREE.Group };
   /** Stage 3c: the Three gates wall: a straight piece and a gate tower, at their source size. */
   walls: { wall: THREE.Group; tower: THREE.Group };
+  /** Stage 3d: the sentry turret's crossbow, a static mesh at its source size. */
+  sentry: THREE.Group;
 }
 
 function heightScale(root: THREE.Object3D, target: number): number {
@@ -68,6 +70,7 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
     MODEL_FILES.citadelRuin,
     MODEL_FILES.wall,
     MODEL_FILES.tower,
+    MODEL_FILES.sentry,
   ];
   let done = 0;
   const loaded = await Promise.all(
@@ -103,9 +106,10 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
   const ruin = loaded[n + 3 + ENEMY_KINDS.length]!.scene;
   const wall = loaded[n + 4 + ENEMY_KINDS.length]!.scene;
   const tower = loaded[n + 5 + ENEMY_KINDS.length]!.scene;
+  const sentry = loaded[n + 6 + ENEMY_KINDS.length]!.scene;
   for (const g of [castle, ruin])
     g.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
     });
-  return { heroes, enemies, citadel: { castle, ruin }, walls: { wall, tower } };
+  return { heroes, enemies, citadel: { castle, ruin }, walls: { wall, tower }, sentry };
 }

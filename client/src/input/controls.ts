@@ -67,7 +67,7 @@ export class Controls {
       if (e.repeat) return;
       const hero = debugHeroKey(e.code, this.debug, e.shiftKey);
       if (hero) this.onDebugHero?.(hero);
-      const crate = debugCrateKey(e.code, this.debug);
+      const crate = debugCrateKey(e.code, this.debug, e.shiftKey);
       if (crate) this.onDebugCrate?.(crate);
       if (debugLevelKey(e.code, this.debug)) this.onDebugLevel?.();
     });

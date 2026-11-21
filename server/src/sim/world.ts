@@ -47,15 +47,23 @@ import {
 import { catchUp, levelForXp, xpCap } from '@crossfire/shared/rules/levels';
 import { applyDamage } from '@crossfire/shared/rules/health';
 import {
+  ampSpeed,
   canUseSlot,
   clampMark,
+  crateCap,
   crateDistance,
   crateKind,
   heroDamageTaken,
+  inBlast,
+  magnetTarget,
   nextCrateDelay,
+  PULL_STEP,
+  pullStep,
   resolveGrab,
   shellImpactSec,
   steroidsHp,
+  turretTarget,
+  type MagnetPick,
 } from '@crossfire/shared/rules/pickups';
 import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
 import {
@@ -106,8 +114,10 @@ import {
   type GameMode,
   type InputMessage,
   type MapId,
+  PULL_KINDS,
   type PickupId,
   type PlayerStats,
+  type PullKind,
   type RunResult,
   type WaveState,
 } from '@crossfire/shared/types';
@@ -125,7 +135,7 @@ import {
   type HeroAct,
   type SimHero,
 } from './heroes';
-import { CratePool, ShellPool, type SimShell } from './pickups';
+import { CratePool, ShellPool, TurretPool, type SimShell } from './pickups';
 import { ProjectilePool, type SimProjectile } from './projectiles';
 import { lootSeed, Rng, type Seed128 } from './rng';
 import { SpatialGrid } from './spatial';
@@ -175,6 +185,8 @@ export type WorldPhase = 'idle' | 'running' | 'ended';
 export interface WorldOptions {
   seed?: number | Seed128;
   tuning?: Tuning;
+  /** Test only (the load room, stage 3d): every standing hero always has a sentry turret. */
+  loadTurrets?: boolean;
 }
 
 const PROJECTILE_CAP = 256;
@@ -196,6 +208,8 @@ export class World {
   /** Stage 1d: crates on the ground and mortar shells in the air. */
   readonly crates: CratePool;
   readonly shells: ShellPool;
+  /** Stage 3d: sentry turrets (one per owner). */
+  readonly turrets: TurretPool;
   /** Stage 1e: ranged skeletons' bolts. */
   readonly enemyBolts: EnemyBoltPool;
   /** Stage 1f: support flares from dead players. */
@@ -253,6 +267,13 @@ export class World {
   /** The largest enemy radius at the level cap (grid query reach). */
   private readonly maxEnemyRadius: number;
   private crateTimer = 0;
+  private readonly loadTurrets: boolean;
+  /** Stage 3d: this run's crate cap and team size (counted at run start; bots count). */
+  private crateCapRun = 2;
+  private crateHeroes = 1;
+  /** Stage 3d: scratch for a magnet click and a pull step (no per-tick allocation). */
+  private readonly magnetPick: MagnetPick = { kind: PULL_KINDS.none, index: -1 };
+  private readonly pullPos: Pos = { x: 0, z: 0 };
   /** Sim time since the run started (s): steps by dt, so it freezes with the pause. */
   private simSec = 0;
 
@@ -297,8 +318,11 @@ export class World {
     this.t = opts.tuning ?? TUNING;
     this.dt = 1 / this.t.tickHz;
     this.rng = new Rng(opts.seed ?? 1);
+    this.loadTurrets = opts.loadTurrets === true;
     this.lootRng = new Rng(lootSeed(opts.seed ?? 1));
-    this.crates = new CratePool(this.t.pickups.maxCrates + DEBUG_CRATES_EXTRA);
+    // Stage 3d: room for the biggest team's cap (the cap itself is set at run start).
+    this.crates = new CratePool(crateCap(this.t.lobby.maxPlayers, this.t) + DEBUG_CRATES_EXTRA);
+    this.turrets = new TurretPool(this.t.pickups.turret.cap);
     this.shells = new ShellPool(this.t.pickups.shellCap);
     this.enemies = new EnemyPool(this.t.waves.enemyCap);
     this.enemyBolts = new EnemyBoltPool(this.t.enemies.ranged.boltCap);
@@ -314,7 +338,11 @@ export class World {
     this.maxEnemyRadius = Math.max(
       ...ENEMY_KINDS.map((k) => this.t.enemies[k].radius * this.t.enemies[k].levelScaleCap),
     );
-    let hit = this.t.pickups.gun.hitRadius;
+    let hit = Math.max(
+      this.t.pickups.gun.hitRadius,
+      this.t.pickups.rockets.hitRadius,
+      this.t.pickups.turret.hitRadius,
+    );
     for (const id of HERO_IDS) {
       const k = h[id];
       if ('bolt' in k) hit = Math.max(hit, k.bolt.hitRadius);
@@ -363,6 +391,9 @@ export class World {
   removeHero(id: string): void {
     const h = this.heroes.get(id);
     if (h && this.phase !== 'idle') this.departed.push(statsRow(h, true));
+    // Stage 3d: a leaver's turret goes, and a crate their magnet was pulling drops where it is.
+    this.turrets.removeOwner(id);
+    if (h) this.endPull(h);
     this.heroes.delete(id);
     this.heroList = [...this.heroes.values()];
     this.numbers.drop(id);
@@ -427,7 +458,7 @@ export class World {
     const h = this.heroes.get(id);
     if (!h || this.phase !== 'running') return false;
     if (h.status !== 'standing' || h.switchCd > 1e-9) return false;
-    if (this.crates.count >= this.t.pickups.maxCrates + DEBUG_CRATES_EXTRA) return false;
+    if (this.crates.count >= this.crateCapRun + DEBUG_CRATES_EXTRA) return false;
     if (!this.crates.spawn(kind, h.x, h.z)) return false;
     this.events.push({ type: 'crateSpawned', kind });
     h.switchCd = this.t.heroSwitchSec;
@@ -486,6 +517,12 @@ export class World {
     this.ults.clear();
     this.departed.length = 0;
     this.crateTimer = this.t.pickups.firstCrateSec;
+    this.crateHeroes = Math.max(1, this.heroes.size);
+    this.crateCapRun = Math.min(
+      crateCap(this.crateHeroes, this.t),
+      this.crates.capacity - DEBUG_CRATES_EXTRA,
+    );
+    this.turrets.clear();
     this.kills = 0;
     this.simSec = 0;
     this.startMs = nowMs;
@@ -509,6 +546,7 @@ export class World {
   stop(): void {
     this.phase = 'idle';
     this.numbers.clear();
+    this.turrets.clear();
     this.enemies.clear();
     this.enemyBolts.clear();
     this.projectiles.clear();
@@ -565,12 +603,16 @@ export class World {
     this.stepCitadelPowers(dt);
     this.stepEnemies(dt);
     this.stepBurns(dt);
+    if (this.loadTurrets) this.keepLoadTurrets();
+    this.stepTurrets(dt);
     this.stepProjectiles(dt);
     this.stepEnemyBolts(dt);
     this.stepWalls(dt);
     this.removeDeadEnemies();
     this.downDepletedHeroes();
     stepRevive(this.heroList, dt, this.t.revive);
+    // Stage 3d: magnet pulls after the revives, so a stand-up or a bleed-out ends one this tick.
+    this.stepPulls(dt);
     // Stage 3b: the tiers as they stand at the end of the tick (a down or a stand-up shows at once).
     if (this.citadelOn) this.citadelTiers = elementTiers(this.heroList);
     this.emitStatusChanges();
@@ -585,7 +627,7 @@ export class World {
   private stepCrates(dt: number): void {
     const p = this.t.pickups;
     this.crateTimer -= dt;
-    if (this.crateTimer <= 1e-9 && this.crates.count < p.maxCrates) {
+    if (this.crateTimer <= 1e-9 && this.crates.count < this.crateCapRun) {
       let a = 0;
       let r = 0;
       let clear = false;
@@ -598,10 +640,12 @@ export class World {
       const kind = crateKind(this.lootRng.next());
       if (clear && this.crates.spawn(kind, Math.cos(a) * r, Math.sin(a) * r))
         this.events.push({ type: 'crateSpawned', kind });
-      this.crateTimer = nextCrateDelay(this.lootRng.next(), this.t);
+      this.crateTimer = nextCrateDelay(this.lootRng.next(), this.t, this.crateHeroes);
     }
     for (let i = this.crates.count - 1; i >= 0; i--) {
       const c = this.crates.items[i]!;
+      // Stage 3d: a crate on its way to a magnet is nobody else's.
+      if (c.flying !== '') continue;
       const k = resolveGrab(c.x, c.z, this.heroList, p.grabRadius);
       if (k < 0) continue;
       const h = this.heroList[k]!;
@@ -643,6 +687,23 @@ export class World {
       case 'mortar':
         h.armed = 'mortar';
         h.armWait = h.input.attack;
+        break;
+      // Stage 3d.
+      case 'magnet':
+        h.armed = 'magnet';
+        h.armWait = h.input.attack;
+        break;
+      case 'rockets':
+        h.armed = 'rockets';
+        h.ammo = p.rockets.shots;
+        h.gunCd = 0;
+        h.armWait = h.input.attack;
+        break;
+      case 'turret':
+        this.turrets.place(h.id, h.x, h.z, h.facing, p.turret.durationSec);
+        break;
+      case 'amphetamines':
+        h.ampT = p.amphetamines.durationSec;
         break;
     }
     this.setAct(h, 'r');
@@ -725,6 +786,286 @@ export class World {
     }
     h.armed = '';
     this.setAct(h, 'mortar');
+  }
+
+  // ---- stage 3d: rockets, magnet, sentry turrets (NOTES.md 2026-11-21) ----
+
+  /** The armed rocket launcher while the click is held: one rocket per interval, as the gun. */
+  private stepRockets(h: SimHero, dt: number, attack: boolean): void {
+    const r = this.t.pickups.rockets;
+    if (attack && !h.armWait) {
+      while (h.gunCd <= 1e-9 && h.ammo > 0) {
+        this.fireRocket(h);
+        h.gunCd += r.intervalSec;
+      }
+      h.gunCd -= dt;
+      if (h.ammo <= 0) {
+        h.armed = '';
+        h.ammo = 0;
+        h.gunCd = 0;
+      }
+    } else {
+      h.gunCd = Math.max(0, h.gunCd - dt);
+    }
+  }
+
+  private fireRocket(h: SimHero): void {
+    const r = this.t.pickups.rockets;
+    const inp = h.input;
+    let tx = inp.aimX;
+    let tz = inp.aimZ;
+    if (this.t.aim.assistOn && h.assist) {
+      const i = assistTarget(
+        h.x,
+        h.z,
+        inp.aimX,
+        inp.aimZ,
+        r.range,
+        this.t.aim.assistCone,
+        this.enemies.items,
+        this.enemies.count,
+        this.obstacles,
+      );
+      if (i >= 0) {
+        tx = this.enemies.items[i]!.x;
+        tz = this.enemies.items[i]!.z;
+      }
+    }
+    const dx = tx - h.x;
+    const dz = tz - h.z;
+    const len = Math.hypot(dx, dz);
+    const dirX = len > 1e-6 ? dx / len : Math.sin(h.facing);
+    const dirZ = len > 1e-6 ? dz / len : Math.cos(h.facing);
+    h.facing = Math.atan2(dirX, dirZ);
+    const p = this.projectiles.spawn(
+      h.id,
+      h.heroId,
+      h.x,
+      h.z,
+      dirX,
+      dirZ,
+      r.speed,
+      r.range,
+      0,
+      r.hitRadius,
+      true,
+    );
+    if (p) p.rocket = true;
+    h.ammo--;
+    this.setAct(h, 'rocket');
+  }
+
+  /** A rocket bursts at (x, z): its damage and an outward push to every enemy centre in range. */
+  private rocketBurst(x: number, z: number, ownerId: string): void {
+    const r = this.t.pickups.rockets;
+    const items = this.enemies.items;
+    for (let i = 0; i < this.enemies.count; i++) {
+      const e = items[i]!;
+      if (!e.targetable || e.hp <= 0 || !inBlast(e.x, e.z, x, z, this.t)) continue;
+      this.damageEnemy(e, r.damage, ownerId);
+      // The boss clears its knockback in its own step.
+      const dx = e.x - x;
+      const dz = e.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-6) {
+        e.kvx += (dx / d) * r.knockback;
+        e.kvz += (dz / d) * r.knockback;
+      }
+    }
+  }
+
+  /** Is a hero or enemy at `index` (of its list) already being pulled by someone's magnet? */
+  private readonly pullBusy = (kind: PullKind, index: number): boolean => {
+    if (kind === PULL_KINDS.hero) {
+      const id = this.heroList[index]?.id;
+      for (const o of this.heroList) if (o.pullKind === PULL_KINDS.hero && o.pullHero === id) return true;
+    } else if (kind === PULL_KINDS.enemy) {
+      const uid = this.enemies.items[index]?.uid;
+      for (const o of this.heroList) if (o.pullKind === PULL_KINDS.enemy && o.pullUid === uid) return true;
+    }
+    return false;
+  };
+
+  /** The armed magnet's click: catches a downed teammate, else a crate, else an enemy (never the boss). */
+  private magnetClick(h: SimHero): void {
+    const pick = magnetTarget(
+      h.x,
+      h.z,
+      h.input.aimX,
+      h.input.aimZ,
+      this.heroList.indexOf(h),
+      this.heroList,
+      this.crates.items,
+      this.crates.count,
+      this.enemies.items,
+      this.enemies.count,
+      this.pullBusy,
+      this.magnetPick,
+      this.t,
+    );
+    if (pick.kind === PULL_KINDS.none) return;
+    if (pick.kind === PULL_KINDS.hero) {
+      h.pullHero = this.heroList[pick.index]!.id;
+    } else if (pick.kind === PULL_KINDS.crate) {
+      const c = this.crates.items[pick.index]!;
+      c.flying = h.id;
+      h.pullUid = c.uid;
+    } else {
+      const e = this.enemies.items[pick.index]!;
+      e.stunT = Math.max(e.stunT, this.t.pickups.magnet.stunSec);
+      h.pullUid = e.uid;
+    }
+    h.pullKind = pick.kind;
+    h.armed = '';
+    this.setAct(h, 'magnet');
+  }
+
+  /** Ends a hero's magnet pull; a crate on its way in drops where it is. */
+  private endPull(h: SimHero): void {
+    if (h.pullKind === PULL_KINDS.crate) {
+      for (let i = 0; i < this.crates.count; i++) {
+        const c = this.crates.items[i]!;
+        if (c.uid === h.pullUid) c.flying = '';
+      }
+    }
+    h.pullKind = PULL_KINDS.none;
+    h.pullUid = 0;
+    h.pullHero = '';
+  }
+
+  /**
+   * Magnet pulls: each target slides toward its puller at the pull speed and stops touching them
+   * or at a solid. The pull ends (nothing refunded) when the target is gone, dies, stands up or
+   * bleeds out, or the puller is down.
+   */
+  private stepPulls(dt: number): void {
+    const m = this.t.pickups.magnet;
+    const q = this.pullPos;
+    for (const h of this.heroList) {
+      if (h.pullKind === PULL_KINDS.none) continue;
+      if (h.status !== 'standing') {
+        this.endPull(h);
+        continue;
+      }
+      if (h.pullKind === PULL_KINDS.hero) {
+        const o = this.heroes.get(h.pullHero);
+        if (!o || o.status !== 'downed') {
+          this.endPull(h);
+          continue;
+        }
+        q.x = o.x;
+        q.z = o.z;
+        const r = pullStep(q, h.x, h.z, h.radius + o.radius, o.radius, m.pullSpeed, dt, this.obstacles);
+        o.x = q.x;
+        o.z = q.z;
+        h.pullX = q.x;
+        h.pullZ = q.z;
+        if (r !== PULL_STEP.moving) this.endPull(h);
+      } else if (h.pullKind === PULL_KINDS.crate) {
+        let ci = -1;
+        for (let i = 0; i < this.crates.count; i++) if (this.crates.items[i]!.uid === h.pullUid) ci = i;
+        if (ci < 0) {
+          this.endPull(h);
+          continue;
+        }
+        const c = this.crates.items[ci]!;
+        q.x = c.x;
+        q.z = c.z;
+        const r = pullStep(q, h.x, h.z, h.radius, 0, m.pullSpeed, dt, this.obstacles);
+        c.x = q.x;
+        c.z = q.z;
+        h.pullX = q.x;
+        h.pullZ = q.z;
+        if (r === PULL_STEP.arrived) {
+          // The slot was kept for it.
+          h.crate = c.kind;
+          this.events.push({ type: 'pickedUp', id: h.id, kind: c.kind });
+          this.crates.release(ci);
+          h.pullKind = PULL_KINDS.none;
+          h.pullUid = 0;
+        } else if (r === PULL_STEP.blocked) this.endPull(h);
+      } else {
+        let e: SimEnemy | null = null;
+        for (let i = 0; i < this.enemies.count; i++) {
+          const o = this.enemies.items[i]!;
+          if (o.uid === h.pullUid) e = o;
+        }
+        if (!e || e.hp <= 0 || !e.targetable) {
+          this.endPull(h);
+          continue;
+        }
+        // Stunned while pulled and `stunSec` after.
+        e.stunT = Math.max(e.stunT, m.stunSec);
+        e.kvx = 0;
+        e.kvz = 0;
+        q.x = e.x;
+        q.z = e.z;
+        const r = pullStep(q, h.x, h.z, h.radius + e.radius, e.radius, m.pullSpeed, dt, this.obstacles);
+        e.x = q.x;
+        e.z = q.z;
+        h.pullX = q.x;
+        h.pullZ = q.z;
+        if (r !== PULL_STEP.moving) this.endPull(h);
+      }
+    }
+  }
+
+  /**
+   * Sentry turrets: each shoots the nearest enemy in line of sight within range at its rate (no
+   * banked shots while nothing is in range), credited to its owner, until its time runs out.
+   */
+  private stepTurrets(dt: number): void {
+    const tt = this.t.pickups.turret;
+    const items = this.enemies.items;
+    for (let i = this.turrets.count - 1; i >= 0; i--) {
+      const tu = this.turrets.items[i]!;
+      tu.t -= dt;
+      if (tu.t <= 1e-9) {
+        this.turrets.release(i);
+        continue;
+      }
+      while (tu.cd <= 1e-9) {
+        const k = turretTarget(tu.x, tu.z, items, this.enemies.count, this.obstacles, this.t);
+        if (k < 0) {
+          tu.cd = 0;
+          break;
+        }
+        const e = items[k]!;
+        const dx = e.x - tu.x;
+        const dz = e.z - tu.z;
+        const len = Math.hypot(dx, dz);
+        const dirX = len > 1e-6 ? dx / len : Math.sin(tu.facing);
+        const dirZ = len > 1e-6 ? dz / len : Math.cos(tu.facing);
+        tu.facing = Math.atan2(dirX, dirZ);
+        const kit = this.heroes.get(tu.ownerId)?.heroId ?? 'ember';
+        const p = this.projectiles.spawn(
+          tu.ownerId,
+          kit,
+          tu.x,
+          tu.z,
+          dirX,
+          dirZ,
+          tt.boltSpeed,
+          tt.boltRange,
+          tt.damage,
+          tt.hitRadius,
+          true,
+        );
+        if (p) p.turret = true;
+        tu.cd += 1 / tt.ratePerSec;
+      }
+      tu.cd -= dt;
+    }
+  }
+
+  /** Test only (the load room): a turret for every standing hero who has none. */
+  private keepLoadTurrets(): void {
+    for (const h of this.heroList) {
+      if (h.status !== 'standing') continue;
+      let has = false;
+      for (let i = 0; i < this.turrets.count; i++) if (this.turrets.items[i]!.ownerId === h.id) has = true;
+      if (!has) this.turrets.place(h.id, h.x, h.z, h.facing, this.t.pickups.turret.durationSec);
+    }
   }
 
   private stepShells(dt: number): void {
@@ -901,7 +1242,8 @@ export class World {
       // The ultimate's cooldown runs in plain sim time in any status (stage 2e; not Mist).
       h.uCd = Math.max(0, h.uCd - dt);
       if (h.status !== 'standing') {
-        // Going down loses the slot and every power-up effect (stage 1d).
+        // Going down loses the slot and every power-up effect (stage 1d); a flying crate drops (3d).
+        this.endPull(h);
         clearPickups(h);
         // A refused cast is dropped, never saved for after a revive.
         h.pendingCast = 'none';
@@ -929,7 +1271,18 @@ export class World {
       else if (cast === 'g') this.tryOvercharge(h);
 
       if (h.dashT > 1e-9) this.stepDash(h, dt);
-      else stepHero(h, inp.moveX, inp.moveZ, h.speed, dt, this.t.ring, h.radius, this.obstacles);
+      // Stage 3d: amphetamines speed up walking only (not the dash above).
+      else
+        stepHero(
+          h,
+          inp.moveX,
+          inp.moveZ,
+          ampSpeed(h.speed, h.ampT, this.t),
+          dt,
+          this.t.ring,
+          h.radius,
+          this.obstacles,
+        );
 
       // An armed gun or mortar takes the click instead of the basic attack (stage 1d). A click
       // held while arming must be released first.
@@ -937,8 +1290,12 @@ export class World {
       // Hurricane (stage 2e): Gale spins instead of swinging.
       const spinning = h.heroId === 'gale' && h.ultT > 1e-9;
       if (h.armed === 'gun') this.stepGun(h, dt, attack);
+      else if (h.armed === 'rockets') this.stepRockets(h, dt, attack);
       else if (h.armed === 'mortar') {
         if (attack && !h.armWait) this.markMortar(h);
+      } else if (h.armed === 'magnet') {
+        // Stage 3d: a click that catches nothing leaves it armed; one pull at a time.
+        if (attack && !h.armWait && h.pullKind === PULL_KINDS.none) this.magnetClick(h);
       } else if (attack && !spinning && h.attackCd <= 1e-9) this.basicAttack(h);
       // No attack this tick: no remainder to carry.
       if (h.attackCd < 0) h.attackCd = 0;
@@ -966,6 +1323,7 @@ export class World {
       if (h.hp > hp0) this.healNumber(h, h, h.hp - hp0 - well, false);
       h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
       h.flakT = h.flakT - dt > 1e-9 ? h.flakT - dt : 0;
+      h.ampT = h.ampT - dt > 1e-9 ? h.ampT - dt : 0;
       h.shieldT = h.shieldT - dt > 1e-9 ? h.shieldT - dt : 0;
       if (h.shieldT === 0) h.shield = 0;
     }
@@ -2447,13 +2805,17 @@ export class World {
         if (!e.targetable || e.hp <= 0 || e.uid === p.ignoreUid) continue;
         const r = e.radius + p.hitRadius;
         if ((e.x - p.x) ** 2 + (e.z - p.z) ** 2 <= r * r) {
-          this.damageEnemy(e, p.damage, p.ownerId);
+          // Stage 3d: a rocket's damage is all in its burst.
+          if (!p.rocket) this.damageEnemy(e, p.damage, p.ownerId);
           if (!p.gun) this.boltPassive(p, e);
           hit = true;
           break;
         }
       }
-      if (hit || tb >= 0 || p.travelled >= p.range) this.projectiles.release(i);
+      if (hit || tb >= 0 || p.travelled >= p.range) {
+        if (p.rocket) this.rocketBurst(p.x, p.z, p.ownerId);
+        this.projectiles.release(i);
+      }
     }
   }
 

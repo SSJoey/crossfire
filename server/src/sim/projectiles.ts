@@ -24,6 +24,9 @@ export interface SimProjectile {
   level: number;
   /** Stage 3b: a Firebolt from the citadel (ownerless; its burn is `citadel.powers.fire`'s); the caller sets it. */
   citadel: boolean;
+  /** Stage 3d: a rocket (it bursts) or a sentry turret's bolt (a plain hit); the caller sets them. */
+  rocket: boolean;
+  turret: boolean;
 }
 
 function blank(): SimProjectile {
@@ -45,6 +48,8 @@ function blank(): SimProjectile {
     ignoreUid: 0,
     level: 1,
     citadel: false,
+    rocket: false,
+    turret: false,
   };
 }
 
@@ -90,6 +95,8 @@ export class ProjectilePool {
     p.ignoreUid = 0;
     p.level = 1;
     p.citadel = false;
+    p.rocket = false;
+    p.turret = false;
     return p;
   }
 

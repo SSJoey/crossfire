@@ -1,6 +1,7 @@
 import { dashKit, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { auraCooldownRate } from '@crossfire/shared/rules/auras';
 import { blinkTarget, dashStep } from '@crossfire/shared/rules/abilities';
+import { ampSpeed } from '@crossfire/shared/rules/pickups';
 import { HERO_RADIUS } from '@crossfire/shared/heroes';
 import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
 import type { Solid } from '@crossfire/shared/rules/obstacles';
@@ -47,6 +48,9 @@ export class Predictor {
   offsetZ = 0;
   private readonly o: PredictorOptions;
   private hero: HeroId = 'ember';
+  private baseSpeed: number = heroKit('ember').speed;
+  private ampT = 0;
+  /** Walking speed: the kit's, with amphetamines (stage 3d). Dashes and blinks ignore it. */
   private speed: number = heroKit('ember').speed;
   // Ring buffer of pending inputs, preallocated.
   private readonly seqs: Int32Array;
@@ -105,7 +109,14 @@ export class Predictor {
   /** The hero being predicted (run start, debug switch): sets its speed and E. */
   setHero(id: HeroId): void {
     this.hero = id;
-    this.speed = heroKit(id).speed;
+    this.baseSpeed = heroKit(id).speed;
+    this.speed = ampSpeed(this.baseSpeed, this.ampT);
+  }
+
+  /** Stage 3d: amphetamines' time left (synced): walking ×1.3 while it runs, as on the server. */
+  setAmp(ampT: number): void {
+    this.ampT = ampT;
+    this.speed = ampSpeed(this.baseSpeed, ampT);
   }
 
   /** Stage 3a: the run's obstacle list, as the server uses it (`obstaclesFor(state.citadel)`). */

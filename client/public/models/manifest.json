@@ -651,6 +651,12 @@
       "sourceBytes": 133695,
       "bytes": 52468,
       "clips": []
+    },
+    "Sentry_Crossbow.glb": {
+      "source": "adventurers/props/crossbow_2handed.gltf",
+      "sourceBytes": 54649,
+      "bytes": 32940,
+      "clips": []
     }
   }
 }

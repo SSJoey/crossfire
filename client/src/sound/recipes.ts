@@ -26,6 +26,11 @@ export const SOUND_NAMES = [
   'bossSlam',
   'heroHurt',
   'mortar',
+  // Stage 3d: rockets, the sentry turret's shot and the magnet.
+  'rocket',
+  'rocketBlast',
+  'turret',
+  'magnet',
   'crate',
   'fuse',
   'downed',

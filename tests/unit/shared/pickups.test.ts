@@ -40,11 +40,13 @@ describe('crate spawns (look test)', () => {
     expect(P.maxCrates).toBe(2);
   });
 
-  it('is one of the four kinds at even odds', () => {
+  // Stage 3d: eight kinds at even odds (the four of 1d first), so the bins are eighths.
+  it('is one of the kinds at even odds', () => {
     expect(crateKind(0)).toBe('gun');
-    expect(crateKind(0.26)).toBe('mortar');
-    expect(crateKind(0.51)).toBe('steroids');
-    expect(crateKind(0.999999)).toBe('flak');
+    expect(crateKind(0.13)).toBe('mortar');
+    expect(crateKind(0.26)).toBe('steroids');
+    expect(crateKind(0.38)).toBe('flak');
+    expect(crateKind(0.999999)).toBe('amphetamines');
     const seen = new Set<string>();
     for (let u = 0; u < 1; u += 0.05) seen.add(crateKind(u));
     expect([...seen].sort()).toEqual([...PICKUP_IDS].sort());

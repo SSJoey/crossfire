@@ -142,10 +142,13 @@ function glowMat(glow: THREE.Texture, color: number, opacity: number): THREE.Mes
 
 /** What the hero last did, as synced in `HeroState.act`. */
 /** Acts the client animates (stage 1d.2 adds R, a gun shot and a mortar call). */
-export type HeroActName = 'attack' | 'q' | 'e' | 'r' | 'gun' | 'mortar' | 'u';
+/** Stage 3d adds a rocket shot and a magnet pull (shown with the gun and mortar clips). */
+export type HeroActName = 'attack' | 'q' | 'e' | 'r' | 'gun' | 'mortar' | 'u' | 'rocket' | 'magnet';
+
+const HERO_ACTS: readonly string[] = ['attack', 'q', 'e', 'r', 'gun', 'mortar', 'u', 'rocket', 'magnet'];
 
 export function isHeroAct(a: string): a is HeroActName {
-  return a === 'attack' || a === 'q' || a === 'e' || a === 'r' || a === 'gun' || a === 'mortar' || a === 'u';
+  return HERO_ACTS.includes(a);
 }
 
 /**
@@ -370,9 +373,9 @@ export class HeroUnit {
       this.anim.play(a.attack, { once: true, fade: 0.08, timeScale: Math.max(base, d / interval) });
     } else if (kind === 'q') {
       this.anim.play(a.q, { once: true, fade: 0.08, timeScale: 1.6 });
-    } else if (kind === 'gun') {
+    } else if (kind === 'gun' || kind === 'rocket') {
       this.anim.play(CRATE_ANIM.gun, { once: true, fade: 0.05, timeScale: CRATE_ANIM.gunSpeed });
-    } else if (kind === 'mortar') {
+    } else if (kind === 'mortar' || kind === 'magnet') {
       this.anim.play(CRATE_ANIM.mortar, { once: true, fade: 0.08, timeScale: CRATE_ANIM.mortarSpeed });
     } else if (kind === 'u') {
       this.anim.play(a.u, { once: true, fade: 0.08, timeScale: 1.4 });
