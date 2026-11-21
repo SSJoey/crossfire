@@ -36,6 +36,13 @@ interface BotRoomState {
     uCd: number;
   }>;
   enemies: SyncMap<{ x: number; z: number; state: string; kind: EnemyKind }>;
+  /** Stage 3b: the citadel and its overcharge cooldowns (by element). */
+  citadel: boolean;
+  citadelHp: number;
+  ocCdFire: number;
+  ocCdEarth: number;
+  ocCdWater: number;
+  ocCdAir: number;
 }
 
 /**
@@ -53,6 +60,9 @@ export class Bot {
   private startedMs = 0;
   private state: BotRoomState | null = null;
   private readonly view: BotView;
+  /** Stage 3b: reused citadel view (no per-input allocation). */
+  private readonly ocCd = [0, 0, 0, 0];
+  private readonly citadelView = { up: false, ocCd: this.ocCd as readonly number[] };
   private readonly heroPool: BotUnit[] = [];
   private readonly enemyPool: BotEnemy[] = [];
 
@@ -164,6 +174,16 @@ export class Bot {
       u.kind = e.kind;
       v.enemies.push(u);
     });
+    // Stage 3b: the citadel's state for the overcharge (absent with it off).
+    if (s.citadel) {
+      const cd = this.ocCd;
+      cd[0] = s.ocCdFire;
+      cd[1] = s.ocCdEarth;
+      cd[2] = s.ocCdWater;
+      cd[3] = s.ocCdAir;
+      v.citadel = this.citadelView;
+      this.citadelView.up = s.citadelHp > 0;
+    } else v.citadel = undefined;
     const { chasing, ...c } = decide(v, TUNING);
     v.chasing = chasing;
     // Q is cast in one input (no preview), like a quick tap-and-release (stage 1e.3).

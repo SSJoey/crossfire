@@ -190,6 +190,18 @@ export interface RoomState {
   citadelMaxHp: number;
   citadelHitAngle: number;
   citadelHits: number;
+  /** Stage 3b: the powers' tiers (packed), the overcharge cooldowns and counts, the ring of fire, the Gale pulses. */
+  citadelTiers: number;
+  ocCdFire: number;
+  ocCdEarth: number;
+  ocCdWater: number;
+  ocCdAir: number;
+  ocCountFire: number;
+  ocCountEarth: number;
+  ocCountWater: number;
+  ocCountAir: number;
+  fireRingT: number;
+  galePulses: number;
   /** How the run ended (stage 1e): 'won', 'wiped', or '' while it runs. */
   result: string;
   /** The run is paused (stage 1b.3). */

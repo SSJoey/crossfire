@@ -38,7 +38,7 @@ import {
 } from './hud/combo';
 import { bossBarView, type BossBarEnemy } from './hud/boss';
 import { BossBar } from './hud/bossBar';
-import { citadelBarView, edgeArrow, markerActive } from './hud/citadel';
+import { citadelBarView, edgeArrow, markerActive, overchargeCue, powerChips } from './hud/citadel';
 import { CitadelBar } from './hud/citadelBar';
 import { canSendR, pickupBanner } from './hud/crate';
 import { bossWaveBanner, waveKey } from './hud/mode';
@@ -227,6 +227,13 @@ export class Game {
   private citadelFrac = 1;
   private citadelLastHits = -1;
   private citadelHitAt = -1;
+  /** Stage 3b: the synced overcharge cooldowns (by element), the counters seen last, the ring of fire, the G cue. */
+  private readonly ocCdNow = [0, 0, 0, 0];
+  private readonly ocSeen = [-1, -1, -1, -1];
+  private readonly ocCountNow = [0, 0, 0, 0];
+  private galeSeen = -1;
+  private fireRingOn = false;
+  private ocReady = false;
   // ---- stage 1f.2: team panel, name tags, flares, spectate, drop ----
   private readonly team = new TeamPanel();
   private readonly tags: NameTags;
@@ -464,7 +471,7 @@ export class Game {
     this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
     this.root.insertBefore(this.powerUps.tags, this.hud.root);
-    this.root.append(this.bossBar.root, this.citadelBar.root, this.citadelBar.arrow);
+    this.root.append(this.bossBar.root, this.citadelBar.root, this.citadelBar.arrow, this.citadelBar.cue);
     this.citadelView = new CitadelView(models.citadel);
     this.stage.scene.add(this.citadelView.group);
     this.stage.addShadowCasters(this.citadelView.shadowCasters());
@@ -732,6 +739,11 @@ export class Game {
     this.citadelLastHits = -1;
     this.citadelHitAt = -1;
     this.citadelFrac = 1;
+    this.ocSeen.fill(-1);
+    this.galeSeen = -1;
+    this.fireRingOn = false;
+    this.ocReady = false;
+    this.citadelBar.setCue(null);
     this.result = '';
     this.zones.releaseAll();
     this.walls.releaseAll();
@@ -1014,6 +1026,43 @@ export class Game {
         this.citadelView.hitFlash(s.citadelHitAngle, this.particles, this.fxScale, Math.random);
       }
       this.citadelLastHits = s.citadelHits;
+    }
+    // Stage 3b: the power chips, my G cue, and the overcharge and Gale pulse looks and sounds.
+    const cd = this.ocCdNow;
+    cd[0] = s.ocCdFire;
+    cd[1] = s.ocCdEarth;
+    cd[2] = s.ocCdWater;
+    cd[3] = s.ocCdAir;
+    this.citadelBar.updateChips(powerChips(cit, s.citadelTiers, cd));
+    const meNow = s.heroes.get(myId);
+    const cue =
+      cit && meNow && s.phase === 'running' && !s.paused
+        ? overchargeCue(true, s.citadelHp, this.myHero, meNow.status, meNow.x, meNow.z, cd)
+        : null;
+    this.ocReady = cue !== null;
+    this.citadelBar.setCue(cue);
+    this.fireRingOn = cit && s.fireRingT > 0;
+    const counts = this.ocCountNow;
+    counts[0] = s.ocCountFire;
+    counts[1] = s.ocCountEarth;
+    counts[2] = s.ocCountWater;
+    counts[3] = s.ocCountAir;
+    for (let i = 0; i < 4; i++) {
+      const n = counts[i]!;
+      if (n === this.ocSeen[i]) continue;
+      if (this.ocSeen[i]! >= 0 && cit) {
+        const el = elementAt(i);
+        this.citadelView.overchargeBurst(el, this.particles, this.fxScale, Math.random);
+        this.sfx.play(`oc.${el}`);
+      }
+      this.ocSeen[i] = n;
+    }
+    if (s.galePulses !== this.galeSeen) {
+      if (this.galeSeen >= 0 && cit) {
+        this.citadelView.galePulse(this.particles, this.fxScale, Math.random);
+        this.sfx.play('galePulse', 0, 0);
+      }
+      this.galeSeen = s.galePulses;
     }
 
     // A team win: the standing heroes cheer (stage 1e.2).
@@ -1506,6 +1555,8 @@ export class Game {
       canSendR(this.myStatus ?? 'standing', this.myCrate, this.myArmed),
       // Stage 2e.2: Space only when the server would take it (level 3, off cooldown).
       canCastUlt(this.myStatus ?? 'dead', this.myLevel, this.myUCd),
+      // Stage 3b: G only when the cue shows (the server's own overcharge check).
+      this.ocReady,
     );
     this.room.send(MSG.input, inp);
     if (standing) this.predictor.applyInput(inp.seq, inp.moveX, inp.moveZ, inp.cast, inp.aimX, inp.aimZ);
@@ -1698,6 +1749,8 @@ export class Game {
       this.fxScale,
       Math.random,
     );
+    if (this.citadelOnNow && this.fireRingOn)
+      this.citadelView.fireRing(dt, this.particles, this.fxScale, Math.random);
     this.particles.setViewHeight(this.canvas.height);
     this.particles.update(dt);
     if (this.hudView.popT >= 0) {

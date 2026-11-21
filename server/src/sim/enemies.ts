@@ -54,6 +54,9 @@ export interface SimEnemy {
   zoneSlowT: number;
   boltSlowFrac: number;
   boltSlowT: number;
+  /** Stage 3b: Stone ward's slow on an enemy whose hit landed on the citadel (a fourth slot). */
+  wardSlowFrac: number;
+  wardSlowT: number;
   /** Taunt (Stone skin): the hero this enemy must target, and for how long. */
   tauntId: string | null;
   tauntT: number;
@@ -79,7 +82,14 @@ export interface SimEnemy {
 /** The `ENEMY_FX` bits the client shows for an enemy (stage 2c: moved here from the room). */
 export function enemyFx(e: SimEnemy): number {
   return (
-    (strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT) > 0 || e.quicksand
+    (strongestSlow(
+      e.zoneSlowFrac,
+      e.zoneSlowT,
+      e.boltSlowFrac,
+      e.boltSlowT,
+      0,
+      e.wardSlowT > 0 ? e.wardSlowFrac : 0,
+    ) > 0 || e.quicksand
       ? ENEMY_FX.slowed
       : 0) |
     (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
@@ -125,6 +135,8 @@ function blank(): SimEnemy {
     zoneSlowT: 0,
     boltSlowFrac: 0,
     boltSlowT: 0,
+    wardSlowFrac: 0,
+    wardSlowT: 0,
     tauntId: null,
     tauntT: 0,
     aggroId: null,
@@ -201,6 +213,8 @@ export class EnemyPool {
     e.zoneSlowT = 0;
     e.boltSlowFrac = 0;
     e.boltSlowT = 0;
+    e.wardSlowFrac = 0;
+    e.wardSlowT = 0;
     e.tauntId = null;
     e.tauntT = 0;
     e.aggroId = null;

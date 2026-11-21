@@ -1,6 +1,7 @@
-import { dashKit, HERO_RADIUS, HEROES, type HeroId } from '@crossfire/shared/heroes';
+import { dashKit, elementIndex, HERO_RADIUS, HEROES, type HeroId } from '@crossfire/shared/heroes';
 import { clampCast } from '@crossfire/shared/rules/abilities';
 import { canCastUlt } from '@crossfire/shared/rules/ultimates';
+import { canOvercharge } from '@crossfire/shared/rules/citadel';
 import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
 import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
@@ -40,6 +41,11 @@ export interface BotView {
   seed: number;
   /** The last controls' `chasing` (the caller keeps it; the brain itself stays pure). */
   chasing: boolean;
+  /**
+   * Stage 3b: the citadel, when it is on: standing (`up`), and each element's overcharge cooldown
+   * by `elementIndex`. Absent with the citadel off.
+   */
+  citadel?: { up: boolean; ocCd: readonly number[] };
 }
 
 export interface BotControls {
@@ -49,8 +55,8 @@ export interface BotControls {
   aimZ: number;
   attack: boolean;
   revive: boolean;
-  /** Stage 1e.3: a one-shot Q or E this tick (stage 2e: or the ultimate). */
-  cast: 'q' | 'e' | 'u' | 'none';
+  /** Stage 1e.3: a one-shot Q or E this tick (stage 2e: or the ultimate; stage 3b: or G). */
+  cast: 'q' | 'e' | 'u' | 'g' | 'none';
   /** A melee bot is chasing a ranged skeleton out of the ring (pass back in `BotView.chasing`). */
   chasing: boolean;
 }
@@ -261,7 +267,7 @@ function chooseCast(
   foe: BotEnemy | null,
   foeD: number,
   t: Tuning,
-): { cast: 'q' | 'e' | 'u'; x: number; z: number } | null {
+): { cast: 'q' | 'e' | 'u' | 'g'; x: number; z: number } | null {
   const eReady = me.eCd <= 0;
   const share = me.maxHp > 0 ? me.hp / me.maxHp : 1;
   if (eReady && me.hero === 'ember' && foe && foeD < BOT.personalSpace && share < BOT.emberStepHp) {
@@ -283,6 +289,10 @@ function chooseCast(
   }
   if (eReady && me.hero === 'surge' && share < BOT.surgeGuardHp && foe && foeD <= BOT.surgeGuardRange)
     return { cast: 'e', x: foe.x, z: foe.z };
+  // Stage 3b: overcharge when already in range and ready (bots never walk there for it).
+  const c = v.citadel;
+  if (c && canOvercharge(me.status, me.x, me.z, c.ocCd[elementIndex(HEROES[me.hero].element)] ?? 1, c.up, t))
+    return { cast: 'g', x: foe?.x ?? me.x, z: foe?.z ?? me.z + 1 };
   const ult = ultCast(v, me, foe, foeD, t);
   if (ult) return { cast: 'u', x: ult.x, z: ult.z };
   if (me.qCd <= 0) {

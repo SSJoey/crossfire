@@ -8,6 +8,8 @@ const USED = new Set([
   'KeyQ',
   'KeyE',
   'KeyR',
+  // Stage 3b: the citadel overcharge.
+  'KeyG',
   // Stage 2e.2: the ultimate (and no page scroll).
   'Space',
   'ArrowUp',

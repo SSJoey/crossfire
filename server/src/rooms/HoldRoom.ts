@@ -980,6 +980,11 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         case 'citadelFell':
           this.log?.write(t0, { ev: 'citadelFell', wave: ev.wave });
           break;
+        case 'overcharge': {
+          const name = this.world.heroes.get(ev.id)?.name;
+          if (name !== undefined) this.log?.write(t0, { ev: 'overcharge', element: ev.element, name });
+          break;
+        }
         case 'bossSpawned':
         case 'bossKilled':
           this.log?.write(t0, { ev: 'boss', what: ev.type === 'bossSpawned' ? 'spawned' : 'killed' });
@@ -1147,6 +1152,18 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.citadelMaxHp = w.citadelMaxHp;
     this.state.citadelHitAngle = w.citadelHitAngle;
     this.state.citadelHits = w.citadelHits;
+    // Stage 3b: the powers (all 0 with the citadel off), by `elementIndex` (fire, earth, water, air).
+    this.state.citadelTiers = w.citadelTiers;
+    this.state.ocCdFire = w.ocCd[0]!;
+    this.state.ocCdEarth = w.ocCd[1]!;
+    this.state.ocCdWater = w.ocCd[2]!;
+    this.state.ocCdAir = w.ocCd[3]!;
+    this.state.ocCountFire = w.ocCounts[0]!;
+    this.state.ocCountEarth = w.ocCounts[1]!;
+    this.state.ocCountWater = w.ocCounts[2]!;
+    this.state.ocCountAir = w.ocCounts[3]!;
+    this.state.fireRingT = w.fireRingT;
+    this.state.galePulses = w.galePulses;
 
     for (const h of w.heroes.values()) {
       const s = this.state.heroes.get(h.id);

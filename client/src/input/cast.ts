@@ -2,7 +2,7 @@ import { HERO_IDS, type HeroId } from '@crossfire/shared/heroes';
 import { PICKUP_IDS, type CastId, type PickupId } from '@crossfire/shared/types';
 
 /**
- * Q, E, Space (the ultimate) and R as one-shot casts (NOTES.md 2026-11-09, 1b.2 default 4). Q is held to preview and
+ * Q, E, Space (the ultimate), G (the citadel overcharge, stage 3b) and R as one-shot casts (NOTES.md 2026-11-09, 1b.2 default 4). Q is held to preview and
  * cast on release; E casts on press. Presses between two inputs are latched, so a quick tap
  * is never lost; Q goes out before E when both land in the same tick.
  */
@@ -11,10 +11,12 @@ export class CastLatch {
   private eDown = false;
   private rDown = false;
   private uDown = false;
+  private gDown = false;
   private q = false;
   private e = false;
   private r = false;
   private u = false;
+  private g = false;
 
   /** Q is held (zone preview). */
   get qHeld(): boolean {
@@ -32,6 +34,9 @@ export class CastLatch {
     } else if (code === 'Space' && !repeat && !this.uDown) {
       this.uDown = true;
       this.u = true;
+    } else if (code === 'KeyG' && !repeat && !this.gDown) {
+      this.gDown = true;
+      this.g = true;
     }
   }
 
@@ -42,6 +47,7 @@ export class CastLatch {
     } else if (code === 'KeyE') this.eDown = false;
     else if (code === 'KeyR') this.rDown = false;
     else if (code === 'Space') this.uDown = false;
+    else if (code === 'KeyG') this.gDown = false;
   }
 
   /** Window blur or hidden tab: a held Q is cancelled, latched casts are dropped. */
@@ -50,10 +56,12 @@ export class CastLatch {
     this.eDown = false;
     this.rDown = false;
     this.uDown = false;
+    this.gDown = false;
     this.q = false;
     this.e = false;
     this.r = false;
     this.u = false;
+    this.g = false;
   }
 
   /**
@@ -61,14 +69,17 @@ export class CastLatch {
    * not ready is dropped (the server would refuse it, and the prediction would snap back).
    * The ultimate (Space, stage 2e.2) goes out after Q and E and before R, only when `uReady`
    * (`canCastUlt`) says so; a press that isn't ready is dropped, like an E.
+   * The overcharge (G, stage 3b) goes out after the ultimate, only when `gReady` (the cue's
+   * `canOvercharge`) says so; a press that isn't ready is dropped.
    * R (stage 1d.2) goes out last, only when `rReady` says the slot can be used.
    */
-  take(standing: boolean, eReady: boolean, rReady = false, uReady = false): CastId {
+  take(standing: boolean, eReady: boolean, rReady = false, uReady = false, gReady = false): CastId {
     if (!standing) {
       this.q = false;
       this.e = false;
       this.r = false;
       this.u = false;
+      this.g = false;
       return 'none';
     }
     if (this.q) {
@@ -82,6 +93,10 @@ export class CastLatch {
     if (this.u) {
       this.u = false;
       if (uReady) return 'u';
+    }
+    if (this.g) {
+      this.g = false;
+      if (gReady) return 'g';
     }
     if (this.r) {
       this.r = false;

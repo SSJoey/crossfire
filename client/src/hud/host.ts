@@ -1,8 +1,8 @@
 import QRCode from 'qrcode';
-import { HERO_IDS, HEROES, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_IDS, HEROES, isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, type Phase } from '@crossfire/shared/types';
-import { el, setText } from '../dom';
+import { el, setText, show } from '../dom';
 import { lanAddresses, openAsHost, type GameRoom } from '../net/connection';
 import { classifyJoinError } from '../net/joinflow';
 import type { RoomState } from '../net/state';
@@ -10,6 +10,7 @@ import { hostHeroText } from './team';
 import { cssColor, playerColor } from './colors';
 import { hostEndLine } from './end';
 import { asMode } from './mode';
+import { teamPowersLine } from './citadel';
 import type { GameMode } from '@crossfire/shared/types';
 
 /**
@@ -67,6 +68,9 @@ export class HostApp {
   /** The synced choice, so each toggle sends both halves. */
   private shownMode: GameMode = 'waves';
   private shownCitadel = false;
+  /** Stage 3b: the powers the team's picks give (Citadel mode only), and the picks (reused). */
+  private readonly powers = el('div', { id: 'host-powers', className: 'muted' });
+  private readonly picks: HeroId[] = [];
   private readonly addBotBtn = el('button', { id: 'host-add-bot', text: 'Add bot' });
   /** The new bot's hero (stage 1e.3): Random or one of the four. */
   private readonly botHero = el(
@@ -149,6 +153,7 @@ export class HostApp {
             this.citadelOff,
             this.citadelOn,
           ),
+          this.powers,
           el('div', { className: 'row' }, this.startBtn, this.pauseBtn, this.restartBtn),
           el('div', { className: 'row' }, this.botHero, this.addBotBtn, this.removeBotsBtn),
           el('div', { className: 'muted', text: 'To play yourself, open the link in another tab.' }),
@@ -233,10 +238,14 @@ export class HostApp {
     }
     let allReady = s.players.size > 0;
     let botCount = 0;
+    this.picks.length = 0;
     s.players.forEach((p) => {
       if (!p.ready) allReady = false;
       if (p.bot) botCount++;
+      if (isHeroId(p.hero)) this.picks.push(p.hero);
     });
+    show(this.powers, s.citadel === true);
+    if (s.citadel === true) setText(this.powers, teamPowersLine(this.picks));
     const phase: Phase = s.phase;
     this.startBtn.disabled = phase !== 'lobby' || !allReady;
     this.restartBtn.disabled = phase === 'lobby';

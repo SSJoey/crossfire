@@ -240,6 +240,22 @@ export const HoldState = schema(
     /** Stage 3a: the angle (atan2(z, x)) toward the latest hit, and a hit counter (wraps at 65536). */
     citadelHitAngle: t.float32().default(0),
     citadelHits: t.uint16().default(0),
+    /**
+     * Stage 3b: the powers' tiers (`elementTiers`, 2 bits per element), each element's overcharge
+     * cooldown (s) and overcharge count (wraps; the client's effect cue), the ring of fire's time
+     * left and the Gale pulses so far (wraps). All 0 with the citadel off.
+     */
+    citadelTiers: t.uint8().default(0),
+    ocCdFire: t.float32().default(0),
+    ocCdEarth: t.float32().default(0),
+    ocCdWater: t.float32().default(0),
+    ocCdAir: t.float32().default(0),
+    ocCountFire: t.uint16().default(0),
+    ocCountEarth: t.uint16().default(0),
+    ocCountWater: t.uint16().default(0),
+    ocCountAir: t.uint16().default(0),
+    fireRingT: t.float32().default(0),
+    galePulses: t.uint16().default(0),
     /** The run is paused (stage 1b.3): the simulation does not step. */
     paused: t.boolean().default(false),
     /** Who paused: a player's name, or '' for the host page. */

@@ -41,6 +41,17 @@ export const ELEMENT_COLOR: Readonly<Record<Element, number>> = {
 };
 
 /**
+ * Stage 3b (NOTES.md 2026-11-21): the citadel power each element gives, its name and the short
+ * label on the bar's chips. Names, not tuning (the numbers are `TUNING.citadel.powers`).
+ */
+export const CITADEL_POWERS: Readonly<Record<Element, { name: string; short: string }>> = {
+  fire: { name: 'Firebolts', short: 'Fire' },
+  earth: { name: 'Stone ward', short: 'Stone' },
+  water: { name: 'Spring', short: 'Spring' },
+  air: { name: 'Gale pulse', short: 'Gale' },
+};
+
+/**
  * Player colours (stage 1f): ground ring, name tag and team panel. One per seat, given in join
  * order (`nextColor`). None is gold (my own ring's outline), an element colour or enemy violet.
  * Art, not tuning.

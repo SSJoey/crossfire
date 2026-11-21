@@ -10,10 +10,24 @@ export interface EnemyBolt {
   travelled: number;
   damage: number;
   hitRadius: number;
+  /** Stage 3b: the uid of the skeleton that shot it (Stone ward slows it when the bolt lands). */
+  shooterUid: number;
 }
 
 function blank(): EnemyBolt {
-  return { uid: 0, x: 0, z: 0, dirX: 0, dirZ: 1, speed: 0, range: 0, travelled: 0, damage: 0, hitRadius: 0 };
+  return {
+    uid: 0,
+    x: 0,
+    z: 0,
+    dirX: 0,
+    dirZ: 1,
+    speed: 0,
+    range: 0,
+    travelled: 0,
+    damage: 0,
+    hitRadius: 0,
+    shooterUid: 0,
+  };
 }
 
 /** Fixed-size pool. Active bolts are items[0..count); release swaps with the last. */
@@ -35,6 +49,7 @@ export class EnemyBoltPool {
     range: number,
     damage: number,
     hitRadius: number,
+    shooterUid = 0,
   ): EnemyBolt | null {
     if (this.count >= this.capacity) return null;
     const b = this.items[this.count++]!;
@@ -48,6 +63,7 @@ export class EnemyBoltPool {
     b.travelled = 0;
     b.damage = damage;
     b.hitRadius = hitRadius;
+    b.shooterUid = shooterUid;
     return b;
   }
 

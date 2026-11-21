@@ -116,8 +116,10 @@ export function strongestSlow(
   boltFrac: number,
   boltT: number,
   auraFrac = 0,
+  /** Stage 3b: Stone ward's slow, passed in only while it holds. */
+  wardFrac = 0,
 ): number {
-  return Math.max(zoneT > 0 ? zoneFrac : 0, boltT > 0 ? boltFrac : 0, auraFrac);
+  return Math.max(zoneT > 0 ? zoneFrac : 0, boltT > 0 ? boltFrac : 0, auraFrac, wardFrac);
 }
 
 /**

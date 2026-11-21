@@ -120,6 +120,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **2h** (2026-11-19): a crowd of numbers on Low (cap 20). It was named for the Docker check but never recorded as checked by hand.
 - **Hero stat bars** (2026-11-19): the bars' look, and whether the five stats tell the heroes apart.
 - **3a** (2026-11-21): the castle's size and look on the platform (scale 1.4: does it hide heroes behind it?), the damaged sparks and the ruin; the bar and the boss bar together on wave 10; the under-attack arrow (placement and angle); the feel of the targeting (do enemies peel off to heroes in the way often enough?); fps on Low in Citadel mode.
+- **3b** (2026-11-21): the power chips' look and readability; the "G: <power>" cue's place above the kit bar; each overcharge's look and sound, and the Gale pulse's whoosh; do Firebolts read as the citadel's (not a hero's); the lobby and host-page power summary; the power balance in a real run (the sim: 8 bots now win easily, small teams still fall).
 
 ### Other open items
 
@@ -370,3 +371,62 @@ Stage 3a (Citadel mode) is built in the same session as the Phase 3 planning, wi
 ### Found on the way (not changed)
 
 - **The lose sound never plays:** `client/src/game.ts` plays `'lost'` when `state.result === 'lost'`, but the server sends `'wiped'` (and now `'fell'`). Pre-existing; left for JCCJ to decide.
+
+## 2026-11-21: Stage 3b planning
+
+Stage 3b (Citadel powers) planning session, plan mode. The plan was approved by JCCJ with the answers and defaults below.
+
+### JCCJ's answers (2026-11-21)
+
+1. **Firebolts at tier 2: 2 targets, once a second** (not twice a second).
+2. **Firebolts are real bolts** fired from the citadel's wall (the hero bolt pool: synced, blocked by columns, they can miss).
+3. **Credit: nobody.** Powers and overcharges belong to the citadel. Their kills count for the team total, but give no kill credit, XP, damage or heal numbers, and no aggro on a hero.
+4. **Bots overcharge only when already in range** (no change to bot movement).
+5. **Starting values** (distances from the citadel's surface):
+   - Fire, Firebolts: range 10 m; a bolt of 20 damage that burns 4 dps for 2 s; tier 1 one target a second, tier 2 two targets a second. Overcharge: a ring of fire 0–3 m off the wall for 5 s, 15 dps.
+   - Earth, Stone ward: citadel damage ×0.80 (tier 1) / ×0.65 (tier 2); an enemy whose hit lands on the citadel is slowed 30% for 1.5 s. Overcharge: every enemy within 6 m rooted for 2 s.
+   - Water, Spring: repairs 4 / 8 HP/s; standing heroes within 4 m healed 4 / 8 HP/s. Overcharge: repairs 15% of its max health at once (capped at max); heroes within 4 m healed 25% of their max HP.
+   - Air, Gale pulse: every 20 s (tier 1) / 12 s (tier 2), enemies within 4 m are knocked back 4 m, no damage. Overcharge: an 8 m pulse, 6 m knockback.
+   - Overcharge: within 3 m of the wall; 45 s per element, ready at run start, in sim time (it freezes with the pause).
+6. **Firebolt targets:** enemies whose current target is the citadel, within 10 m of the wall, nearest first; none means no shot.
+7. **Gale pulse runs on a fixed schedule** while air is armed, even on empty ground; an overcharge doesn't touch its timer.
+8. **Icons:** four element-coloured chips under the citadel bar (a short name and two pips; dim when off, pips lit by tier, a ring while its overcharge is ready).
+9. **Sounds:** a synthesized team cue for each overcharge (one per element) and a soft whoosh for the passive Gale pulse; nothing else (3e may replace them).
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- "Within N m" means the centre within N m of the citadel's surface.
+- Tiers are computed after the revives and the last down check of the tick, so they change in the tick a hero goes down or stands up. Synced as one byte (2 bits per element).
+- A passive timer (Firebolts 1 s, Gale 20/12 s) runs only while its element is armed; when it goes off it resets, so re-arming starts a fresh interval. A change between tiers keeps the time left, capped at the new interval.
+- The overcharge cooldown runs in any state, even with no hero of that element standing.
+- Stone ward's slow is a fourth slot in the strongest-slow rule. The boss is slowed like any enemy (slow isn't one of its immunities).
+- Spring heals standing heroes only, never above max; the ring's regen still applies.
+- The ring of fire is not a zone (it can never fuse) and, as per-tick damage, never aggroes.
+- Gale pulse pushes outward from the citadel's centre with the usual knockback decay; the boss ignores it.
+- A refused overcharge is dropped, as other refused casts.
+- The lobby summary counts every picked hero as standing; it shows on the pick screen and the host page while Citadel is on.
+- Log: `{ ev: 'overcharge', element, name }`.
+- Citadel off: no power runs, every `'g'` is refused, and the new synced fields stay 0.
+
+## 2026-11-21: Stage 3b build notes
+
+Stage 3b (Citadel powers) is built in the session of its planning, with JCCJ's go-ahead on the plan.
+
+### Implementation choices and deviations
+
+1. **Docs check:** 3b adds Colyseus schema fields of the types already in use (`t.uint8`, `t.uint16`, `t.float32`) and three.js particles through the existing emitter, so no new library API is used.
+2. **Order in the tick:** the powers run before the enemies move (after the combos), so a hit that fells the citadel in this tick is final: Spring never lifts it back. The tiers are counted again at the end of the tick, after the revives, so a down or a stand-up shows in that tick's synced byte.
+3. **Firebolts hold ready:** when the interval is up and no enemy is attacking the citadel, the volley waits and fires the moment one is (it never banks shots). A bolt starts just outside the wall, so the citadel itself never stops it; a full bolt pool fires nothing.
+4. **Credit:** a power's damage is credited to nobody (no XP, numbers or aggro). A kill by a power still goes to the last hero who hit that enemy, by the standing credit rule ("a kill goes to the last hero who hit the enemy"); an enemy only the citadel hit gives nobody the kill. It counts for the team total either way.
+5. **Stone ward's slow** also catches a skeleton mage whose bolt lands on the citadel: enemy bolts now carry their shooter's uid (looked up only when a bolt hits the citadel).
+6. **Synced fields:** `citadelTiers` (uint8), `ocCdFire/Earth/Water/Air` (float32), `ocCountFire/Earth/Water/Air` and `galePulses` (uint16 counters, the client's effect cue, like `citadelHits`), `fireRingT` (float32).
+7. **"Citadel: <power>" sits in the detail panel,** not on the compact pick cards: the 2f test fixes the compact cards at two lines (name; element and style), and 2f's "hero cards" are the compact cards plus that panel.
+8. **The 3a server tests switch the powers off** (`citadelPowersOff` in `tests/unit/helpers.ts`, as `auraOff` did for auras): their parked Bastion now arms Stone ward (a swing of 10 lands as 8) and their Ember arms Firebolts. Their 3a assertions are unchanged.
+9. **The G cue and the client's G** use the server's own `canOvercharge` on my synced position; G goes out only when the cue shows (like Space).
+10. **Looks:** particles only, through the existing emitter: flames over the ring of fire while it burns, a spike or splash burst for earth and water, a ring rolling outward for air (the passive pulse is the smaller one). Counts are in `TUNING.client.citadel`.
+
+### Results
+
+- **Tests:** Vitest 1759 passed, 3 skipped (the `run1e` flake passed this run); the 3b files: 27 shared, 25 server, 10 client, 3 bot-brain, 7 regression and 2 integration tests (74), plus the 3b browser test. The full browser suite passed (53, after the detail-panel change above). Lint and both typechecks are clean.
+- **Load test, Citadel mode, 15 min, 8 bots, 120 enemies:** tick p95 1.95 ms + patch 0.75 ms = 2.7 ms (budget 10); live heap 98.6 → 97.8 MB; 100% of samples with ≥ 114 enemies; 8/8 bots; 35.8 kB/s per client.
+- **Sim, Citadel mode (report only), 5 seeds each:** 1 bot: fell 5/5, median wave 4 (3a: 4), 3 overcharges a run; 4 bots: fell 5/5, median wave 5 (3a: 4), 15 overcharges; 8 bots: **won 5/5** in about 12 min, the citadel never below 62% (3a: fell 5/5 at waves 6–7), 64 overcharges. **For JCCJ:** at 8 every element is at tier 2, and the powers flip Citadel mode from unwinnable to comfortable; small teams still lose early. The knobs: `citadel.powers` and `citadel.overcharge` (tier-2 values above all), `citadel.baseHp` / `hpPerPlayer`. No retune without JCCJ.

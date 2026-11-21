@@ -1346,3 +1346,101 @@ dialog.menu::backdrop {
 .lobby-mode .mode-v {
   font-weight: 600;
 }
+
+/* Stage 3b: the citadel power chips under the bar (element colour; dim when off; a ring when the
+   overcharge is ready), and the "G: <power>" cue above the kit bar. */
+#citadel-bar .power-chips {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.power-chip {
+  --el: #ccc;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(236, 231, 218, 0.4);
+  font:
+    600 11px/1.3 system-ui,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+.power-chip.el-fire {
+  --el: #ff6a2b;
+}
+.power-chip.el-earth {
+  --el: #c9934a;
+}
+.power-chip.el-water {
+  --el: #3fa7ff;
+}
+.power-chip.el-air {
+  --el: #bdf5ff;
+}
+.power-chip.lit {
+  color: var(--el);
+  background: color-mix(in srgb, var(--el) 18%, transparent);
+}
+.power-chip.ready {
+  border-color: var(--el);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--el) 60%, transparent);
+}
+.power-chip .chip-label {
+  margin-right: 2px;
+}
+.power-chip .pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  opacity: 0.6;
+}
+.power-chip .pip.on {
+  background: currentColor;
+  opacity: 1;
+}
+.citadel-on #boss-bar {
+  top: 132px;
+}
+.citadel-on .banner {
+  top: 132px;
+}
+.citadel-on.boss-on .banner {
+  top: 194px;
+}
+#overcharge-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  font:
+    600 14px/1 system-ui,
+    sans-serif;
+  pointer-events: none;
+}
+#overcharge-cue[hidden] {
+  display: none;
+}
+/* Stage 3b: the citadel power in the detail panel; the lobby's power summary. */
+.hero-detail .hc {
+  color: var(--muted);
+  font-size: 12px;
+}
+.powers-v {
+  color: #9fd88a;
+  font-size: 13px;
+  margin: -4px 0 8px;
+}
+.powers-v[hidden] {
+  display: none;
+}

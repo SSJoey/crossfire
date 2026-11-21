@@ -1,6 +1,7 @@
 import { ELEMENT_COLOR, HEROES, HERO_IDS, isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, SERVER_MSG, type RunEndedMessage } from '@crossfire/shared/types';
+import { teamPowersLine } from './citadel';
 import { cssColor, playerColor } from './colors';
 import { endRows, endScreenText, teamLine } from './end';
 import { lobbyModeLine } from './mode';
@@ -95,6 +96,8 @@ export class JoinApp {
   private readonly lobbyLoad = el('div', { className: 'muted' });
   /** Stage 2g.2: the room's mode, picked on the host page. */
   private readonly lobbyMode = el('div', { id: 'lobby-mode', className: 'mode-v', text: 'Mode: 10 waves' });
+  /** Stage 3b: the powers the team's picks give (Citadel mode only). */
+  private readonly lobbyPowers = el('div', { id: 'lobby-powers', className: 'powers-v' });
   private readonly heroCards = new Map<HeroId, HTMLButtonElement>();
   /** Stage 2f.2: the detail panel and its animated preview, for my synced hero. */
   private readonly preview = new HeroPreview();
@@ -199,6 +202,7 @@ export class JoinApp {
           this.lobbyMode,
           el('span', { className: 'muted', text: 'The host picks the mode' }),
         ),
+        this.lobbyPowers,
         el('div', { className: 'k', text: 'Pick your hero' }),
         heroes,
         this.detail.root,
@@ -427,6 +431,16 @@ export class JoinApp {
     );
   }
 
+  /** The heroes picked in the lobby (reused array). */
+  private readonly picks: HeroId[] = [];
+  private pickedHeroes(s: RoomState): readonly HeroId[] {
+    this.picks.length = 0;
+    s.players.forEach((p) => {
+      if (isHeroId(p.hero)) this.picks.push(p.hero);
+    });
+    return this.picks;
+  }
+
   private onState(s: RoomState): void {
     // Lobby list: rebuilt only when it changes (names as text only).
     const names: string[] = [];
@@ -464,6 +478,9 @@ export class JoinApp {
     }
 
     setText(this.lobbyMode, lobbyModeLine(s.mode, s.citadel === true));
+    // Stage 3b: with the citadel on, the powers the picks give (every pick counted as standing).
+    show(this.lobbyPowers, s.citadel === true);
+    if (s.citadel === true) setText(this.lobbyPowers, teamPowersLine(this.pickedHeroes(s)));
 
     if (s.phase === this.phase) return;
     const prev = this.phase;

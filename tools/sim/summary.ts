@@ -34,23 +34,25 @@ export interface RunStats {
   catchUps: number;
   /** Stage 2g: bosses killed in the run. */
   bosses: number;
-  /** Stage 3a: Citadel runs only: its max health and the lowest it reached. */
-  citadel?: { maxHp: number; minHp: number };
+  /** Stage 3a: Citadel runs only: its max health and the lowest it reached (3b: and the overcharges). */
+  citadel?: { maxHp: number; minHp: number; overcharges?: number };
 }
 
 /**
  * Stage 3a, citadel runs (report only, targets paused; JCCJ 2026-11-21): how many runs ended with
  * the citadel falling and the median wave of a fall, the median lowest health (as % of max), and
- * the wins.
+ * the wins (stage 3b: and the median overcharges per run).
  */
 export function citadelPace(runs: RunStats[]): string {
   const fell = runs.filter((r) => r.result === 'fell');
   const fw = median(fell.map((r) => r.wave));
   const low = median(runs.filter((r) => r.citadel).map((r) => (100 * r.citadel!.minHp) / r.citadel!.maxHp));
   const won = runs.filter((r) => r.result === 'won').length;
+  const oc = median(runs.filter((r) => r.citadel).map((r) => r.citadel!.overcharges ?? 0));
   return (
     `citadel: fell ${fell.length}/${runs.length} (median wave ${Number.isNaN(fw) ? '-' : fw}), ` +
-    `median lowest health ${Number.isNaN(low) ? '-' : Math.round(low)}%, won ${won}/${runs.length}`
+    `median lowest health ${Number.isNaN(low) ? '-' : Math.round(low)}%, won ${won}/${runs.length}, ` +
+    `median overcharges ${Number.isNaN(oc) ? '-' : oc}`
   );
 }
 

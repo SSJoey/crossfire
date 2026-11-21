@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ELEMENT_COLOR, type Element } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { Emitter } from './zoneFx';
 
@@ -24,6 +25,7 @@ export class CitadelView {
   private readonly mats: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
   private level = -1;
   private sparkAcc = 0;
+  private ringAcc = 0;
 
   constructor(models: { castle: THREE.Group; ruin: THREE.Group }) {
     this.castle = models.castle.clone(true);
@@ -113,6 +115,101 @@ export class CitadelView {
     }
   }
 
+  // ---- stage 3b: the powers' looks (particles only; nothing allocated per frame) ----
+
+  /** The ring of fire (the fire overcharge): flames from the wall out to its width while it burns. */
+  fireRing(dt: number, p: Emitter, fxScale: number, rng: () => number): void {
+    if (!this.group.visible || !(dt > 0)) return;
+    const r0 = TUNING.ring.holdRadius;
+    const w = TUNING.citadel.overcharge.fire.width;
+    this.ringAcc += C.fireRingPerSec * fxScale * dt;
+    while (this.ringAcc >= 1) {
+      this.ringAcc -= 1;
+      const a = rng() * Math.PI * 2;
+      const r = r0 + rng() * w;
+      p.emit(
+        Math.cos(a) * r,
+        0.1,
+        Math.sin(a) * r,
+        0,
+        1.5 + rng() * 1.5,
+        0,
+        0.6,
+        rng() < 0.6 ? 0xff6a2b : 0xffb050,
+        0.35,
+        0,
+        0,
+      );
+    }
+  }
+
+  /**
+   * A burst for an overcharge, in its element's colour: earth throws spikes up across its root
+   * radius, water rises around the wall and over the heroes near it, air rolls outward (as the
+   * passive pulse, wider). Fire's look is the ring (`fireRing`), plus this flare at the wall.
+   */
+  overchargeBurst(el: Element, p: Emitter, fxScale: number, rng: () => number): void {
+    if (!this.group.visible) return;
+    const O = TUNING.citadel.overcharge;
+    if (el === 'air') {
+      this.pulse(O.air.radius, C.overchargeParticles, p, fxScale, rng);
+      return;
+    }
+    const r0 = TUNING.ring.holdRadius;
+    const color = ELEMENT_COLOR[el];
+    const reach = el === 'earth' ? O.earth.radius : el === 'water' ? O.water.radius : O.fire.width;
+    const n = Math.max(1, Math.round(C.overchargeParticles * fxScale));
+    for (let i = 0; i < n; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = r0 + rng() * reach;
+      const up = el === 'earth' ? 5 + rng() * 3 : 2.5 + rng() * 2;
+      p.emit(
+        Math.cos(a) * r,
+        0.1,
+        Math.sin(a) * r,
+        0,
+        up,
+        0,
+        0.7,
+        color,
+        el === 'earth' ? 0.4 : 0.3,
+        el === 'earth' ? -14 : -3,
+        0,
+      );
+    }
+  }
+
+  /** The passive Gale pulse: a ring rolling outward from the wall. */
+  galePulse(p: Emitter, fxScale: number, rng: () => number): void {
+    if (!this.group.visible) return;
+    this.pulse(TUNING.citadel.powers.air.radius, C.pulseParticles, p, fxScale, rng);
+  }
+
+  private pulse(radius: number, count: number, p: Emitter, fxScale: number, rng: () => number): void {
+    const r0 = TUNING.ring.holdRadius;
+    const life = 0.5;
+    const speed = radius / life;
+    const n = Math.max(1, Math.round(count * fxScale));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rng() * 0.1;
+      const ux = Math.cos(a);
+      const uz = Math.sin(a);
+      p.emit(
+        ux * r0,
+        0.5 + rng() * 0.6,
+        uz * r0,
+        ux * speed,
+        0.2,
+        uz * speed,
+        life,
+        ELEMENT_COLOR.air,
+        0.35,
+        0,
+        0,
+      );
+    }
+  }
+
   /** What is drawn (debug view): '' when hidden. */
   shown(): '' | 'castle' | 'ruin' {
     if (!this.group.visible) return '';
@@ -122,6 +219,7 @@ export class CitadelView {
   reset(): void {
     this.level = -1;
     this.sparkAcc = 0;
+    this.ringAcc = 0;
     this.group.visible = false;
   }
 }

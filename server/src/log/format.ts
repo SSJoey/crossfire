@@ -36,6 +36,8 @@ export type LogEvent =
   | { ev: 'waveCleared'; wave: number; citadelDamage?: number }
   /** Stage 3a: the citadel fell. */
   | { ev: 'citadelFell'; wave: number }
+  /** Stage 3b: a hero (by name) overcharged its element's citadel power. */
+  | { ev: 'overcharge'; element: string; name: string }
   /** Stage 1c: two zones fused. `names`: the older zone's owner, then the newer one's. */
   | { ev: 'combo'; combo: string; shape: string; names: [string, string] }
   | { ev: 'downed'; name: string }

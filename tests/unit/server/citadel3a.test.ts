@@ -9,6 +9,7 @@ import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import type { EnemyKind, InputMessage, GameMode } from '@crossfire/shared/types';
 import type { SimEnemy } from '../../../server/src/sim/enemies';
 import { World } from '../../../server/src/sim/world';
+import { citadelPowersOff } from '../helpers';
 import { DT, TICK_MS, input, quietTuning } from './sim1d';
 
 const R = TUNING.ring.holdRadius;
@@ -27,7 +28,8 @@ class CitadelSim {
     citadel = true,
     mode: GameMode = 'waves',
   ) {
-    this.w = new World({ seed: 1, tuning: t });
+    // Stage 3b: the powers off, so these 3a numbers hold whatever heroes stand here.
+    this.w = new World({ seed: 1, tuning: citadelPowersOff(t) });
     for (const [id, hero] of heroes) this.w.addHero(id, id, hero);
     this.w.start(0, mode, citadel);
     for (const [id, , x, z] of heroes) {

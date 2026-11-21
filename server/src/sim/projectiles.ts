@@ -22,6 +22,8 @@ export interface SimProjectile {
   ignoreUid: number;
   /** Stage 2d: the shooter's level when it fired (its passive's numbers); the caller sets it. */
   level: number;
+  /** Stage 3b: a Firebolt from the citadel (ownerless; its burn is `citadel.powers.fire`'s); the caller sets it. */
+  citadel: boolean;
 }
 
 function blank(): SimProjectile {
@@ -42,6 +44,7 @@ function blank(): SimProjectile {
     bounced: false,
     ignoreUid: 0,
     level: 1,
+    citadel: false,
   };
 }
 
@@ -86,6 +89,7 @@ export class ProjectilePool {
     p.bounced = false;
     p.ignoreUid = 0;
     p.level = 1;
+    p.citadel = false;
     return p;
   }
 

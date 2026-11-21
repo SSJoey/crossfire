@@ -578,6 +578,41 @@ export const TUNING = {
     hitMarkerSec: 1.5,
     /** Every hit on the citadel × this (the load room sets 0; stage 3b's Stone ward lowers it). */
     damageTakenMul: 1,
+    /**
+     * Stage 3b (NOTES.md 2026-11-21, "Stage 3b planning"): one power per element, armed by the
+     * standing heroes of that element; `[tier 1, tier 2]` pairs. Distances are from the wall.
+     * Powers credit nobody: no kill credit, XP, numbers or aggro.
+     */
+    powers: {
+      /** Firebolts: real bolts at enemies attacking the citadel within `range`, nearest first. */
+      fire: {
+        range: 10,
+        intervalSec: 1,
+        targets: [1, 2],
+        damage: 20,
+        speed: 22,
+        hitRadius: 0.15,
+        burnDps: 4,
+        burnSec: 2,
+      },
+      /** Stone ward: hits on the citadel × this; an enemy whose hit lands is slowed. */
+      earth: { damageTakenMul: [0.8, 0.65], slowFrac: 0.3, slowSec: 1.5 },
+      /** Spring: repairs the citadel and heals standing heroes within `radius`. */
+      water: { repairPerSec: [4, 8], healPerSec: [4, 8], radius: 4 },
+      /** Gale pulse: every `intervalSec`, enemies within `radius` slide `knockback` m outward. */
+      air: { intervalSec: [20, 12], radius: 4, knockback: 4 },
+    },
+    /** Stage 3b: G by a standing hero of that element within `range` of the wall; per-element cooldown. */
+    overcharge: {
+      range: 3,
+      cooldownSec: 45,
+      /** A ring of fire from the wall out to `width`, `dps` per tick (never a zone, never fuses). */
+      fire: { width: 3, durationSec: 5, dps: 15 },
+      earth: { radius: 6, rootSec: 2 },
+      /** Repairs `repairFrac` of max health; standing heroes within `radius` healed `healFrac` of theirs. */
+      water: { repairFrac: 0.15, healFrac: 0.25, radius: 4 },
+      air: { radius: 8, knockback: 6 },
+    },
   },
 
   revive: {
@@ -790,6 +825,10 @@ export const TUNING = {
       hitSparks: 6,
       /** The under-attack arrow sits this far inside the screen edge (CSS px). */
       arrowMargin: 36,
+      /** Stage 3b: particles per overcharge burst and per Gale pulse; ring-of-fire flames per second. */
+      overchargeParticles: 70,
+      pulseParticles: 36,
+      fireRingPerSec: 90,
     },
     /** Stage 2f.2: the pick screen's hero preview (CSS px, seconds, metres). */
     preview: {
@@ -1313,6 +1352,65 @@ export const TUNING = {
           notes: [0, 7, 12, 19],
           cap: 2,
           gap: 150,
+        },
+        /** Stage 3b: the overcharges, team cues (a fanfare-like rise in each element's voice). */
+        'oc.fire': {
+          src: 'sawtooth',
+          f0: 330,
+          f1: 660,
+          dur: 0.7,
+          attack: 0.01,
+          gain: 0.2,
+          filter: 2400,
+          notes: [0, 7, 12],
+          cap: 1,
+          gap: 500,
+        },
+        'oc.earth': {
+          src: 'square',
+          f0: 98,
+          f1: 82,
+          dur: 0.8,
+          attack: 0.01,
+          gain: 0.22,
+          filter: 700,
+          notes: [0, 5, 7],
+          cap: 1,
+          gap: 500,
+        },
+        'oc.water': {
+          src: 'sine',
+          f0: 523,
+          f1: 523,
+          dur: 0.8,
+          attack: 0.02,
+          gain: 0.22,
+          notes: [0, 4, 7, 12],
+          cap: 1,
+          gap: 500,
+        },
+        'oc.air': {
+          src: 'noise',
+          f0: 500,
+          f1: 3600,
+          dur: 0.8,
+          attack: 0.05,
+          gain: 0.3,
+          filter: 3000,
+          cap: 1,
+          gap: 500,
+        },
+        /** Stage 3b: the passive Gale pulse, a soft whoosh at the citadel. */
+        galePulse: {
+          src: 'noise',
+          f0: 400,
+          f1: 1600,
+          dur: 0.6,
+          attack: 0.1,
+          gain: 0.16,
+          filter: 1600,
+          cap: 1,
+          gap: 1000,
         },
         waveStart: {
           src: 'sawtooth',

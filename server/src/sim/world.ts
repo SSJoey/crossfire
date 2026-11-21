@@ -1,4 +1,13 @@
-import { dashKit, HERO_IDS, HEROES, heroKit, zoneKit, type HeroId } from '@crossfire/shared/heroes';
+import {
+  dashKit,
+  elementIndex,
+  HERO_IDS,
+  HEROES,
+  heroKit,
+  zoneKit,
+  type Element,
+  type HeroId,
+} from '@crossfire/shared/heroes';
 import {
   assistRange,
   blinkTarget,
@@ -58,12 +67,21 @@ import {
 } from '@crossfire/shared/rules/obstacles';
 import {
   CITADEL_ID,
+  canOvercharge,
   citadelMaxHp,
   citadelObstacle,
   citadelReachDist,
+  elementTiers,
+  firePick,
   inTheWay,
   obstaclesFor,
+  powerInterval,
   runOutcome,
+  springRates,
+  stepPowerTimer,
+  surfaceDist,
+  tierOf,
+  wardMul,
 } from '@crossfire/shared/rules/citadel';
 import { bossHpMul, playerFactor } from '@crossfire/shared/rules/scaling';
 import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
@@ -124,6 +142,8 @@ export type WorldEvent =
   | { type: 'runEnded'; wave: number; durationSec: number; result: RunResult; citadelDamage?: number }
   /** Stage 3a: the citadel fell (the run ends 'fell' in the same step). */
   | { type: 'citadelFell'; wave: number }
+  /** Stage 3b: hero `id` overcharged its element's citadel power. */
+  | { type: 'overcharge'; id: string; element: Element }
   /** Stage 1e: the wave-10 boss. */
   | { type: 'bossSpawned' }
   | { type: 'bossKilled' }
@@ -196,6 +216,20 @@ export class World {
   /** Stage 3a: HP the citadel lost this wave and this run. */
   citadelDmgWave = 0;
   citadelDmgTotal = 0;
+  /**
+   * Stage 3b (NOTES.md 2026-11-21, "Stage 3b planning"): the powers' tiers (`elementTiers`, packed),
+   * each element's overcharge cooldown (s) and overcharge count (wraps; the client's effect cue),
+   * by `elementIndex`; the ring of fire's time left; Gale pulses so far (wraps).
+   */
+  citadelTiers = 0;
+  readonly ocCd = [0, 0, 0, 0];
+  readonly ocCounts = [0, 0, 0, 0];
+  fireRingT = 0;
+  galePulses = 0;
+  /** Stage 3b: time to the next Firebolts volley and the next Gale pulse (Infinity while off). */
+  private fireLeft = Number.POSITIVE_INFINITY;
+  private galeLeft = Number.POSITIVE_INFINITY;
+  private readonly firePicks = new Int32Array(2);
   /**
    * Stage 3a: what blocks shots, aim assist, dashes, blinks and hero movement this run: the arena
    * list, plus the citadel when it is on. Enemies are pushed out of the arena list only (the hold
@@ -411,6 +445,13 @@ export class World {
     this.citadelHits = 0;
     this.citadelDmgWave = 0;
     this.citadelDmgTotal = 0;
+    this.citadelTiers = 0;
+    this.ocCd.fill(0);
+    this.ocCounts.fill(0);
+    this.fireRingT = 0;
+    this.galePulses = 0;
+    this.fireLeft = Number.POSITIVE_INFINITY;
+    this.galeLeft = Number.POSITIVE_INFINITY;
     this.enemies.clear();
     this.enemyBolts.clear();
     this.result = null;
@@ -501,6 +542,7 @@ export class World {
     this.stepUlts(dt);
     this.stepZones(dt);
     this.stepCombos(dt);
+    this.stepCitadelPowers(dt);
     this.stepEnemies(dt);
     this.stepBurns(dt);
     this.stepProjectiles(dt);
@@ -509,6 +551,8 @@ export class World {
     this.removeDeadEnemies();
     this.downDepletedHeroes();
     stepRevive(this.heroList, dt, this.t.revive);
+    // Stage 3b: the tiers as they stand at the end of the tick (a down or a stand-up shows at once).
+    if (this.citadelOn) this.citadelTiers = elementTiers(this.heroList);
     this.emitStatusChanges();
     this.stepCatchUp();
     this.stepFlares(dt);
@@ -862,6 +906,7 @@ export class World {
       else if (cast === 'e' && canCast(h.status, h.eCd)) this.castUtility(h);
       else if (cast === 'r' && canUseSlot(h.status, h.crate, h.armed)) this.useSlot(h);
       else if (cast === 'u' && canCastUlt(h.status, h.level, h.uCd, this.t)) this.castUltimate(h);
+      else if (cast === 'g') this.tryOvercharge(h);
 
       if (h.dashT > 1e-9) this.stepDash(h, dt);
       else stepHero(h, inp.moveX, inp.moveZ, h.speed, dt, this.t.ring, h.radius, this.obstacles);
@@ -1662,13 +1707,169 @@ export class World {
     return best;
   }
 
+  // ---- stage 3b: the citadel powers (NOTES.md 2026-11-21, "Stage 3b planning") ----
+
+  /** The live enemy with this uid (a bolt's shooter), or undefined. Only asked when a bolt lands. */
+  private shooterOf(uid: number): SimEnemy | undefined {
+    if (uid === 0) return undefined;
+    const items = this.enemies.items;
+    for (let i = 0; i < this.enemies.count; i++) if (items[i]!.uid === uid) return items[i];
+    return undefined;
+  }
+
+  /** G: the hero's element's overcharge, if `canOvercharge` allows it; otherwise dropped. */
+  private tryOvercharge(h: SimHero): void {
+    const el = HEROES[h.heroId].element;
+    const i = elementIndex(el);
+    if (!canOvercharge(h.status, h.x, h.z, this.ocCd[i]!, this.citadelOn && this.citadelHp > 0, this.t))
+      return;
+    const O = this.t.citadel.overcharge;
+    const items = this.enemies.items;
+    switch (el) {
+      case 'fire':
+        this.fireRingT = O.fire.durationSec;
+        break;
+      case 'earth':
+        // The boss clears the root in its own step (its immunities).
+        for (let k = 0; k < this.enemies.count; k++) {
+          const e = items[k]!;
+          if (!e.targetable || e.hp <= 0 || surfaceDist(e.x, e.z, this.t) > O.earth.radius + 1e-9) continue;
+          e.rootT = Math.max(e.rootT, O.earth.rootSec);
+        }
+        break;
+      case 'water': {
+        this.citadelHp = Math.min(this.citadelMaxHp, this.citadelHp + O.water.repairFrac * this.citadelMaxHp);
+        for (const o of this.heroList) {
+          if (o.status !== 'standing' || o.hp <= 0 || surfaceDist(o.x, o.z, this.t) > O.water.radius + 1e-9)
+            continue;
+          o.hp = healed(o.hp, o.maxHp, O.water.healFrac);
+        }
+        break;
+      }
+      case 'air':
+        this.galePush(O.air.radius, O.air.knockback);
+        break;
+    }
+    this.ocCd[i] = O.cooldownSec;
+    this.ocCounts[i] = (this.ocCounts[i]! + 1) & 0xffff;
+    this.events.push({ type: 'overcharge', id: h.id, element: el });
+  }
+
+  /** Every enemy within `radius` of the wall slides `knockback` m outward (the boss ignores it). */
+  private galePush(radius: number, knockback: number): void {
+    const v = (knockback * (1 - this.kvDecay)) / this.dt;
+    const items = this.enemies.items;
+    for (let k = 0; k < this.enemies.count; k++) {
+      const e = items[k]!;
+      if (!e.targetable || e.hp <= 0) continue;
+      if (surfaceDist(e.x, e.z, this.t) > radius + 1e-9) continue;
+      const d = Math.hypot(e.x, e.z);
+      if (d < 1e-6) continue;
+      e.kvx += (e.x / d) * v;
+      e.kvz += (e.z / d) * v;
+    }
+  }
+
+  /**
+   * The passive powers and the ring of fire, before the enemies move (so a fall this tick is final:
+   * Spring never lifts a fallen citadel). Tiers are counted afresh; nothing runs with the citadel
+   * off or fallen. Everything here credits nobody (`by` ''), so it never aggroes.
+   */
+  private stepCitadelPowers(dt: number): void {
+    for (let i = 0; i < 4; i++) this.ocCd[i] = Math.max(0, this.ocCd[i]! - dt);
+    if (!this.citadelOn) return;
+    if (this.citadelHp <= 0) {
+      this.fireRingT = 0;
+      return;
+    }
+    const tiers = elementTiers(this.heroList);
+    this.citadelTiers = tiers;
+    const items = this.enemies.items;
+
+    // Spring: repair, and heal standing heroes near the wall.
+    const spring = springRates(tierOf(tiers, 'water'), this.t);
+    if (spring.repair > 0) this.citadelHp = Math.min(this.citadelMaxHp, this.citadelHp + spring.repair * dt);
+    if (spring.heal > 0) {
+      const r = this.t.citadel.powers.water.radius;
+      for (const h of this.heroList) {
+        if (h.status !== 'standing' || h.hp <= 0 || surfaceDist(h.x, h.z, this.t) > r + 1e-9) continue;
+        h.hp = Math.min(h.maxHp, h.hp + spring.heal * dt);
+      }
+    }
+
+    // Firebolts: a volley when ready and someone is attacking; it holds ready until then.
+    const fireTier = tierOf(tiers, 'fire');
+    this.fireLeft = stepPowerTimer(this.fireLeft, dt, powerInterval('fire', fireTier, this.t));
+    if (this.fireLeft <= 1e-9) {
+      const n = firePick(items, this.enemies.count, fireTier, this.firePicks, this.t);
+      if (n > 0) {
+        this.fireLeft = powerInterval('fire', fireTier, this.t);
+        for (let k = 0; k < n; k++) this.fireBolt(items[this.firePicks[k]!]!);
+      }
+    }
+
+    // Gale pulse: a fixed schedule while air is armed, even on empty ground.
+    const airTier = tierOf(tiers, 'air');
+    const galeEvery = powerInterval('air', airTier, this.t);
+    this.galeLeft = stepPowerTimer(this.galeLeft, dt, galeEvery);
+    if (this.galeLeft <= 1e-9) {
+      this.galeLeft = galeEvery;
+      const a = this.t.citadel.powers.air;
+      this.galePush(a.radius, a.knockback);
+      this.galePulses = (this.galePulses + 1) & 0xffff;
+    }
+
+    // The fire overcharge: per-tick damage from the wall out to its width.
+    if (this.fireRingT > 1e-9) {
+      const f = this.t.citadel.overcharge.fire;
+      const step = Math.min(dt, this.fireRingT);
+      for (let k = 0; k < this.enemies.count; k++) {
+        const e = items[k]!;
+        if (!e.targetable || e.hp <= 0 || surfaceDist(e.x, e.z, this.t) > f.width + 1e-9) continue;
+        this.damageEnemy(e, f.dps * step, '', true);
+      }
+      this.fireRingT = this.fireRingT - dt > 1e-9 ? this.fireRingT - dt : 0;
+    }
+  }
+
+  /** One Firebolt from the wall toward an enemy (a full pool fires nothing). */
+  private fireBolt(e: SimEnemy): void {
+    const d = Math.hypot(e.x, e.z);
+    if (d < 1e-6) return;
+    const ux = e.x / d;
+    const uz = e.z / d;
+    const f = this.t.citadel.powers.fire;
+    // Just outside the wall, so the citadel itself never stops it.
+    const start = this.t.ring.holdRadius + 0.05;
+    const p = this.projectiles.spawn(
+      '',
+      'ember',
+      ux * start,
+      uz * start,
+      ux,
+      uz,
+      f.speed,
+      f.range + 1,
+      f.damage,
+      f.hitRadius,
+    );
+    if (p) p.citadel = true;
+  }
+
   /**
    * Stage 3a: an enemy hit on the citadel from (fromX, fromZ): × `damageTakenMul`, never below 0.
    * Counts the HP actually lost, the hit's direction and the hit counter the client watches.
    */
-  private hitCitadel(amount: number, fromX: number, fromZ: number): void {
+  private hitCitadel(amount: number, fromX: number, fromZ: number, by?: SimEnemy): void {
     if (!this.citadelOn || this.citadelHp <= 0) return;
-    const dmg = amount * this.t.citadel.damageTakenMul;
+    // Stage 3b: Stone ward lowers the hit and slows the enemy whose hit landed.
+    const ward = tierOf(this.citadelTiers, 'earth');
+    const dmg = amount * this.t.citadel.damageTakenMul * wardMul(ward, this.t);
+    if (ward > 0 && by && by.hp > 0) {
+      const w = this.t.citadel.powers.earth;
+      by.wardSlowFrac = w.slowFrac;
+      by.wardSlowT = w.slowSec;
+    }
     const before = this.citadelHp;
     this.citadelHp = applyDamage(this.citadelHp, dmg);
     const lost = before - this.citadelHp;
@@ -1721,6 +1922,7 @@ export class World {
       e.rootT = Math.max(0, e.rootT - dt);
       e.zoneSlowT = Math.max(0, e.zoneSlowT - dt);
       e.boltSlowT = Math.max(0, e.boltSlowT - dt);
+      e.wardSlowT = Math.max(0, e.wardSlowT - dt);
       e.vulnT = Math.max(0, e.vulnT - dt);
       e.tauntT = Math.max(0, e.tauntT - dt);
       if (e.tauntT <= 0) e.tauntId = null;
@@ -1763,7 +1965,16 @@ export class World {
       const qs = ql > 0 ? heroKit('quarry', ql, this.t).aura.slowFrac : 0;
       e.quicksand = qs > 0;
       const speed =
-        e.speed * (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.boltSlowFrac, e.boltSlowT, qs));
+        e.speed *
+        (1 -
+          strongestSlow(
+            e.zoneSlowFrac,
+            e.zoneSlowT,
+            e.boltSlowFrac,
+            e.boltSlowT,
+            qs,
+            e.wardSlowT > 0 ? e.wardSlowFrac : 0,
+          ));
 
       if (stunned) {
         // A stun cancels a swing or a cast in progress.
@@ -1773,7 +1984,7 @@ export class World {
         if (e.timer <= 1e-9) {
           if (target && target.status === 'standing' && dist <= k.hitReach * e.scale)
             this.hitHero(target, e.damage);
-          else if (onCitadel && dist <= k.hitReach * e.scale) this.hitCitadel(e.damage, e.x, e.z);
+          else if (onCitadel && dist <= k.hitReach * e.scale) this.hitCitadel(e.damage, e.x, e.z, e);
           e.state = 'moving';
         }
       } else if (e.state === 'casting') {
@@ -1781,7 +1992,17 @@ export class World {
         if (e.timer <= 1e-9) {
           if ((target || onCitadel) && dist > 1e-6) {
             const r = E.ranged;
-            this.enemyBolts.spawn(e.x, e.z, dirX, dirZ, r.boltSpeed, r.boltRange, e.damage, r.boltHitRadius);
+            this.enemyBolts.spawn(
+              e.x,
+              e.z,
+              dirX,
+              dirZ,
+              r.boltSpeed,
+              r.boltRange,
+              e.damage,
+              r.boltHitRadius,
+              e.uid,
+            );
           }
           e.state = 'moving';
         }
@@ -1917,7 +2138,7 @@ export class World {
     const s = this.t.enemies.boss.slam;
     // Stage 3a: the citadel takes the slam when its surface is within the radius.
     if (this.citadelOn && Math.hypot(e.x, e.z) - this.t.ring.holdRadius <= s.radius)
-      this.hitCitadel(s.damage, e.x, e.z);
+      this.hitCitadel(s.damage, e.x, e.z, e);
     for (const h of this.heroList) {
       if (h.status !== 'standing') continue;
       const dx = h.x - e.x;
@@ -2010,7 +2231,7 @@ export class World {
         }
       }
       // A hero at the stop point takes it first.
-      if (!hit && atCitadel) this.hitCitadel(b.damage, b.x, b.z);
+      if (!hit && atCitadel) this.hitCitadel(b.damage, b.x, b.z, this.shooterOf(b.shooterUid));
       if (hit || tb >= 0 || b.travelled >= b.range) this.enemyBolts.release(i);
     }
   }
@@ -2053,6 +2274,15 @@ export class World {
    * (stage 2c) Heavy bolts and Ricochet. Never for gun shots.
    */
   private boltPassive(p: SimProjectile, e: SimEnemy): void {
+    if (p.citadel) {
+      // Stage 3b: a Firebolt burns, credited to nobody.
+      if (e.hp <= 0) return;
+      const f = this.t.citadel.powers.fire;
+      e.burnT = f.burnSec;
+      e.burnDps = f.burnDps;
+      e.burnBy = '';
+      return;
+    }
     switch (p.kit) {
       case 'ember': {
         if (e.hp <= 0) return;

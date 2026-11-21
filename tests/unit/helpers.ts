@@ -52,3 +52,19 @@ export function xpOff(t: Tuning): Tuning {
   t.xp.perSoakHp = 0;
   return t;
 }
+
+/**
+ * Switches the stage 3b citadel powers off in a test tuning (no Firebolts, no Stone ward, no
+ * Spring, no Gale pulse), so the stage 3a citadel tests keep their exact numbers whatever heroes
+ * they place. The overcharge is left as it is (the 3a tests never press G).
+ */
+export function citadelPowersOff(t: Tuning): Tuning {
+  const p = t.citadel.powers;
+  p.fire.targets = [0, 0];
+  p.earth.damageTakenMul = [1, 1];
+  p.earth.slowFrac = 0;
+  p.water.repairPerSec = [0, 0];
+  p.water.healPerSec = [0, 0];
+  p.air.knockback = 0;
+  return t;
+}

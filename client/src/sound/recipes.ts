@@ -41,6 +41,12 @@ export const SOUND_NAMES = [
   'ult.maelstrom',
   'ult.hurricane',
   'ult.jetStream',
+  // Stage 3b: a team cue per overcharge (one per element), and the passive Gale pulse's whoosh.
+  'oc.fire',
+  'oc.earth',
+  'oc.water',
+  'oc.air',
+  'galePulse',
   'waveStart',
   'waveClear',
   'boss',

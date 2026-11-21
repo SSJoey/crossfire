@@ -1,6 +1,7 @@
 import { ELEMENT_COLOR, HEROES, type HeroId } from '@crossfire/shared/heroes';
 import { el, setText } from '../dom';
 import { heroCard } from './cards';
+import { citadelCardLine } from './citadel';
 import { cssColor } from './colors';
 import { DETAIL_HEADER, detailTable } from './detailTable';
 import { STAT_KEYS, STAT_LABEL, statBars } from './statBars';
@@ -23,6 +24,8 @@ export class HeroDetail {
   readonly root: HTMLElement;
   private readonly name = el('div', { className: 'dn' });
   private readonly sub = el('div', { className: 'hs' });
+  /** Stage 3b: "Citadel: <power>". */
+  private readonly citadel = el('div', { id: 'hero-citadel', className: 'hc' });
   private readonly hint = el('div', { className: 'hint', text: PICK_HINT });
   private readonly body = el('tbody');
   /** Hero stat bars (NOTES.md 2026-11-19): built once, `set` changes only widths and texts. */
@@ -56,6 +59,7 @@ export class HeroDetail {
         { className: 'info' },
         this.name,
         this.sub,
+        this.citadel,
         this.hint,
         this.stats,
         el('table', { className: 'kit' }, head, this.body),
@@ -73,6 +77,7 @@ export class HeroDetail {
     this.root.style.setProperty('--el', cssColor(ELEMENT_COLOR[HEROES[id].element]));
     setText(this.name, t.name);
     setText(this.sub, t.sub);
+    setText(this.citadel, citadelCardLine(id));
     statBars(id).forEach((b, i) => {
       const r = this.statRows[i]!;
       r.fill.style.width = `${(b.frac * 100).toFixed(1)}%`;

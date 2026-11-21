@@ -3,9 +3,9 @@
  * a citadel the skeletons attack. Pure and allocation-free per call; the obstacle lists are built
  * once per tuning object and reused.
  */
-import { HERO_RADIUS } from '../heroes';
+import { HERO_RADIUS, HEROES, elementIndex, type Element, type HeroId } from '../heroes';
 import { TUNING, type Tuning } from '../tuning';
-import type { RunResult } from '../types';
+import type { HeroStatus, RunResult } from '../types';
 import type { Solid } from './obstacles';
 
 /** The citadel as a solid circle (stage 3a): the hold platform, never drawn as an arena obstacle. */
@@ -90,4 +90,138 @@ export function runOutcome(bossWin: boolean, fell: boolean, anyStanding: boolean
   if (fell) return 'fell';
   if (!anyStanding) return 'wiped';
   return null;
+}
+
+// ---- stage 3b: the citadel powers (NOTES.md 2026-11-21, "Stage 3b planning") ----
+
+/** A power's tier: off, one standing hero of the element, two or more. */
+export type PowerTier = 0 | 1 | 2;
+
+/**
+ * Each element's tier, packed in one byte (2 bits per element, in `ELEMENT_IDS` order): the
+ * standing heroes of that element, capped at 2. Downed and dead heroes don't count.
+ */
+export function elementTiers(heroes: Iterable<{ heroId: HeroId; status: HeroStatus }>): number {
+  let packed = 0;
+  for (const h of heroes) {
+    if (h.status !== 'standing') continue;
+    const shift = elementIndex(HEROES[h.heroId].element) * 2;
+    if (((packed >> shift) & 3) < 2) packed += 1 << shift;
+  }
+  return packed;
+}
+
+/** One element's tier from the packed byte (any bad byte reads as a valid tier). */
+export function tierOf(tiers: number, el: Element): PowerTier {
+  const v = ((Number.isFinite(tiers) ? tiers | 0 : 0) >> (elementIndex(el) * 2)) & 3;
+  return (v > 2 ? 2 : v) as PowerTier;
+}
+
+/** The distance from (x, z) to the citadel's wall (negative inside it). */
+export function surfaceDist(x: number, z: number, t: Tuning = TUNING): number {
+  return Math.hypot(x, z) - t.ring.holdRadius;
+}
+
+/**
+ * The overcharge (G): a standing hero within `overcharge.range` of the wall, its element's cooldown
+ * run out, with the citadel on and standing (`citadelUp`). Paused runs never step, so a pause
+ * refuses it before this is asked.
+ */
+export function canOvercharge(
+  status: HeroStatus,
+  x: number,
+  z: number,
+  cd: number,
+  citadelUp: boolean,
+  t: Tuning = TUNING,
+): boolean {
+  return (
+    citadelUp &&
+    status === 'standing' &&
+    cd <= 1e-9 &&
+    surfaceDist(x, z, t) <= t.citadel.overcharge.range + 1e-9
+  );
+}
+
+/** Stone ward: the factor on every hit on the citadel at this earth tier. */
+export function wardMul(tier: number, t: Tuning = TUNING): number {
+  return tier >= 1 ? t.citadel.powers.earth.damageTakenMul[Math.min(tier, 2) - 1]! : 1;
+}
+
+/** A tier's entry of a `[tier 1, tier 2]` pair, or 0 when off. */
+function atTier(pair: readonly number[], tier: number): number {
+  return tier >= 1 ? pair[Math.min(tier, 2) - 1]! : 0;
+}
+
+/** Spring's repair (citadel) and heal (heroes) per second at this water tier. */
+export function springRates(tier: number, t: Tuning = TUNING): { repair: number; heal: number } {
+  const w = t.citadel.powers.water;
+  return { repair: atTier(w.repairPerSec, tier), heal: atTier(w.healPerSec, tier) };
+}
+
+/** The interval (s) of an element's timed power at a tier (Firebolts, Gale pulse); 0 when off or untimed. */
+export function powerInterval(el: Element, tier: number, t: Tuning = TUNING): number {
+  if (tier < 1) return 0;
+  if (el === 'fire') return t.citadel.powers.fire.intervalSec;
+  if (el === 'air') return atTier(t.citadel.powers.air.intervalSec, tier);
+  return 0;
+}
+
+/**
+ * One tick of a power timer: `left` is the time to the next shot (Infinity while off). Going off
+ * resets it; arming starts a fresh `interval`; a tier change keeps the time left, capped at the new
+ * interval. Ready when the result is ≤ 1e-9 (the caller sets `interval` again when it fires); it
+ * never goes below 0 while it waits.
+ */
+export function stepPowerTimer(left: number, dt: number, interval: number): number {
+  if (interval <= 0) return Number.POSITIVE_INFINITY;
+  return Math.max(0, Math.min(left, interval) - dt);
+}
+
+/** What Firebolts read of an enemy. */
+export interface FireCandidate {
+  x: number;
+  z: number;
+  targetId: string | null;
+  targetable: boolean;
+  hp: number;
+}
+
+/**
+ * Firebolts' targets: enemies attacking the citadel within `range` of the wall, nearest first, at
+ * most `targets[tier − 1]`. Their indexes (into `list`) go into `out`; returns how many.
+ */
+export function firePick(
+  list: readonly FireCandidate[],
+  count: number,
+  tier: number,
+  out: Int32Array,
+  t: Tuning = TUNING,
+): number {
+  const f = t.citadel.powers.fire;
+  const want = Math.min(atTier(f.targets, tier), out.length);
+  if (want <= 0) return 0;
+  let n = 0;
+  // Insertion into a tiny sorted list (want ≤ 2): no allocation.
+  let d0 = Infinity;
+  let d1 = Infinity;
+  for (let i = 0; i < count; i++) {
+    const e = list[i]!;
+    if (!e.targetable || e.hp <= 0 || e.targetId !== CITADEL_ID) continue;
+    const d = surfaceDist(e.x, e.z, t);
+    if (d > f.range + 1e-9) continue;
+    if (d < d0) {
+      if (want > 1) {
+        out[1] = out[0]!;
+        d1 = d0;
+      }
+      out[0] = i;
+      d0 = d;
+    } else if (want > 1 && d < d1) {
+      out[1] = i;
+      d1 = d;
+    }
+    if (n < want) n++;
+  }
+  return n;
 }

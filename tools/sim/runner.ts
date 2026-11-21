@@ -61,7 +61,7 @@ export function simulateRun(o: SimOptions): RunStats {
     levelWaves: {},
     catchUps: 0,
     bosses: 0,
-    citadel: o.citadel ? { maxHp: w.citadelMaxHp, minHp: w.citadelMaxHp } : undefined,
+    citadel: o.citadel ? { maxHp: w.citadelMaxHp, minHp: w.citadelMaxHp, overcharges: 0 } : undefined,
   };
   const views = new Map<string, BotView>();
   for (const id of ids)
@@ -92,6 +92,8 @@ export function simulateRun(o: SimOptions): RunStats {
       v.heroes = units;
       v.enemies = foes;
       v.timeSec = simSec;
+      // Stage 3b: bots overcharge from the World's cooldowns (the bot client reads the synced ones).
+      v.citadel = w.citadelOn ? { up: w.citadelHp > 0, ocCd: w.ocCd } : undefined;
       const { chasing, ...c } = decide(v, t);
       v.chasing = chasing;
       const h = w.heroes.get(id)!;
@@ -124,6 +126,7 @@ export function simulateRun(o: SimOptions): RunStats {
       else if (ev.type === 'comboFired') stats.combos++;
       else if (ev.type === 'ultCast') stats.casts.u++;
       else if (ev.type === 'bossKilled') stats.bosses++;
+      else if (ev.type === 'overcharge' && stats.citadel) stats.citadel.overcharges!++;
       else if (ev.type === 'levelUp') {
         (stats.levelWaves[ev.level] ??= []).push(w.wave);
         if (ev.cause === 'catchUp') stats.catchUps++;
