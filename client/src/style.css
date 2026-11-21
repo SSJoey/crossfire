@@ -863,6 +863,83 @@ select {
   margin-left: -1px;
   background: rgba(13, 15, 18, 0.8);
 }
+/* Stage 3a: the citadel bar (top centre); the boss bar and the banner move below it. */
+#citadel-bar {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(380px, calc(100% - 32px));
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 3;
+}
+#citadel-bar[hidden] {
+  display: none;
+}
+.citadel-name {
+  font: 600 18px/1 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9fd88a;
+}
+.citadel-track {
+  height: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.citadel-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #3f8f3a, #8fd46e);
+  transform-origin: left;
+}
+#citadel-bar.low .citadel-fill {
+  background: linear-gradient(90deg, #b3261e, var(--danger));
+}
+.citadel-num {
+  font:
+    500 14px/1 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #ece7da;
+}
+.citadel-on #boss-bar {
+  top: 110px;
+}
+.citadel-on .banner {
+  top: 110px;
+}
+.citadel-on.boss-on .banner {
+  top: 172px;
+}
+/* The under-attack arrow: placed and turned by the game (translate, then rotate). */
+.citadel-arrow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  margin: -12px 0 0 -10px;
+  border-top: 12px solid transparent;
+  border-bottom: 12px solid transparent;
+  border-left: 22px solid var(--danger);
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8));
+  transform-origin: 10px 12px;
+  pointer-events: none;
+  z-index: 4;
+}
+.citadel-arrow[hidden] {
+  display: none;
+}
 #end-screen.won {
   background: rgba(10, 12, 14, 0.5);
 }

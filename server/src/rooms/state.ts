@@ -228,10 +228,18 @@ export const HoldState = schema(
     playerCount: t.uint8().default(0),
     wave: t.uint16().default(0),
     waveState: t.string().default('spawning'),
-    /** How the run ended (stage 1e): 'won', 'wiped', or '' while it runs. */
+    /** How the run ended (stage 1e): 'won', 'wiped', 'fell' (stage 3a), or '' while it runs. */
     result: t.string().default(''),
     /** Stage 2g: the game mode ('waves' or 'endless'), set by the host page in the lobby. */
     mode: t.string().default('waves'),
+    /** Stage 3a: Citadel mode, set by the host page in the lobby (with the mode). */
+    citadel: t.boolean().default(false),
+    /** Stage 3a: the citadel's health this run (0 with the citadel off). */
+    citadelHp: t.float32().default(0),
+    citadelMaxHp: t.float32().default(0),
+    /** Stage 3a: the angle (atan2(z, x)) toward the latest hit, and a hit counter (wraps at 65536). */
+    citadelHitAngle: t.float32().default(0),
+    citadelHits: t.uint16().default(0),
     /** The run is paused (stage 1b.3): the simulation does not step. */
     paused: t.boolean().default(false),
     /** Who paused: a player's name, or '' for the host page. */

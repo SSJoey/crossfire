@@ -416,11 +416,18 @@ export class Environment {
     (this.flameMat.uniforms.scale as { value: number }).value = s;
   }
 
+  /** Stage 3a: the brazier's flame is out while the citadel stands on the platform. */
+  brazierLit = true;
+
   /** Flicker and wave at time `t` (s; it stops while paused). Without bloom the flames draw larger. */
   update(t: number, bloom: boolean): void {
     const mul = bloom ? 1 : E.noBloomFlameMul;
     for (let i = 0; i < this.flameCount; i++) {
       const brazier = i === this.flameCount - 1;
+      if (brazier && !this.brazierLit) {
+        this.flameSize[i] = 0;
+        continue;
+      }
       const f = brazier
         ? 1.05 + 0.12 * Math.sin(t * 11) + 0.06 * Math.sin(t * 23)
         : torchFlicker(t, this.flamePhase[i]!);

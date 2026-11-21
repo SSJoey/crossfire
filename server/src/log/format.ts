@@ -4,7 +4,8 @@ import { ROOM_CODE_LETTERS, type PerfReport, type PlayerStats } from '@crossfire
  * Match log events. One JSON object per line, `t` (ms since the run started) and `ev` first.
  * Names only: never an IP address or a session id.
  */
-export type EndReason = 'won' | 'wiped' | 'aborted' | 'empty';
+/** Stage 3a: 'fell', the citadel fell. */
+export type EndReason = 'won' | 'wiped' | 'fell' | 'aborted' | 'empty';
 /**
  * `protocol`: Colyseus cut the client off (over the frame cap or a protocol error).
  * `timeout`: dropped mid-run and not back within the reconnect window (stage 1f).
@@ -21,6 +22,8 @@ export type LogEvent =
       seed: string;
       /** Stage 2g: 'waves' or 'endless'. */
       mode: string;
+      /** Stage 3a: Citadel mode (the room always writes it). */
+      citadel?: boolean;
       players: string[];
       bots: string[];
       /** Hero per player name (stage 1b). */
@@ -29,7 +32,10 @@ export type LogEvent =
   | { ev: 'waveStarted'; wave: number }
   /** Stage 1e: the wave-10 boss rose, or died. */
   | { ev: 'boss'; what: 'spawned' | 'killed' }
-  | { ev: 'waveCleared'; wave: number }
+  /** Stage 3a: `citadelDamage`, HP the citadel lost this wave (citadel on only). */
+  | { ev: 'waveCleared'; wave: number; citadelDamage?: number }
+  /** Stage 3a: the citadel fell. */
+  | { ev: 'citadelFell'; wave: number }
   /** Stage 1c: two zones fused. `names`: the older zone's owner, then the newer one's. */
   | { ev: 'combo'; combo: string; shape: string; names: [string, string] }
   | { ev: 'downed'; name: string }
@@ -86,6 +92,8 @@ export type LogEvent =
       patchP95Ms: number;
       /** Stage 1f: a row per player (name, hero, colour, kills, combos, revives, downs). */
       players: PlayerStats[];
+      /** Stage 3a: HP the citadel lost this run (citadel on only). */
+      citadelDamage?: number;
     };
 
 /** One log line, newline included. JSON escaping keeps any name on a single line. */

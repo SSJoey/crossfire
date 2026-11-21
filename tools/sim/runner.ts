@@ -16,6 +16,8 @@ export interface SimOptions {
   mode?: GameMode;
   /** Stage 2g: an endless run stops ('capped') when the wave after this one starts. Default 40. */
   maxWave?: number;
+  /** Stage 3a: Citadel mode. */
+  citadel?: boolean;
 }
 
 /** A down within this many seconds of a slam landing, outside the ring, counts as a slam drain. */
@@ -38,7 +40,7 @@ export function simulateRun(o: SimOptions): RunStats {
   const tickMs = 1000 / t.tickHz;
   const maxTicks = Math.ceil(((o.maxMinutes ?? 30) * 60 * 1000) / tickMs);
   let now = 0;
-  w.start(now, o.mode ?? 'waves');
+  w.start(now, o.mode ?? 'waves', o.citadel ?? false);
   const maxWave = o.maxWave ?? 40;
 
   const stats: RunStats = {
@@ -59,6 +61,7 @@ export function simulateRun(o: SimOptions): RunStats {
     levelWaves: {},
     catchUps: 0,
     bosses: 0,
+    citadel: o.citadel ? { maxHp: w.citadelMaxHp, minHp: w.citadelMaxHp } : undefined,
   };
   const views = new Map<string, BotView>();
   for (const id of ids)
@@ -98,6 +101,7 @@ export function simulateRun(o: SimOptions): RunStats {
     }
     w.step(now);
     const after = ((tick + 1) * tickMs) / 1000;
+    if (stats.citadel) stats.citadel.minHp = Math.min(stats.citadel.minHp, w.citadelHp);
 
     for (const id of ids) {
       const h = w.heroes.get(id)!;

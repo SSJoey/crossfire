@@ -40,15 +40,15 @@ Every number is a starting value in `shared/tuning.ts`.
 
 ## Stages
 
-| Stage | Goal | After |
-| --- | --- | --- |
-| 3a | Citadel mode | Docker check |
-| 3b | Citadel powers (one per element) and the overcharge | Docker check |
-| 3c | The gate map and the map picker | Docker check |
-| 3d | Four crates: magnet, sentry turret, rocket launcher, amphetamines | Docker check |
-| 3e | Sound files (cut first) | Docker check |
-| 3f | Camera option (cut first) | Docker check |
-| — | The 15-minute load test, then security audit 5 | Before the next game night away from home |
+| Stage | Goal                                                              | After                                     |
+| ----- | ----------------------------------------------------------------- | ----------------------------------------- |
+| 3a    | Citadel mode                                                      | Docker check                              |
+| 3b    | Citadel powers (one per element) and the overcharge               | Docker check                              |
+| 3c    | The gate map and the map picker                                   | Docker check                              |
+| 3d    | Four crates: magnet, sentry turret, rocket launcher, amphetamines | Docker check                              |
+| 3e    | Sound files (cut first)                                           | Docker check                              |
+| 3f    | Camera option (cut first)                                         | Docker check                              |
+| —     | The 15-minute load test, then security audit 5                    | Before the next game night away from home |
 
 ### 3a: Citadel mode
 

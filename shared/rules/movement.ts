@@ -1,6 +1,6 @@
 import { HERO_RADIUS } from '../heroes';
 import { TUNING } from '../tuning';
-import { pushOutOfObstacles, type Obstacle } from './obstacles';
+import { pushOutOfObstacles, type Solid } from './obstacles';
 
 export interface Pos {
   x: number;
@@ -19,7 +19,7 @@ export function stepHero(
   dt: number,
   ring = TUNING.ring,
   radius = HERO_RADIUS,
-  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
+  obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): void {
   const len = Math.hypot(moveX, moveZ);
   if (len > 1e-6) {
@@ -38,7 +38,7 @@ export function constrainToArena(
   p: Pos,
   ring = TUNING.ring,
   radius = HERO_RADIUS,
-  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
+  obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): void {
   pushOutOfObstacles(p, radius, obstacles);
   const d = Math.hypot(p.x, p.z);

@@ -418,10 +418,12 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     // Stage 2g: the mode picker. Host only, lobby only; kept across Back to lobby.
     this.onMessage(MSG.setMode, (client, payload: unknown) => {
       if (!this.isHost(client)) return;
-      const mode = sanitizeMode(payload);
-      if (!mode || this.state.phase !== 'lobby') return this.reject(client);
+      const choice = sanitizeMode(payload);
+      if (!choice || this.state.phase !== 'lobby') return this.reject(client);
       this.accept(client);
-      this.state.mode = mode;
+      this.state.mode = choice.mode;
+      // Stage 3a: without the flag the setting stays.
+      if (choice.citadel !== undefined) this.state.citadel = choice.citadel;
     });
 
     this.onMessage(MSG.removeBots, (client) => {
@@ -864,7 +866,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       this.state.heroes.set(id, hs);
     }
     const t = now();
-    this.world.start(t, isGameMode(this.state.mode) ? this.state.mode : 'waves');
+    this.world.start(t, isGameMode(this.state.mode) ? this.state.mode : 'waves', this.state.citadel);
     this.setPhase('running');
     this.syncState();
     // Null-prototype map keyed by player name (a player called __proto__ gets a real key).
@@ -925,8 +927,10 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const ms = now() - t0;
     this.runTicks.add(ms);
     this.windowTicks.add(ms);
-    if (ended) void this.endLog(this.world.result === 'won' ? 'won' : 'wiped');
-    else if (t0 - this.lastPerfMs >= this.perfIntervalMs) this.writePerf(t0);
+    if (ended) {
+      const r = this.world.result;
+      void this.endLog(r === 'won' || r === 'fell' ? r : 'wiped');
+    } else if (t0 - this.lastPerfMs >= this.perfIntervalMs) this.writePerf(t0);
   }
 
   /**
@@ -955,6 +959,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
             durationSec: ev.durationSec,
             result: ev.result,
             mode: this.world.mode,
+            citadel: this.world.citadelOn,
             players: this.world.playerStats(),
           };
           this.broadcast(SERVER_MSG.ended, msg);
@@ -962,8 +967,18 @@ export class HoldRoom extends Room<{ state: HoldState }> {
           break;
         }
         case 'waveStarted':
-        case 'waveCleared':
           this.log?.write(t0, { ev: ev.type, wave: ev.wave });
+          break;
+        case 'waveCleared':
+          this.log?.write(
+            t0,
+            ev.citadelDamage === undefined
+              ? { ev: ev.type, wave: ev.wave }
+              : { ev: ev.type, wave: ev.wave, citadelDamage: ev.citadelDamage },
+          );
+          break;
+        case 'citadelFell':
+          this.log?.write(t0, { ev: 'citadelFell', wave: ev.wave });
           break;
         case 'bossSpawned':
         case 'bossKilled':
@@ -1035,6 +1050,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       code: this.roomId,
       seed: seedHex(this.seed),
       mode: this.world.mode,
+      citadel: this.world.citadelOn,
       players: names,
       bots,
       heroes,
@@ -1106,6 +1122,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       tickMaxMs: round2(this.runTicks.max),
       patchP95Ms: round2(this.runPatches.percentile(0.95)),
       players: this.world.playerStats(),
+      citadelDamage: this.world.citadelOn ? Math.round(this.world.citadelDmgTotal) : undefined,
     });
     return log.close();
   }
@@ -1125,6 +1142,11 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     const w = this.world;
     this.state.wave = w.wave;
     this.state.waveState = w.waveState;
+    // Stage 3a: the citadel (all 0 with it off).
+    this.state.citadelHp = w.citadelHp;
+    this.state.citadelMaxHp = w.citadelMaxHp;
+    this.state.citadelHitAngle = w.citadelHitAngle;
+    this.state.citadelHits = w.citadelHits;
 
     for (const h of w.heroes.values()) {
       const s = this.state.heroes.get(h.id);

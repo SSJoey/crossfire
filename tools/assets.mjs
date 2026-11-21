@@ -4,7 +4,7 @@
 // - Each rig gets one shared animation file with only the clips the game plays.
 // - Geometry and animation data are compressed with EXT_meshopt_compression.
 // Writes client/public/models/*.glb and manifest.json (committed).
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -195,6 +195,10 @@ const JOBS = [
     ],
   },
   { out: 'skeleton-anims.glb', src: 'skeletons/Skeleton_Minion.glb', kind: 'anims', clips: SKELETON_CLIPS },
+  // Stage 3a: the citadel and its ruin (KayKit Medieval Hexagon, CC0; NOTES.md 2026-11-21).
+  // Static meshes: no skin, no clips; the atlas texture is embedded in the GLB.
+  { out: 'Citadel.glb', src: 'medieval-hexagon/building_castle_green.gltf', kind: 'static' },
+  { out: 'Citadel_Ruin.glb', src: 'medieval-hexagon/building_destroyed.gltf', kind: 'static' },
 ];
 
 /**
@@ -248,6 +252,19 @@ function dropParts(root, names, file) {
   return triangles;
 }
 
+/**
+ * Size of a source model: a .glb is one file; a .gltf (stage 3a buildings) also counts the
+ * buffers and images it references, so the output can be compared with the whole source.
+ */
+function sourceSize(path) {
+  if (!path.endsWith('.gltf')) return statSync(path).size;
+  const j = JSON.parse(readFileSync(path, 'utf8'));
+  const uris = [...(j.buffers ?? []), ...(j.images ?? [])]
+    .map((x) => x.uri)
+    .filter((u) => u && !u.startsWith('data:'));
+  return statSync(path).size + uris.reduce((n, u) => n + statSync(join(dirname(path), u)).size, 0);
+}
+
 async function main() {
   await MeshoptEncoder.ready;
   await MeshoptDecoder.ready;
@@ -264,7 +281,11 @@ async function main() {
     const root = doc.getRoot();
 
     let merge;
-    if (job.kind === 'character') {
+    if (job.kind === 'static') {
+      for (const a of root.listAnimations()) disposeClip(a);
+      disposeOrphanAccessors(root);
+      await doc.transform(prune(), dedup(), weld());
+    } else if (job.kind === 'character') {
       for (const a of root.listAnimations()) disposeClip(a);
       disposeOrphanAccessors(root);
       const dropped = job.dropParts ?? [];
@@ -317,14 +338,14 @@ async function main() {
     const clips = root.listAnimations().map((a) => a.getName());
     manifest.models[job.out] = {
       source: job.src,
-      sourceBytes: statSync(srcPath).size,
+      sourceBytes: sourceSize(srcPath),
       bytes: statSync(outPath).size,
       clips,
       ...(merge ? { merge } : {}),
     };
     const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
     console.log(
-      `${basename(outPath).padEnd(20)} ${kb(statSync(srcPath).size).padStart(8)} -> ${kb(statSync(outPath).size).padStart(7)}  ${clips.length} clips${merge ? `, ${merge.partsBefore} parts -> ${merge.drawCallsAfter} draw call(s)` : ''}`,
+      `${basename(outPath).padEnd(20)} ${kb(sourceSize(srcPath)).padStart(8)} -> ${kb(statSync(outPath).size).padStart(7)}  ${clips.length} clips${merge ? `, ${merge.partsBefore} parts -> ${merge.drawCallsAfter} draw call(s)` : ''}`,
     );
   }
   await writeFile(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

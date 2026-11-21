@@ -64,6 +64,9 @@ export interface DebugView {
   enemyBolts: number;
   boss: number | null;
   result: string;
+  /** Stage 3a: Citadel mode as drawn: on, health share, the castle or the ruin, the arrow, the brazier. */
+  citadel: { on: boolean; frac: number; model: '' | 'castle' | 'ruin'; arrow: boolean };
+  brazierLit: boolean;
   /** Stage 1f.2: my colour index, name tags on screen, team panel rows, who I spectate (''),
    * flares drawn, the connection is down and retrying, and my settings. */
   myColor: number | null;
@@ -125,6 +128,8 @@ const view: DebugView = {
   enemyBolts: 0,
   boss: null,
   result: '',
+  citadel: { on: false, frac: 1, model: '', arrow: false },
+  brazierLit: true,
   env: { props: 0, flames: 0 },
   particles: 0,
   zoneParticles: 0,

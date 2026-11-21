@@ -57,6 +57,12 @@ export interface SimEnemy {
   /** Taunt (Stone skin): the hero this enemy must target, and for how long. */
   tauntId: string | null;
   tauntT: number;
+  /**
+   * Stage 3a (citadel on): the hero whose counted hit (not an aura or damage over time) holds
+   * this enemy, and for how long (s).
+   */
+  aggroId: string | null;
+  aggroT: number;
   /** Knockback velocity, decaying (m/s). */
   kvx: number;
   kvz: number;
@@ -121,6 +127,8 @@ function blank(): SimEnemy {
     boltSlowT: 0,
     tauntId: null,
     tauntT: 0,
+    aggroId: null,
+    aggroT: 0,
     kvx: 0,
     kvz: 0,
     dashHitId: 0,
@@ -195,6 +203,8 @@ export class EnemyPool {
     e.boltSlowT = 0;
     e.tauntId = null;
     e.tauntT = 0;
+    e.aggroId = null;
+    e.aggroT = 0;
     e.kvx = 0;
     e.kvz = 0;
     e.dashHitId = 0;

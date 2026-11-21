@@ -1,7 +1,9 @@
 import { dashKit, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { auraCooldownRate } from '@crossfire/shared/rules/auras';
 import { blinkTarget, dashStep } from '@crossfire/shared/rules/abilities';
+import { HERO_RADIUS } from '@crossfire/shared/heroes';
 import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
+import type { Solid } from '@crossfire/shared/rules/obstacles';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { CastId } from '@crossfire/shared/types';
 
@@ -12,6 +14,8 @@ export interface PredictorOptions {
   snapDistance: number;
   smoothingSec: number;
   ring: typeof TUNING.ring;
+  /** Stage 3a: what blocks my hero this run (the arena, plus the citadel when on); see setObstacles. */
+  obstacles: readonly Solid[];
 }
 
 const DEFAULTS: PredictorOptions = {
@@ -20,6 +24,7 @@ const DEFAULTS: PredictorOptions = {
   snapDistance: TUNING.client.snapDistance,
   smoothingSec: TUNING.client.smoothingSec,
   ring: TUNING.ring,
+  obstacles: TUNING.arena.obstacles,
 };
 
 /** What one input did to the hero's position (decided when it was applied). */
@@ -101,6 +106,11 @@ export class Predictor {
   setHero(id: HeroId): void {
     this.hero = id;
     this.speed = heroKit(id).speed;
+  }
+
+  /** Stage 3a: the run's obstacle list, as the server uses it (`obstaclesFor(state.citadel)`). */
+  setObstacles(list: readonly Solid[]): void {
+    this.o.obstacles = list;
   }
 
   /** Jumps to a position and forgets pending inputs and any dash (run start, downed, revived). */
@@ -226,14 +236,23 @@ export class Predictor {
     out.z = this.z;
     const t = Math.min(partialDt, this.o.dt);
     if (t > 0 && this.dashLeft > 1e-9) {
-      dashStep(out, this.dashDirX, this.dashDirZ, this.dashSpeed(), t, this.o.ring);
+      dashStep(
+        out,
+        this.dashDirX,
+        this.dashDirZ,
+        this.dashSpeed(),
+        t,
+        this.o.ring,
+        HERO_RADIUS,
+        this.o.obstacles,
+      );
     } else {
       const len = Math.hypot(moveX, moveZ);
       if (len > 1e-6 && t > 0) {
         const k = (this.speed * t) / Math.max(1, len);
         out.x += moveX * k;
         out.z += moveZ * k;
-        constrainToArena(out, this.o.ring);
+        constrainToArena(out, this.o.ring, HERO_RADIUS, this.o.obstacles);
       }
     }
     out.x += this.offsetX;
@@ -247,12 +266,41 @@ export class Predictor {
   private stepOne(p: Pos, i: number, dashCut: boolean): boolean {
     const m = this.mode[i];
     if (m === MODE_BLINK) {
-      blinkTarget(p.x, p.z, this.ax[i]!, this.az[i]!, heroKit('ember').utility.range, p, this.o.ring);
-      stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring);
+      const ob = this.o.obstacles;
+      blinkTarget(
+        p.x,
+        p.z,
+        this.ax[i]!,
+        this.az[i]!,
+        heroKit('ember').utility.range,
+        p,
+        this.o.ring,
+        HERO_RADIUS,
+        ob,
+      );
+      stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring, HERO_RADIUS, ob);
     } else if (m === MODE_DASH && !dashCut) {
-      return dashStep(p, this.dx[i]!, this.dz[i]!, this.dashSpeed(), this.o.dt, this.o.ring);
+      return dashStep(
+        p,
+        this.dx[i]!,
+        this.dz[i]!,
+        this.dashSpeed(),
+        this.o.dt,
+        this.o.ring,
+        HERO_RADIUS,
+        this.o.obstacles,
+      );
     } else {
-      stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring);
+      stepHero(
+        p,
+        this.mx[i]!,
+        this.mz[i]!,
+        this.speed,
+        this.o.dt,
+        this.o.ring,
+        HERO_RADIUS,
+        this.o.obstacles,
+      );
     }
     return false;
   }

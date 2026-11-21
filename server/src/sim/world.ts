@@ -54,7 +54,17 @@ import {
   segmentBlocked,
   segmentsCross,
   steerAround,
+  type Solid,
 } from '@crossfire/shared/rules/obstacles';
+import {
+  CITADEL_ID,
+  citadelMaxHp,
+  citadelObstacle,
+  citadelReachDist,
+  inTheWay,
+  obstaclesFor,
+  runOutcome,
+} from '@crossfire/shared/rules/citadel';
 import { bossHpMul, playerFactor } from '@crossfire/shared/rules/scaling';
 import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
 import { downIfDepleted, reviveTargetOf, standUp, stepRevive } from '@crossfire/shared/rules/revive';
@@ -105,11 +115,15 @@ export const DEBUG_CRATES_EXTRA = 2;
 
 export type WorldEvent =
   | { type: 'waveStarted'; wave: number }
-  | { type: 'waveCleared'; wave: number }
+  /** Stage 3a: `citadelDamage`, the HP the citadel lost this wave (citadel on only). */
+  | { type: 'waveCleared'; wave: number; citadelDamage?: number }
   | { type: 'heroDowned'; id: string }
   | { type: 'heroDied'; id: string }
   | { type: 'heroRevived'; id: string }
-  | { type: 'runEnded'; wave: number; durationSec: number; result: RunResult }
+  /** Stage 3a: `citadelDamage`, the HP the citadel lost this run (citadel on only). */
+  | { type: 'runEnded'; wave: number; durationSec: number; result: RunResult; citadelDamage?: number }
+  /** Stage 3a: the citadel fell (the run ends 'fell' in the same step). */
+  | { type: 'citadelFell'; wave: number }
   /** Stage 1e: the wave-10 boss. */
   | { type: 'bossSpawned' }
   | { type: 'bossKilled' }
@@ -172,11 +186,34 @@ export class World {
   bossKills = 0;
   /** Stage 2g: this run's mode (set by `start`). */
   mode: GameMode = 'waves';
+  /** Stage 3a: Citadel mode is on for this run (set by `start`). */
+  citadelOn = false;
+  citadelHp = 0;
+  citadelMaxHp = 0;
+  /** Stage 3a: angle (atan2(z, x)) from the centre toward the latest hit, and a hit counter (wraps). */
+  citadelHitAngle = 0;
+  citadelHits = 0;
+  /** Stage 3a: HP the citadel lost this wave and this run. */
+  citadelDmgWave = 0;
+  citadelDmgTotal = 0;
+  /**
+   * Stage 3a: what blocks shots, aim assist, dashes, blinks and hero movement this run: the arena
+   * list, plus the citadel when it is on. Enemies are pushed out of the arena list only (the hold
+   * platform clamp keeps them off the citadel).
+   */
+  private obstacles: readonly Solid[];
+  private readonly citadelObs: Solid;
+  private readonly citadelOnly: readonly Solid[];
   /** The largest enemy radius at the level cap (grid query reach). */
   private readonly maxEnemyRadius: number;
   private crateTimer = 0;
   /** Sim time since the run started (s): steps by dt, so it freezes with the pause. */
   private simSec = 0;
+
+  /** Sim time since the run started (s; frozen while paused). */
+  get simTimeSec(): number {
+    return this.simSec;
+  }
   private readonly grid: SpatialGrid;
   private readonly waves: WaveDirector;
   private readonly rng: Rng;
@@ -236,6 +273,9 @@ export class World {
     this.grid = new SpatialGrid(this.t.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
     this.waves = new WaveDirector(this.t, () => this.rng.next());
     this.numbers = new NumberLedger(this.t);
+    this.obstacles = this.t.arena.obstacles;
+    this.citadelObs = citadelObstacle(this.t);
+    this.citadelOnly = [this.citadelObs];
   }
 
   get wave(): number {
@@ -360,8 +400,17 @@ export class World {
   }
 
   /** Starts a fresh run with the current heroes. */
-  start(nowMs: number, mode: GameMode = 'waves'): void {
+  start(nowMs: number, mode: GameMode = 'waves', citadel = false): void {
     this.mode = mode;
+    // Stage 3a: the citadel's health is set once from the team size; no repair during the run.
+    this.citadelOn = citadel;
+    this.obstacles = obstaclesFor(citadel, this.t);
+    this.citadelMaxHp = citadel ? citadelMaxHp(this.heroes.size, this.t) : 0;
+    this.citadelHp = this.citadelMaxHp;
+    this.citadelHitAngle = 0;
+    this.citadelHits = 0;
+    this.citadelDmgWave = 0;
+    this.citadelDmgTotal = 0;
     this.enemies.clear();
     this.enemyBolts.clear();
     this.result = null;
@@ -570,7 +619,7 @@ export class World {
         this.t.aim.assistCone,
         this.enemies.items,
         this.enemies.count,
-        this.t.arena.obstacles,
+        this.obstacles,
       );
       if (i >= 0) {
         tx = this.enemies.items[i]!.x;
@@ -663,6 +712,9 @@ export class World {
       this.numbers.dealt(partner, e.uid, amount, !over);
     e.hp = applyDamage(e.hp, amount);
     if (by !== '') e.lastHitBy = by;
+    // Stage 3a: a counted hit (never per-tick damage: zones, burns, auras) takes the enemy's
+    // aggro; a combo's goes to the nearer of its two casters.
+    if (this.citadelOn && !over) this.takeAggro(e, by, partner);
     if (e.hp <= 0) {
       e.targetable = false;
       this.kills++;
@@ -672,6 +724,16 @@ export class World {
         this.grantXp(killer, this.t.xp.kill[e.kind]);
       }
     }
+  }
+
+  /** Stage 3a: `by` (or a combo partner, if nearer) holds this enemy for `aggroSec`. */
+  private takeAggro(e: SimEnemy, by: string, partner: string): void {
+    let h = by !== '' ? this.heroes.get(by) : undefined;
+    const p = partner !== '' && partner !== by ? this.heroes.get(partner) : undefined;
+    if (p && (!h || (p.x - e.x) ** 2 + (p.z - e.z) ** 2 < (h.x - e.x) ** 2 + (h.z - e.z) ** 2)) h = p;
+    if (!h) return;
+    e.aggroId = h.id;
+    e.aggroT = this.t.citadel.aggroSec;
   }
 
   // ---- stage 2d: XP and levels (NOTES.md 2026-11-16) ----
@@ -802,7 +864,7 @@ export class World {
       else if (cast === 'u' && canCastUlt(h.status, h.level, h.uCd, this.t)) this.castUltimate(h);
 
       if (h.dashT > 1e-9) this.stepDash(h, dt);
-      else stepHero(h, inp.moveX, inp.moveZ, h.speed, dt, this.t.ring, h.radius, this.t.arena.obstacles);
+      else stepHero(h, inp.moveX, inp.moveZ, h.speed, dt, this.t.ring, h.radius, this.obstacles);
 
       // An armed gun or mortar takes the click instead of the basic attack (stage 1d). A click
       // held while arming must be released first.
@@ -967,7 +1029,7 @@ export class World {
           this.tmp,
           this.t.ring,
           h.radius,
-          this.t.arena.obstacles,
+          this.obstacles,
         );
         h.x = this.tmp.x;
         h.z = this.tmp.z;
@@ -1210,16 +1272,7 @@ export class World {
     const px = h.x;
     const pz = h.z;
     const speed = u.distance / u.durationSec;
-    const stopped = dashStep(
-      h,
-      h.dashDirX,
-      h.dashDirZ,
-      speed,
-      dt,
-      this.t.ring,
-      h.radius,
-      this.t.arena.obstacles,
-    );
+    const stopped = dashStep(h, h.dashDirX, h.dashDirZ, speed, dt, this.t.ring, h.radius, this.obstacles);
     h.dashT = Math.max(0, h.dashT - dt);
     // An obstacle ends the dash (stage 2b).
     if (h.dashT <= 1e-9 || stopped) h.dashT = 0;
@@ -1270,7 +1323,7 @@ export class World {
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
-          this.t.arena.obstacles,
+          this.obstacles,
         );
         if (i >= 0) {
           const e = this.enemies.items[i]!;
@@ -1311,7 +1364,7 @@ export class World {
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
-          this.t.arena.obstacles,
+          this.obstacles,
         );
         if (i >= 0) {
           const e = this.enemies.items[i]!;
@@ -1570,7 +1623,11 @@ export class World {
     return best;
   }
 
-  /** A taunted enemy follows its taunter while that hero stands; otherwise the nearest hero. */
+  /**
+   * A taunted enemy follows its taunter while that hero stands; otherwise the nearest hero.
+   * Stage 3a, citadel on: the taunter, else the hero holding its aggro (standing, within the
+   * leash, timer running), else the nearest standing hero in its way; null means the citadel.
+   */
   private targetFor(e: SimEnemy): SimHero | null {
     if (e.tauntT > 0 && e.tauntId !== null) {
       const h = this.heroes.get(e.tauntId);
@@ -1578,7 +1635,47 @@ export class World {
       e.tauntId = null;
       e.tauntT = 0;
     }
-    return this.nearestStanding(e.x, e.z);
+    if (!this.citadelOn) return this.nearestStanding(e.x, e.z);
+    const C = this.t.citadel;
+    if (e.aggroId !== null) {
+      const h = this.heroes.get(e.aggroId);
+      if (
+        h &&
+        h.status === 'standing' &&
+        e.aggroT > 1e-9 &&
+        (h.x - e.x) ** 2 + (h.z - e.z) ** 2 <= C.aggroLeash * C.aggroLeash
+      )
+        return h;
+      e.aggroId = null;
+      e.aggroT = 0;
+    }
+    let best: SimHero | null = null;
+    let bd = Infinity;
+    for (const h of this.heroList) {
+      if (h.status !== 'standing' || !inTheWay(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t)) continue;
+      const d = (h.x - e.x) ** 2 + (h.z - e.z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = h;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Stage 3a: an enemy hit on the citadel from (fromX, fromZ): × `damageTakenMul`, never below 0.
+   * Counts the HP actually lost, the hit's direction and the hit counter the client watches.
+   */
+  private hitCitadel(amount: number, fromX: number, fromZ: number): void {
+    if (!this.citadelOn || this.citadelHp <= 0) return;
+    const dmg = amount * this.t.citadel.damageTakenMul;
+    const before = this.citadelHp;
+    this.citadelHp = applyDamage(this.citadelHp, dmg);
+    const lost = before - this.citadelHp;
+    this.citadelDmgWave += lost;
+    this.citadelDmgTotal += lost;
+    this.citadelHitAngle = Math.atan2(fromZ, fromX);
+    this.citadelHits = (this.citadelHits + 1) & 0xffff;
   }
 
   private stepEnemies(dt: number): void {
@@ -1627,12 +1724,15 @@ export class World {
       e.vulnT = Math.max(0, e.vulnT - dt);
       e.tauntT = Math.max(0, e.tauntT - dt);
       if (e.tauntT <= 0) e.tauntId = null;
+      e.aggroT = Math.max(0, e.aggroT - dt);
       // Blind (Steam burst) works like a stun: no walking, no swings, a wind-up is cancelled.
       const stunned = e.stunT > 1e-9 || e.blindT > 1e-9;
       const rooted = e.rootT > 1e-9;
 
       const target = this.targetFor(e);
-      e.targetId = target ? target.id : null;
+      // Stage 3a: no hero target with the citadel on means the citadel.
+      const onCitadel = target === null && this.citadelOn && this.citadelHp > 0;
+      e.targetId = target ? target.id : onCitadel ? CITADEL_ID : null;
       let vx = 0;
       let vz = 0;
       let dist = Infinity;
@@ -1645,6 +1745,15 @@ export class World {
         if (dist > 1e-6) {
           dirX = dx / dist;
           dirZ = dz / dist;
+          if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
+        }
+      } else if (onCitadel) {
+        // Reach is measured to its surface, as if a hero stood there (NOTES.md 2026-11-21).
+        const c = Math.hypot(e.x, e.z);
+        dist = citadelReachDist(c, this.t);
+        if (c > 1e-6) {
+          dirX = -e.x / c;
+          dirZ = -e.z / c;
           if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
         }
       }
@@ -1664,12 +1773,13 @@ export class World {
         if (e.timer <= 1e-9) {
           if (target && target.status === 'standing' && dist <= k.hitReach * e.scale)
             this.hitHero(target, e.damage);
+          else if (onCitadel && dist <= k.hitReach * e.scale) this.hitCitadel(e.damage, e.x, e.z);
           e.state = 'moving';
         }
       } else if (e.state === 'casting') {
         e.timer -= dt;
         if (e.timer <= 1e-9) {
-          if (target && dist > 1e-6) {
+          if ((target || onCitadel) && dist > 1e-6) {
             const r = E.ranged;
             this.enemyBolts.spawn(e.x, e.z, dirX, dirZ, r.boltSpeed, r.boltRange, e.damage, r.boltHitRadius);
           }
@@ -1681,7 +1791,7 @@ export class World {
           this.slam(e);
           e.state = 'moving';
         }
-      } else if (target) {
+      } else if (target || onCitadel) {
         if (e.kind === 'ranged') {
           const r = E.ranged;
           if (dist <= r.attackReach && e.swingCd <= 1e-9) {
@@ -1711,7 +1821,7 @@ export class World {
         }
       }
 
-      // Walk around an obstacle on the way (stage 2b).
+      // Walk around an obstacle on the way (stage 2b); never around the citadel it attacks (3a).
       const walk = Math.hypot(vx, vz);
       if (walk > 1e-6) {
         steerAround(
@@ -1721,8 +1831,9 @@ export class World {
           vz / walk,
           e.radius,
           this.t.arena.steerLookAhead,
-          obstacles,
+          this.obstacles,
           this.tmp,
+          onCitadel ? this.citadelObs : undefined,
         );
         vx = this.tmp.x * walk;
         vz = this.tmp.z * walk;
@@ -1804,6 +1915,9 @@ export class World {
   /** The boss's slam lands: every standing hero within the radius is hit and knocked back. */
   private slam(e: SimEnemy): void {
     const s = this.t.enemies.boss.slam;
+    // Stage 3a: the citadel takes the slam when its surface is within the radius.
+    if (this.citadelOn && Math.hypot(e.x, e.z) - this.t.ring.holdRadius <= s.radius)
+      this.hitCitadel(s.damage, e.x, e.z);
     for (const h of this.heroList) {
       if (h.status !== 'standing') continue;
       const dx = h.x - e.x;
@@ -1816,7 +1930,7 @@ export class World {
       h.x += ux * s.knockback;
       h.z += uz * s.knockback;
       // Out of obstacles, off the hold platform, inside the map (stage 2b).
-      constrainToArena(h, this.t.ring, h.radius, this.t.arena.obstacles);
+      constrainToArena(h, this.t.ring, h.radius, this.obstacles);
     }
   }
 
@@ -1862,7 +1976,7 @@ export class World {
       b.z += b.dirZ * step;
       b.travelled += step;
       // Blocked by an obstacle (stage 2b): it stops at the hit point and can still hit there.
-      let tb = segmentBlocked(ox, oz, b.x, b.z, 0, this.t.arena.obstacles);
+      let tb = segmentBlocked(ox, oz, b.x, b.z, 0, this.obstacles);
       // Or by a Wind wall (stage 2c), whichever comes first. A wall stops it dead: it hits nobody,
       // even a hero standing just behind the wall.
       let walled = false;
@@ -1878,6 +1992,9 @@ export class World {
         this.enemyBolts.release(i);
         continue;
       }
+      // Stage 3a: is the citadel what stopped it (the first thing on the path)?
+      const tc = this.citadelOn && tb >= 0 ? segmentBlocked(ox, oz, b.x, b.z, 0, this.citadelOnly) : -1;
+      const atCitadel = tc >= 0 && tc <= tb + 1e-9;
       if (tb >= 0) {
         b.x = ox + (b.x - ox) * tb;
         b.z = oz + (b.z - oz) * tb;
@@ -1892,6 +2009,8 @@ export class World {
           break;
         }
       }
+      // A hero at the stop point takes it first.
+      if (!hit && atCitadel) this.hitCitadel(b.damage, b.x, b.z);
       if (hit || tb >= 0 || b.travelled >= b.range) this.enemyBolts.release(i);
     }
   }
@@ -2022,7 +2141,7 @@ export class World {
       p.z += p.dirZ * step;
       p.travelled += step;
       // Hero bolts and gun shots are blocked (stage 2b): stopped at the hit point, which may still hit.
-      const tb = segmentBlocked(ox, oz, p.x, p.z, 0, this.t.arena.obstacles);
+      const tb = segmentBlocked(ox, oz, p.x, p.z, 0, this.obstacles);
       if (tb >= 0) {
         p.x = ox + (p.x - ox) * tb;
         p.z = oz + (p.z - oz) * tb;
@@ -2098,16 +2217,27 @@ export class World {
     for (const h of this.heroList) if (h.status === 'standing') standing++;
     const r = this.waves.step(dt, this.enemies.count, this.heroes.size, standing, this.spawnOne);
     if (r === 'cleared') {
-      this.events.push({ type: 'waveCleared', wave: this.waves.wave });
+      this.events.push({
+        type: 'waveCleared',
+        wave: this.waves.wave,
+        citadelDamage: this.citadelOn ? Math.round(this.citadelDmgWave) : undefined,
+      });
+      this.citadelDmgWave = 0;
     } else if (r === 'started') this.events.push({ type: 'waveStarted', wave: this.waves.wave });
   }
 
   private checkRunEnd(): void {
     if (this.heroList.length === 0) return;
-    // The boss first: a boss kill in the same tick as the wipe is a team win (BRIEF.md 1e).
+    // The boss first: a boss kill in the same tick as the wipe is a team win (BRIEF.md 1e), and
+    // in the tick the citadel falls too (stage 3a); then the fall; then nobody standing.
     const won = this.mode === 'waves' && this.bossKills > 0;
-    if (!won) for (const h of this.heroList) if (h.status === 'standing') return;
-    this.result = won ? 'won' : 'wiped';
+    const fell = this.citadelOn && this.citadelHp <= 0;
+    let standing = false;
+    for (const h of this.heroList) if (h.status === 'standing') standing = true;
+    const result = runOutcome(won, fell, standing);
+    if (result === null) return;
+    this.result = result;
+    if (result === 'fell') this.events.push({ type: 'citadelFell', wave: this.waves.wave });
     this.phase = 'ended';
     this.enemyBolts.clear();
     this.projectiles.clear();
@@ -2120,6 +2250,7 @@ export class World {
       wave: this.waves.wave,
       durationSec: Math.round((this.nowMs - this.startMs) / 1000),
       result: this.result,
+      citadelDamage: this.citadelOn ? Math.round(this.citadelDmgTotal) : undefined,
     });
   }
 }

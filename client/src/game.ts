@@ -38,6 +38,8 @@ import {
 } from './hud/combo';
 import { bossBarView, type BossBarEnemy } from './hud/boss';
 import { BossBar } from './hud/bossBar';
+import { citadelBarView, edgeArrow, markerActive } from './hud/citadel';
+import { CitadelBar } from './hud/citadelBar';
 import { canSendR, pickupBanner } from './hud/crate';
 import { bossWaveBanner, waveKey } from './hud/mode';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
@@ -68,6 +70,8 @@ import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
 import { ComboMesh, emitCombo, emitFuse, particleBurst } from './render/combos';
 import { emitBrazier } from './render/env';
+import { CitadelView } from './render/citadel';
+import { obstaclesFor } from '@crossfire/shared/rules/citadel';
 import type { Sfx } from './sound/audio';
 import { attackSound } from './sound/recipes';
 import { HitFx, hpDropped } from './render/hitFx';
@@ -216,6 +220,13 @@ export class Game {
   /** Ranged skeletons' bolts (stage 1e.2). */
   private readonly enemyBolts: ViewRegistry<BoltEntry>;
   private readonly bossBar = new BossBar();
+  /** Stage 3a: the citadel's bar and arrow, its look, and what the last state said. */
+  private readonly citadelBar = new CitadelBar();
+  private readonly citadelView: CitadelView;
+  private citadelOnNow = false;
+  private citadelFrac = 1;
+  private citadelLastHits = -1;
+  private citadelHitAt = -1;
   // ---- stage 1f.2: team panel, name tags, flares, spectate, drop ----
   private readonly team = new TeamPanel();
   private readonly tags: NameTags;
@@ -453,7 +464,10 @@ export class Game {
     this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
     this.root.insertBefore(this.powerUps.tags, this.hud.root);
-    this.root.append(this.bossBar.root);
+    this.root.append(this.bossBar.root, this.citadelBar.root, this.citadelBar.arrow);
+    this.citadelView = new CitadelView(models.citadel);
+    this.stage.scene.add(this.citadelView.group);
+    this.stage.addShadowCasters(this.citadelView.shadowCasters());
     this.tags = new NameTags(
       this.stage.camera,
       this.canvas,
@@ -711,6 +725,13 @@ export class Game {
     this.enemyBolts.releaseAll();
     this.bossBar.update(null);
     this.root.classList.remove('boss-on');
+    this.setCitadel(false);
+    this.citadelBar.update(null);
+    this.citadelBar.placeArrow(null);
+    this.citadelView.reset();
+    this.citadelLastHits = -1;
+    this.citadelHitAt = -1;
+    this.citadelFrac = 1;
     this.result = '';
     this.zones.releaseAll();
     this.walls.releaseAll();
@@ -981,6 +1002,19 @@ export class Game {
     this.soundBoss = bossNow;
     this.bossBar.update(bar);
     this.root.classList.toggle('boss-on', bar !== null);
+
+    // Stage 3a: the citadel's bar, the brazier and prediction's obstacles, and hits for the arrow.
+    const cit = s.citadel === true;
+    this.setCitadel(cit);
+    this.citadelBar.update(citadelBarView(cit, s.citadelHp, s.citadelMaxHp));
+    this.citadelFrac = cit && s.citadelMaxHp > 0 ? s.citadelHp / s.citadelMaxHp : 1;
+    if (s.citadelHits !== this.citadelLastHits) {
+      if (this.citadelLastHits >= 0 && cit) {
+        this.citadelHitAt = this.clock;
+        this.citadelView.hitFlash(s.citadelHitAngle, this.particles, this.fxScale, Math.random);
+      }
+      this.citadelLastHits = s.citadelHits;
+    }
 
     // A team win: the standing heroes cheer (stage 1e.2).
     if (s.result !== this.result) {
@@ -1655,7 +1689,15 @@ export class Game {
       c.mesh.update(dt, this.sample.x, this.sample.z, c.dirX, c.dirZ, left);
       emitCombo(this.particles, c.mesh, dt, Math.random);
     });
-    emitBrazier(this.particles, dt, this.fxScale, Math.random);
+    if (!this.citadelOnNow) emitBrazier(this.particles, dt, this.fxScale, Math.random);
+    this.citadelView.update(
+      this.citadelOnNow,
+      this.citadelFrac,
+      dt,
+      this.particles,
+      this.fxScale,
+      Math.random,
+    );
     this.particles.setViewHeight(this.canvas.height);
     this.particles.update(dt);
     if (this.hudView.popT >= 0) {
@@ -1694,7 +1736,17 @@ export class Game {
       this.reticle.update(meX, meZ, this.aim.x, this.aim.z, range);
       const i =
         TUNING.aim.assistOn && this.settings.assist
-          ? assistTarget(meX, meZ, this.aim.x, this.aim.z, range, TUNING.aim.assistCone, this.aimTargets, n)
+          ? assistTarget(
+              meX,
+              meZ,
+              this.aim.x,
+              this.aim.z,
+              range,
+              TUNING.aim.assistCone,
+              this.aimTargets,
+              n,
+              obstaclesFor(this.citadelOnNow),
+            )
           : -1;
       const tgt = i >= 0 ? this.aimTargets[i] : undefined;
       this.reticle.setTarget(!!tgt, tgt?.x, tgt?.z);
@@ -1763,8 +1815,41 @@ export class Game {
   private projectHold(): void {
     this.holdNdc.set(0, 0, 0).project(this.stage.camera);
     const h = debugView().holdScreen;
-    h.x = ((this.holdNdc.x + 1) / 2) * this.canvas.clientWidth;
-    h.y = ((1 - this.holdNdc.y) / 2) * this.canvas.clientHeight;
+    const w = this.canvas.clientWidth;
+    const ht = this.canvas.clientHeight;
+    h.x = ((this.holdNdc.x + 1) / 2) * w;
+    h.y = ((1 - this.holdNdc.y) / 2) * ht;
+    // Stage 3a: the under-attack arrow while the citadel is hit off screen. A point behind the
+    // camera projects mirrored, so it is flipped back first.
+    let arrow = null;
+    if (this.citadelOnNow && markerActive(this.citadelHitAt, this.clock)) {
+      const behind = this.holdNdc.z > 1;
+      const sx = behind ? w - h.x : h.x;
+      const sy = behind ? ht - h.y : h.y;
+      arrow = edgeArrow(
+        behind ? sx + (sx - w / 2) * 1e3 : sx,
+        behind ? sy + (sy - ht / 2) * 1e3 : sy,
+        w,
+        ht,
+        TUNING.client.citadel.arrowMargin,
+      );
+    }
+    this.citadelBar.placeArrow(arrow);
+    const dc = debugView().citadel;
+    dc.on = this.citadelOnNow;
+    dc.frac = this.citadelFrac;
+    dc.model = this.citadelView.shown();
+    dc.arrow = arrow !== null;
+  }
+
+  /** Stage 3a: Citadel mode on or off for this view (the brazier, prediction, the boss bar's spot). */
+  private setCitadel(on: boolean): void {
+    if (on === this.citadelOnNow) return;
+    this.citadelOnNow = on;
+    this.stage.setBrazier(!on);
+    debugView().brazierLit = !on;
+    this.predictor.setObstacles(obstaclesFor(on));
+    this.root.classList.toggle('citadel-on', on);
   }
 
   private updateAim(): void {

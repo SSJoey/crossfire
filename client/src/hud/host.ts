@@ -53,6 +53,20 @@ export class HostApp {
     text: 'Endless',
     attrs: { type: 'button', 'aria-pressed': 'false' },
   });
+  /** Stage 3a: the citadel toggle, sent with the mode (`{ mode, citadel }`). */
+  private readonly citadelOff = el('button', {
+    id: 'host-citadel-off',
+    text: 'Citadel off',
+    attrs: { type: 'button', 'aria-pressed': 'true' },
+  });
+  private readonly citadelOn = el('button', {
+    id: 'host-citadel-on',
+    text: 'Citadel on',
+    attrs: { type: 'button', 'aria-pressed': 'false' },
+  });
+  /** The synced choice, so each toggle sends both halves. */
+  private shownMode: GameMode = 'waves';
+  private shownCitadel = false;
   private readonly addBotBtn = el('button', { id: 'host-add-bot', text: 'Add bot' });
   /** The new bot's hero (stage 1e.3): Random or one of the four. */
   private readonly botHero = el(
@@ -73,9 +87,13 @@ export class HostApp {
     this.addrLabel.hidden = true;
     this.modeWaves.disabled = true;
     this.modeEndless.disabled = true;
-    const pickMode = (mode: GameMode) => this.room?.send(MSG.setMode, { mode });
-    this.modeWaves.addEventListener('click', () => pickMode('waves'));
-    this.modeEndless.addEventListener('click', () => pickMode('endless'));
+    this.citadelOff.disabled = true;
+    this.citadelOn.disabled = true;
+    const pick = (mode: GameMode, citadel: boolean) => this.room?.send(MSG.setMode, { mode, citadel });
+    this.modeWaves.addEventListener('click', () => pick('waves', this.shownCitadel));
+    this.modeEndless.addEventListener('click', () => pick('endless', this.shownCitadel));
+    this.citadelOff.addEventListener('click', () => pick(this.shownMode, false));
+    this.citadelOn.addEventListener('click', () => pick(this.shownMode, true));
     this.addBotBtn.addEventListener('click', () =>
       this.room?.send(MSG.addBot, { hero: this.botHero.value as HeroId | 'random' }),
     );
@@ -123,6 +141,13 @@ export class HostApp {
             el('div', { className: 'k', text: 'Mode' }),
             this.modeWaves,
             this.modeEndless,
+          ),
+          el(
+            'div',
+            { className: 'row mode-row' },
+            el('div', { className: 'k', text: 'Citadel' }),
+            this.citadelOff,
+            this.citadelOn,
           ),
           el('div', { className: 'row' }, this.startBtn, this.pauseBtn, this.restartBtn),
           el('div', { className: 'row' }, this.botHero, this.addBotBtn, this.removeBotsBtn),
@@ -223,9 +248,13 @@ export class HostApp {
     this.botHero.disabled = phase !== 'lobby';
     this.removeBotsBtn.disabled = phase !== 'lobby' || botCount === 0;
     const endless = asMode(s.mode) === 'endless';
+    this.shownMode = asMode(s.mode);
+    this.shownCitadel = s.citadel === true;
     for (const [btn, on] of [
       [this.modeWaves, !endless],
       [this.modeEndless, endless],
+      [this.citadelOff, !this.shownCitadel],
+      [this.citadelOn, this.shownCitadel],
     ] as const) {
       btn.disabled = phase !== 'lobby';
       btn.setAttribute('aria-pressed', String(on));

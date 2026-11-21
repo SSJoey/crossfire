@@ -2,7 +2,7 @@ import { HERO_RADIUS, heroKit, type HeroId } from '../heroes';
 import { TUNING, type Tuning } from '../tuning';
 import type { HeroStatus } from '../types';
 import { constrainToArena, type Pos } from './movement';
-import { segmentBlocked, type Obstacle } from './obstacles';
+import { segmentBlocked, type Solid } from './obstacles';
 
 /** A cast (Q or E) needs a standing hero whose cooldown has run out. */
 export function canCast(status: HeroStatus, cooldown: number): boolean {
@@ -36,7 +36,7 @@ export function blinkTarget(
   out: Pos,
   ring = TUNING.ring,
   radius = HERO_RADIUS,
-  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
+  obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): void {
   clampCast(hx, hz, ax, az, range, out);
   const t = segmentBlocked(hx, hz, out.x, out.z, radius, obstacles);
@@ -59,7 +59,7 @@ export function dashStep(
   dt: number,
   ring = TUNING.ring,
   radius = HERO_RADIUS,
-  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
+  obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): boolean {
   const nx = p.x + dirX * speed * dt;
   const nz = p.z + dirZ * speed * dt;

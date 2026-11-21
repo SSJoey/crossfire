@@ -559,6 +559,27 @@ export const TUNING = {
     crateRerollTries: 8,
   },
 
+  /**
+   * Citadel mode (stage 3a, NOTES.md 2026-11-21): the hold platform (radius `ring.holdRadius`)
+   * becomes a citadel the skeletons attack; the run is lost when it falls. Starting values.
+   */
+  citadel: {
+    /** Health at 1 player, and added per extra player (bots count); fixed for the run, no repair. */
+    baseHp: 2000,
+    hpPerPlayer: 400,
+    /** A counted hero hit (not an aura or damage over time) holds an enemy on that hero this long (s). */
+    aggroSec: 6,
+    /** ... unless the hero is further than this from the enemy (m). */
+    aggroLeash: 10,
+    /** A standing hero within this edge gap (m) and this half-angle of an enemy's heading is in its way. */
+    blockAhead: 2,
+    blockConeDeg: 60,
+    /** Client: the under-attack arrow shows for this long after a hit (s). */
+    hitMarkerSec: 1.5,
+    /** Every hit on the citadel × this (the load room sets 0; stage 3b's Stone ward lowers it). */
+    damageTakenMul: 1,
+  },
+
   revive: {
     bleedOutSec: 20,
     downedReviveSec: 3,
@@ -749,6 +770,27 @@ export const TUNING = {
     /** Camera offset from the followed hero (look test). */
     cameraOffset: { x: 0, y: 17, z: 12.5 },
     cameraFov: 42,
+    /**
+     * Stage 3a: the citadel's look (KayKit castle, about 2 × 2.3 × 4 m at scale 1), set on the
+     * platform's first tier. Below `damagedFrac` / `heavyFrac` of its health it darkens and
+     * throws sparks; a hit throws a short burst on the hit side; after a fall the ruin shows.
+     */
+    citadel: {
+      scale: 1.4,
+      baseY: 0.32,
+      ruinScale: 2.4,
+      damagedFrac: 0.5,
+      heavyFrac: 0.25,
+      /** Colour multiplier at each damage level. */
+      damagedShade: 0.8,
+      heavyShade: 0.62,
+      /** Sparks per second while damaged and heavily damaged; sparks per hit. */
+      sparksPerSec: 6,
+      heavySparksPerSec: 16,
+      hitSparks: 6,
+      /** The under-attack arrow sits this far inside the screen edge (CSS px). */
+      arrowMargin: 36,
+    },
     /** Stage 2f.2: the pick screen's hero preview (CSS px, seconds, metres). */
     preview: {
       width: 240,

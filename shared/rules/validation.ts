@@ -5,7 +5,7 @@ import {
   GFX_TIERS,
   isGameMode,
   JOIN_ERRORS,
-  type GameMode,
+  type ModeChoice,
   type CastId,
   type GfxTier,
   type InputMessage,
@@ -68,14 +68,21 @@ export function sanitizePick(raw: unknown): HeroId | null {
   return isHeroId(hero) ? hero : null;
 }
 
-/** Validates a mode picker payload `{ mode }` (stage 2g): exactly that own key, a known mode. */
-export function sanitizeMode(raw: unknown): GameMode | null {
+/**
+ * Validates a mode picker payload (stage 2g; the citadel flag, stage 3a): a plain object with own
+ * keys `mode` (a known mode) and optionally `citadel` (a real boolean), nothing else. Without
+ * `citadel` the room keeps its current setting (`citadel` is then undefined).
+ */
+export function sanitizeMode(raw: unknown): ModeChoice | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
   const keys = Object.keys(raw);
-  if (keys.length !== 1 || keys[0] !== 'mode') return null;
-  const mode = (raw as Record<string, unknown>).mode;
-  return isGameMode(mode) ? mode : null;
+  if (keys.length < 1 || keys.length > 2) return null;
+  for (const k of keys) if (k !== 'mode' && k !== 'citadel') return null;
+  const r = raw as Record<string, unknown>;
+  if (!isGameMode(r.mode)) return null;
+  if (keys.length === 2 && typeof r.citadel !== 'boolean') return null;
+  return { mode: r.mode, citadel: keys.length === 2 ? (r.citadel as boolean) : undefined };
 }
 
 /** Validates an Add bot payload `{ hero }` (stage 1e.3): exactly that own key, a HeroId or 'random'. */

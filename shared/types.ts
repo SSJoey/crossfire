@@ -20,8 +20,11 @@ export type EnemyKind = (typeof ENEMY_KINDS)[number];
  * `casting`: a ranged wind-up; `slamming`: the boss's slam wind-up.
  */
 export type EnemyStateName = 'telegraph' | 'spawning' | 'moving' | 'winding' | 'casting' | 'slamming';
-/** How a run ended (stage 1e): the boss died, or nobody was standing. '' while running. */
-export type RunResult = 'won' | 'wiped';
+/**
+ * How a run ended (stage 1e): the boss died, or nobody was standing; stage 3a: or the citadel
+ * fell (Citadel mode). '' while running.
+ */
+export type RunResult = 'won' | 'wiped' | 'fell';
 
 /**
  * Game modes (stage 2g, JCCJ, NOTES.md 2026-11-18): the 10 waves (default), or endless (the
@@ -32,6 +35,15 @@ export type GameMode = (typeof GAME_MODES)[number];
 
 export function isGameMode(v: unknown): v is GameMode {
   return typeof v === 'string' && (GAME_MODES as readonly string[]).includes(v);
+}
+
+/**
+ * A checked `setMode` payload (stage 3a): the mode, and the citadel flag when the payload had one
+ * (undefined keeps the room's current setting).
+ */
+export interface ModeChoice {
+  mode: GameMode;
+  citadel: boolean | undefined;
 }
 
 /**
@@ -133,7 +145,10 @@ export const MSG = {
   flare: 'flare',
   /** Stage 1f: a player's settings the server needs, any phase: `{ assist: boolean }`. */
   settings: 'settings',
-  /** Host only, lobby only (stage 2g): `{ mode: GameMode }`; kept across Back to lobby. */
+  /**
+   * Host only, lobby only (stage 2g): `{ mode: GameMode, citadel?: boolean }` (the citadel flag,
+   * stage 3a); both kept across Back to lobby.
+   */
   setMode: 'setMode',
 } as const;
 
@@ -189,6 +204,8 @@ export interface RunEndedMessage {
   result: RunResult;
   /** Stage 2g: the run's mode (an endless run ends only with 'wiped'; `wave` is the wave reached). */
   mode: GameMode;
+  /** Stage 3a: Citadel mode was on ('fell' only happens then); absent reads as off. */
+  citadel?: boolean;
   /** Stage 1f: a row per player, those who left mid-run included. */
   players: PlayerStats[];
 }

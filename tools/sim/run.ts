@@ -1,13 +1,23 @@
 // Headless bot runs for tuning the run length (stage 1e.3):
 //   npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30] [--json]
-//                  [--mode waves|endless] [--max-wave 40]   (--max defaults to 120 in endless)
+//                  [--mode waves|endless] [--max-wave 40] [--citadel]   (--max defaults to 120 in endless)
+// Citadel runs (stage 3a) add a report line; the targets stay paused.
 // Endless (stage 2g) is report only: no bands, so it never fails.
 // Each run is the real World with bot-brain heroes, stepped as fast as the CPU allows.
 import { parseArgs } from 'node:util';
 import { isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { isGameMode } from '@crossfire/shared/types';
 import { simulateRun } from './runner';
-import { endlessPace, judge, levelPace, TARGETS_ACTIVE, teamFor, ultPace, type RunStats } from './summary';
+import {
+  citadelPace,
+  endlessPace,
+  judge,
+  levelPace,
+  TARGETS_ACTIVE,
+  teamFor,
+  ultPace,
+  type RunStats,
+} from './summary';
 
 const { values } = parseArgs({
   options: {
@@ -19,6 +29,7 @@ const { values } = parseArgs({
     json: { type: 'boolean', default: false },
     mode: { type: 'string', default: 'waves' },
     'max-wave': { type: 'string', default: '40' },
+    citadel: { type: 'boolean', default: false },
   },
 });
 
@@ -41,7 +52,7 @@ if (
 ) {
   console.error(
     'Usage: npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30] ' +
-      '[--mode waves|endless] [--max-wave 40]',
+      '[--mode waves|endless] [--max-wave 40] [--citadel]',
   );
   process.exit(2);
 }
@@ -54,7 +65,15 @@ for (const players of sizes) {
   for (let i = 0; i < seeds; i++) {
     const seed = seed0 + i;
     const started = performance.now();
-    const r = simulateRun({ players, seed, heroes: teamFor(players, i, heroes), maxMinutes, mode, maxWave });
+    const r = simulateRun({
+      players,
+      seed,
+      heroes: teamFor(players, i, heroes),
+      maxMinutes,
+      mode,
+      maxWave,
+      citadel: values.citadel,
+    });
     runs.push(r);
     if (values.json) console.log(JSON.stringify(r));
     else
@@ -76,6 +95,7 @@ for (const players of sizes) {
       console.log(`  => ${v.pass === null ? 'INFO' : v.pass ? 'PASS' : 'FAIL'}: ${v.line}`);
     }
   }
+  if (values.citadel) console.log(`  => INFO: ${citadelPace(runs)}`);
   console.log(`  => levels: ${levelPace(runs)}`);
   console.log(`  => ${ultPace(runs)}`);
 }

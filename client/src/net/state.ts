@@ -184,6 +184,12 @@ export interface RoomState {
   waveState: WaveState;
   /** Stage 2g: 'waves' or 'endless' (read with `asMode` from hud/mode). */
   mode: string;
+  /** Stage 3a: Citadel mode, its health, and the latest hit's angle and a hit counter. */
+  citadel: boolean;
+  citadelHp: number;
+  citadelMaxHp: number;
+  citadelHitAngle: number;
+  citadelHits: number;
   /** How the run ended (stage 1e): 'won', 'wiped', or '' while it runs. */
   result: string;
   /** The run is paused (stage 1b.3). */

@@ -4,10 +4,20 @@
  */
 import type { Pos } from './movement';
 
-export interface Obstacle {
+/**
+ * Any solid circle the physics blocks on: an arena obstacle, or (stage 3a) the citadel. The
+ * helpers below take these, so the citadel joins a run's list without being an arena obstacle.
+ */
+export interface Solid {
   x: number;
   z: number;
   r: number;
+  /** What it is (only for looks and tests; the physics ignores it). */
+  kind?: string;
+}
+
+/** An arena obstacle: a solid circle with a look (`TUNING.arena.obstacles`). */
+export interface Obstacle extends Solid {
   kind: 'column' | 'rock';
 }
 
@@ -20,7 +30,7 @@ const INSIDE_EPS = 1e-6;
  * goes out toward the hold point. Returns whether it moved. Gaps between obstacles are wider than
  * any unit, so one pass is enough.
  */
-export function pushOutOfObstacles(p: Pos, radius: number, obstacles: readonly Obstacle[]): boolean {
+export function pushOutOfObstacles(p: Pos, radius: number, obstacles: readonly Solid[]): boolean {
   let moved = false;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i]!;
@@ -58,7 +68,7 @@ export function segmentBlocked(
   x1: number,
   z1: number,
   pad: number,
-  obstacles: readonly Obstacle[],
+  obstacles: readonly Solid[],
 ): number {
   let best = -1;
   for (let i = 0; i < obstacles.length; i++) {
@@ -70,7 +80,7 @@ export function segmentBlocked(
 }
 
 /** `segmentBlocked` against one obstacle: the hit fraction in 0..1, or −1. */
-function hitT(o: Obstacle, x0: number, z0: number, dx: number, dz: number, pad: number): number {
+function hitT(o: Solid, x0: number, z0: number, dx: number, dz: number, pad: number): number {
   const R = o.r + pad;
   const fx = x0 - o.x;
   const fz = z0 - o.z;
@@ -92,7 +102,8 @@ function hitT(o: Obstacle, x0: number, z0: number, dx: number, dz: number, pad: 
  * Steering for units that walk in straight lines (enemies, bots): if an obstacle lies within
  * `lookAhead` m along the unit direction (dirX, dirZ), heads along the tangent of that obstacle
  * (grown by `radius`) on the side away from its centre. A dead-centre approach always takes the
- * same side, so a unit never flip-flops. Writes a unit vector into `out`.
+ * same side, so a unit never flip-flops. Writes a unit vector into `out`. `skip` (stage 3a) is an
+ * obstacle the unit is walking at on purpose (the citadel it attacks): it is never steered around.
  */
 export function steerAround(
   x: number,
@@ -101,15 +112,17 @@ export function steerAround(
   dirZ: number,
   radius: number,
   lookAhead: number,
-  obstacles: readonly Obstacle[],
+  obstacles: readonly Solid[],
   out: Pos,
+  skip?: Solid,
 ): void {
   out.x = dirX;
   out.z = dirZ;
-  let o: Obstacle | null = null;
+  let o: Solid | null = null;
   let bestT = Infinity;
   for (let i = 0; i < obstacles.length; i++) {
     const q = obstacles[i]!;
+    if (q === skip) continue;
     // The nearest obstacle ahead wins.
     const t = hitT(q, x, z, dirX * lookAhead, dirZ * lookAhead, radius);
     if (t >= 0 && t < bestT) {

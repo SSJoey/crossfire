@@ -627,6 +627,18 @@
         "Spellcast_Summon",
         "Walking_D_Skeletons"
       ]
+    },
+    "Citadel.glb": {
+      "source": "medieval-hexagon/building_castle_green.gltf",
+      "sourceBytes": 336590,
+      "bytes": 105568,
+      "clips": []
+    },
+    "Citadel_Ruin.glb": {
+      "source": "medieval-hexagon/building_destroyed.gltf",
+      "sourceBytes": 75546,
+      "bytes": 36920,
+      "clips": []
     }
   }
 }

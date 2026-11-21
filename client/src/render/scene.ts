@@ -29,6 +29,8 @@ export class Stage {
   private tier: Tier = 'medium';
   readonly env: Environment;
   private readonly brazierLight: THREE.PointLight;
+  /** Stage 3a: the brazier bowl (hidden with its light and flame while the citadel stands). */
+  private readonly brazier: THREE.Mesh;
   private readonly edgeGlowMat: THREE.MeshBasicMaterial;
   private readonly camOffset = new THREE.Vector3(
     TUNING.client.cameraOffset.x,
@@ -69,13 +71,14 @@ export class Stage {
 
     const arena = this.buildArena();
     this.brazierLight = arena.light;
+    this.brazier = arena.brazier;
     this.edgeGlowMat = arena.edgeGlow;
     this.env = new Environment(envLayout(), this.glow);
     this.scene.add(this.env.group);
     this.shadowCasters.push(...this.env.shadowCasters);
   }
 
-  private buildArena(): { light: THREE.PointLight; edgeGlow: THREE.MeshBasicMaterial } {
+  private buildArena(): { light: THREE.PointLight; edgeGlow: THREE.MeshBasicMaterial; brazier: THREE.Mesh } {
     const ringR = TUNING.ring.radius;
     const gtex = groundTexture();
     gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping;
@@ -160,7 +163,20 @@ export class Stage {
     light.position.y = 1.7;
     hold.add(tier1, tier2, brazier, light);
     this.scene.add(hold);
-    return { light, edgeGlow: edgeGlowMat };
+    return { light, edgeGlow: edgeGlowMat, brazier };
+  }
+
+  /** Stage 3a: Citadel mode hides the brazier (bowl, light, flame); the citadel takes its place. */
+  setBrazier(lit: boolean): void {
+    this.brazier.visible = lit;
+    this.brazierLight.visible = lit;
+    this.env.brazierLit = lit;
+  }
+
+  /** Stage 3a: extra meshes that follow the tier's shadow switch (the citadel). */
+  addShadowCasters(list: THREE.Object3D[]): void {
+    this.shadowCasters.push(...list);
+    for (const m of list) m.castShadow = TIERS[this.tier].shadows;
   }
 
   applyTier(tier: Tier): void {

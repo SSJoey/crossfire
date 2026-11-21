@@ -463,7 +463,7 @@ export class JoinApp {
       this.readyBtn.classList.toggle('primary', !me?.ready);
     }
 
-    setText(this.lobbyMode, lobbyModeLine(s.mode));
+    setText(this.lobbyMode, lobbyModeLine(s.mode, s.citadel === true));
 
     if (s.phase === this.phase) return;
     const prev = this.phase;

@@ -14,6 +14,8 @@ export function loadTuning(base: Tuning, enemyCap: unknown): Tuning {
       : base.waves.enemyCap;
   for (const k of ['rusher', 'brute', 'ranged', 'boss'] as const) t.enemies[k].damage = 0;
   t.enemies.boss.slam.damage = 0;
+  // Stage 3a: in Citadel mode the citadel never falls either; every hit is still computed.
+  t.citadel.damageTakenMul = 0;
   t.ring.drainPerSec = 0;
   t.waves.enemyCap = cap;
   const n = base.loadTest.waveBase / 5;

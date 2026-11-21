@@ -47,6 +47,22 @@ export const PACKS = [
       ],
     },
   },
+  {
+    // Stage 3a: the citadel (NOTES.md 2026-11-21): the green castle and the neutral ruin shown
+    // after a fall. Each .gltf sits next to its .bin and the shared atlas texture (the green and
+    // neutral folders hold the same hexagons_medieval.png).
+    dir: 'medieval-hexagon',
+    repo: 'KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0',
+    commit: '84fa4e91af6a88989be7c99e0891cede11f2ca38',
+    base: 'addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings',
+    files: [
+      'green/building_castle_green.gltf',
+      'green/building_castle_green.bin',
+      'green/hexagons_medieval.png',
+      'neutral/building_destroyed.gltf',
+      'neutral/building_destroyed.bin',
+    ],
+  },
 ];
 
 async function download(url, dest) {
@@ -86,9 +102,9 @@ async function main() {
     }
     await writeFile(join(out, 'SOURCE.txt'), `https://github.com/${p.repo}/tree/${p.commit}\n`);
   }
-  // Sanity check: GLB magic bytes.
+  // Sanity check: GLB magic bytes (the stage 3a buildings are .gltf + .bin + .png).
   for (const p of PACKS)
-    for (const f of p.files) {
+    for (const f of p.files.filter((x) => x.endsWith('.glb'))) {
       const b = await readFile(join(ROOT, 'assets', 'kaykit', p.dir, f));
       if (b.toString('ascii', 0, 4) !== 'glTF') throw new Error(`${f} is not a GLB file`);
     }

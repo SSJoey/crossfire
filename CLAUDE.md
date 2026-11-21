@@ -29,7 +29,7 @@ If this file and the brief disagree, stop and ask. A later dated decision by JCC
 - Clients predict their OWN hero's movement and facing, then reconcile with the server. Everything else interpolates between snapshots.
 - Game rules (damage, scaling, combos, revive, cooldowns, validation) are pure functions in `shared/rules/`, unit-tested without a browser.
 - Every tunable number lives in `shared/tuning.ts`. They are starting values for playtesting.
-- Simple custom physics on the XZ plane: heroes and enemies are circles, projectiles are points, and the map's solid columns and rocks are circles too (`TUNING.arena.obstacles`, shared by the server and the client). No physics engine.
+- Simple custom physics on the XZ plane: heroes and enemies are circles, projectiles are points, and the map's solid columns and rocks are circles too (`TUNING.arena.obstacles`, shared by the server and the client). In Citadel mode the hold platform joins them (`obstaclesFor(citadel)` in `shared/rules/citadel.ts`). No physics engine.
 - Reuse objects: enemies, projectiles and effects come from pools. No per-frame allocation in hot loops.
 - Each match writes one JSON Lines event log to `logs/` on the host (names only, no other personal data).
 - `server/src/http/guard.ts` is the LAN boundary, in front of Colyseus and Express: forged IP headers stripped, matchmaking gate, Host/Origin checks (no CORS echo), per-address connection and join limits (audits 1 and 3). New routes or messages go through it and get a regression test in `tests/regression/`.
@@ -37,6 +37,7 @@ If this file and the brief disagree, stop and ask. A later dated decision by JCC
 ## Art and assets
 - Heroes: KayKit Adventurers (CC0). Ember = Mage, Bastion = Knight, Tide = Rogue_Hooded recoloured blue, Gale = Rogue; stage 2c: Brand = Barbarian (1H axe + spiked shield), Quarry = Rogue tinted sandy (2H crossbow), Surge = Knight tinted blue (2H axe), Zephyr = Mage tinted pale (wand + open spellbook).
 - Enemies: KayKit Skeletons (CC0): Minion = rusher, Warrior = brute, Mage or Rogue = ranged, scaled-up Warrior = boss.
+- Citadel (stage 3a): KayKit Medieval Hexagon (CC0) `building_castle_green`, and `building_destroyed` after a fall.
 - `tools/assets.mjs` slims the models: strip unused clips, keep one shared animation set per rig, compress geometry.
 - Visual identity: body = model, element = aura and effects colour, player = ground ring colour + name tag.
 - Three graphics tiers: High (shadows + bloom), Medium (shadows), Low (no shadows, pixel ratio 1).
@@ -58,13 +59,13 @@ The controls list (bottom right) can be hidden to a "? Controls" tab; the choice
 Aim assist is on by default: basic attacks snap to the nearest enemy in a cone around the aim direction.
 
 ## Status
-Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19).
+Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19). Phase 3: stage 3a (Citadel mode) is built (2026-11-21).
 Phase 3 was planned with JCCJ (claude.ai 2026-11-20, then in the repo 2026-11-21); its scope is frozen in BRIEF-3.md.
 Before planning anything, read NOTES.md's Standing decisions and Open items (deferred hand checks, paused sim targets).
 The full history of Phases 1 and 2 is in NOTES-archive.md.
 
 ## Phase 3
-Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session". Next: stage 3a (start in plan mode).
+Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session" and "Stage 3a build notes". 3a is built; next: stage 3b (start in plan mode).
 Everything in this file above "Status" describes the game as built today. Change it only when a stage lands.
 
 ## Working style

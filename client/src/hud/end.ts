@@ -3,13 +3,18 @@ import type { PlayerStats, RunEndedMessage } from '@crossfire/shared/types';
 import { playerColor } from './colors';
 import { asMode } from './mode';
 
-/** End-of-run text (stage 1e.2): a team win or a wipe. Anything but 'won' reads as a wipe. */
+/**
+ * End-of-run text (stage 1e.2): a team win or a wipe; stage 3a: or the citadel fell. Anything
+ * else reads as a wipe.
+ */
 export interface EndScreenText {
   eyebrow: string;
   title: string;
 }
 
 export function endScreenText(result: string, mode = 'waves', wave = 0): EndScreenText {
+  // Stage 3a: the citadel fell (either mode).
+  if (result === 'fell') return { eyebrow: 'Run over', title: `Citadel fell on wave ${wave}` };
   // Stage 2g.2: an endless run only ends on a wipe; it shows the wave reached.
   if (asMode(mode) === 'endless') return { eyebrow: 'Endless run over', title: `Wave ${wave} reached` };
   return result === 'won'
@@ -19,6 +24,8 @@ export function endScreenText(result: string, mode = 'waves', wave = 0): EndScre
 
 /** The host page's line once the run has ended. */
 export function hostEndLine(result: string, wave: number, mode = 'waves'): string {
+  if (result === 'fell')
+    return `Run over: the citadel fell on wave ${wave}. Press "Back to lobby" for a new run.`;
   if (asMode(mode) === 'endless')
     return `Endless run over: wave ${wave} reached. Press "Back to lobby" for a new run.`;
   return result === 'won'

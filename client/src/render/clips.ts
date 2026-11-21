@@ -14,6 +14,9 @@ export const MODEL_FILES = {
     boss: 'Skeleton_Boss.glb',
   } satisfies Record<EnemyKind, string>,
   skeletonAnims: 'skeleton-anims.glb',
+  /** Stage 3a: the citadel (KayKit Medieval Hexagon castle, green) and its ruin after a fall. */
+  citadel: 'Citadel.glb',
+  citadelRuin: 'Citadel_Ruin.glb',
 } as const;
 
 /** Hero clips the client plays (KayKit Adventurers names; every hero model shares them). */

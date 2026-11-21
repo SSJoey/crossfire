@@ -7,9 +7,10 @@ export interface RunStats {
   heroes: HeroId[];
   /**
    * `cleared`: a table without a boss ran out of waves; `timeout`: the time limit hit first;
-   * `capped`: an endless run started the wave after the wave limit (stage 2g).
+   * `capped`: an endless run started the wave after the wave limit (stage 2g); `fell`: the citadel
+   * fell (stage 3a).
    */
-  result: 'won' | 'wiped' | 'cleared' | 'timeout' | 'capped';
+  result: 'won' | 'wiped' | 'fell' | 'cleared' | 'timeout' | 'capped';
   /** The wave the run ended on. */
   wave: number;
   /** Sim minutes from the start to the end. */
@@ -33,6 +34,24 @@ export interface RunStats {
   catchUps: number;
   /** Stage 2g: bosses killed in the run. */
   bosses: number;
+  /** Stage 3a: Citadel runs only: its max health and the lowest it reached. */
+  citadel?: { maxHp: number; minHp: number };
+}
+
+/**
+ * Stage 3a, citadel runs (report only, targets paused; JCCJ 2026-11-21): how many runs ended with
+ * the citadel falling and the median wave of a fall, the median lowest health (as % of max), and
+ * the wins.
+ */
+export function citadelPace(runs: RunStats[]): string {
+  const fell = runs.filter((r) => r.result === 'fell');
+  const fw = median(fell.map((r) => r.wave));
+  const low = median(runs.filter((r) => r.citadel).map((r) => (100 * r.citadel!.minHp) / r.citadel!.maxHp));
+  const won = runs.filter((r) => r.result === 'won').length;
+  return (
+    `citadel: fell ${fell.length}/${runs.length} (median wave ${Number.isNaN(fw) ? '-' : fw}), ` +
+    `median lowest health ${Number.isNaN(low) ? '-' : Math.round(low)}%, won ${won}/${runs.length}`
+  );
 }
 
 /**

@@ -9,12 +9,15 @@ export function asMode(mode: string): GameMode {
   return isGameMode(mode) ? mode : 'waves';
 }
 
-export function modeName(mode: string): string {
-  return asMode(mode) === 'endless' ? 'Endless' : '10 waves';
+/** Stage 3a: with the citadel on, the four modes read 10 waves, Endless, Citadel, Endless citadel. */
+export function modeName(mode: string, citadel = false): string {
+  const endless = asMode(mode) === 'endless';
+  if (citadel) return endless ? 'Endless citadel' : 'Citadel';
+  return endless ? 'Endless' : '10 waves';
 }
 
-export function lobbyModeLine(mode: string): string {
-  return `Mode: ${modeName(mode)}`;
+export function lobbyModeLine(mode: string, citadel = false): string {
+  return `Mode: ${modeName(mode, citadel)}`;
 }
 
 /** The HUD wave stat's key. */

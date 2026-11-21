@@ -1,5 +1,5 @@
 import { TUNING } from '../tuning';
-import { segmentBlocked, type Obstacle } from './obstacles';
+import { segmentBlocked, type Solid } from './obstacles';
 
 export interface AimTarget {
   x: number;
@@ -23,7 +23,7 @@ export function assistTarget(
   cone: number,
   enemies: ArrayLike<AimTarget>,
   count: number,
-  obstacles: readonly Obstacle[] = TUNING.arena.obstacles,
+  obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): number {
   const adx = aimX - hx;
   const adz = aimZ - hz;

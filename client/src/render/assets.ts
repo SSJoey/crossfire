@@ -18,6 +18,8 @@ export interface Models {
   heroes: Record<HeroId, ModelSet>;
   /** One skeleton per enemy kind (stage 1e.2). */
   enemies: Record<EnemyKind, ModelSet>;
+  /** Stage 3a: the citadel (green castle) and its ruin, static meshes at their source size. */
+  citadel: { castle: THREE.Group; ruin: THREE.Group };
 }
 
 function heightScale(root: THREE.Object3D, target: number): number {
@@ -55,7 +57,14 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
   loader.setMeshoptDecoder(MeshoptDecoder);
   const heroFiles = HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
   const enemyFiles = ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]);
-  const files = [...heroFiles, MODEL_FILES.heroAnims, MODEL_FILES.skeletonAnims, ...enemyFiles];
+  const files = [
+    ...heroFiles,
+    MODEL_FILES.heroAnims,
+    MODEL_FILES.skeletonAnims,
+    ...enemyFiles,
+    MODEL_FILES.citadel,
+    MODEL_FILES.citadelRuin,
+  ];
   let done = 0;
   const loaded = await Promise.all(
     files.map(async (f) => {
@@ -86,5 +95,11 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
     if (eyes !== null) tintEyes(scene, eyes);
     enemies[kind] = { scene, clips: skelAnims.animations, scale: heightScale(scene, k.height[kind]) };
   });
-  return { heroes, enemies };
+  const castle = loaded[n + 2 + ENEMY_KINDS.length]!.scene;
+  const ruin = loaded[n + 3 + ENEMY_KINDS.length]!.scene;
+  for (const g of [castle, ruin])
+    g.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+    });
+  return { heroes, enemies, citadel: { castle, ruin } };
 }

@@ -111,8 +111,9 @@ describe('bossHpMul', () => {
 
 describe('sanitizeMode', () => {
   it('takes exactly { mode } with a known mode', () => {
-    expect(sanitizeMode({ mode: 'waves' })).toBe('waves');
-    expect(sanitizeMode({ mode: 'endless' })).toBe('endless');
+    // Stage 3a: the result also carries the optional citadel flag (undefined: not sent).
+    expect(sanitizeMode({ mode: 'waves' })).toEqual({ mode: 'waves', citadel: undefined });
+    expect(sanitizeMode({ mode: 'endless' })).toEqual({ mode: 'endless', citadel: undefined });
   });
 
   it('refuses everything else', () => {
