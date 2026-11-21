@@ -494,6 +494,8 @@ Stage 3c (the gate map and the map picker) is built in the session of its planni
   - Citadel: 1 bot fell 5/5, median wave 5 (Open field: 4); 4 bots 2/5 won, 3 fell (Open field: fell 5/5); 8 bots won 5/5 with the citadel never below 98%.
   - **For JCCJ:** the gates' choke points make Three gates clearly easier than Open field for bots. The knobs are `maps.gates.gateWidth`, the spawn arc and the wall radius. No retune without JCCJ.
 
+- **Docker check (JCCJ, 2026-11-21):** `bash tools/docker-check.sh` passed. Stage 3c is closed; the 3c hand checks wait with the others (Open items).
+
 ### Still open
 
 - Hand checks (JCCJ decides when): the wall's look (its height, the reddish walkway top, the towers' size at scale 2.7); does the wall hide heroes or skeletons behind it; the choke at the gates in a real run; do 3 random gates feel fair; fps on Low on Three gates; the host page's Map row and the lobby's map line.
