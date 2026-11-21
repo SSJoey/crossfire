@@ -121,6 +121,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Hero stat bars** (2026-11-19): the bars' look, and whether the five stats tell the heroes apart.
 - **3a** (2026-11-21): the castle's size and look on the platform (scale 1.4: does it hide heroes behind it?), the damaged sparks and the ruin; the bar and the boss bar together on wave 10; the under-attack arrow (placement and angle); the feel of the targeting (do enemies peel off to heroes in the way often enough?); fps on Low in Citadel mode.
 - **3b** (2026-11-21): the power chips' look and readability; the "G: <power>" cue's place above the kit bar; each overcharge's look and sound, and the Gale pulse's whoosh; do Firebolts read as the citadel's (not a hero's); the lobby and host-page power summary; the power balance in a real run (the sim: 8 bots now win easily, small teams still fall).
+- **3c** (2026-11-21): the Three gates wall's look (height, the reddish walkway top, the towers at scale 2.7) and whether it hides units behind it; the choke at the gates in a real run; do 3 random gates feel fair; fps on Low on Three gates; the host page's Map row and the lobby's map line.
 
 ### Other open items
 
@@ -432,3 +433,67 @@ Stage 3b (Citadel powers) is built in the session of its planning, with JCCJ's g
 - **Sim, Citadel mode (report only), 5 seeds each:** 1 bot: fell 5/5, median wave 4 (3a: 4), 3 overcharges a run; 4 bots: fell 5/5, median wave 5 (3a: 4), 15 overcharges; 8 bots: **won 5/5** in about 12 min, the citadel never below 62% (3a: fell 5/5 at waves 6–7), 64 overcharges. **For JCCJ:** at 8 every element is at tier 2, and the powers flip Citadel mode from unwinnable to comfortable; small teams still lose early. The knobs: `citadel.powers` and `citadel.overcharge` (tier-2 values above all), `citadel.baseHp` / `hpPerPlayer`. No retune without JCCJ.
 
 - **Docker check (JCCJ, 2026-11-21):** `bash tools/docker-check.sh` passed ("all tests passed"). Stage 3b is closed; the 3b hand checks wait with the others (Open items).
+
+## 2026-11-21: Stage 3c planning
+
+Stage 3c (the gate map and the map picker) planning session, plan mode. The plan was approved by JCCJ with the answers and defaults below.
+
+### Found in the code
+
+- The arena's data is spread over `TUNING.arena`, `TUNING.ring`, `TUNING.waves.spawnRadius*`, `TUNING.pickups.spawnPastEdge*` and `TUNING.client.env`. Several places read `TUNING.arena.obstacles` directly rather than the World's list (enemy push-out, summons, the crate check, the bot brain, the client's prediction default, `env.ts`, `scene.ts`).
+- There is no pathfinding: enemies head straight for their target and only turn along the tangent of the nearest circle ahead, so an enemy outside a wall would grind against it.
+- Knockback (enemy `kv`, the boss slam's 4 m) and the one-pass push-out don't sweep, so they could carry a unit through a thin wall.
+
+### JCCJ's answers (2026-11-21)
+
+1. **The wall stands at about 26 m.** The ring stays 20 m; crates still drop between the ring and the wall; enemies spawn outside the wall, in front of the gates.
+2. **Gates: 3, 4 m wide, 120° apart.**
+3. **Heroes may walk out through a gate;** the drain applies past 20 m as usual.
+4. **Inside the wall: a new hand-placed set** (about 3 columns and 3 rocks), cover on the lines from each gate to the centre.
+5. **Art: KayKit Medieval Hexagon** `wall_straight`, `wall_straight_gate` and a tower beside each gate (the pack pinned in 3a, CC0).
+6. **Names: "Open field" (id `field`, the default) and "Three gates" (id `gates`).**
+7. **Spawns: a random gate per enemy** (the run seed), the boss too.
+8. **An enemy outside the wall heads for the nearest gate** (no stored state).
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- The wall is a regular polygon of straight pieces, apothem 26 m, gates at 90°, 210° and 330°. Its colliders are circles along each piece (r 0.9, centres ≤ 0.9 m apart: no gap), plus a tower circle on each side of each gate. All in `TUNING.maps.gates`.
+- Walls are ordinary solids in the map's obstacle list, so they block what columns block (movement, bolts, gun shots, enemy bolts, aim assist, dashes, blinks); melee, zones, combos, mortar shells and Spike line pass. The tick cost is measured in the load test.
+- Routing (`gateRoute`, pure, in `shared/rules/maps.ts`): only on a walled map, only when an enemy and its target are on opposite sides of the wall; the heading goes to the nearest gate's outer mouth (wall + 2.5 m), then its inner mouth (wall − 2.5 m), then the target. A ranged skeleton stops to shoot only on its target's side. Targeting is unchanged.
+- On walled maps only: enemy knockback and the slam's hero knockback are swept against the solids, and the push-out runs 2 passes. Map 1 is untouched.
+- Spawns: a gate, then within ±12° of it at 30–34 m, re-rolled off solids. Crates: the same 21.8–24.2 m rule, checked against the map's solids. Hero starts and `TUNING.ring` unchanged on both maps.
+- Bots get the map's obstacle list; a bot outside the wall heads home through a gate.
+- The citadel works on both maps, at the centre.
+- `setMode` becomes `{ mode, citadel?, map? }` (`map` a string id); `state.map`, the `start` log line and the ended message carry it; it's kept across Back to lobby.
+
+## 2026-11-21: Stage 3c build notes
+
+Stage 3c (the gate map and the map picker) is built in the session of its planning, with JCCJ's go-ahead on the plan.
+
+### Implementation choices and deviations
+
+1. **Docs check:** 3c adds a Colyseus schema `t.string()` field of the kind already in use, and three.js merged geometry through `mergeGeometries`, as `env.ts` already does. No new library API.
+2. **Where the map data lives:** `MAP_IDS` / `isMapId` sit in `shared/types.ts` next to `GAME_MODES`, and the layouts and rules in `shared/rules/maps.ts`. There is no separate `shared/maps.ts` (the plan named one). The map names are client texts in `hud/mode.ts`.
+3. **Open field is today's arena by identity:** `mapLayout('field')` returns `TUNING.arena.obstacles` itself, so the World, the citadel list and every earlier test see the same array. No earlier test changed. `obstaclesFor(citadel, t, map?)` defaults to Open field. The citadel's solid is now cached per tuning, and its list per map list.
+4. **No gate model:** the wall uses `wall_straight` and `building_tower_A_green` only. A `wall_straight_gate` arch would have narrowed the 4 m opening drawn on screen below what the colliders allow, so each gate is the open gap between two towers.
+5. **Keeping enemies on their side:** on a walled map, a step that changes sides outside a gate is undone, together with its knockback (`inGateSpan`). This replaces the planned sweep of each knockback and covers crowd pushes as well; the push-out runs a second pass. The boss slam's hero knockback is swept against the wall (`segmentBlocked`). A summon that would rise across the wall from the boss rises on the boss.
+6. **Routing never attacks:** while `gateRoute` routes an enemy (enemy and target on opposite sides of the wall), its distance to the target reads as infinite, so no swing, cast or slam reaches through the wall.
+7. **The quantized models:** the slimmed GLBs store positions as normalized 16-bit integers. Baking the wall's placements into them clamped every vertex to ±1, which collapsed the whole wall to the centre. `mapWalls.ts` converts each attribute to floats first.
+8. **Names:** the wall code is `client/src/render/mapWalls.ts`, because `render/walls.ts` is Zephyr's Wind wall. The debug view reports `arena: { map, wallPieces }`.
+9. **Props:** Three gates has its own seed (`TUNING.client.gatesEnv`). Pebbles stay inside the wall. Outer rocks and trees start at 36 m. Nothing goes in the wall band or in front of a gate, and a torch stands just inside each tower.
+10. **Assets:** `wall_straight` and `building_tower_A_green` come from the pinned Medieval Hexagon commit (CC0). The slimmed files are `Wall.glb` (49 → 26 KB) and `Wall_Tower.glb` (131 → 51 KB).
+11. **Tools:** `npm run sim` and `npm run load-test` take `--map field|gates`. `simulateRun` takes `map` and a test-only `onTick`.
+
+### Results
+
+- **Tests:** Vitest 1825 passed, 3 skipped. The 3c files: 22 shared, 20 server, 6 bot, 5 regression, 3 integration, 10 client and 2 asset tests, plus the 3c browser test. Lint and both typechecks are clean.
+- **Browser suite:** the first full run failed 1 test, `map2b.spec.ts` "walking into a column slides around it" (Open field). Its error text was not captured, so the cause is unknown. It passed 3 of 3 runs alone, and the next full run passed 54/54 (on mains, with nothing else running). Logged here, not retried away. **Watch it.**
+- **Load test, Three gates, Citadel mode, 15 min, 8 bots, 120 enemies:** tick p95 3.75 ms + patch 0.7 ms = 4.5 ms (budget 10; Open field Citadel 2.7 ms, so the wall costs about 1.8 ms). Live heap 99.1 → 97.9 MB. 100% of samples had ≥ 114 enemies. 8/8 bots. 37.8 kB/s per client.
+- **Sim, Three gates (report only), 5 seeds each:**
+  - Waves: 1 bot median wave 6, 0/5 wins (Open field: 5); 4 bots 4/5 wins (Open field: 2/5); 8 bots 5/5 wins in 11.6 min (Open field: 13.3).
+  - Citadel: 1 bot fell 5/5, median wave 5 (Open field: 4); 4 bots 2/5 won, 3 fell (Open field: fell 5/5); 8 bots won 5/5 with the citadel never below 98%.
+  - **For JCCJ:** the gates' choke points make Three gates clearly easier than Open field for bots. The knobs are `maps.gates.gateWidth`, the spawn arc and the wall radius. No retune without JCCJ.
+
+### Still open
+
+- Hand checks (JCCJ decides when): the wall's look (its height, the reddish walkway top, the towers' size at scale 2.7); does the wall hide heroes or skeletons behind it; the choke at the gates in a real run; do 3 random gates feel fair; fps on Low on Three gates; the host page's Map row and the lobby's map line.

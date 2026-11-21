@@ -6,6 +6,7 @@
 import { HERO_RADIUS, HEROES, elementIndex, type Element, type HeroId } from '../heroes';
 import { TUNING, type Tuning } from '../tuning';
 import type { HeroStatus, RunResult } from '../types';
+import { mapLayout } from './maps';
 import type { Solid } from './obstacles';
 
 /** The citadel as a solid circle (stage 3a): the hold platform, never drawn as an arena obstacle. */
@@ -22,30 +23,41 @@ export function citadelMaxHp(players: number, t: Tuning = TUNING): number {
   return t.citadel.baseHp + t.citadel.hpPerPlayer * (n - 1);
 }
 
-const lists = new WeakMap<Tuning, { src: readonly Solid[]; r: number; list: readonly Solid[] }>();
+const citadels = new WeakMap<Tuning, CitadelSolid>();
+const lists = new WeakMap<readonly Solid[], { c: CitadelSolid; list: readonly Solid[] }>();
 
-/** The arena's obstacles plus the citadel, built once per tuning object (again if its arena list changes). */
-function withCitadel(t: Tuning): readonly Solid[] {
-  let l = lists.get(t);
-  if (!l || l.src !== t.arena.obstacles || l.r !== t.ring.holdRadius) {
-    const c: CitadelSolid = { x: 0, z: 0, r: t.ring.holdRadius, kind: 'citadel' };
-    l = { src: t.arena.obstacles, r: t.ring.holdRadius, list: Object.freeze([...t.arena.obstacles, c]) };
-    lists.set(t, l);
+/** The citadel as a solid circle: the hold platform at the centre. Always the same object per tuning. */
+export function citadelObstacle(t: Tuning = TUNING): CitadelSolid {
+  let c = citadels.get(t);
+  if (!c || c.r !== t.ring.holdRadius) {
+    c = { x: 0, z: 0, r: t.ring.holdRadius, kind: 'citadel' };
+    citadels.set(t, c);
+  }
+  return c;
+}
+
+/** A map's solids plus the citadel (its last entry), built once per list (again if the citadel changes). */
+function withCitadel(src: readonly Solid[], t: Tuning): readonly Solid[] {
+  const c = citadelObstacle(t);
+  let l = lists.get(src);
+  if (!l || l.c !== c) {
+    l = { c, list: Object.freeze([...src, c]) };
+    lists.set(src, l);
   }
   return l.list;
 }
 
-/** The citadel as a solid circle: the hold platform at the centre. Always the same object per tuning. */
-export function citadelObstacle(t: Tuning = TUNING): CitadelSolid {
-  return withCitadel(t).at(-1) as CitadelSolid;
-}
-
 /**
- * The obstacles that block shots, aim assist, dashes and movement: the arena's own list (the
- * same array) with the citadel off; with it on, that list plus the citadel (its last entry).
+ * The obstacles that block shots, aim assist, dashes and movement: the map's own list (the same
+ * array; Open field's is `t.arena.obstacles`) with the citadel off; with it on, that list plus the
+ * citadel (its last entry). Stage 3c: `map` is the run's layout (default Open field).
  */
-export function obstaclesFor(citadelOn: boolean, t: Tuning = TUNING): readonly Solid[] {
-  return citadelOn ? withCitadel(t) : t.arena.obstacles;
+export function obstaclesFor(
+  citadelOn: boolean,
+  t: Tuning = TUNING,
+  map: { obstacles: readonly Solid[] } = mapLayout('field', t),
+): readonly Solid[] {
+  return citadelOn ? withCitadel(map.obstacles, t) : map.obstacles;
 }
 
 /**

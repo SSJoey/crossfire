@@ -17,6 +17,9 @@ export const MODEL_FILES = {
   /** Stage 3a: the citadel (KayKit Medieval Hexagon castle, green) and its ruin after a fall. */
   citadel: 'Citadel.glb',
   citadelRuin: 'Citadel_Ruin.glb',
+  /** Stage 3c: the Three gates wall (KayKit Medieval Hexagon): a straight piece and a gate tower. */
+  wall: 'Wall.glb',
+  tower: 'Wall_Tower.glb',
 } as const;
 
 /** Hero clips the client plays (KayKit Adventurers names; every hero model shares them). */

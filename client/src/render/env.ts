@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { MapLayout } from '@crossfire/shared/rules/maps';
 import type { Obstacle } from '@crossfire/shared/rules/obstacles';
 import { TUNING } from '@crossfire/shared/tuning';
 import { flagMaterial } from './flag';
@@ -128,6 +129,97 @@ export function envLayout(
     const a = rng() * TAU;
     const r = rand(Tr.rMin, Tr.rMax);
     trees.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, s: rand(Tr.sMin, Tr.sMax), rotY: rand(0, 3) });
+  }
+  return { torches, obstacles, rocks, trees };
+}
+
+/**
+ * Stage 3c: each map's props. Open field is `envLayout()` exactly. Three gates keeps the same kinds
+ * of props on its own seed: its interior columns and rocks, a torch just inside each gate tower,
+ * pebbles inside the wall, and outer rocks and trees past the spawn band. No prop sits in the wall
+ * band or in front of a gate (re-rolled, then dropped), so the gates stay readable.
+ */
+export function envLayoutFor(m: MapLayout): EnvLayout {
+  if (!m.wall) return envLayout(E.seed, m.props);
+  const GE = TUNING.client.gatesEnv;
+  const G = TUNING.maps.gates;
+  const w = m.wall;
+  const rng = seededRng(GE.seed);
+  const rand = (a: number, b: number) => a + rng() * (b - a);
+  const blocked = (x: number, z: number, s: number) => {
+    const d = Math.hypot(x, z);
+    if (d + s > w.apothem - 1.5 && d - s < w.circumradius + 1.5) return true;
+    for (const g of m.gates) {
+      const rad = x * g.nx + z * g.nz;
+      const lat = Math.abs(x * g.tx + z * g.tz);
+      if (rad > w.apothem - 6 && lat < G.gateWidth / 2 + 3 + s) return true;
+    }
+    return false;
+  };
+
+  const torches: EnvPoint[] = [];
+  for (const o of m.walls) {
+    if (o.kind !== 'tower') continue;
+    const d = Math.hypot(o.x, o.z);
+    const k = (d - o.r - GE.torchInset) / d;
+    torches.push({ x: o.x * k, z: o.z * k });
+  }
+
+  const obstacles: EnvObstacle[] = m.props.map((o) => {
+    const A = E.obstacleArt[o.kind];
+    return {
+      x: o.x,
+      z: o.z,
+      r: o.r,
+      kind: o.kind,
+      h: rand(A.hMin, A.hMax),
+      rotY: rand(0, 3),
+      cap: [rand(-0.1, 0.1), rand(0, 3), rand(-0.1, 0.1)],
+    };
+  });
+
+  const rocks: EnvRock[] = [];
+  const R = E.rocks;
+  for (let i = 0; i < R.inner.count + R.outer.count; i++) {
+    const pebble = i < R.inner.count;
+    const k = pebble ? R.inner : R.outer;
+    const rMin = pebble ? k.rMin : GE.outerRMin;
+    const rMax = pebble ? GE.pebbleRMax : k.rMax;
+    const s = rand(k.sMin, k.sMax);
+    let placed = false;
+    let x = 0;
+    let z = 0;
+    for (let tries = 0; tries < GE.tries && !placed; tries++) {
+      const a = rng() * TAU;
+      const r = rand(rMin, rMax);
+      x = Math.cos(a) * r;
+      z = Math.sin(a) * r;
+      placed = !blocked(x, z, s) && !(pebble && nearObstacle(x, z, s, R.inner.clearance, m.props));
+    }
+    if (!placed) continue;
+    rocks.push({
+      x,
+      z,
+      s,
+      scale: [s * rand(0.8, 1.4), s * rand(0.5, 0.9), s * rand(0.8, 1.3)],
+      rot: [rand(0, 3), rand(0, 3), rand(0, 3)],
+      dark: i % 3 === 0,
+    });
+  }
+
+  const trees: EnvTree[] = [];
+  const Tr = E.trees;
+  for (let i = 0; i < Tr.count; i++) {
+    const s = rand(Tr.sMin, Tr.sMax);
+    for (let tries = 0; tries < GE.tries; tries++) {
+      const a = rng() * TAU;
+      const r = rand(GE.outerRMin, Tr.rMax);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (blocked(x, z, s)) continue;
+      trees.push({ x, z, s, rotY: rand(0, 3) });
+      break;
+    }
   }
   return { torches, obstacles, rocks, trees };
 }

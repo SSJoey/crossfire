@@ -88,6 +88,14 @@ import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
 import { downIfDepleted, reviveTargetOf, standUp, stepRevive } from '@crossfire/shared/rules/revive';
 import { canCastUlt, inDisc, pullSpeed, rampageHeal } from '@crossfire/shared/rules/ultimates';
 import { ringHealth } from '@crossfire/shared/rules/ring';
+import {
+  gateRoute,
+  inGateSpan,
+  mapLayout,
+  outsideWall,
+  spawnSpot,
+  type MapLayout,
+} from '@crossfire/shared/rules/maps';
 import { NumberLedger } from './numbers';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
@@ -97,6 +105,7 @@ import {
   type EnemyKind,
   type GameMode,
   type InputMessage,
+  type MapId,
   type PickupId,
   type PlayerStats,
   type RunResult,
@@ -208,6 +217,9 @@ export class World {
   mode: GameMode = 'waves';
   /** Stage 3a: Citadel mode is on for this run (set by `start`). */
   citadelOn = false;
+  /** Stage 3c: this run's map and its layout (set by `start`; Open field until then). */
+  map: MapId = 'field';
+  layout: MapLayout;
   citadelHp = 0;
   citadelMaxHp = 0;
   /** Stage 3a: angle (atan2(z, x)) from the centre toward the latest hit, and a hit counter (wraps). */
@@ -231,11 +243,11 @@ export class World {
   private galeLeft = Number.POSITIVE_INFINITY;
   private readonly firePicks = new Int32Array(2);
   /**
-   * Stage 3a: what blocks shots, aim assist, dashes, blinks and hero movement this run: the arena
-   * list, plus the citadel when it is on. Enemies are pushed out of the arena list only (the hold
-   * platform clamp keeps them off the citadel).
+   * Stage 3a: what blocks shots, aim assist, dashes, blinks and hero movement this run: the map's
+   * list (stage 3c), plus the citadel when it is on. Enemies are pushed out of the map's list only
+   * (the hold platform clamp keeps them off the citadel).
    */
-  private obstacles: readonly Solid[];
+  obstacles: readonly Solid[];
   private readonly citadelObs: Solid;
   private readonly citadelOnly: readonly Solid[];
   /** The largest enemy radius at the level cap (grid query reach). */
@@ -266,6 +278,10 @@ export class World {
   kills = 0;
   /** Scratch space for the hot loops (nothing is allocated per tick). */
   private readonly tmp: Pos = { x: 0, z: 0 };
+  /** Stage 3c: a gate route's waypoint, and a spawn spot. */
+  private readonly way: Pos = { x: 0, z: 0 };
+  private readonly spot: Pos = { x: 0, z: 0 };
+  private readonly rngNext = (): number => this.rng.next();
   private readonly hitBuf: Int32Array;
   private readonly tw = { count: 0, mult: 1 };
   /** Per-tick knockback decay factor. */
@@ -307,7 +323,8 @@ export class World {
     this.grid = new SpatialGrid(this.t.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
     this.waves = new WaveDirector(this.t, () => this.rng.next());
     this.numbers = new NumberLedger(this.t);
-    this.obstacles = this.t.arena.obstacles;
+    this.layout = mapLayout('field', this.t);
+    this.obstacles = this.layout.obstacles;
     this.citadelObs = citadelObstacle(this.t);
     this.citadelOnly = [this.citadelObs];
   }
@@ -434,11 +451,14 @@ export class World {
   }
 
   /** Starts a fresh run with the current heroes. */
-  start(nowMs: number, mode: GameMode = 'waves', citadel = false): void {
+  start(nowMs: number, mode: GameMode = 'waves', citadel = false, map: MapId = 'field'): void {
     this.mode = mode;
+    // Stage 3c: the map's solids (Open field: the arena list itself).
+    this.map = map;
+    this.layout = mapLayout(map, this.t);
     // Stage 3a: the citadel's health is set once from the team size; no repair during the run.
     this.citadelOn = citadel;
-    this.obstacles = obstaclesFor(citadel, this.t);
+    this.obstacles = obstaclesFor(citadel, this.t, this.layout);
     this.citadelMaxHp = citadel ? citadelMaxHp(this.heroes.size, this.t) : 0;
     this.citadelHp = this.citadelMaxHp;
     this.citadelHitAngle = 0;
@@ -595,7 +615,7 @@ export class World {
   /** A crate spot at least the grab radius clear of every obstacle (stage 2b). */
   private crateSpotClear(x: number, z: number): boolean {
     const g = this.t.pickups.grabRadius;
-    for (const o of this.t.arena.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + g) return false;
+    for (const o of this.layout.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + g) return false;
     return true;
   }
 
@@ -1884,7 +1904,9 @@ export class World {
     const items = this.enemies.items;
     const hold = this.t.ring.holdRadius;
     const decay = this.kvDecay;
-    const obstacles = this.t.arena.obstacles;
+    const obstacles = this.layout.obstacles;
+    // Stage 3c: a walled map routes enemies through its gates and keeps them on their side.
+    const walled = this.layout.wall !== null;
     // Summons spawned below join after this loop.
     const count = this.enemies.count;
     for (let i = 0; i < count; i++) {
@@ -1957,6 +1979,23 @@ export class World {
           dirX = -e.x / c;
           dirZ = -e.z / c;
           if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
+        }
+      }
+      // Stage 3c: on the other side of the wall from its target, an enemy walks the gate route and
+      // never attacks (nothing reaches through the wall).
+      if (walled && (target || onCitadel)) {
+        const tx = target ? target.x : 0;
+        const tz = target ? target.z : 0;
+        if (gateRoute(this.layout, e.x, e.z, e.radius, tx, tz, this.way, this.t)) {
+          const wx = this.way.x - e.x;
+          const wz = this.way.z - e.z;
+          const wd = Math.hypot(wx, wz);
+          if (wd > 1e-6) {
+            dirX = wx / wd;
+            dirZ = wz / wd;
+            if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
+          }
+          dist = Infinity;
         }
       }
       // Quicksand (stage 2c): a third slow slot, from tick-start hero positions, at the strongest
@@ -2091,6 +2130,9 @@ export class World {
           vz += (dz / d) * f;
         }
       }
+      const x0 = e.x;
+      const z0 = e.z;
+      const wasOut = walled && outsideWall(this.layout, x0, z0);
       e.x += (vx + e.kvx) * dt;
       e.z += (vz + e.kvz) * dt;
       e.kvx *= decay;
@@ -2099,6 +2141,17 @@ export class World {
       if (Math.abs(e.kvz) < 1e-4) e.kvz = 0;
       // Never left inside an obstacle: covers walking, the air pull and every knockback (stage 2b).
       pushOutOfObstacles(e, e.radius, obstacles);
+      if (walled) {
+        // Stage 3c: overlapping wall circles take a second pass; a step that changed sides outside
+        // a gate (a hard knockback, a crowd's push) is undone, with its knockback.
+        pushOutOfObstacles(e, e.radius, obstacles);
+        if (outsideWall(this.layout, e.x, e.z) !== wasOut && !inGateSpan(this.layout, e.x, e.z, 0, this.t)) {
+          e.x = x0;
+          e.z = z0;
+          e.kvx = 0;
+          e.kvz = 0;
+        }
+      }
       // Enemies stay off the hold platform and inside the map.
       const ring = this.t.ring;
       const minR = hold + e.radius;
@@ -2148,8 +2201,14 @@ export class World {
       this.hitHero(h, s.damage);
       const ux = d > 1e-6 ? dx / d : Math.sin(e.facing);
       const uz = d > 1e-6 ? dz / d : Math.cos(e.facing);
-      h.x += ux * s.knockback;
-      h.z += uz * s.knockback;
+      let k = s.knockback;
+      if (this.layout.wall) {
+        // Stage 3c: the knockback stops at the wall (a 4 m jump would carry a hero through it).
+        const f = segmentBlocked(h.x, h.z, h.x + ux * k, h.z + uz * k, h.radius, this.layout.walls);
+        if (f >= 0) k *= f;
+      }
+      h.x += ux * k;
+      h.z += uz * k;
       // Out of obstacles, off the hold platform, inside the map (stage 2b).
       constrainToArena(h, this.t.ring, h.radius, this.obstacles);
     }
@@ -2180,7 +2239,12 @@ export class World {
         v,
       );
       if (!m) break;
-      pushOutOfObstacles(m, m.radius, this.t.arena.obstacles);
+      pushOutOfObstacles(m, m.radius, this.layout.obstacles);
+      // Stage 3c: a summon never rises on the other side of the wall from the boss.
+      if (this.layout.wall && outsideWall(this.layout, m.x, m.z) !== outsideWall(this.layout, e.x, e.z)) {
+        m.x = e.x;
+        m.z = e.z;
+      }
     }
     e.summonsPending = 0;
   }
@@ -2431,13 +2495,24 @@ export class World {
 
   private readonly spawnOne = (level: number, kind: EnemyKind): boolean => {
     const E = this.t.enemies;
-    const a = this.rng.next() * Math.PI * 2;
-    const r = this.rng.range(this.t.waves.spawnRadiusMin, this.t.waves.spawnRadiusMax);
+    let x: number;
+    let z: number;
+    if (this.layout.wall) {
+      // Stage 3c: a random gate, outside the wall.
+      spawnSpot(this.layout, this.rngNext, this.spot, this.t);
+      x = this.spot.x;
+      z = this.spot.z;
+    } else {
+      const a = this.rng.next() * Math.PI * 2;
+      const r = this.rng.range(this.t.waves.spawnRadiusMin, this.t.waves.spawnRadiusMax);
+      x = Math.cos(a) * r;
+      z = Math.sin(a) * r;
+    }
     const v = this.rng.range(E.speedVarMin, E.speedVarMax);
     // Stage 2g: a later boss (endless) also gets × bossHpMulPerBoss per earlier boss; 1 on wave 10.
     const hpMul =
       kind === 'boss' ? playerFactor(this.heroes.size, this.t.waves) * bossHpMul(level, this.t.waves) : 1;
-    const e = this.enemies.spawn(Math.cos(a) * r, Math.sin(a) * r, level, this.t, kind, v, hpMul, true);
+    const e = this.enemies.spawn(x, z, level, this.t, kind, v, hpMul, true);
     if (e && kind === 'boss') this.events.push({ type: 'bossSpawned' });
     return e !== null;
   };

@@ -234,6 +234,8 @@ export const HoldState = schema(
     mode: t.string().default('waves'),
     /** Stage 3a: Citadel mode, set by the host page in the lobby (with the mode). */
     citadel: t.boolean().default(false),
+    /** Stage 3c: the map ('field' or 'gates'), set by the host page in the lobby (with the mode). */
+    map: t.string().default('field'),
     /** Stage 3a: the citadel's health this run (0 with the citadel off). */
     citadelHp: t.float32().default(0),
     citadelMaxHp: t.float32().default(0),

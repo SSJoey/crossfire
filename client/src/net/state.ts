@@ -184,6 +184,8 @@ export interface RoomState {
   waveState: WaveState;
   /** Stage 2g: 'waves' or 'endless' (read with `asMode` from hud/mode). */
   mode: string;
+  /** Stage 3c: the map id ('field' or 'gates'; read with `asMap` from hud/mode). */
+  map: string;
   /** Stage 3a: Citadel mode, its health, and the latest hit's angle and a hit counter. */
   citadel: boolean;
   citadelHp: number;

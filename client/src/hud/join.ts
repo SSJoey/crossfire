@@ -4,7 +4,7 @@ import { MSG, SERVER_MSG, type RunEndedMessage } from '@crossfire/shared/types';
 import { teamPowersLine } from './citadel';
 import { cssColor, playerColor } from './colors';
 import { endRows, endScreenText, teamLine } from './end';
-import { lobbyModeLine } from './mode';
+import { lobbyMapLine, lobbyModeLine } from './mode';
 import { LEFT_STATUS } from './menu';
 import { SettingsPanel } from './settings';
 import { debugView } from '../debug';
@@ -96,6 +96,8 @@ export class JoinApp {
   private readonly lobbyLoad = el('div', { className: 'muted' });
   /** Stage 2g.2: the room's mode, picked on the host page. */
   private readonly lobbyMode = el('div', { id: 'lobby-mode', className: 'mode-v', text: 'Mode: 10 waves' });
+  /** Stage 3c: the room's map, picked on the host page. */
+  private readonly lobbyMap = el('div', { id: 'lobby-map', className: 'mode-v', text: 'Map: Open field' });
   /** Stage 3b: the powers the team's picks give (Citadel mode only). */
   private readonly lobbyPowers = el('div', { id: 'lobby-powers', className: 'powers-v' });
   private readonly heroCards = new Map<HeroId, HTMLButtonElement>();
@@ -200,7 +202,8 @@ export class JoinApp {
           'div',
           { className: 'lobby-mode' },
           this.lobbyMode,
-          el('span', { className: 'muted', text: 'The host picks the mode' }),
+          this.lobbyMap,
+          el('span', { className: 'muted', text: 'The host picks the mode and the map' }),
         ),
         this.lobbyPowers,
         el('div', { className: 'k', text: 'Pick your hero' }),
@@ -478,6 +481,7 @@ export class JoinApp {
     }
 
     setText(this.lobbyMode, lobbyModeLine(s.mode, s.citadel === true));
+    setText(this.lobbyMap, lobbyMapLine(s.map));
     // Stage 3b: with the citadel on, the powers the picks give (every pick counted as standing).
     show(this.lobbyPowers, s.citadel === true);
     if (s.citadel === true) setText(this.lobbyPowers, teamPowersLine(this.pickedHeroes(s)));

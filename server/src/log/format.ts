@@ -24,6 +24,8 @@ export type LogEvent =
       mode: string;
       /** Stage 3a: Citadel mode (the room always writes it). */
       citadel?: boolean;
+      /** Stage 3c: the map id (the room always writes it). */
+      map?: string;
       players: string[];
       bots: string[];
       /** Hero per player name (stage 1b). */

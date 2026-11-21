@@ -639,6 +639,18 @@
       "sourceBytes": 75546,
       "bytes": 36920,
       "clips": []
+    },
+    "Wall.glb": {
+      "source": "medieval-hexagon/wall_straight.gltf",
+      "sourceBytes": 49880,
+      "bytes": 27012,
+      "clips": []
+    },
+    "Wall_Tower.glb": {
+      "source": "medieval-hexagon/building_tower_A_green.gltf",
+      "sourceBytes": 133695,
+      "bytes": 52468,
+      "clips": []
     }
   }
 }

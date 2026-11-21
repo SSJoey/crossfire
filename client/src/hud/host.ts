@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { HERO_IDS, HEROES, isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
-import { MSG, type Phase } from '@crossfire/shared/types';
+import { MSG, type MapId, type Phase } from '@crossfire/shared/types';
 import { el, setText, show } from '../dom';
 import { lanAddresses, openAsHost, type GameRoom } from '../net/connection';
 import { classifyJoinError } from '../net/joinflow';
@@ -9,7 +9,7 @@ import type { RoomState } from '../net/state';
 import { hostHeroText } from './team';
 import { cssColor, playerColor } from './colors';
 import { hostEndLine } from './end';
-import { asMode } from './mode';
+import { asMap, asMode } from './mode';
 import { teamPowersLine } from './citadel';
 import type { GameMode } from '@crossfire/shared/types';
 
@@ -65,9 +65,21 @@ export class HostApp {
     text: 'Citadel on',
     attrs: { type: 'button', 'aria-pressed': 'false' },
   });
-  /** The synced choice, so each toggle sends both halves. */
+  /** Stage 3c: the map pick, sent with the mode (`{ mode, citadel, map }`). */
+  private readonly mapField = el('button', {
+    id: 'host-map-field',
+    text: 'Open field',
+    attrs: { type: 'button', 'aria-pressed': 'true' },
+  });
+  private readonly mapGates = el('button', {
+    id: 'host-map-gates',
+    text: 'Three gates',
+    attrs: { type: 'button', 'aria-pressed': 'false' },
+  });
+  /** The synced choice, so each toggle sends every half. */
   private shownMode: GameMode = 'waves';
   private shownCitadel = false;
+  private shownMap: MapId = 'field';
   /** Stage 3b: the powers the team's picks give (Citadel mode only), and the picks (reused). */
   private readonly powers = el('div', { id: 'host-powers', className: 'muted' });
   private readonly picks: HeroId[] = [];
@@ -93,11 +105,16 @@ export class HostApp {
     this.modeEndless.disabled = true;
     this.citadelOff.disabled = true;
     this.citadelOn.disabled = true;
-    const pick = (mode: GameMode, citadel: boolean) => this.room?.send(MSG.setMode, { mode, citadel });
-    this.modeWaves.addEventListener('click', () => pick('waves', this.shownCitadel));
-    this.modeEndless.addEventListener('click', () => pick('endless', this.shownCitadel));
-    this.citadelOff.addEventListener('click', () => pick(this.shownMode, false));
-    this.citadelOn.addEventListener('click', () => pick(this.shownMode, true));
+    this.mapField.disabled = true;
+    this.mapGates.disabled = true;
+    const pick = (mode: GameMode, citadel: boolean, map: MapId) =>
+      this.room?.send(MSG.setMode, { mode, citadel, map });
+    this.modeWaves.addEventListener('click', () => pick('waves', this.shownCitadel, this.shownMap));
+    this.modeEndless.addEventListener('click', () => pick('endless', this.shownCitadel, this.shownMap));
+    this.citadelOff.addEventListener('click', () => pick(this.shownMode, false, this.shownMap));
+    this.citadelOn.addEventListener('click', () => pick(this.shownMode, true, this.shownMap));
+    this.mapField.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'field'));
+    this.mapGates.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'gates'));
     this.addBotBtn.addEventListener('click', () =>
       this.room?.send(MSG.addBot, { hero: this.botHero.value as HeroId | 'random' }),
     );
@@ -152,6 +169,13 @@ export class HostApp {
             el('div', { className: 'k', text: 'Citadel' }),
             this.citadelOff,
             this.citadelOn,
+          ),
+          el(
+            'div',
+            { className: 'row mode-row' },
+            el('div', { className: 'k', text: 'Map' }),
+            this.mapField,
+            this.mapGates,
           ),
           this.powers,
           el('div', { className: 'row' }, this.startBtn, this.pauseBtn, this.restartBtn),
@@ -259,11 +283,14 @@ export class HostApp {
     const endless = asMode(s.mode) === 'endless';
     this.shownMode = asMode(s.mode);
     this.shownCitadel = s.citadel === true;
+    this.shownMap = asMap(s.map);
     for (const [btn, on] of [
       [this.modeWaves, !endless],
       [this.modeEndless, endless],
       [this.citadelOff, !this.shownCitadel],
       [this.citadelOn, this.shownCitadel],
+      [this.mapField, this.shownMap === 'field'],
+      [this.mapGates, this.shownMap === 'gates'],
     ] as const) {
       btn.disabled = phase !== 'lobby';
       btn.setAttribute('aria-pressed', String(on));

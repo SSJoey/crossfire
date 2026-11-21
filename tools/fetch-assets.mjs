@@ -61,6 +61,11 @@ export const PACKS = [
       'green/hexagons_medieval.png',
       'neutral/building_destroyed.gltf',
       'neutral/building_destroyed.bin',
+      // Stage 3c: the Three gates wall (NOTES.md 2026-11-21, "Stage 3c planning").
+      'neutral/wall_straight.gltf',
+      'neutral/wall_straight.bin',
+      'green/building_tower_A_green.gltf',
+      'green/building_tower_A_green.bin',
     ],
   },
 ];

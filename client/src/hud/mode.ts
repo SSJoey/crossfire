@@ -1,5 +1,5 @@
 import { isBossWave } from '@crossfire/shared/rules/scaling';
-import { isGameMode, type GameMode } from '@crossfire/shared/types';
+import { isGameMode, isMapId, type GameMode, type MapId } from '@crossfire/shared/types';
 
 /**
  * Stage 2g.2 (NOTES.md 2026-11-18): the game mode's texts on the host page, in the lobby, the
@@ -28,4 +28,20 @@ export function waveKey(mode: string): string {
 /** The banner as an endless boss wave starts spawning, or ''. */
 export function bossWaveBanner(wave: number, mode: string): string {
   return asMode(mode) === 'endless' && isBossWave(wave, 'endless') ? `Wave ${wave}: boss wave!` : '';
+}
+
+/** Stage 3c: a synced map id that isn't a known map reads as Open field. */
+export function asMap(map: string): MapId {
+  return isMapId(map) ? map : 'field';
+}
+
+const MAP_NAMES: Record<MapId, string> = { field: 'Open field', gates: 'Three gates' };
+
+/** Stage 3c: the map's name on the host page and in the lobby. */
+export function mapName(map: string): string {
+  return MAP_NAMES[asMap(map)];
+}
+
+export function lobbyMapLine(map: string): string {
+  return `Map: ${mapName(map)}`;
 }

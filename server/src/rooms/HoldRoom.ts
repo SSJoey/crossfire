@@ -35,6 +35,7 @@ import {
   CLOSE,
   ENEMY_KINDS,
   isGameMode,
+  isMapId,
   JOIN_ERRORS,
   MSG,
   ROOM_CODE_LETTERS,
@@ -424,6 +425,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       this.state.mode = choice.mode;
       // Stage 3a: without the flag the setting stays.
       if (choice.citadel !== undefined) this.state.citadel = choice.citadel;
+      // Stage 3c: likewise the map.
+      if (choice.map !== undefined) this.state.map = choice.map;
     });
 
     this.onMessage(MSG.removeBots, (client) => {
@@ -866,7 +869,12 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       this.state.heroes.set(id, hs);
     }
     const t = now();
-    this.world.start(t, isGameMode(this.state.mode) ? this.state.mode : 'waves', this.state.citadel);
+    this.world.start(
+      t,
+      isGameMode(this.state.mode) ? this.state.mode : 'waves',
+      this.state.citadel,
+      isMapId(this.state.map) ? this.state.map : 'field',
+    );
     this.setPhase('running');
     this.syncState();
     // Null-prototype map keyed by player name (a player called __proto__ gets a real key).
@@ -960,6 +968,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
             result: ev.result,
             mode: this.world.mode,
             citadel: this.world.citadelOn,
+            map: this.world.map,
             players: this.world.playerStats(),
           };
           this.broadcast(SERVER_MSG.ended, msg);
@@ -1056,6 +1065,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       seed: seedHex(this.seed),
       mode: this.world.mode,
       citadel: this.world.citadelOn,
+      map: this.world.map,
       players: names,
       bots,
       heroes,

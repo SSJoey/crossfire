@@ -66,6 +66,8 @@ export interface DebugView {
   result: string;
   /** Stage 3a: Citadel mode as drawn: on, health share, the castle or the ruin, the arrow, the brazier. */
   citadel: { on: boolean; frac: number; model: '' | 'castle' | 'ruin'; arrow: boolean };
+  /** Stage 3c: the map drawn and its wall pieces (0 on Open field). */
+  arena: { map: string; wallPieces: number };
   brazierLit: boolean;
   /** Stage 1f.2: my colour index, name tags on screen, team panel rows, who I spectate (''),
    * flares drawn, the connection is down and retrying, and my settings. */
@@ -129,6 +131,7 @@ const view: DebugView = {
   boss: null,
   result: '',
   citadel: { on: false, frac: 1, model: '', arrow: false },
+  arena: { map: 'field', wallPieces: 0 },
   brazierLit: true,
   env: { props: 0, flames: 0 },
   particles: 0,

@@ -38,12 +38,25 @@ export function isGameMode(v: unknown): v is GameMode {
 }
 
 /**
+ * Maps (stage 3c, NOTES.md 2026-11-21): Open field (today's arena, the default) or Three gates.
+ * `HoldState.map` syncs it; `mapLayout` in `shared/rules/maps.ts` builds each one's solids.
+ */
+export const MAP_IDS = ['field', 'gates'] as const;
+export type MapId = (typeof MAP_IDS)[number];
+
+export function isMapId(v: unknown): v is MapId {
+  return typeof v === 'string' && (MAP_IDS as readonly string[]).includes(v);
+}
+
+/**
  * A checked `setMode` payload (stage 3a): the mode, and the citadel flag when the payload had one
  * (undefined keeps the room's current setting).
  */
 export interface ModeChoice {
   mode: GameMode;
   citadel: boolean | undefined;
+  /** Stage 3c: the map, when the payload had one (undefined keeps the room's current map). */
+  map: MapId | undefined;
 }
 
 /**
@@ -146,8 +159,8 @@ export const MSG = {
   /** Stage 1f: a player's settings the server needs, any phase: `{ assist: boolean }`. */
   settings: 'settings',
   /**
-   * Host only, lobby only (stage 2g): `{ mode: GameMode, citadel?: boolean }` (the citadel flag,
-   * stage 3a); both kept across Back to lobby.
+   * Host only, lobby only (stage 2g): `{ mode: GameMode, citadel?: boolean, map?: MapId }` (the
+   * citadel flag, stage 3a; the map, stage 3c); all kept across Back to lobby.
    */
   setMode: 'setMode',
 } as const;
@@ -206,6 +219,8 @@ export interface RunEndedMessage {
   mode: GameMode;
   /** Stage 3a: Citadel mode was on ('fell' only happens then); absent reads as off. */
   citadel?: boolean;
+  /** Stage 3c: the run's map; absent reads as Open field. */
+  map?: MapId;
   /** Stage 1f: a row per player, those who left mid-run included. */
   players: PlayerStats[];
 }

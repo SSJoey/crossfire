@@ -560,6 +560,52 @@ export const TUNING = {
   },
 
   /**
+   * Stage 3c (NOTES.md 2026-11-21, "Stage 3c planning"): the second map, "Three gates". Map 1,
+   * "Open field", is `arena` and `ring` above, unchanged. Here a wall (a regular polygon of
+   * straight pieces, its colliders circles along each piece) closes the field, with 3 gates the
+   * skeletons must come in through. Both maps share `ring` (20 / 40 / 2.6 / 3.6) and the crate
+   * rule. Angles in degrees, from +x toward +z.
+   */
+  maps: {
+    gates: {
+      /** Centre to the middle of each straight edge (m). */
+      apothem: 26,
+      /** Straight edges; a gate sits in the middle of an edge, so each gate angle is an edge normal. */
+      sides: 24,
+      /** The first edge normal; the others follow every 360 / sides. */
+      firstEdgeDeg: 90,
+      gateAngles: [90, 210, 330],
+      /** The gap between the two towers' surfaces (m). */
+      gateWidth: 4,
+      /** Wall colliders: circles of this radius with centres this far apart along each edge (no gap). */
+      wallCircleR: 0.9,
+      wallSpacing: 0.9,
+      /** A tower each side of each gate. */
+      towerR: 1.5,
+      /** Routing: the inner mouth is this far inside the wall line, the outer mouth `orbit` outside. */
+      mouth: 2.5,
+      orbit: 3,
+      /** Outside, farther than this from the nearest gate, an enemy walks along the outside first. */
+      approachDeg: 20,
+      /** Spawns: a random gate, within this of its angle, at these radii, this far clear of solids. */
+      spawnArcDeg: 12,
+      spawnRadiusMin: 30,
+      spawnRadiusMax: 34,
+      spawnClearance: 1.5,
+      spawnRerollTries: 8,
+      /** Hand-placed cover inside the wall: a rock beside each gate's line, a column between gates. */
+      obstacles: [
+        { x: -1.95, z: 13.86, r: 1.4, kind: 'rock' },
+        { x: -11.03, z: -8.62, r: 1.4, kind: 'rock' },
+        { x: 12.98, z: -5.24, r: 1.4, kind: 'rock' },
+        { x: 8.66, z: 5, r: 0.6, kind: 'column' },
+        { x: -8.66, z: 5, r: 0.6, kind: 'column' },
+        { x: 0, z: -10, r: 0.6, kind: 'column' },
+      ] as { x: number; z: number; r: number; kind: 'column' | 'rock' }[],
+    },
+  },
+
+  /**
    * Citadel mode (stage 3a, NOTES.md 2026-11-21): the hold platform (radius `ring.holdRadius`)
    * becomes a citadel the skeletons attack; the run is lost when it falls. Starting values.
    */
@@ -981,6 +1027,18 @@ export const TUNING = {
       /** The boss slam: a red disc filling over the wind-up, then a shockwave and a shake (m). */
       slam: { color: 0xff3a2a, opacity: 0.45, shockLife: 0.45, shake: 0.6 },
     },
+    /**
+     * Stage 3c: the Three gates wall's look (KayKit `wall_straight`, 2 × 0.8 × 1.1 at scale 1;
+     * `building_tower_A`, about 1 m across and 2.2 m tall). A straight edge gets the fewest pieces
+     * no longer than `maxPieceLen`; each is stretched to the colliders' 1.8 m thickness.
+     */
+    walls: { maxPieceLen: 2.4, heightScale: 1.8, depthScale: 2.25, towerScale: 2.7 },
+    /**
+     * Stage 3c: Three gates' props: their own seed; pebbles inside up to `pebbleRMax`; outer rocks
+     * and trees from `outerRMin` (past the spawn band); a torch `torchInset` m inside each tower.
+     * A prop in the wall band or in front of a gate is re-rolled up to `tries` times, then dropped.
+     */
+    gatesEnv: { seed: 20261121, pebbleRMax: 22, outerRMin: 36, torchInset: 0.7, tries: 20 },
     /** Stage 1f.2: the player-colour ground ring under every hero, and my gold ring outside it (m). */
     rings: { colorInner: 0.62, colorOuter: 0.78, colorOpacity: 0.9, youInner: 0.8, youOuter: 0.88 },
     /** Stage 1f.2: name tags float this high above a hero's feet (m); a downed hero's sits lower. */

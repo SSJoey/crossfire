@@ -6,7 +6,7 @@
 // Each run is the real World with bot-brain heroes, stepped as fast as the CPU allows.
 import { parseArgs } from 'node:util';
 import { isHeroId, type HeroId } from '@crossfire/shared/heroes';
-import { isGameMode } from '@crossfire/shared/types';
+import { isGameMode, isMapId, type MapId } from '@crossfire/shared/types';
 import { simulateRun } from './runner';
 import {
   citadelPace,
@@ -30,6 +30,7 @@ const { values } = parseArgs({
     mode: { type: 'string', default: 'waves' },
     'max-wave': { type: 'string', default: '40' },
     citadel: { type: 'boolean', default: false },
+    map: { type: 'string', default: 'field' },
   },
 });
 
@@ -47,12 +48,13 @@ if (
   !Number.isInteger(seed0) ||
   !(maxMinutes > 0) ||
   !isGameMode(mode) ||
+  !isMapId(values.map) ||
   !(Number.isInteger(maxWave) && maxWave >= 1) ||
   (heroList !== 'mix' && !heroList.every(isHeroId))
 ) {
   console.error(
     'Usage: npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30] ' +
-      '[--mode waves|endless] [--max-wave 40] [--citadel]',
+      '[--mode waves|endless] [--max-wave 40] [--citadel] [--map field|gates]',
   );
   process.exit(2);
 }
@@ -73,6 +75,7 @@ for (const players of sizes) {
       mode,
       maxWave,
       citadel: values.citadel,
+      map: values.map as MapId,
     });
     runs.push(r);
     if (values.json) console.log(JSON.stringify(r));

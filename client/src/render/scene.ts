@@ -5,7 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { TUNING } from '@crossfire/shared/tuning';
 import { dirtTexture, glowTexture, groundTexture, ringGlowTexture } from './textures';
-import { brazierLight, edgeGlow, envLayout, Environment } from './env';
+import type { MapLayout } from '@crossfire/shared/rules/maps';
+import { brazierLight, edgeGlow, envLayout, envLayoutFor, Environment } from './env';
 import { Shake } from './shake';
 import { pixelRatioFor, TIERS, type Tier } from './tiers';
 
@@ -27,7 +28,9 @@ export class Stage {
   private readonly sun: THREE.DirectionalLight;
   private readonly shadowCasters: THREE.Object3D[] = [];
   private tier: Tier = 'medium';
-  readonly env: Environment;
+  /** The arena's props; stage 3c: rebuilt when the map changes (`setMap`). */
+  env: Environment;
+  private envMap = 'field';
   private readonly brazierLight: THREE.PointLight;
   /** Stage 3a: the brazier bowl (hidden with its light and flame while the citadel stands). */
   private readonly brazier: THREE.Mesh;
@@ -171,6 +174,32 @@ export class Stage {
     this.brazier.visible = lit;
     this.brazierLight.visible = lit;
     this.env.brazierLit = lit;
+  }
+
+  /**
+   * Stage 3c: the props for this map (Open field's are built at start). The ground, the ring and
+   * the hold platform are the same on both maps.
+   */
+  setMap(m: MapLayout): void {
+    if (m.id === this.envMap) return;
+    this.envMap = m.id;
+    const lit = this.env.brazierLit;
+    this.scene.remove(this.env.group);
+    this.removeShadowCasters(this.env.shadowCasters);
+    this.env.dispose();
+    this.env = new Environment(envLayoutFor(m), this.glow);
+    this.env.brazierLit = lit;
+    this.scene.add(this.env.group);
+    this.addShadowCasters(this.env.shadowCasters);
+    this.resize();
+  }
+
+  /** Stage 3c: meshes leaving the scene stop following the shadow switch. */
+  removeShadowCasters(list: readonly THREE.Object3D[]): void {
+    for (const m of list) {
+      const i = this.shadowCasters.indexOf(m);
+      if (i >= 0) this.shadowCasters.splice(i, 1);
+    }
   }
 
   /** Stage 3a: extra meshes that follow the tier's shadow switch (the citadel). */

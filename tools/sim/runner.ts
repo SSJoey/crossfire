@@ -1,6 +1,6 @@
 import type { HeroId } from '@crossfire/shared/heroes';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import type { GameMode, InputMessage } from '@crossfire/shared/types';
+import type { GameMode, InputMessage, MapId } from '@crossfire/shared/types';
 import { decide, type BotEnemy, type BotUnit, type BotView } from '../../server/src/bots/brain';
 import { World } from '../../server/src/sim/world';
 import type { RunStats } from './summary';
@@ -18,6 +18,10 @@ export interface SimOptions {
   maxWave?: number;
   /** Stage 3a: Citadel mode. */
   citadel?: boolean;
+  /** Stage 3c: the map (default Open field). */
+  map?: MapId;
+  /** Tests only: called after every step. */
+  onTick?: (w: World) => void;
 }
 
 /** A down within this many seconds of a slam landing, outside the ring, counts as a slam drain. */
@@ -40,7 +44,7 @@ export function simulateRun(o: SimOptions): RunStats {
   const tickMs = 1000 / t.tickHz;
   const maxTicks = Math.ceil(((o.maxMinutes ?? 30) * 60 * 1000) / tickMs);
   let now = 0;
-  w.start(now, o.mode ?? 'waves', o.citadel ?? false);
+  w.start(now, o.mode ?? 'waves', o.citadel ?? false, o.map ?? 'field');
   const maxWave = o.maxWave ?? 40;
 
   const stats: RunStats = {
@@ -72,6 +76,7 @@ export function simulateRun(o: SimOptions): RunStats {
       timeSec: 0,
       seed: ids.indexOf(id) + 1,
       chasing: false,
+      map: o.map ?? 'field',
     });
   const units: BotUnit[] = [];
   const foes: BotEnemy[] = [];
@@ -102,6 +107,7 @@ export function simulateRun(o: SimOptions): RunStats {
       w.setInput(id, input, now);
     }
     w.step(now);
+    o.onTick?.(w);
     const after = ((tick + 1) * tickMs) / 1000;
     if (stats.citadel) stats.citadel.minHp = Math.min(stats.citadel.minHp, w.citadelHp);
 

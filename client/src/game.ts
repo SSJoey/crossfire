@@ -24,6 +24,7 @@ import {
   type EnemyKind,
   type HeroStatus,
   type InputMessage,
+  type MapId,
   type NumbersMessage,
 } from '@crossfire/shared/types';
 import { debugView } from './debug';
@@ -71,7 +72,10 @@ import type { Models } from './render/assets';
 import { ComboMesh, emitCombo, emitFuse, particleBurst } from './render/combos';
 import { emitBrazier } from './render/env';
 import { CitadelView } from './render/citadel';
+import { WallsView } from './render/mapWalls';
 import { obstaclesFor } from '@crossfire/shared/rules/citadel';
+import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
+import { asMap } from './hud/mode';
 import type { Sfx } from './sound/audio';
 import { attackSound } from './sound/recipes';
 import { HitFx, hpDropped } from './render/hitFx';
@@ -224,6 +228,9 @@ export class Game {
   private readonly citadelBar = new CitadelBar();
   private readonly citadelView: CitadelView;
   private citadelOnNow = false;
+  /** Stage 3c: the drawn wall and the map this view plays on (prediction and aim assist use it). */
+  private readonly wallsView: WallsView;
+  private layout: MapLayout = mapLayout('field');
   private citadelFrac = 1;
   private citadelLastHits = -1;
   private citadelHitAt = -1;
@@ -475,6 +482,9 @@ export class Game {
     this.citadelView = new CitadelView(models.citadel);
     this.stage.scene.add(this.citadelView.group);
     this.stage.addShadowCasters(this.citadelView.shadowCasters());
+    this.wallsView = new WallsView(models.walls);
+    this.stage.scene.add(this.wallsView.group);
+    debugView().arena = { map: 'field', wallPieces: 0 };
     this.tags = new NameTags(
       this.stage.camera,
       this.canvas,
@@ -1015,6 +1025,8 @@ export class Game {
     this.bossBar.update(bar);
     this.root.classList.toggle('boss-on', bar !== null);
 
+    // Stage 3c: the map (its props, its wall, and what blocks prediction and aim assist).
+    this.setMap(asMap(s.map));
     // Stage 3a: the citadel's bar, the brazier and prediction's obstacles, and hits for the arrow.
     const cit = s.citadel === true;
     this.setCitadel(cit);
@@ -1798,7 +1810,7 @@ export class Game {
               TUNING.aim.assistCone,
               this.aimTargets,
               n,
-              obstaclesFor(this.citadelOnNow),
+              obstaclesFor(this.citadelOnNow, TUNING, this.layout),
             )
           : -1;
       const tgt = i >= 0 ? this.aimTargets[i] : undefined;
@@ -1901,8 +1913,21 @@ export class Game {
     this.citadelOnNow = on;
     this.stage.setBrazier(!on);
     debugView().brazierLit = !on;
-    this.predictor.setObstacles(obstaclesFor(on));
+    this.predictor.setObstacles(obstaclesFor(on, TUNING, this.layout));
     this.root.classList.toggle('citadel-on', on);
+  }
+
+  /** Stage 3c: the map for this view: the props, the wall, and prediction's obstacles. */
+  private setMap(id: MapId): void {
+    if (id === this.layout.id) return;
+    this.layout = mapLayout(id);
+    this.stage.setMap(this.layout);
+    this.stage.removeShadowCasters(this.wallsView.shadowCasters());
+    this.wallsView.setLayout(this.layout);
+    this.stage.addShadowCasters(this.wallsView.shadowCasters());
+    this.predictor.setObstacles(obstaclesFor(this.citadelOnNow, TUNING, this.layout));
+    debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
+    debugView().arena = { map: id, wallPieces: this.wallsView.pieces };
   }
 
   private updateAim(): void {

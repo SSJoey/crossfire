@@ -2,9 +2,10 @@ import { dashKit, elementIndex, HERO_RADIUS, HEROES, type HeroId } from '@crossf
 import { clampCast } from '@crossfire/shared/rules/abilities';
 import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { canOvercharge } from '@crossfire/shared/rules/citadel';
+import { gateRoute, mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
-import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
+import type { EnemyKind, HeroStatus, MapId } from '@crossfire/shared/types';
 
 /** What a bot sees of a hero (from the synced state). */
 export interface BotUnit {
@@ -46,6 +47,8 @@ export interface BotView {
    * by `elementIndex`. Absent with the citadel off.
    */
   citadel?: { up: boolean; ocCd: readonly number[] };
+  /** Stage 3c: the run's map; absent reads as Open field. */
+  map?: MapId;
 }
 
 export interface BotControls {
@@ -64,9 +67,14 @@ export interface BotControls {
 /** Scratch vector for clamping and steering (bots decide every tick). */
 const tmp = { x: 0, z: 0 };
 
+/** Stage 3c: the map the bot plays on (Open field when the view names none). */
+function layoutOf(v: BotView, t: Tuning): MapLayout {
+  return mapLayout(v.map ?? 'field', t);
+}
+
 /** True when a hero circle moving from (x0, z0) to (x1, z1) would hit an obstacle (stage 2b). */
-function pathBlocked(x0: number, z0: number, x1: number, z1: number, t: Tuning): boolean {
-  return segmentBlocked(x0, z0, x1, z1, HERO_RADIUS, t.arena.obstacles) >= 0;
+function pathBlocked(v: BotView, x0: number, z0: number, x1: number, z1: number, t: Tuning): boolean {
+  return segmentBlocked(x0, z0, x1, z1, HERO_RADIUS, layoutOf(v, t).obstacles) >= 0;
 }
 
 /** Bot behaviour constants. They shape test traffic, not the game, so they live here. */
@@ -204,7 +212,7 @@ function dashCast(v: BotView, me: BotUnit, t: Tuning): { cast: 'e'; x: number; z
   if (d <= 1e-6) return null;
   const ex = me.x + ((p.e.x - me.x) / d) * k.distance;
   const ez = me.z + ((p.e.z - me.z) / d) * k.distance;
-  if (Math.hypot(ex, ez) >= t.ring.radius || pathBlocked(me.x, me.z, ex, ez, t)) return null;
+  if (Math.hypot(ex, ez) >= t.ring.radius || pathBlocked(v, me.x, me.z, ex, ez, t)) return null;
   return { cast: 'e', x: p.e.x, z: p.e.z };
 }
 
@@ -277,7 +285,7 @@ function chooseCast(
     const az = r > 1 ? 0 : me.z + (me.z - foe.z) * 3;
     // No step that an obstacle would cut short (stage 2b).
     clampCast(me.x, me.z, ax, az, t.heroes.ember.utility.range, tmp);
-    if (!pathBlocked(me.x, me.z, tmp.x, tmp.z, t)) return { cast: 'e', x: ax, z: az };
+    if (!pathBlocked(v, me.x, me.z, tmp.x, tmp.z, t)) return { cast: 'e', x: ax, z: az };
   }
   if (eReady && me.hero === 'tide') {
     const reach = t.heroes.tide.utility.radius;
@@ -464,6 +472,16 @@ export function decide(v: BotView, t: Tuning): BotControls {
   } else if (r > t.ring.radius * BOT.homeShare) {
     mx = -me.x / r;
     mz = -me.z / r;
+    // Stage 3c: outside the wall, home is through the nearest gate.
+    if (gateRoute(layoutOf(v, t), me.x, me.z, HERO_RADIUS, 0, 0, tmp, t)) {
+      const dx = tmp.x - me.x;
+      const dz = tmp.z - me.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-6) {
+        mx = dx / d;
+        mz = dz / d;
+      }
+    }
   } else {
     const a = v.seed * 1.7 + v.timeSec * BOT.driftSpeed;
     const dx = Math.cos(a) * BOT.driftRadius - me.x;
@@ -499,7 +517,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
       mz / pace,
       HERO_RADIUS,
       t.arena.steerLookAhead,
-      t.arena.obstacles,
+      layoutOf(v, t).obstacles,
       tmp,
     );
     mx = tmp.x * pace;

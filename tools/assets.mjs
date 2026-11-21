@@ -199,6 +199,9 @@ const JOBS = [
   // Static meshes: no skin, no clips; the atlas texture is embedded in the GLB.
   { out: 'Citadel.glb', src: 'medieval-hexagon/building_castle_green.gltf', kind: 'static' },
   { out: 'Citadel_Ruin.glb', src: 'medieval-hexagon/building_destroyed.gltf', kind: 'static' },
+  // Stage 3c: the Three gates wall: a straight piece and the tower beside each gate.
+  { out: 'Wall.glb', src: 'medieval-hexagon/wall_straight.gltf', kind: 'static' },
+  { out: 'Wall_Tower.glb', src: 'medieval-hexagon/building_tower_A_green.gltf', kind: 'static' },
 ];
 
 /**

@@ -2,6 +2,7 @@ import type { Client, Room } from '@colyseus/sdk';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { HeroId } from '@crossfire/shared/heroes';
 import {
+  isMapId,
   MSG,
   SERVER_MSG,
   type EnemyKind,
@@ -39,6 +40,8 @@ interface BotRoomState {
   /** Stage 3b: the citadel and its overcharge cooldowns (by element). */
   citadel: boolean;
   citadelHp: number;
+  /** Stage 3c: the map id. */
+  map: string;
   ocCdFire: number;
   ocCdEarth: number;
   ocCdWater: number;
@@ -184,6 +187,7 @@ export class Bot {
       v.citadel = this.citadelView;
       this.citadelView.up = s.citadelHp > 0;
     } else v.citadel = undefined;
+    v.map = isMapId(s.map) ? s.map : 'field';
     const { chasing, ...c } = decide(v, TUNING);
     v.chasing = chasing;
     // Q is cast in one input (no preview), like a quick tap-and-release (stage 1e.3).

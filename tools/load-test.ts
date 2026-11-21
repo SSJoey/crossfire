@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 import { Client } from '@colyseus/sdk';
 import { HERO_IDS } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
-import { LOAD_ROOM_NAME, MSG } from '@crossfire/shared/types';
+import { isMapId, LOAD_ROOM_NAME, MSG } from '@crossfire/shared/types';
 import type { RoomState } from '../client/src/net/state';
 import { Bot } from '../server/src/bots/bot';
 import { parseTraceGc, verdict, type GcSample, type LogRecord } from './load/verdict';
@@ -27,14 +27,17 @@ const { values } = parseArgs({
     url: { type: 'string' },
     'log-dir': { type: 'string' },
     citadel: { type: 'boolean', default: false },
+    map: { type: 'string', default: 'field' },
   },
 });
 
 const minutes = Number(values.minutes);
 const botCount = Math.max(1, Math.min(TUNING.lobby.maxPlayers, Math.floor(Number(values.bots))));
 const cap = Math.max(1, Math.min(TUNING.waves.enemyCap, Math.floor(Number(values.cap))));
-if (!(minutes > 0) || !Number.isFinite(botCount) || !Number.isFinite(cap)) {
-  console.error('Usage: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel]');
+if (!(minutes > 0) || !Number.isFinite(botCount) || !Number.isFinite(cap) || !isMapId(values.map)) {
+  console.error(
+    'Usage: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--map field|gates]',
+  );
   process.exit(2);
 }
 const port = Number(values.port);
@@ -113,15 +116,19 @@ try {
   const code = host.roomId;
   const state = () => host.state as unknown as RoomState;
   console.log(
-    `Load room ${code}: ${botCount} bots, enemy cap ${cap}, ${minutes} min${values.citadel ? ', Citadel mode' : ''}. ` +
+    `Load room ${code}: ${botCount} bots, enemy cap ${cap}, ${minutes} min${values.citadel ? ', Citadel mode' : ''}, ` +
+      `map ${values.map}. ` +
       `Logs in ${logDir}`,
   );
-  if (values.citadel) {
-    host.send(MSG.setMode, { mode: 'waves', citadel: true });
+  if (values.citadel || values.map !== 'field') {
+    host.send(MSG.setMode, { mode: 'waves', citadel: values.citadel, map: values.map });
     await waitFor(
-      () => (state() as unknown as { citadel?: boolean }).citadel === true,
+      () => {
+        const s = state() as unknown as { citadel?: boolean; map?: string };
+        return s.citadel === values.citadel && s.map === values.map;
+      },
       10_000,
-      'Citadel mode',
+      'the mode and map',
     );
   }
 
