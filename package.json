@@ -22,6 +22,7 @@
     "build": "npm run build -w client",
     "fetch-assets": "node tools/fetch-assets.mjs",
     "assets": "node tools/assets.mjs",
+    "sounds": "tsx tools/sounds.ts",
     "test:e2e": "playwright test",
     "bots": "tsx tools/bots/run.ts",
     "load-test": "tsx tools/load-test.ts",

@@ -58,7 +58,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Ember holds only the staff.** **Tide's teal-green tint stays.** _(2026-11-02 · Body-part merge; 2026-11-10 · 1b hands-on review)_
 - **Player identity:** each player gets their own ring colour, and my own hero also has a thin gold outer ring. Each player's aura motif sits on top of the element colour. _(2026-11-10 · Name and health tags, per-player auras; 2026-11-12 · Stage 1f planning 7; Stage 1g planning)_
 - **No web fonts,** because a game-night LAN may have no internet. _(2026-11-02 · Slice 1a.2 build notes › Implementation choices 4)_
-- **Sound:** synthesized with Web Audio, no sound files. My own sounds at full volume, others fading with distance; team cues always play. Volume 70% by default; M mutes. _(2026-11-12 · Slice 1g.2 planning)_
+- **Sound:** Kenney CC0 files where one fits (stage 3e), loaded when the lobby shows; otherwise synthesized with Web Audio, which is also the fallback for any file that fails. My own sounds at full volume, others fading with distance; team cues always play. Volume 70% by default; M mutes. _(2026-11-12 · Slice 1g.2 planning; 2026-11-22 · Stage 3e planning)_
 - **Settings panel:** graphics tier, aim assist (the server needs it), auto-fire (the trackpad workaround), camera shake, volume, mute and damage numbers. Saved per browser. _(2026-11-12 · Stage 1f planning 4; Slice 1g.2 planning; 2026-11-18 · Stage 2h, first answers)_
 - **Game-night tip:** after an update, players reload the page. _(2026-11-10 · After slice 1b.2)_
 
@@ -123,6 +123,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3b** (2026-11-21): the power chips' look and readability; the "G: <power>" cue's place above the kit bar; each overcharge's look and sound, and the Gale pulse's whoosh; do Firebolts read as the citadel's (not a hero's); the lobby and host-page power summary; the power balance in a real run (the sim: 8 bots now win easily, small teams still fall).
 - **3c** (2026-11-21): the Three gates wall's look (height, the reddish walkway top, the towers at scale 2.7) and whether it hides units behind it; the choke at the gates in a real run; do 3 random gates feel fair; fps on Low on Three gates; the host page's Map row and the lobby's map line.
 - **3d** (2026-11-21): each new crate's look and feel (the crossbow turret and its ring, rocket trails and bursts, the magnet line, a crate flying in); the 1.5 m magnet click on a trackpad; dragging a downed teammate; do 8 turrets read in a fight; fps on Low with 8 turrets; the crate rate with 4–8 players.
+- **3e** (2026-11-22): the sound mix in a real run (files against the recipes, the 70% default); does each pick fit its event; the variants; the jingles on won, lost and wave clear; Safari falls back cleanly.
 
 ### Other open items
 
@@ -568,6 +569,70 @@ Stage 3d (four new crates) is built in the session of its planning, with JCCJ's 
 - **Sim (report only):** unchanged, as bots ignore crates: 1 bot median wave 5, 0/5 wins; 4 bots median wave 9, 2/5 wins, 10.5 min; 8 bots 5/5 wins, 13.3 min.
 - **`run1e` flake:** it failed in 2 of 3 full Vitest runs this session, both times with the recorded cause (`sawEnemyBolt` false), and passed 11 of 11 runs alone. Its test room has no crates or turrets, so no 3d code runs in it; the extra test files only add load. JCCJ's 2026-11-21 choice (leave it) stands; the one-line fix (Heat off in `BossHoldRoom`) is still there to take.
 
+- **Docker check (JCCJ, recorded 2026-11-22):** `bash tools/docker-check.sh` passed. Stage 3d is closed; the 3d hand checks wait with the others (Open items).
+
 ### Still open
 
 - Hand checks (JCCJ decides when): each new crate's look and feel (the crossbow turret and its ring, rocket trails and bursts, the magnet line, the crate flying in); the 1.5 m magnet click on a trackpad; dragging a downed teammate; whether 8 turrets read in a fight; fps on Low with 8 turrets; the "Amphetamines N s" text on the flak line; the crate rate with 4–8 players (more crates, a third of a solo player's share each).
+
+## 2026-11-22: Stage 3e planning
+
+Stage 3e (sound files) planning session, plan mode. The plan was approved by JCCJ with the answers and defaults below.
+
+### JCCJ's answers (2026-11-22)
+
+1. **JCCJ downloads the packs by hand:** Kenney's Download button opens a donation prompt, and there is no direct zip link, so no script can fetch them. They go unzipped into `assets/kenney/<pack>/` (git-ignored, like `assets/kaykit/`). The pages are https://kenney.nl/assets/impact-sounds, /rpg-audio, /interface-sounds and /music-jingles.
+2. **Packs:** Impact Sounds, RPG Audio, Interface Sounds and Music Jingles. Their pages all say CC0.
+3. **The .ogg files ship as they are** (this laptop has no ffmpeg). A browser that can't decode a file falls back to synthesis for that sound.
+4. **Claude picks** the file for each sound, by name and length. JCCJ judges the mix as a hand check, and a swap is one line in the table.
+5. **Frequent sounds take 2–3 files in turn** (no randomness). Rare ones get one file.
+6. **Fix the lose sound** (found in 3a): the client checks for `'lost'`, but the server sends `'wiped'` or `'fell'`.
+7. **Synthesis stays only where no file fits.** Those sounds are listed in the build notes.
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Loading:** a `SoundBank` starts fetching when the lobby shows (`JoinFlow.onJoined`, with the models), never before. It keeps the raw bytes until the AudioContext exists (the first gesture), then decodes them. Until a sound's file is decoded, or if its fetch or decode fails, that sound plays its recipe. There is no retry and no error text.
+- **Playing a file:** `BufferSource → gain (file gain × distance gain) → panner → master`. It goes through the same `Voices` cap and gap, with the buffer's length as its duration. Mute, volume, pause and the hidden tab work as before.
+- **Manifest:** `TUNING.client.sound.files` (sound name → `{ files, gain }`, with paths like `impact-sounds/<file>.ogg`), and `TUNING.client.sound.filesBudgetBytes` 3,000,000.
+- **Served from** `client/public/sounds/<pack>/`, committed like the models, with each pack's `License.txt` beside its files.
+- **`npm run sounds`** (`tools/sounds.ts`) copies the manifest's files from `assets/kenney/`, checks the Ogg header, copies the licences, removes strays, and prints lengths and the total. It fails over budget. `--list <pack>` lists a pack's files with their lengths.
+- **Debug view:** `sound.bank` (`loaded`, `failed`) and `sound.fromFile` (counts by name).
+- **No server slice:** 3e is client and tools only. This differs from BRIEF-3's "a server slice, then a client slice".
+- No new setting, and no change to the recipes.
+
+## 2026-11-22: Stage 3e build notes
+
+Stage 3e (sound files) is built in the session of its planning, with JCCJ's go-ahead on the plan.
+
+### Implementation choices and deviations
+
+1. **Docs check:** MDN's `decodeAudioData` (the promise form) and `AudioBufferSourceNode` (one-shot: a new node per play, the buffer reused); Vite copies `public/` to the root of `dist/`. The Web Audio spec detaches the bytes passed to `decodeAudioData`, so the bank lets them go once decoded.
+2. **The packs' layout:** each zip has `Audio/` (Music Jingles has five sub-folders) and `License.txt`, which says CC0. `npm run sounds` finds a file by its name anywhere under its pack, and writes every pack flat to `client/public/sounds/<pack>/`.
+3. **What these packs hold:** impacts, foley, UI sounds and jingles, but nothing elemental (no fire whoosh, splash or wind). The magic sounds stay synthesized (answer 7).
+4. **Size:** 45 files, 0.45 MB in all (the budget is 3 MB). The brief's "about 3 MB" was an upper estimate.
+5. **The browser test plays Quarry's crossbow** (`attack.earth.ranged`), not Ember's bolt, because Ember's bolt stays synthesized.
+6. **Playing a file:** one gain node (`gain` × the distance gain) and one buffer source, with the pan as before. The voice slot lasts the file's length, so a long file holds its slot longer than its recipe did.
+7. **The lose sound:** `endSound(result)` in `sound/recipes.ts`; a `wiped` or a `fell` now plays `lost`.
+
+### The picks (`TUNING.client.sound.files`; a swap is one line)
+
+- **From files (41 sounds have one):**
+  - Melee and crossbow: Bastion (`attack.earth`): plate impacts ×3. Brand: chop and a knife draw. Surge: knife draws ×2. Quarry: a metal latch.
+  - Enemies: `enemyHit` medium punches ×3; `enemyDeath` light wood (bones) ×3; `spawn` creaks ×2; `bossSlam` a heavy punch; `heroHurt` soft heavy ×3.
+  - Crates: `mortar`, `rocketBlast` (×2) mining impacts; `turret` tin taps ×2; `crate` coins.
+  - Team: `fuse` a small bell; `downed` an error tone; `revived` a confirmation; `levelUp` an 8-bit jingle.
+  - Ultimates: `ult.meteorHit`, `ult.earthquake` mining; `ult.fortress` a bell; `ult.rampage` heavy metal.
+  - Citadel: `oc.earth` a heavy plate.
+  - HUD and the run: `waveStart` a hit jingle; `waveClear` a steel-drum jingle; `boss` a heavy bell; `flare` a question ping; `won` a steel-drum jingle; `lost` a pizzicato jingle.
+- **Synthesized still (no fitting file):** `attack.fire`, `attack.water`, `attack.air`, `attack.air.ranged`, `gun`, `q.fire`, `q.water`, `q.earth`, `q.air`, `e`, `rocket`, `magnet`, `ult.meteor`, `ult.highTide`, `ult.maelstrom`, `ult.hurricane`, `ult.jetStream`, `oc.fire`, `oc.water`, `oc.air`, `galePulse`.
+
+### Results
+
+- **Tests:** Vitest 1913 passed, 3 skipped (`run1e` passed this run). The 3e files: 8 bank tests, 1 lose-sound test and 6 sound-file tests, plus 2 browser tests (`sound3e.spec.ts`, which also passes with every file answering 404). Lint and both typechecks are clean.
+- **Browser suite:** 60 of 60 passed on mains (14.6 min), including the 2 tests of `sound3e.spec.ts`.
+
+- **Docker check (JCCJ, 2026-11-22):** `bash tools/docker-check.sh` passed, run on the uncommitted 3e working tree. Stage 3e is closed; the 3e hand checks wait with the others (Open items).
+
+### Still open
+
+- Hand checks (JCCJ decides when): the mix in a real run (files against the recipes, the 70% default); does each pick fit its event; the variants; the jingles on won, lost and wave clear; Safari, if a laptop uses it (it should fall back cleanly).

@@ -78,7 +78,7 @@ import { obstaclesFor } from '@crossfire/shared/rules/citadel';
 import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { asMap } from './hud/mode';
 import type { Sfx } from './sound/audio';
-import { attackSound } from './sound/recipes';
+import { attackSound, endSound } from './sound/recipes';
 import { HitFx, hpDropped } from './render/hitFx';
 import { emitSpikeLine, emitZone, zoneAnim } from './render/zoneFx';
 import { WallMesh } from './render/walls';
@@ -1138,8 +1138,9 @@ export class Game {
     if (s.result !== this.result) {
       this.result = s.result;
       if (s.result === 'won') for (const h of this.heroes.values()) h.unit.cheer();
-      if (s.result === 'won') this.sfx.play('won');
-      else if (s.result === 'lost') this.sfx.play('lost');
+      // Stage 3e fix: a wipe or a fall plays the lose sound (the server never sends 'lost').
+      if (s.result === 'won' || s.result === 'wiped' || s.result === 'fell')
+        this.sfx.play(endSound(s.result));
     }
 
     // Zones do not move: no interpolation, only their time left.
@@ -1946,6 +1947,7 @@ export class Game {
     const snd = dbg.sound;
     snd.state = this.sfx.state;
     snd.played = this.sfx.played;
+    snd.fromFile = this.sfx.fromFile;
   }
 
   /** Where the hold point is on the canvas, for the Playwright tests (read-only). */

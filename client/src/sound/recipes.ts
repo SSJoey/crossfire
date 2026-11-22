@@ -1,4 +1,5 @@
 import type { HeroId } from '@crossfire/shared/heroes';
+import type { RunResult } from '@crossfire/shared/types';
 
 /**
  * Every sound the game plays (stage 1g.2). The recipes themselves, with all their numbers, are in
@@ -84,4 +85,9 @@ export function attackSound(id: HeroId): SoundName {
 /** The pitch `semitones` above (or below) `f0`. */
 export function noteFreq(f0: number, semitones: number): number {
   return f0 * Math.pow(2, semitones / 12);
+}
+
+/** The sound at the end of a run (stage 3e fix: the server sends 'wiped' or 'fell', never 'lost'). */
+export function endSound(result: RunResult): SoundName {
+  return result === 'won' ? 'won' : 'lost';
 }

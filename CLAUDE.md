@@ -40,6 +40,7 @@ If this file and the brief disagree, stop and ask. A later dated decision by JCC
 - Citadel (stage 3a): KayKit Medieval Hexagon (CC0) `building_castle_green`, and `building_destroyed` after a fall.
 - Three gates wall (stage 3c): the same pack's `wall_straight` and `building_tower_A_green` (a tower each side of each gate).
 - Sentry turret (stage 3d): KayKit Adventurers' `crossbow_2handed` on a post drawn in code, with a countdown ring in the owner's colour.
+- Sounds (stage 3e): Kenney CC0 packs (Impact Sounds, RPG Audio, Interface Sounds, Music Jingles), downloaded by hand into `assets/kenney/`; `npm run sounds` copies the files named in `TUNING.client.sound.files` (with each pack's License.txt) to `client/public/sounds/`. Sounds without a file, or whose file fails, stay synthesized.
 - `tools/assets.mjs` slims the models: strip unused clips, keep one shared animation set per rig, compress geometry.
 - Visual identity: body = model, element = aura and effects colour, player = ground ring colour + name tag.
 - Three graphics tiers: High (shadows + bloom), Medium (shadows), Low (no shadows, pixel ratio 1).
@@ -61,13 +62,13 @@ The controls list (bottom right) can be hidden to a "? Controls" tab; the choice
 Aim assist is on by default: basic attacks snap to the nearest enemy in a cone around the aim direction.
 
 ## Status
-Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19). Phase 3: stage 3a (Citadel mode), stage 3b (Citadel powers and the overcharge) stage 3c (the Three gates map and the map pick) and stage 3d (four new crates: magnet, sentry turret, rocket launcher, amphetamines; 8 crate kinds at even odds, more crates with more heroes) are built (2026-11-21).
+Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19). Phase 3: stage 3a (Citadel mode), stage 3b (Citadel powers and the overcharge) stage 3c (the Three gates map and the map pick) stage 3d (four new crates: magnet, sentry turret, rocket launcher, amphetamines; 8 crate kinds at even odds, more crates with more heroes) are built (2026-11-21), and stage 3e (sound files) is built (2026-11-22).
 Phase 3 was planned with JCCJ (claude.ai 2026-11-20, then in the repo 2026-11-21); its scope is frozen in BRIEF-3.md.
 Before planning anything, read NOTES.md's Standing decisions and Open items (deferred hand checks, paused sim targets).
 The full history of Phases 1 and 2 is in NOTES-archive.md.
 
 ## Phase 3
-Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session", "Stage 3a build notes", "Stage 3b planning", "Stage 3b build notes", "Stage 3c planning", "Stage 3c build notes", "Stage 3d planning" and "Stage 3d build notes". 3a to 3d are built; next: stage 3e (start in plan mode).
+Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session", "Stage 3a build notes", "Stage 3b planning", "Stage 3b build notes", "Stage 3c planning", "Stage 3c build notes", "Stage 3d planning", "Stage 3d build notes", "Stage 3e planning" and "Stage 3e build notes". 3a to 3e are built; next: stage 3f (start in plan mode).
 Everything in this file above "Status" describes the game as built today. Change it only when a stage lands.
 
 ## Working style

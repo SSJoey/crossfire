@@ -1616,6 +1616,84 @@ export const TUNING = {
           gap: 2000,
         },
       } as Record<string, SoundRecipe>,
+      /**
+       * Stage 3e: CC0 sound files (Kenney) that replace a recipe, by sound name. `files` (1–3,
+       * under client/public/sounds/) play in turn; `gain` (0–1) is the file's loudness. A sound
+       * without a decoded file plays its recipe (NOTES.md 2026-11-22, Stage 3e planning).
+       */
+      files: {
+        // Basic attacks: steel and wood (the magic bolts keep their recipes).
+        'attack.earth': {
+          files: [
+            'impact-sounds/impactPlate_medium_000.ogg',
+            'impact-sounds/impactPlate_medium_002.ogg',
+            'impact-sounds/impactPlate_medium_004.ogg',
+          ],
+          gain: 0.3,
+        },
+        'attack.fire.melee': { files: ['rpg-audio/chop.ogg', 'rpg-audio/drawKnife2.ogg'], gain: 0.35 },
+        'attack.water.melee': { files: ['rpg-audio/drawKnife1.ogg', 'rpg-audio/drawKnife3.ogg'], gain: 0.3 },
+        'attack.earth.ranged': { files: ['rpg-audio/metalLatch.ogg'], gain: 0.35 },
+        // Hits, deaths and the skeletons.
+        enemyHit: {
+          files: [
+            'impact-sounds/impactPunch_medium_000.ogg',
+            'impact-sounds/impactPunch_medium_001.ogg',
+            'impact-sounds/impactPunch_medium_003.ogg',
+          ],
+          gain: 0.18,
+        },
+        enemyDeath: {
+          files: [
+            'impact-sounds/impactWood_light_000.ogg',
+            'impact-sounds/impactWood_light_001.ogg',
+            'impact-sounds/impactWood_light_002.ogg',
+          ],
+          gain: 0.3,
+        },
+        spawn: { files: ['rpg-audio/creak3.ogg', 'rpg-audio/creak1.ogg'], gain: 0.2 },
+        bossSlam: { files: ['impact-sounds/impactPunch_heavy_000.ogg'], gain: 0.8 },
+        heroHurt: {
+          files: [
+            'impact-sounds/impactSoft_heavy_000.ogg',
+            'impact-sounds/impactSoft_heavy_001.ogg',
+            'impact-sounds/impactSoft_heavy_002.ogg',
+          ],
+          gain: 0.4,
+        },
+        // Crates.
+        mortar: { files: ['impact-sounds/impactMining_001.ogg'], gain: 0.6 },
+        rocketBlast: {
+          files: ['impact-sounds/impactMining_003.ogg', 'impact-sounds/impactMining_002.ogg'],
+          gain: 0.5,
+        },
+        turret: {
+          files: ['impact-sounds/impactTin_medium_002.ogg', 'impact-sounds/impactTin_medium_004.ogg'],
+          gain: 0.1,
+        },
+        crate: { files: ['rpg-audio/handleCoins2.ogg'], gain: 0.4 },
+        // Team moments.
+        fuse: { files: ['impact-sounds/impactBell_heavy_004.ogg'], gain: 0.3 },
+        downed: { files: ['interface-sounds/error_005.ogg'], gain: 0.5 },
+        revived: { files: ['interface-sounds/confirmation_002.ogg'], gain: 0.5 },
+        levelUp: { files: ['music-jingles/jingles_NES03.ogg'], gain: 0.35 },
+        // Ultimates: the earthy ones (the others keep their recipes).
+        'ult.meteorHit': { files: ['impact-sounds/impactMining_000.ogg'], gain: 0.6 },
+        'ult.fortress': { files: ['impact-sounds/impactBell_heavy_002.ogg'], gain: 0.45 },
+        'ult.earthquake': { files: ['impact-sounds/impactMining_004.ogg'], gain: 0.7 },
+        'ult.rampage': { files: ['impact-sounds/impactMetal_heavy_001.ogg'], gain: 0.5 },
+        // The citadel: Stone ward's overcharge (the other powers keep their recipes).
+        'oc.earth': { files: ['impact-sounds/impactPlate_heavy_000.ogg'], gain: 0.5 },
+        // The HUD and the run.
+        waveStart: { files: ['music-jingles/jingles_HIT03.ogg'], gain: 0.35 },
+        waveClear: { files: ['music-jingles/jingles_STEEL04.ogg'], gain: 0.35 },
+        boss: { files: ['impact-sounds/impactBell_heavy_001.ogg'], gain: 0.6 },
+        flare: { files: ['interface-sounds/question_001.ogg'], gain: 0.4 },
+        won: { files: ['music-jingles/jingles_STEEL07.ogg'], gain: 0.45 },
+        lost: { files: ['music-jingles/jingles_PIZZI07.ogg'], gain: 0.45 },
+      } as Partial<Record<string, SoundFile>>,
+      /** All the committed sound files together (bytes). */
+      filesBudgetBytes: 3_000_000,
     },
   },
 };
@@ -1633,6 +1711,12 @@ export interface SoundRecipe {
   chord?: boolean;
   cap: number;
   gap: number;
+}
+
+/** Stage 3e: the sound files for one sound (see `TUNING.client.sound.files`). */
+export interface SoundFile {
+  files: string[];
+  gain: number;
 }
 
 export type Tuning = typeof TUNING;

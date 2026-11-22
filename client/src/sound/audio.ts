@@ -1,6 +1,7 @@
 import { TUNING, type SoundRecipe } from '@crossfire/shared/tuning';
 import { distanceGain, effectiveVolume, pan, Voices } from './mix';
 import { noteFreq, type SoundName } from './recipes';
+import type { DecoderLike, SoundBank } from './bank';
 
 const S = TUNING.client.sound;
 const R: Record<string, SoundRecipe> = S.recipes;
@@ -44,7 +45,7 @@ interface BufferSourceLike extends SourceLike {
 interface PannerLike extends NodeLike {
   pan: ParamLike;
 }
-export interface AudioCtxLike {
+export interface AudioCtxLike extends Partial<DecoderLike> {
   readonly currentTime: number;
   readonly sampleRate: number;
   readonly state: string;
@@ -80,6 +81,8 @@ export function browserAudio(): AudioCtxLike | null {
 export class Sfx {
   /** Sounds actually started, by name (the debug view reads it). */
   readonly played: Record<string, number> = {};
+  /** Stage 3e: of those, the ones played from a sound file. */
+  readonly fromFile: Record<string, number> = {};
   private ctx: AudioCtxLike | null = null;
   private master: GainLike | null = null;
   private noise: BufferLike | null = null;
@@ -92,7 +95,10 @@ export class Sfx {
   private lz = 0;
   private tried = false;
 
-  constructor(private readonly factory: () => AudioCtxLike | null = browserAudio) {}
+  constructor(
+    private readonly factory: () => AudioCtxLike | null = browserAudio,
+    private readonly bank: SoundBank | null = null,
+  ) {}
 
   /** 'none' before the first gesture (or without Web Audio), else the context's state. */
   get state(): string {
@@ -117,6 +123,7 @@ export class Sfx {
         this.noise = c.createBuffer(1, len, c.sampleRate);
         const d = this.noise.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        if (this.bank && typeof c.decodeAudioData === 'function') this.bank.attach(c as DecoderLike);
       }
     }
     if (this.ctx && this.ctx.state === 'suspended' && !this.hidden) this.ctx.resume().catch(() => undefined);
@@ -163,7 +170,9 @@ export class Sfx {
       p = pan(x - this.lx);
     }
     const t = c.currentTime;
-    if (!this.voices.tryStart(name, r.cap, r.gap, t * 1000, r.dur * 1000)) return false;
+    const file = this.bank ? this.bank.peek(name) : null;
+    const dur = file ? file.buffer.duration : r.dur;
+    if (!this.voices.tryStart(name, r.cap, r.gap, t * 1000, dur * 1000)) return false;
 
     let out: NodeLike = master;
     if (p !== 0) {
@@ -171,6 +180,20 @@ export class Sfx {
       sp.pan.value = p;
       link(sp, master);
       out = sp;
+    }
+    if (file) {
+      // Stage 3e: the sound's file, in turn with its other files.
+      this.bank!.advance(name);
+      const env = c.createGain();
+      env.gain.value = file.gain * g;
+      link(env, out);
+      const b = c.createBufferSource();
+      b.buffer = file.buffer;
+      link(b, env);
+      b.start(t);
+      this.played[name] = (this.played[name] ?? 0) + 1;
+      this.fromFile[name] = (this.fromFile[name] ?? 0) + 1;
+      return true;
     }
     const notes = r.notes ?? [0];
     const n = notes.length;

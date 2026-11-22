@@ -105,7 +105,15 @@ export interface DebugView {
   drawCalls: number;
   motifs: number[];
   /** Stage 1g.2: the audio state ('none' before the first gesture), volume, mute, sounds started. */
-  sound: { state: string; volume: number; muted: boolean; played: Record<string, number> };
+  sound: {
+    state: string;
+    volume: number;
+    muted: boolean;
+    played: Record<string, number>;
+    /** Stage 3e: sounds played from a file, and the bank's decoded and failed files. */
+    fromFile: Record<string, number>;
+    bank: { loaded: number; failed: number };
+  };
   /** Stage 2f.2: the pick screen's preview: the hero shown, frames drawn, and its tier settings. */
   preview: { hero: string; frames: number; shadows: boolean; pixelRatio: number };
 }
@@ -149,7 +157,7 @@ const view: DebugView = {
   zoneParticles: 0,
   drawCalls: 0,
   motifs: [],
-  sound: { state: 'none', volume: 0, muted: false, played: {} },
+  sound: { state: 'none', volume: 0, muted: false, played: {}, fromFile: {}, bank: { loaded: 0, failed: 0 } },
   myColor: null,
   tags: 0,
   team: 0,

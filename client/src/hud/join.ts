@@ -19,7 +19,8 @@ import { heroText } from './abilities';
 import { HeroDetail } from './heroDetail';
 import { HeroPreview } from '../render/preview';
 import { loadSettings, type Settings } from '../settings';
-import { Sfx } from '../sound/audio';
+import { browserAudio, Sfx } from '../sound/audio';
+import { SoundBank } from '../sound/bank';
 
 function storage(): ResumeStore | undefined {
   try {
@@ -40,7 +41,9 @@ export class JoinApp {
   private readonly settings: Settings;
   private readonly panel: SettingsPanel;
   /** Stage 1g.2: placeholder sound; it starts on the first click or key (browsers need a gesture). */
-  private readonly sfx = new Sfx();
+  /** Stage 3e: the sound files, fetched once the lobby shows. */
+  private readonly sounds = new SoundBank();
+  private readonly sfx = new Sfx(browserAudio, this.sounds);
   private code = '';
   /** The page is being unloaded (a reload or a closed tab): keep the reconnect token. */
   private unloading = false;
@@ -129,6 +132,8 @@ export class JoinApp {
     this.preview.setTier(this.settings.tier);
     this.showDetail();
     this.sfx.setVolume(this.settings.volume, this.settings.muted);
+    debugView().sound.bank = this.sounds.stats;
+    debugView().sound.fromFile = this.sfx.fromFile;
     const unlock = () => {
       this.sfx.unlock();
       debugView().sound.state = this.sfx.state;
@@ -363,7 +368,8 @@ export class JoinApp {
   private onJoined(room: GameRoom): void {
     this.room = room;
     this.joinScreen.hidden = true;
-    // Start loading models while in the lobby.
+    // Start loading models (and, stage 3e, the sound files) while in the lobby.
+    this.sounds.load();
     this.models ??= loadModels((f) =>
       setText(this.lobbyLoad, f < 1 ? `Loading characters… ${Math.round(f * 100)}%` : ''),
     );

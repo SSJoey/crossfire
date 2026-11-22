@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
-import { attackSound, noteFreq, SOUND_NAMES } from '../../../client/src/sound/recipes';
+import { attackSound, endSound, noteFreq, SOUND_NAMES } from '../../../client/src/sound/recipes';
 import { HERO_IDS } from '@crossfire/shared/heroes';
 
 const R = TUNING.client.sound.recipes;
@@ -53,5 +53,13 @@ describe('attack sounds by element and style (stage 2c.3, NOTES.md 2026-11-15 an
       'attack.air.ranged',
     ]);
     for (const id of HERO_IDS) expect(SOUND_NAMES as readonly string[], id).toContain(attackSound(id));
+  });
+});
+
+describe('the end-of-run sound (3e fix)', () => {
+  it('a win plays won; a wipe and a fall play lost', () => {
+    expect(endSound('won')).toBe('won');
+    expect(endSound('wiped')).toBe('lost');
+    expect(endSound('fell')).toBe('lost');
   });
 });
