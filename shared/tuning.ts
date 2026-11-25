@@ -1244,13 +1244,14 @@ export const TUNING = {
        * (`chord`: together). `cap`: most of this sound at once; `gap`: least time between two (ms).
        */
       recipes: {
+        // JCCJ 2026-11-25 (3e hand check): Ember's bolt and the gun trade sounds; each keeps its cap and gap.
         'attack.fire': {
-          src: 'noise',
-          f0: 1800,
-          f1: 600,
-          dur: 0.18,
-          attack: 0.005,
-          gain: 0.25,
+          src: 'square',
+          f0: 900,
+          f1: 200,
+          dur: 0.07,
+          attack: 0.002,
+          gain: 0.12,
           cap: 4,
           gap: 60,
         },
@@ -1329,7 +1330,7 @@ export const TUNING = {
           cap: 4,
           gap: 60,
         },
-        gun: { src: 'square', f0: 900, f1: 200, dur: 0.07, attack: 0.002, gain: 0.12, cap: 4, gap: 40 },
+        gun: { src: 'noise', f0: 1800, f1: 600, dur: 0.18, attack: 0.005, gain: 0.25, cap: 4, gap: 40 },
         'q.fire': { src: 'noise', f0: 400, f1: 2400, dur: 0.5, attack: 0.08, gain: 0.35, cap: 2, gap: 100 },
         'q.water': { src: 'sine', f0: 200, f1: 600, dur: 0.5, attack: 0.08, gain: 0.3, cap: 2, gap: 100 },
         'q.earth': { src: 'triangle', f0: 90, f1: 40, dur: 0.6, attack: 0.02, gain: 0.5, cap: 2, gap: 100 },
@@ -1668,14 +1669,7 @@ export const TUNING = {
         'attack.water.melee': { files: ['rpg-audio/drawKnife1.ogg', 'rpg-audio/drawKnife3.ogg'], gain: 0.3 },
         'attack.earth.ranged': { files: ['rpg-audio/metalLatch.ogg'], gain: 0.35 },
         // Hits, deaths and the skeletons.
-        enemyHit: {
-          files: [
-            'impact-sounds/impactPunch_medium_000.ogg',
-            'impact-sounds/impactPunch_medium_001.ogg',
-            'impact-sounds/impactPunch_medium_003.ogg',
-          ],
-          gain: 0.18,
-        },
+        // enemyHit: no file (JCCJ 2026-11-25, 3e hand check): its synthesized tick plays.
         enemyDeath: {
           files: [
             'impact-sounds/impactWood_light_000.ogg',

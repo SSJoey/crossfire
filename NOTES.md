@@ -681,3 +681,11 @@ Stage 3f (camera option) is built in the session of its planning, with JCCJ's go
 - **Tests:** the last full Vitest run: 1944 passed, 1 failed, 3 skipped. The failure was `integration/run1e` (the known flake, Open items), which then passed 3 of 3 alone; 3f touches no server code. The 3f files: 32 unit tests in `camera3f.test.ts` (aim round trips in both cameras, the ring fit at 4 aspects and 3 bands, the fit radius, zoom easing, the switch, the listener, V, the saved setting), plus the camera field in `settings.test.ts`. Lint and both typechecks are clean.
 - **Browser suite:** 61 of 61 passed (16.1 min), including `camera3f.spec.ts` (Overview from the panel survives a reload; the hold point sits at the band's centre ±2 px; the kit bar is below the band; aim lands on the hold point and on my hero; V flips the camera and saves it).
 - **Docker check (JCCJ, 2026-11-25):** `bash tools/docker-check.sh` passed, run on the uncommitted 3f working tree. Stage 3f is closed; JCCJ started the hand checks the same day.
+
+## 2026-11-25: Sound changes after the 3e hand check
+
+JCCJ, playing the 3e hand checks: "not a fan of the sounds chosen".
+
+1. **Ember's bolt and the gun trade sounds, both ways** (JCCJ's answer). Ember's `attack.fire` now plays the gun's square-wave zap, and the gun plays the old fire whoosh. Only the sound's shape moves (wave, sweep, length, attack, gain). Each keeps its own `cap` and `gap`, because the gun fires every 0.11 s and the whoosh's 60 ms gap would drop gun shots. Both stay synthesized.
+2. **Enemy hits go back to the synthesized tick** (JCCJ's answer). The three `impactPunch_medium` files are out of `TUNING.client.sound.files`, and `npm run sounds` removed them from `client/public/sounds/` (now 42 files, 0.42 MB).
+3. **Test:** `tests/unit/client/soundSwap.test.ts` (2 tests, red before the change). Lint, typechecks, unit tests (1635) and the two sound browser specs pass.
