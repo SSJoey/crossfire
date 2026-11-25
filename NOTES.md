@@ -59,7 +59,8 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Player identity:** each player gets their own ring colour, and my own hero also has a thin gold outer ring. Each player's aura motif sits on top of the element colour. _(2026-11-10 · Name and health tags, per-player auras; 2026-11-12 · Stage 1f planning 7; Stage 1g planning)_
 - **No web fonts,** because a game-night LAN may have no internet. _(2026-11-02 · Slice 1a.2 build notes › Implementation choices 4)_
 - **Sound:** Kenney CC0 files where one fits (stage 3e), loaded when the lobby shows; otherwise synthesized with Web Audio, which is also the fallback for any file that fails. My own sounds at full volume, others fading with distance; team cues always play. Volume 70% by default; M mutes. _(2026-11-12 · Slice 1g.2 planning; 2026-11-22 · Stage 3e planning)_
-- **Settings panel:** graphics tier, aim assist (the server needs it), auto-fire (the trackpad workaround), camera shake, volume, mute and damage numbers. Saved per browser. _(2026-11-12 · Stage 1f planning 4; Slice 1g.2 planning; 2026-11-18 · Stage 2h, first answers)_
+- **Settings panel:** graphics tier, camera (Close / Overview; V in game), aim assist (the server needs it), auto-fire (the trackpad workaround), camera shake, volume, mute and damage numbers. Saved per browser. _(2026-11-12 · Stage 1f planning 4; Slice 1g.2 planning; 2026-11-18 · Stage 2h, first answers; 2026-11-25 · Stage 3f planning)_
+- **Camera (3f):** Close (today's) or Overview: it looks at the hold point, fits the ring + 2 m (or the farthest drawn hero + 2 m, up to 42 m) in the band above the kit bar, zooming out fast and back in slowly. Sounds and spectate use my followed hero in both. Client only. _(2026-11-25 · Stage 3f planning; Stage 3f build notes)_
 - **Game-night tip:** after an update, players reload the page. _(2026-11-10 · After slice 1b.2)_
 
 ### Operations and security
@@ -124,6 +125,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3c** (2026-11-21): the Three gates wall's look (height, the reddish walkway top, the towers at scale 2.7) and whether it hides units behind it; the choke at the gates in a real run; do 3 random gates feel fair; fps on Low on Three gates; the host page's Map row and the lobby's map line.
 - **3d** (2026-11-21): each new crate's look and feel (the crossbow turret and its ring, rocket trails and bursts, the magnet line, a crate flying in); the 1.5 m magnet click on a trackpad; dragging a downed teammate; do 8 turrets read in a fight; fps on Low with 8 turrets; the crate rate with 4–8 players.
 - **3e** (2026-11-22): the sound mix in a real run (files against the recipes, the 70% default); does each pick fit its event; the variants; the jingles on won, lost and wave clear; Safari falls back cleanly.
+- **3f** (2026-11-25): fps on Low in Overview (the brief's hand check); can you read Overview with 8 heroes and 120 enemies (units are about a third of their Close size); the zoom out and back in when a hero leaves the ring; the 62° pitch; the HUD band on your laptop's screen; the "Camera: … (V)" banner.
 
 ### Other open items
 
@@ -636,3 +638,46 @@ Stage 3e (sound files) is built in the session of its planning, with JCCJ's go-a
 ### Still open
 
 - Hand checks (JCCJ decides when): the mix in a real run (files against the recipes, the 70% default); does each pick fit its event; the variants; the jingles on won, lost and wave clear; Safari, if a laptop uses it (it should fall back cleanly).
+
+## 2026-11-25: Stage 3f planning
+
+Stage 3f (camera option) planning session, plan mode. The plan was approved by JCCJ with the answers and defaults below.
+
+### JCCJ's answers (2026-11-25)
+
+1. **Frame:** Overview shows the ring plus a small margin by default, and **every hero stays in view**: it zooms out as far as needed to fit them all.
+2. **Switching:** a Camera row in the settings panel, plus a **V** key in game (a new control: the controls list and CLAUDE.md get it).
+3. **Sound:** in Overview, sounds are heard from my hero (or the teammate I spectate), not from the camera centre.
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Overview pose:** it looks at (0, 0), the hold point and citadel, steeper than Close (`pitchDeg` 62 against Close's ≈ 54°), with the same FOV and no yaw (W still goes up the screen).
+- **Fit radius:** max(ring 20 m + `ringMargin` 2, the farthest drawn hero from (0, 0) + `heroMargin` 2), capped at `maxFitRadius` 42. Drawn heroes count: standing, downed and dead bodies (a revive means walking to them).
+- **Distance:** a pure function fits a ground disc of that radius in the frustum at the current aspect and FOV (circle samples, bisection), cached by the radius rounded to 0.25 m.
+- **Zoom easing:** out fast (0.25 s), in slowly (1 s), so the view doesn't pump at the edge. A Close↔Overview switch eases; the run start snaps.
+- **Fog** shifts with the camera distance; **the shadow frustum** grows to the fit radius + 4 m in Overview (one 2048 map, softer shadows).
+- **Dead:** the camera stays on Overview; spectate still picks a teammate and the listener follows them.
+- **V:** no repeat; works in any state, paused too; not while the settings panel or Esc menu is open; saved like the panel.
+- **Default Close**, so the existing browser tests run unchanged. Tuning under `TUNING.client.camera` (`close` takes today's `cameraOffset` and `cameraFov`). Debug view: `camera: { mode, fitRadius, dist }`.
+- **No server slice:** 3f is client only (the server never sees the camera), like 3e. This differs from BRIEF-3's "a server slice, then a client slice".
+
+## 2026-11-25: Stage 3f build notes
+
+Stage 3f (camera option) is built in the session of its planning, with JCCJ's go-ahead on the plan.
+
+### Implementation choices and deviations
+
+1. **Docs check:** three.js 0.187.0 as installed: `Raycaster.setFromCamera` reads `camera.matrixWorld` and unprojects through `projectionMatrixInverse`; `PerspectiveCamera.setViewOffset(fullWidth, fullHeight, x, y, w, h)` sets the aspect to fullWidth / fullHeight and moves the frustum's top by `y · height / fullHeight`. The aim path (`rayToGround`) is unchanged and works in both cameras.
+2. **The fit is exact, not a bisection** (the plan said "samples and bisects, cached"): in the camera's frame a ground point's depth is d − z·cos p, so the disc fits when d ≥ r·max(cos p + sin p / (tan h·(1 − q)), √(cos² p + 1 / (tan h·aspect)²)). There is no cache, because the formula costs a few multiplications.
+3. **Deviation: the HUD band.** The first screenshots showed the kit bar and the controls list covering the ring's near edge, and my hero once they walked south. Overview therefore lifts the projection's centre with `setViewOffset` and fits the ring in the band above the kit bar. The game measures the bar's top every 0.5 s (one layout read; the bar's height changes with the hero), keeps 8 px above it, and uses 290 px until the first measurement. The band is at most 45% of the height. So the hold point sits at the centre of the free band, not the centre of the canvas. Close keeps today's projection (no lift).
+4. **Known edge:** at 960 × 540 the kit bar (about 280 px) is more than the 45% cap, so the ring's near edge sits under it. The browser test runs at 1366 × 768, the laptop baseline. Like the other 960 × 540 edges (Open items), no change was asked.
+5. **The focus and the look point are separate.** The rig (`client/src/render/camera.ts`, `CameraRig`) keeps the followed point (`focusX/Z`: sounds, spectate's nearest pick) and the look point (my hero in Close, the hold point in Overview). A switch blends position and look point over `switchSec` 0.3 s.
+6. **Moved to tuning:** the follow rate (8/s) and Close's shadow half-width (24 m), both hard-coded before, now sit beside the camera numbers in `TUNING.client.camera` (`close` holds the former `cameraOffset` and `cameraFov`).
+7. **Fog and shadows:** the fog moves back by (distance − Close's 21.1 m). Overview's shadow frustum is the fit radius + 4 m (its far plane grows with it), and it is only rebuilt on a change of more than 0.5 m.
+8. **V** shows "Camera: Overview (V)" or "Camera: Close (V)" in the sound banner's place. The controls list gets "V camera: close or the whole ring", and the panel's row is "Camera (V)".
+
+### Results
+
+- **Tests:** the last full Vitest run: 1944 passed, 1 failed, 3 skipped. The failure was `integration/run1e` (the known flake, Open items), which then passed 3 of 3 alone; 3f touches no server code. The 3f files: 32 unit tests in `camera3f.test.ts` (aim round trips in both cameras, the ring fit at 4 aspects and 3 bands, the fit radius, zoom easing, the switch, the listener, V, the saved setting), plus the camera field in `settings.test.ts`. Lint and both typechecks are clean.
+- **Browser suite:** 61 of 61 passed (16.1 min), including `camera3f.spec.ts` (Overview from the panel survives a reload; the hold point sits at the band's centre ±2 px; the kit bar is below the band; aim lands on the hold point and on my hero; V flips the camera and saves it).
+- **Docker check (JCCJ, 2026-11-25):** `bash tools/docker-check.sh` passed, run on the uncommitted 3f working tree. Stage 3f is closed; JCCJ started the hand checks the same day.

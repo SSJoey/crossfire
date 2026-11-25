@@ -286,6 +286,7 @@ export class JoinApp {
       shake: st.shake,
       damageNumbers: st.damageNumbers,
     };
+    debugView().camera.mode = st.camera;
     const snd = debugView().sound;
     snd.volume = st.volume;
     snd.muted = st.muted;
@@ -536,6 +537,7 @@ export class JoinApp {
       this.game = new Game(models, this.room, this.settings, this.sfx);
       this.game.setInputEnabled(!this.panel.isOpen);
       this.game.onMute = () => this.game?.showMute(this.panel.toggleMute());
+      this.game.onCamera = () => this.game?.showCamera(this.panel.toggleCamera());
       this.game.onHelpToggle = (open) => this.panel.setHelpOpen(open);
       this.game.onLeaveGame = () => this.leaveGame();
       this.app.prepend(this.game.root);

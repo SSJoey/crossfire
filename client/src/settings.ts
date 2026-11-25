@@ -1,4 +1,5 @@
 import { TUNING } from '@crossfire/shared/tuning';
+import { isCameraMode, type CameraMode } from './render/camera';
 import { DEFAULT_TIER, resolveTier, saveTier, type Store, type Tier } from './render/tiers';
 
 /**
@@ -20,6 +21,8 @@ export interface Settings {
   helpOpen: boolean;
   /** Stage 2h.2: floating damage numbers; hides them on this client only (the server still sends). */
   damageNumbers: boolean;
+  /** Stage 3f: Close (today's camera) or Overview (the whole ring); V switches it in game. */
+  camera: CameraMode;
 }
 
 export const SETTINGS_KEY = 'crossfire.settings';
@@ -33,6 +36,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   muted: false,
   helpOpen: true,
   damageNumbers: true,
+  camera: 'close',
 });
 
 function flag(v: unknown, fallback: boolean): boolean {
@@ -52,6 +56,7 @@ export function loadSettings(search: string, store: Store | undefined): Settings
       s.muted = flag(o.muted, s.muted);
       s.helpOpen = flag(o.helpOpen, s.helpOpen);
       s.damageNumbers = flag(o.damageNumbers, s.damageNumbers);
+      if (isCameraMode(o.camera)) s.camera = o.camera;
       if (typeof o.volume === 'number' && Number.isFinite(o.volume))
         s.volume = Math.max(0, Math.min(1, o.volume));
     }
@@ -74,6 +79,7 @@ export function saveSettings(store: Store | undefined, s: Settings): void {
         muted: s.muted,
         helpOpen: s.helpOpen,
         damageNumbers: s.damageNumbers,
+        camera: s.camera,
       }),
     );
   } catch {

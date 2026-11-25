@@ -1,5 +1,6 @@
 import { el } from '../dom';
 import { isTier, TIERS, type Store } from '../render/tiers';
+import { isCameraMode, otherCameraMode, type CameraMode } from '../render/camera';
 import { saveSettings, type Settings } from '../settings';
 
 function check(id: string, label: string, hint: string): { row: HTMLElement; box: HTMLInputElement } {
@@ -30,6 +31,8 @@ export class SettingsPanel {
   /** Called when the panel opens or closes (the game ignores its keys while it is open). */
   onOpen: ((open: boolean) => void) | null = null;
   private readonly tier = el('select', { id: 'set-tier' });
+  /** Stage 3f: Close or Overview (V in game). */
+  private readonly camera = el('select', { id: 'set-camera' });
   private readonly assist = check(
     'set-assist',
     'Aim assist',
@@ -61,6 +64,11 @@ export class SettingsPanel {
   ) {
     for (const [k, t] of Object.entries(TIERS))
       this.tier.append(el('option', { text: t.label, attrs: { value: k } }));
+    for (const [k, label] of [
+      ['close', 'Close'],
+      ['overview', 'Overview (whole ring)'],
+    ] as const)
+      this.camera.append(el('option', { text: label, attrs: { value: k } }));
     const close = el('button', {
       id: 'settings-close',
       className: 'primary',
@@ -72,6 +80,7 @@ export class SettingsPanel {
       { id: 'settings', className: 'card settings', attrs: { 'aria-label': 'Settings' } },
       el('div', { className: 'eyebrow', text: 'Settings' }),
       el('label', {}, el('span', { className: 'k', text: 'Graphics' }), this.tier),
+      el('label', {}, el('span', { className: 'k', text: 'Camera (V)' }), this.camera),
       this.assist.row,
       this.autoFire.row,
       this.shake.row,
@@ -96,6 +105,10 @@ export class SettingsPanel {
     });
     this.tier.addEventListener('change', () => {
       if (isTier(this.tier.value)) this.settings.tier = this.tier.value;
+      this.changed();
+    });
+    this.camera.addEventListener('change', () => {
+      if (isCameraMode(this.camera.value)) this.settings.camera = this.camera.value;
       this.changed();
     });
     for (const [c, key] of [
@@ -125,6 +138,14 @@ export class SettingsPanel {
     return this.settings.muted;
   }
 
+  /** V in game (stage 3f): flips the camera, saves, and shows it in the panel. Returns the new one. */
+  toggleCamera(): CameraMode {
+    this.settings.camera = otherCameraMode(this.settings.camera);
+    this.sync();
+    this.changed();
+    return this.settings.camera;
+  }
+
   /** Stage 2a.2: the HUD's controls toggle, saved with the other settings. */
   setHelpOpen(open: boolean): void {
     if (this.settings.helpOpen === open) return;
@@ -145,6 +166,7 @@ export class SettingsPanel {
 
   private sync(): void {
     this.tier.value = this.settings.tier;
+    this.camera.value = this.settings.camera;
     this.assist.box.checked = this.settings.assist;
     this.autoFire.box.checked = this.settings.autoFire;
     this.shake.box.checked = this.settings.shake;

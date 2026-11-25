@@ -893,9 +893,42 @@ export const TUNING = {
     deathAnimSec: 3,
     /** Extra enemy views beyond the enemy cap, for enemies still playing their death. */
     deathViewSlack: 40,
-    /** Camera offset from the followed hero (look test). */
-    cameraOffset: { x: 0, y: 17, z: 12.5 },
-    cameraFov: 42,
+    /**
+     * The camera (stage 3f, a per-player setting). Close: today's camera, `offset` from the
+     * followed hero (look test). Overview: looks at the hold point from `pitchDeg` above the
+     * ground, far enough to fit the ring + `ringMargin`, or the farthest drawn hero +
+     * `heroMargin` (capped at `maxFitRadius`). The fit eases out over `zoomOutSec` and back in
+     * over `zoomInSec`; a switch eases over `switchSec`. In Overview the shadow frustum covers
+     * the fit radius + `shadowMargin` (m), and the ring sits in the band above the HUD.
+     * `portraitFov` on a screen taller than wide.
+     */
+    camera: {
+      close: { offset: { x: 0, y: 17, z: 12.5 }, fov: 42 },
+      portraitFov: 58,
+      /** How fast the camera catches up with the followed hero (1/s; was hard-coded 8). */
+      followRate: 8,
+      /** Close's shadow frustum half-width (m; was hard-coded in the stage). */
+      shadowHalf: 24,
+      overview: {
+        pitchDeg: 62,
+        ringMargin: 2,
+        heroMargin: 2,
+        maxFitRadius: 42,
+        zoomOutSec: 0.25,
+        zoomInSec: 1,
+        switchSec: 0.3,
+        shadowMargin: 4,
+        /**
+         * The kit bar covers the bottom of the screen: Overview fits the ring in the band above
+         * it. The game measures the bar every `hudMeasureMs` and keeps `hudGapPx` above it;
+         * `hudReservePx` until the first measurement. At most `maxReserve` of the height.
+         */
+        hudReservePx: 290,
+        hudGapPx: 8,
+        hudMeasureMs: 500,
+        maxReserve: 0.45,
+      },
+    },
     /**
      * Stage 3a: the citadel's look (KayKit castle, about 2 × 2.3 × 4 m at scale 1), set on the
      * platform's first tier. Below `damagedFrac` / `heavyFrac` of its health it darkens and

@@ -33,6 +33,11 @@ export function isMuteKey(code: string, repeat: boolean): boolean {
   return code === 'KeyM' && !repeat;
 }
 
+/** V switches the camera between Close and Overview (stage 3f), once per press. */
+export function isCameraToggleKey(code: string, repeat: boolean): boolean {
+  return code === 'KeyV' && !repeat;
+}
+
 /**
  * Held keys and the move vector they make. The camera never rotates and looks towards −Z,
  * so "up" on screen (W) is −Z and "right" (D) is +X.

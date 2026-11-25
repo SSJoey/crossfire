@@ -55,6 +55,11 @@ export interface DebugView {
   holdScreen: { x: number; y: number };
   /** Stage 3d: where my hero is drawn on the canvas (CSS px), for aiming at my own feet. */
   meScreen: { x: number; y: number };
+  /**
+   * Stage 3f: the camera (Close or Overview), Overview's fit radius and distance (m), the HUD
+   * band it keeps free (a fraction of the height; 0 in Close), my aim point.
+   */
+  camera: { mode: string; fitRadius: number; dist: number; reserve: number; aimX: number; aimZ: number };
   /** Stage 1d.2: crates and shells in the state, shells seen landing, gun bolts seen. */
   crates: number;
   shells: number;
@@ -137,6 +142,7 @@ const view: DebugView = {
   cue: '',
   holdScreen: { x: 0, y: 0 },
   meScreen: { x: 0, y: 0 },
+  camera: { mode: 'close', fitRadius: 0, dist: 0, reserve: 0, aimX: 0, aimZ: 0 },
   crates: 0,
   shells: 0,
   shellsLanded: 0,

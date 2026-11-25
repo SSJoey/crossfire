@@ -114,6 +114,8 @@ class Slot {
 /** The in-game HUD. All text goes through textContent. */
 export class Hud {
   readonly root: HTMLElement;
+  /** Stage 3f: the kit bar, measured so Overview fits the ring above it. */
+  private readonly kitBar: HTMLElement | null;
   private readonly wave = el('span', { id: 'hud-wave', className: 'v', text: '0' });
   private readonly waveKey = el('span', { id: 'hud-wave-key', className: 'k', text: 'Wave' });
   private readonly horde = el('span', { id: 'hud-horde', className: 'v', text: '0' });
@@ -217,6 +219,7 @@ export class Hud {
       el('div', {}, el('kbd', { text: 'F' }), ' hold near a fallen teammate to revive'),
       el('div', {}, el('kbd', { text: 'Right-click' }), ' flare a ping for your team (every 10 s)'),
       el('div', {}, el('kbd', { text: 'Esc' }), ' menu: pause for everyone, leave game'),
+      el('div', {}, el('kbd', { text: 'V' }), ' camera: close or the whole ring'),
       el('div', { text: 'Stay inside the orange ring' }),
     );
     if (debug)
@@ -280,6 +283,7 @@ export class Hud {
       this.helpShow,
     );
     this.help = help;
+    this.kitBar = this.root.querySelector<HTMLElement>('.hud.panel.bar');
     this.helpShow.hidden = true;
     helpHide.addEventListener('click', () => this.toggleHelp(false));
     this.helpShow.addEventListener('click', () => this.toggleHelp(true));
@@ -327,6 +331,12 @@ export class Hud {
     this.q.setLabel(t.q);
     this.e.setLabel(t.e);
     this.ult.setLabel(t.u);
+  }
+
+  /** Stage 3f: the kit bar's top (CSS px from the viewport's top), or NaN while it is hidden. */
+  kitTop(): number {
+    const b = this.kitBar;
+    return b && b.offsetParent !== null ? b.getBoundingClientRect().top : NaN;
   }
 
   update(v: HudView): void {

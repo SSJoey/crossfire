@@ -7,6 +7,7 @@ import { TUNING } from '@crossfire/shared/tuning';
 import { dirtTexture, glowTexture, groundTexture, ringGlowTexture } from './textures';
 import type { MapLayout } from '@crossfire/shared/rules/maps';
 import { brazierLight, edgeGlow, envLayout, envLayoutFor, Environment } from './env';
+import { CameraRig, hudReserve, type CameraMode } from './camera';
 import { Shake } from './shake';
 import { pixelRatioFor, TIERS, type Tier } from './tiers';
 
@@ -35,12 +36,15 @@ export class Stage {
   /** Stage 3a: the brazier bowl (hidden with its light and flame while the citadel stands). */
   private readonly brazier: THREE.Mesh;
   private readonly edgeGlowMat: THREE.MeshBasicMaterial;
-  private readonly camOffset = new THREE.Vector3(
-    TUNING.client.cameraOffset.x,
-    TUNING.client.cameraOffset.y,
-    TUNING.client.cameraOffset.z,
-  );
-  private readonly camTarget = new THREE.Vector3();
+  /** Stage 3f: Close or Overview, and where the camera sits for it. */
+  private readonly rig = new CameraRig(TUNING);
+  private readonly fog = new THREE.Fog(SKY, 30, 72);
+  private readonly fogNear = 30;
+  private readonly fogFar = 72;
+  private shadowHalf: number = TUNING.client.camera.shadowHalf;
+  /** Stage 3f: the canvas height (CSS px) and the HUD band at its bottom that Overview keeps free. */
+  private viewH = 0;
+  private hudBandPx: number = TUNING.client.camera.overview.hudReservePx;
   private time = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -53,10 +57,9 @@ export class Stage {
     this.renderer.info.autoReset = false;
 
     this.scene.background = new THREE.Color(SKY);
-    this.scene.fog = new THREE.Fog(SKY, 30, 72);
-    this.camera = new THREE.PerspectiveCamera(TUNING.client.cameraFov, 1, 0.1, 200);
-    this.camera.position.copy(this.camOffset);
-    this.camera.lookAt(0, 0, 0);
+    this.scene.fog = this.fog;
+    this.camera = new THREE.PerspectiveCamera(TUNING.client.camera.close.fov, 1, 0.1, 200);
+    this.rig.snap(0, 0, this.camera);
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -67,7 +70,8 @@ export class Stage {
     this.scene.add(new THREE.HemisphereLight(0xd6e6ff, 0x3a2f22, 1.15));
     this.sun = new THREE.DirectionalLight(0xffefd2, 2.5);
     this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 80 });
+    const sh = this.shadowHalf;
+    Object.assign(this.sun.shadow.camera, { left: -sh, right: sh, top: sh, bottom: -sh, near: 1, far: 80 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
@@ -236,38 +240,95 @@ export class Stage {
     this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 1 ? 58 : TUNING.client.cameraFov;
+    this.camera.fov = w / h < 1 ? TUNING.client.camera.portraitFov : TUNING.client.camera.close.fov;
     this.camera.updateProjectionMatrix();
     this.env.setView(h * pr, this.camera.fov);
+    // Overview's distance depends on the aspect and the HUD band: place the camera again.
+    this.viewH = h;
+    this.rig.setReserve(hudReserve(h, this.hudBandPx, TUNING));
+    this.follow(this.rig.focusX, this.rig.focusZ, 0);
   }
 
-  /** Keeps the camera over the followed point, with a little easing. */
+  /** Keeps the camera on the followed point (Close) or over the hold point (Overview, 3f). */
   follow(x: number, z: number, dt: number): void {
-    const k = 1 - Math.exp(-8 * dt);
-    this.camTarget.x += (x - this.camTarget.x) * k;
-    this.camTarget.z += (z - this.camTarget.z) * k;
-    this.camera.position.set(
-      this.camTarget.x + this.camOffset.x,
-      this.camOffset.y,
-      this.camTarget.z + this.camOffset.z,
-    );
-    this.camera.lookAt(this.camTarget.x, 0, this.camTarget.z);
-    this.sun.position.set(this.camTarget.x + 12, 26, this.camTarget.z + 9);
-    this.sun.target.position.set(this.camTarget.x, 0, this.camTarget.z);
+    this.rig.follow(x, z, dt, this.camera);
+    this.afterCamera();
   }
 
   snapCamera(x: number, z: number): void {
-    this.camTarget.set(x, 0, z);
-    this.follow(x, z, 1);
+    this.rig.snap(x, z, this.camera);
+    this.afterCamera();
   }
 
-  /** The point the camera looks at (spectate picks the nearest teammate to it, 1f.2). */
+  /** Stage 3f: Close or Overview. `snap` jumps there (the first frame), else it eases. */
+  setCameraMode(mode: CameraMode, snap = false): void {
+    this.rig.setMode(mode, snap);
+    if (snap) this.snapCamera(this.rig.focusX, this.rig.focusZ);
+  }
+
+  get cameraMode(): CameraMode {
+    return this.rig.mode;
+  }
+
+  /** Stage 3f: the measured HUD band (CSS px from the canvas bottom); small changes are ignored. */
+  setHudBand(px: number): void {
+    if (!Number.isFinite(px) || Math.abs(px - this.hudBandPx) < 4) return;
+    this.hudBandPx = px;
+    this.rig.setReserve(hudReserve(this.viewH, px, TUNING));
+  }
+
+  /** Stage 3f: Overview's fit radius (m), eased by the rig. */
+  setCameraFit(r: number): void {
+    this.rig.setFit(r, false);
+  }
+
+  get cameraFit(): number {
+    return this.rig.fitRadius;
+  }
+
+  get cameraDist(): number {
+    return this.rig.dist;
+  }
+
+  /** Stage 3f: the HUD band Overview keeps free (a fraction of the height). */
+  get cameraReserve(): number {
+    return this.rig.reserveNow;
+  }
+
+  /** The sun, its shadows and the fog follow where the camera looks and how far back it is. */
+  private afterCamera(): void {
+    const lx = this.rig.lookX;
+    const lz = this.rig.lookZ;
+    this.sun.position.set(lx + 12, 26, lz + 9);
+    this.sun.target.position.set(lx, 0, lz);
+    const extra = Math.max(0, this.rig.extraDist);
+    this.fog.near = this.fogNear + extra;
+    this.fog.far = this.fogFar + extra;
+    const base = TUNING.client.camera.shadowHalf;
+    const wide = this.rig.fitRadius + TUNING.client.camera.overview.shadowMargin;
+    const half = base + (Math.max(base, wide) - base) * this.rig.blend;
+    if (Math.abs(half - this.shadowHalf) > 0.5 || (half === base && this.shadowHalf !== base)) {
+      this.shadowHalf = half;
+      const sc = this.sun.shadow.camera;
+      sc.left = -half;
+      sc.right = half;
+      sc.top = half;
+      sc.bottom = -half;
+      sc.far = Math.max(80, half * 2 + 40);
+      sc.updateProjectionMatrix();
+    }
+  }
+
+  /**
+   * The followed point: my hero, or the teammate I spectate (1f.2). Sounds are heard from it
+   * and spectate picks the teammate nearest to it, in both cameras (3f).
+   */
   get focusX(): number {
-    return this.camTarget.x;
+    return this.rig.focusX;
   }
 
   get focusZ(): number {
-    return this.camTarget.z;
+    return this.rig.focusZ;
   }
 
   /** The camera-shake setting (stage 1f.2). Off: shakes are ignored. */

@@ -70,6 +70,7 @@ import { PerfReporter } from './net/perfReport';
 import { Predictor } from './net/prediction';
 import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
+import { farthestDrawn, fitRadiusFor, type CameraMode } from './render/camera';
 import { ComboMesh, emitCombo, emitFuse, particleBurst } from './render/combos';
 import { emitBrazier } from './render/env';
 import { CitadelView } from './render/citadel';
@@ -314,6 +315,8 @@ export class Game {
   private myUCd = 0;
   /** M pressed in game (stage 1g.2): the join screen flips the saved setting and calls `showMute`. */
   onMute: (() => void) | null = null;
+  /** V pressed in game (stage 3f): the join screen flips the saved camera and calls `showCamera`. */
+  onCamera: (() => void) | null = null;
   /** Stage 2a.2: "Leave game" was confirmed in the Esc menu (the app leaves the room). */
   onLeaveGame: (() => void) | null = null;
   private readonly menu = new EscMenu();
@@ -493,6 +496,7 @@ export class Game {
       if (!open) this.canvas.focus();
     };
     this.controls.onMute = () => this.onMute?.();
+    this.controls.onCamera = () => this.onCamera?.();
     this.hud.onHelpToggle = (open) => this.onHelpToggle?.(open);
     this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
@@ -702,7 +706,16 @@ export class Game {
     if (!s.shake) this.stage.clearShake();
     this.hud.setHelpOpen(s.helpOpen);
     this.dmgNums.enabled = s.damageNumbers;
+    // Stage 3f: the first time it snaps; a later change (the panel, V) eases over.
+    if (s.camera !== this.stage.cameraMode || !this.cameraSet)
+      this.stage.setCameraMode(s.camera, !this.cameraSet);
+    this.cameraSet = true;
+    debugView().camera.mode = s.camera;
   }
+
+  private cameraSet = false;
+  /** Stage 3f: when the kit bar is measured next (performance.now() ms). */
+  private hudBandAt = 0;
 
   private tierSet = false;
 
@@ -1420,6 +1433,13 @@ export class Game {
     this.soundUntil = performance.now() + TUNING.client.sound.bannerSec * 1000;
   }
 
+  /** V in game (stage 3f): shows the camera's name for a moment, in the sound banner's place. */
+  showCamera(mode: CameraMode): void {
+    this.soundEl.textContent = mode === 'overview' ? 'Camera: Overview (V)' : 'Camera: Close (V)';
+    this.soundEl.hidden = false;
+    this.soundUntil = performance.now() + TUNING.client.sound.bannerSec * 1000;
+  }
+
   /** Who my camera follows while I am dead (stage 1f.2); `step` 1 is a click or Tab. */
   private updateSpectate(s: RoomState, myId: string, step: 0 | 1): void {
     const dead = spectating(this.myStatus) && s.phase === 'running';
@@ -1903,10 +1923,28 @@ export class Game {
     } else this.preview.hide();
     debugView().qPreview = this.preview.visible;
 
+    // Stage 3f: Overview fits the ring, or every drawn hero when one is farther out, above the
+    // kit bar (measured twice a second: its height changes with the hero and the window).
+    if (now >= this.hudBandAt) {
+      this.hudBandAt = now + TUNING.client.camera.overview.hudMeasureMs;
+      const top = this.hud.kitTop();
+      if (!Number.isNaN(top))
+        this.stage.setHudBand(
+          this.canvas.getBoundingClientRect().bottom - top + TUNING.client.camera.overview.hudGapPx,
+        );
+    }
+    this.stage.setCameraFit(fitRadiusFor(farthestDrawn(this.heroes.values()), TUNING));
     // Dead: follow the spectated teammate; with nobody standing the camera holds (1f.2).
     const spec = this.spectateId ? this.heroes.get(this.spectateId) : undefined;
     if (spec?.drawn) this.stage.follow(spec.drawX, spec.drawZ, frameDt);
     else if (this.myStatus && !spectating(this.myStatus)) this.stage.follow(meX, meZ, frameDt);
+    const cv = debugView().camera;
+    cv.mode = this.stage.cameraMode;
+    cv.fitRadius = this.stage.cameraFit;
+    cv.dist = this.stage.cameraDist;
+    cv.reserve = this.stage.cameraReserve;
+    cv.aimX = this.aim.x;
+    cv.aimZ = this.aim.z;
     this.projectHold();
 
     // Name tags over every hero and flare (after the camera moved).

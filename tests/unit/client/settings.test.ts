@@ -33,6 +33,7 @@ describe('player settings (1f.2)', () => {
       muted: false,
       helpOpen: true,
       damageNumbers: true,
+      camera: 'close',
     });
     expect(loadSettings('', memStore())).toEqual(DEFAULT_SETTINGS);
   });
@@ -48,6 +49,7 @@ describe('player settings (1f.2)', () => {
       muted: true,
       helpOpen: false,
       damageNumbers: false,
+      camera: 'overview',
     } as const;
     saveSettings(s, { ...v });
     expect(loadSettings('', s)).toEqual(v);
