@@ -130,7 +130,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 ### Other open items
 
 - **Paused sim targets** (2026-11-19): after every wave ×1.3, 1 bot reaches a median wave of 5 against its target of 6–8 (0/5 wins, inside its band). 4 bots (2/5 wins, median wave 9) and 8 bots (5/5, 13.3 min) are inside theirs.
-- **The bandwidth ceiling was never set** (BRIEF.md, "a ceiling set after the first measurement", 2026-11-02). Measured: 38.2 kB/s per client on average in Phase 2's 15-minute load test (2026-11-19).
+- **The bandwidth ceiling was never set** (BRIEF.md, "a ceiling set after the first measurement", 2026-11-02). Measured: 38.2 kB/s per client on average in Phase 2's 15-minute load test (2026-11-19); in Phase 3's (2026-11-26), 37.5 kB/s on the plain Open field and 40 kB/s (peak 42.8) on the worst case (Three gates, Citadel mode, 8 turrets).
 - **Version upgrades not taken:** TypeScript 7, waiting for typescript-eslint support (2026-11-02); newer patch releases of `@colyseus/core`, `@colyseus/schema`, `@colyseus/sdk`, Playwright and Vite (2026-11-12).
 - **Occasional Vitest flakes:** `integration/run1e` waits on the wall clock and failed now and then under load (2026-11-14). Seen again on 2026-11-21, during the notes clean-up: once in a full run and once in 3 runs alone; the next full run passed (1621 passed, 3 skipped). Two single failures in full runs had no name captured (2026-11-18). **Cause found (2026-11-21, stage 3a):** in the test-only `BossHoldRoom` the boss has 1 HP and speed 6, and Ember's Heat (3 dps within 4 m) kills it when it reaches her; the test only shoots after it has seen an enemy bolt, so when the boss outruns the ranged skeleton's first cast the run ends with no bolt seen (`sawEnemyBolt` false). Rates measured alone: 1 in 5 on the code before 3a, 3 in 8 with 3a (no 3a code is involved). The likely fix is one line (Heat off in that room); **JCCJ chose to leave it for now** (2026-11-21).
 - **Known edges, no change asked:** at phone width the kit bar overflows (the game is laptop-only); at 960 × 540 the level and ultimate toasts overlap the Paused panel (2026-11-18).
@@ -689,3 +689,21 @@ JCCJ, playing the 3e hand checks: "not a fan of the sounds chosen".
 1. **Ember's bolt and the gun trade sounds, both ways** (JCCJ's answer). Ember's `attack.fire` now plays the gun's square-wave zap, and the gun plays the old fire whoosh. Only the sound's shape moves (wave, sweep, length, attack, gain). Each keeps its own `cap` and `gap`, because the gun fires every 0.11 s and the whoosh's 60 ms gap would drop gun shots. Both stay synthesized.
 2. **Enemy hits go back to the synthesized tick** (JCCJ's answer). The three `impactPunch_medium` files are out of `TUNING.client.sound.files`, and `npm run sounds` removed them from `client/public/sounds/` (now 42 files, 0.42 MB).
 3. **Test:** `tests/unit/client/soundSwap.test.ts` (2 tests, red before the change). Lint, typechecks, unit tests (1635) and the two sound browser specs pass.
+
+## 2026-11-26: Phase 3's 15-minute load test: PASSED
+
+- On `e6fad3b` (3a–3f and the sound swap; no server code has changed since 3d). The server ran with `--trace-gc`. The two runs ran one after the other, with nothing else alongside. Each had 15 min, 8 bots (one per hero) and an enemy cap of 120.
+- **Worst case:** `npm run load-test -- --map gates --citadel --turrets` (the wall, the citadel's targeting, 8 turrets):
+  - **tick:** p95 3.7 ms + patch 0.75 ms = **4.5 ms** (budget 10; 3d's run: 4.7);
+  - **memory:** live heap 98.8 → 98.2 MB (limit 113.7); heap used 119.5 → 116 MB, RSS 248.9 → 249.6 MB (info only);
+  - **load:** 100% of samples ≥ 114 enemies (120 throughout); **bots:** 8/8 at the end; 89 perf samples;
+  - **bandwidth:** 40 kB/s per client on average, peak 42.8;
+  - log: `logs/load/2026-11-26T14-12-38.427Z_CGGT.jsonl`.
+- **Baseline:** `npm run load-test` (Open field, no citadel, no turrets):
+  - **tick:** p95 1.65 ms + patch 0.75 ms = **2.4 ms** (Phase 2: 2.1);
+  - **memory:** live heap 97.6 → 97.9 MB (limit 112.4); heap used 110.1 → 114.2 MB, RSS 219.6 → 235 MB (info only);
+  - **load:** 100% ≥ 114 enemies; **bots:** 8/8; 89 perf samples;
+  - **bandwidth:** 37.5 kB/s per client on average, peak 40.4;
+  - log: `logs/load/2026-11-26T14-27-46.831Z_CFWX.jsonl`.
+
+**Next:** security audit 5 (BRIEF-3.md), planned in plan mode: `audits/audit-5.md` for a cold subagent.
