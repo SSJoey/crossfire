@@ -742,3 +742,39 @@ JCCJ: "reduce the number of enemies in each wave by 30%. lets increase enemy hea
 - `npm test`: 1948 passed, 3 skipped (the paused run-length check). Typecheck and lint clean.
 - `npm run sim` (5 seeds, report only): 1 bot median wave 6, 0/5 wins (was 5 after the × 1.3); 4 bots median wave 8, 1/5 wins, 9.1 min (was median 9–10, 1–2/5); 8 bots 5/5 wins, 12.3 min (was 13.3). All but the 4-bot median are inside the paused targets.
 - No load test: fewer enemies spawn per wave, the cap is unchanged, and HP is a number on each enemy (no new work per tick).
+
+## 2026-11-29: New enemies and enemy behaviour (JCCJ)
+
+Phase 3's scope is frozen (BRIEF-3.md); the decisions below change its order (see JCCJ's answers).
+
+### JCCJ's picks
+
+- **New enemy types:**
+  - **Shieldbearer:** blocks bolts from the front; players flank it or use zones.
+  - **Bone priest:** hangs back and heals or raises nearby skeletons; a priority target.
+  - **Assassin:** goes for an isolated or low-HP hero and dashes in.
+  - **Skeleton archer** (added 2026-11-29): a fast, straight crossbow shot, unlike the mage's slow bolt you can dodge. It needs `Skeleton_Crossbow` from the upstream pack (not downloaded yet). It may share the Rogue body with the assassin, told apart by a tint.
+  - **Revenant** (added 2026-11-29): when killed, it collapses (`Death_C_Skeletons`) and gets back up once a few seconds later (`Death_C_Skeletons_Resurrect`) unless it is finished while down.
+- **Smarter behaviour:**
+  - **Flanking:** groups split and come from 2 or 3 sides (on Three gates, a different gate).
+  - **Formations:** rangeds hold behind brutes.
+  - **Hunting the downed:** enemies go for a downed hero or the player reviving them.
+  - **Fleeing:** low-HP rushers back off.
+- **Not picked:** the element-warded skeleton, the bomber, the sapper, dodging zones, the bone thrower and the warcaller.
+
+### Models on hand (checked 2026-11-29)
+
+- **Downloaded but unused:** `Skeleton_Rogue.glb`. Every skeleton file carries the same 95 clips, and the game uses 10 of them. Unused clips include `Block`/`Blocking`/`Block_Hit`, `Dodge_*`, `Running_A–C`, `Walking_Backwards`, `Spellcast_Raise`, `Death_C_Skeletons` with `Death_C_Skeletons_Resurrect`, `Throw` and `Taunt`.
+- **In the upstream packs, not downloaded:**
+  - Skeletons 1.0: `Skeleton_Crossbow`, `Skeleton_Arrow` (plus its broken and half versions), `Skeleton_Quiver`, `Skeleton_Shield_Large_B` and `Skeleton_Shield_Small_B`.
+  - Adventurers 1.0: more weapons and shields (dagger, 1H crossbow, sword, round and square shields, smokebomb, staff).
+
+### JCCJ's answers (2026-11-29)
+
+1. **Timing: before security audit 5.** This changes BRIEF-3.md's order ("the 15-minute load test, then security audit 5"). The load test passed on 2026-11-26. Audit 5 now runs after these stages, so it covers their new messages and code too. The next game night away from home still waits for audit 5.
+2. **The crossbow: fetched by Claude** from the upstream pack, at the same commit as `assets/kaykit/skeletons/SOURCE.txt` (`15b62b9`), path `addons/kaykit_character_pack_skeletons/Assets/gltf/`: `Skeleton_Crossbow`, `Skeleton_Arrow`, `Skeleton_Shield_Large_B` and `Skeleton_Shield_Small_B` (.gltf + .bin each), into `assets/kaykit/skeletons/weapons/`. They use the `skeleton_texture.png` already there, and each loads with gltf-transform (1 mesh, 1 texture). `assets/kaykit/` is gitignored, so on a new machine they are fetched again from that path.
+3. **Three stages, in this order** (the names 3g to 3i are proposed and can change; each is planned in its own session, in plan mode, with tests first):
+   - **3g, the behaviour:** flanking, formations, hunting the downed and fleeing, on today's enemies. No new art.
+   - **3h, three new enemies:** shieldbearer, archer and assassin.
+   - **3i, two new enemies:** revenant and bone priest, together because the priest can raise revenants and both change how deaths work.
+   - Then the load test again, if the enemy work per tick has grown, followed by security audit 5.

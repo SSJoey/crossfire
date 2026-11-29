@@ -68,7 +68,7 @@ Before planning anything, read NOTES.md's Standing decisions and Open items (def
 The full history of Phases 1 and 2 is in NOTES-archive.md.
 
 ## Phase 3
-Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session", "Stage 3a build notes", "Stage 3b planning", "Stage 3b build notes", "Stage 3c planning", "Stage 3c build notes", "Stage 3d planning", "Stage 3d build notes", "Stage 3e planning", "Stage 3e build notes", "Stage 3f planning" and "Stage 3f build notes". 3a to 3f are built; next: the 15-minute load test, then security audit 5 (BRIEF-3.md; start in plan mode).
+Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session", "Stage 3a build notes", "Stage 3b planning", "Stage 3b build notes", "Stage 3c planning", "Stage 3c build notes", "Stage 3d planning", "Stage 3d build notes", "Stage 3e planning", "Stage 3e build notes", "Stage 3f planning" and "Stage 3f build notes". 3a to 3f are built and the 15-minute load test passed (2026-11-26). Next (JCCJ 2026-11-29, before audit 5): stage 3g enemy behaviour, 3h shieldbearer + archer + assassin, 3i revenant + bone priest (NOTES.md "2026-11-29: New enemies and enemy behaviour"), then security audit 5 (BRIEF-3.md; start in plan mode).
 Everything in this file above "Status" describes the game as built today. Change it only when a stage lands.
 
 ## Working style
