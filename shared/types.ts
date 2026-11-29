@@ -14,17 +14,38 @@ export type WaveState = 'spawning' | 'break' | 'done';
 
 /**
  * Enemy types (stage 1e). `EnemyState.kind` syncs the index into this list. Stage 3h appends the
- * shieldbearer, archer and assassin (at the end, so the older indices stay put).
+ * shieldbearer, archer and assassin, stage 3i the revenant and the bone priest (at the end, so the
+ * older indices stay put).
  */
-export const ENEMY_KINDS = ['rusher', 'brute', 'ranged', 'boss', 'shield', 'archer', 'assassin'] as const;
+export const ENEMY_KINDS = [
+  'rusher',
+  'brute',
+  'ranged',
+  'boss',
+  'shield',
+  'archer',
+  'assassin',
+  'revenant',
+  'priest',
+] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 /**
  * What an enemy is doing. `telegraph`: marked on the ground, not yet there (stage 1e);
  * `casting`: a ranged wind-up; `slamming`: the boss's slam wind-up. Stage 3h: `aiming`, an
- * archer's locked aim; `lunging`, an assassin's dash tell; `dashing`, its dash.
+ * archer's locked aim; `lunging`, an assassin's dash tell; `dashing`, its dash. Stage 3i:
+ * `collapsed`, a revenant down on its remains HP.
  */
 export type EnemyStateName =
-  'telegraph' | 'spawning' | 'moving' | 'winding' | 'casting' | 'slamming' | 'aiming' | 'lunging' | 'dashing';
+  | 'telegraph'
+  | 'spawning'
+  | 'moving'
+  | 'winding'
+  | 'casting'
+  | 'slamming'
+  | 'aiming'
+  | 'lunging'
+  | 'dashing'
+  | 'collapsed';
 
 /** Stage 3h: how an enemy bolt looks (`EnemyBoltState.look`): a mage's orb or an archer's arrow. */
 export const ENEMY_BOLT_LOOKS = { orb: 0, arrow: 1 } as const;
@@ -208,6 +229,8 @@ export const ENEMY_FX = {
   vulnerable: 32,
   /** Stage 3h: a shieldbearer just stopped a projectile (the spark). */
   blocked: 64,
+  /** Stage 3i: a bone priest just pulsed a heal or raised the dead (the ring). */
+  channel: 128,
 } as const;
 
 /** Server → client message types. */

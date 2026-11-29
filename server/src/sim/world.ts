@@ -121,6 +121,14 @@ import {
   shieldBlocks,
   turnToward,
 } from '@crossfire/shared/rules/enemies3h';
+import {
+  keepsDistance,
+  lethalOutcome,
+  pickCorpse,
+  priestHeal,
+  priestHeals,
+} from '@crossfire/shared/rules/enemies3i';
+import { CorpsePool } from './corpses';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import {
@@ -219,6 +227,8 @@ export class World {
   /** Same heroes as an array, for the revive rules (rebuilt on add/remove only). */
   private heroList: SimHero[] = [];
   readonly enemies: EnemyPool;
+  /** Stage 3i: skeletons that died for good, for the bone priest to raise. */
+  readonly corpses: CorpsePool;
   readonly projectiles: ProjectilePool;
   readonly zones: ZonePool;
   readonly combos: ComboPool;
@@ -354,6 +364,7 @@ export class World {
     this.turrets = new TurretPool(this.t.pickups.turret.cap);
     this.shells = new ShellPool(this.t.pickups.shellCap);
     this.enemies = new EnemyPool(this.t.waves.enemyCap);
+    this.corpses = new CorpsePool(this.t.enemies.priest.corpseCap);
     this.enemyBolts = new EnemyBoltPool(this.t.enemies.ranged.boltCap);
     this.flares = new FlarePool(this.t.flare.cap);
     this.walls = new WallPool(this.t.heroes.zephyr.utility.cap);
@@ -552,6 +563,7 @@ export class World {
       this.crates.capacity - DEBUG_CRATES_EXTRA,
     );
     this.turrets.clear();
+    this.corpses.clear();
     this.kills = 0;
     this.simSec = 0;
     this.startMs = nowMs;
@@ -1149,7 +1161,10 @@ export class World {
     // Stage 3a: a counted hit (never per-tick damage: zones, burns, auras) takes the enemy's
     // aggro; a combo's goes to the nearer of its two casters.
     if (this.citadelOn && !over) this.takeAggro(e, by, partner);
-    if (e.hp <= 0) {
+    const fate = lethalOutcome(e.kind, e.hp, e.rose, e.state === 'collapsed');
+    // Stage 3i: a revenant's first 0 is a collapse (the rest of the hit is used up), not a kill.
+    if (fate === 'collapse') this.collapse(e);
+    else if (fate === 'final') {
       e.targetable = false;
       this.kills++;
       const killer = this.heroes.get(e.lastHitBy);
@@ -1158,6 +1173,35 @@ export class World {
         this.grantXp(killer, this.t.xp.kill[e.kind]);
       }
     }
+  }
+
+  /**
+   * Stage 3i: a revenant goes down on its remains, still targetable, for `collapseSec`; a taunt,
+   * aggro, knockback or dash from before is dropped.
+   */
+  private collapse(e: SimEnemy): void {
+    const R = this.t.enemies.revenant;
+    e.state = 'collapsed';
+    e.timer = R.collapseSec;
+    e.hp = e.maxHp * R.remainsFrac;
+    e.tauntId = null;
+    e.tauntT = 0;
+    e.aggroId = null;
+    e.aggroT = 0;
+    e.kvx = 0;
+    e.kvz = 0;
+    e.dashLeft = 0;
+  }
+
+  /** Stage 3i: a collapsed revenant gets up on `riseFrac` of its max HP; its next 0 is final. */
+  private rise(e: SimEnemy): void {
+    e.state = 'moving';
+    e.timer = 0;
+    e.hp = e.maxHp * this.t.enemies.revenant.riseFrac;
+    e.rose = true;
+    e.kvx = 0;
+    e.kvz = 0;
+    e.swingCd = 0;
   }
 
   /** Stage 3a: `by` (or a combo partner, if nearer) holds this enemy for `aggroSec`. */
@@ -2341,6 +2385,12 @@ export class World {
         e.state = 'moving';
         e.targetable = true;
       }
+      // Stage 3i: a collapsed revenant lies still (no walking, no swings, no push) until it rises.
+      if (e.state === 'collapsed') {
+        e.timer -= dt;
+        if (e.timer <= 1e-9) this.rise(e);
+        continue;
+      }
       if (e.kind === 'boss') {
         // Immune to stun, blind, root and knockback (NOTES.md 2026-11-11).
         e.stunT = 0;
@@ -2542,10 +2592,11 @@ export class World {
           e.state = 'moving';
         }
       } else if (target || onCitadel) {
-        if (isShooter(e.kind)) {
-          // Stage 3h: the archer aims (a locked line) where the mage casts.
-          const r = e.kind === 'archer' ? E.archer : E.ranged;
-          if (dist <= r.attackReach && e.swingCd <= 1e-9) {
+        if (keepsDistance(e.kind)) {
+          // Stage 3h: the archer aims (a locked line) where the mage casts. Stage 3i: the bone
+          // priest moves like them but never attacks.
+          const r = e.kind === 'archer' ? E.archer : e.kind === 'priest' ? E.priest : E.ranged;
+          if (isShooter(e.kind) && dist <= r.attackReach && e.swingCd <= 1e-9) {
             e.state = e.kind === 'archer' ? 'aiming' : 'casting';
             e.timer = r.swingWindupSec;
             e.swingCd = r.swingIntervalSec;
@@ -2681,6 +2732,62 @@ export class World {
     for (let i = 0; i < count; i++) {
       const e = items[i]!;
       if (e.summonsPending > 0) this.summon(e);
+    }
+    this.stepPriests(dt, count);
+  }
+
+  /**
+   * Stage 3i: each risen bone priest (of the first `count`; the newly raised join next tick).
+   * A collapsed revenant within `raise.radius` gets up at once; the pulse heals the hurt within
+   * `heal.radius` (never the boss or itself) and waits for someone hurt; the raise takes the
+   * youngest corpse in reach and waits for one (and for room under the cap). A stun or blind
+   * holds the pulse and the raise; the cooldowns still run.
+   */
+  private stepPriests(dt: number, count: number): void {
+    const P = this.t.enemies.priest;
+    const items = this.enemies.items;
+    const h2 = P.heal.radius * P.heal.radius + 1e-9;
+    const r2 = P.raise.radius * P.raise.radius + 1e-9;
+    for (let i = 0; i < count; i++) {
+      const p = items[i]!;
+      if (p.kind !== 'priest' || p.hp <= 0 || !p.targetable) continue;
+      p.healCd = Math.max(0, p.healCd - dt);
+      p.raiseCd = Math.max(0, p.raiseCd - dt);
+      p.channelT = Math.max(0, p.channelT - dt);
+      if (p.stunT > 1e-9 || p.blindT > 1e-9) continue;
+      const heal = p.healCd <= 1e-9;
+      let healed = false;
+      for (let j = 0; j < count; j++) {
+        const o = items[j]!;
+        if (o === p || o.hp <= 0 || !o.targetable) continue;
+        const d2 = (o.x - p.x) ** 2 + (o.z - p.z) ** 2;
+        if (o.state === 'collapsed') {
+          if (d2 <= r2) {
+            this.rise(o);
+            p.channelT = P.channelSec;
+          }
+          continue;
+        }
+        if (!heal || !priestHeals(o.kind) || o.hp >= o.maxHp || d2 > h2) continue;
+        o.hp = priestHeal(o.hp, o.maxHp, this.t);
+        healed = true;
+      }
+      if (healed) {
+        p.healCd = P.heal.everySec;
+        p.channelT = P.channelSec;
+      }
+      if (p.raiseCd > 1e-9) continue;
+      const k = pickCorpse(this.corpses.items, this.corpses.count, p.x, p.z, this.simSec, this.t);
+      if (k < 0) continue;
+      const c = this.corpses.items[k]!;
+      const E = this.t.enemies;
+      const v = this.rng.range(E.speedVarMin, E.speedVarMax);
+      const m = this.enemies.spawn(c.x, c.z, c.level, this.t, c.kind, v);
+      if (!m) continue;
+      m.hp = m.maxHp * P.raise.hpFrac;
+      this.corpses.release(k);
+      p.raiseCd = P.raise.everySec;
+      p.channelT = P.channelSec;
     }
   }
 
@@ -3015,6 +3122,9 @@ export class World {
       if (e.kind === 'boss') {
         this.bossKills++;
         this.events.push({ type: 'bossKilled' });
+      } else if (e.state !== 'telegraph') {
+        // Stage 3i: a corpse for the bone priest (a mark that never rose leaves none).
+        this.corpses.add(e.x, e.z, e.kind, e.level, this.simSec);
       }
       this.enemies.release(i);
     }

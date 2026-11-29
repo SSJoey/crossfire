@@ -506,6 +506,8 @@ export class HeroUnit {
 const telegraphRingGeo = new THREE.RingGeometry(0.82, 1, 40);
 const unitDiscGeo = new THREE.CircleGeometry(1, 40);
 const slamEdgeGeo = new THREE.RingGeometry(0.94, 1, 64);
+/** Stage 3i: the bone priest's ring (unit outer radius; the width is set per kind's tuning). */
+const priestRingGeo = new THREE.RingGeometry(1 - TUNING.client.enemies.priestRing.width / 6, 1, 64);
 /** Stage 3h: a unit strip from the unit's feet forward (local +z once laid flat and turned). */
 const stripGeo = new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0);
 
@@ -568,6 +570,11 @@ export class EnemyUnit {
   private readonly lineTurn: THREE.Group | null = null;
   private readonly line: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
   private readonly spark: THREE.Sprite | null = null;
+  /** Stage 3i: the bone priest's ring and its time since the channel bit came on (s). */
+  private readonly ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  private ringT = 0;
+  /** Stage 3i: a collapsed revenant has started its rise clip. */
+  private rising = false;
   private prevFx = 0;
   /** Set when a slam lands (the boss leaves `slamming` alive); the game reads and clears it. */
   slamLanded = false;
@@ -636,6 +643,11 @@ export class EnemyUnit {
       this.spark.visible = false;
       this.holder.add(this.spark);
     }
+    if (kind === 'priest') {
+      this.ring = groundMesh(priestRingGeo, k.priestRing.color, 0.05);
+      this.ring.visible = false;
+      this.holder.add(this.ring);
+    }
     if (kind === 'boss') {
       const r = TUNING.enemies.boss.slam.radius;
       this.slamDisc = groundMesh(unitDiscGeo, k.slam.color, 0.05);
@@ -665,6 +677,8 @@ export class EnemyUnit {
     this.hasPos = false;
     this.slamLanded = false;
     this.prevFx = 0;
+    this.ringT = 0;
+    this.rising = false;
     this.hideMarks();
     this.anim.stopAll();
     this.playSpawn();
@@ -680,6 +694,11 @@ export class EnemyUnit {
     this.hideMarks();
     this.model.visible = true;
     this.dying = true;
+    // Stage 3i: a revenant finished while it lies collapsed is already down: it only sinks.
+    if (this.state === 'collapsed' && !this.rising) {
+      this.dieT = 1;
+      return;
+    }
     this.dieT = 0;
     this.anim.play(SKELETON_CLIP.death, { once: true, fade: 0.1 });
   }
@@ -700,6 +719,7 @@ export class EnemyUnit {
     if (this.slamEdge) this.slamEdge.visible = false;
     if (this.line) this.line.visible = false;
     if (this.spark) this.spark.visible = false;
+    if (this.ring) this.ring.visible = false;
   }
 
   private playSpawn(): void {
@@ -808,6 +828,19 @@ export class EnemyUnit {
       }
     }
     const blockedNow = (fx & ENEMY_FX.blocked) !== 0 && (this.prevFx & ENEMY_FX.blocked) === 0;
+    // Stage 3i: the bone priest's ring grows to its heal radius and fades while the bit is set.
+    const channelNow = (fx & ENEMY_FX.channel) !== 0 && (this.prevFx & ENEMY_FX.channel) === 0;
+    if (this.ring) {
+      const on = (fx & ENEMY_FX.channel) !== 0;
+      this.ringT = channelNow ? 0 : this.ringT + dt;
+      this.ring.visible = on;
+      if (on) {
+        const P = TUNING.enemies.priest;
+        const f = Math.min(1, this.ringT / P.channelSec);
+        this.ring.scale.setScalar(Math.max(0.01, P.heal.radius * (0.3 + 0.7 * f)));
+        this.ring.material.opacity = k.priestRing.opacity * (1 - 0.6 * f);
+      }
+    }
     this.prevFx = fx;
     // Boss slam: a red disc fills to the slam radius over the wind-up.
     if (this.slamDisc && this.slamEdge) {
@@ -825,7 +858,26 @@ export class EnemyUnit {
     }
 
     this.hitCd -= dt;
-    if (
+    // Stage 3i: a revenant's collapse, held until its rise clip has just time to play out (or it
+    // is raised early, by a priest).
+    const resurrect = SKELETON_CLIP.resurrect;
+    if (state === 'collapsed') {
+      if (this.state !== 'collapsed') {
+        this.rising = false;
+        this.anim.play(SKELETON_CLIP.collapse, { once: true, fade: 0.08 });
+      } else if (
+        !this.rising &&
+        this.stateT >= TUNING.enemies.revenant.collapseSec - this.anim.duration(resurrect)
+      ) {
+        this.rising = true;
+        this.anim.play(resurrect, { once: true, fade: 0.1 });
+      }
+    } else if (this.state === 'collapsed') {
+      if (!this.rising) this.playOver(resurrect, 0.6);
+      this.rising = false;
+    } else if (channelNow && !this.anim.busy) {
+      this.playOver(SKELETON_CLIP.raise, TUNING.enemies.priest.channelSec);
+    } else if (
       this.kind === 'boss' &&
       maxHp > 0 &&
       summonCrossed(this.prevHp / maxHp, hp / maxHp) > 0 &&

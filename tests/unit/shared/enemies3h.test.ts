@@ -17,7 +17,16 @@ const E = TUNING.enemies;
 
 describe('the new kinds', () => {
   it('are appended, so the synced indices of the old ones stay put', () => {
-    expect(ENEMY_KINDS).toEqual(['rusher', 'brute', 'ranged', 'boss', 'shield', 'archer', 'assassin']);
+    // Stage 3i appends the revenant and the priest after them.
+    expect(ENEMY_KINDS.slice(0, 7)).toEqual([
+      'rusher',
+      'brute',
+      'ranged',
+      'boss',
+      'shield',
+      'archer',
+      'assassin',
+    ]);
   });
 
   it('starting values (tuning)', () => {
@@ -158,25 +167,25 @@ describe('hunting by kind', () => {
   });
 });
 
-describe('the wave table (JCCJ 2026-11-29: swapped in from wave 2)', () => {
-  const rows: [number, number, number, number, number, number, number][] = [
-    // rusher, brute, shield, ranged, archer, assassin, boss
-    [10, 0, 0, 0, 0, 0, 0],
-    [11, 1, 1, 0, 0, 1, 0],
-    [11, 0, 0, 4, 1, 1, 0],
-    [15, 4, 1, 4, 1, 2, 0],
-    [18, 5, 1, 5, 1, 2, 0],
-    [20, 5, 2, 5, 2, 3, 0],
-    [23, 6, 2, 6, 2, 3, 0],
-    [25, 7, 3, 7, 3, 4, 0],
-    [31, 10, 4, 10, 4, 5, 0],
-    [16, 5, 2, 5, 2, 3, 1],
+describe('the wave table (JCCJ 2026-11-29: swapped in from wave 2; stage 3i: revenants and priests too)', () => {
+  const rows: [number, number, number, number, number, number, number, number, number][] = [
+    // rusher, brute, shield, ranged, archer, assassin, revenant, priest, boss (stage 3i's rows)
+    [10, 0, 0, 0, 0, 0, 0, 0, 0],
+    [11, 1, 1, 0, 0, 1, 0, 0, 0],
+    [10, 0, 0, 4, 1, 1, 1, 0, 0],
+    [14, 4, 1, 4, 1, 2, 1, 0, 0],
+    [17, 5, 1, 4, 1, 2, 1, 1, 0],
+    [18, 5, 2, 4, 2, 3, 2, 1, 0],
+    [21, 6, 2, 5, 2, 3, 2, 1, 0],
+    [22, 7, 3, 5, 3, 4, 3, 2, 0],
+    [28, 10, 4, 8, 4, 5, 3, 2, 0],
+    [14, 5, 2, 3, 2, 3, 2, 2, 1],
   ];
   /** The totals of the 2026-11-29 rows before 3h (rusher + brute + ranged, boss apart). */
   const before = [10, 14, 17, 27, 32, 37, 42, 49, 64, 33];
 
   it('each row at 1 player', () => {
-    rows.forEach(([rusher, brute, shield, ranged, archer, assassin, boss], i) => {
+    rows.forEach(([rusher, brute, shield, ranged, archer, assassin, revenant, priest, boss], i) => {
       expect(waveCounts(i + 1, 1), `wave ${i + 1}`).toEqual({
         rusher,
         brute,
@@ -184,6 +193,8 @@ describe('the wave table (JCCJ 2026-11-29: swapped in from wave 2)', () => {
         ranged,
         archer,
         assassin,
+        revenant,
+        priest,
         boss,
       });
     });
@@ -192,43 +203,49 @@ describe('the wave table (JCCJ 2026-11-29: swapped in from wave 2)', () => {
   it('each row keeps its 1-player total', () => {
     rows.forEach((r, i) => {
       expect(
-        r.slice(0, 6).reduce((a, b) => a + b, 0),
+        r.slice(0, 8).reduce((a, b) => a + b, 0),
         `wave ${i + 1}`,
       ).toBe(before[i]);
     });
   });
 
   it('× the player factor, each kind rounded up on its own', () => {
-    // 4 players: factor 4.3. Wave 5: 18/5/1/5/1/2.
+    // 4 players: factor 4.3. Wave 5: 17/5/1/4/1/2/1/1.
     expect(waveCounts(5, 4)).toEqual({
-      rusher: 78,
+      rusher: 74,
       brute: 22,
       shield: 5,
-      ranged: 22,
+      ranged: 18,
       archer: 5,
       assassin: 9,
+      revenant: 5,
+      priest: 5,
       boss: 0,
     });
-    // 8 players: factor 8.7. Wave 10: 16/5/2/5/2/3 + boss.
+    // 8 players: factor 8.7. Wave 10: 14/5/2/3/2/3/2/2 + boss.
     expect(waveCounts(10, 8)).toEqual({
-      rusher: 140,
+      rusher: 122,
       brute: 44,
       shield: 18,
-      ranged: 44,
+      ranged: 27,
       archer: 18,
       assassin: 27,
+      revenant: 18,
+      priest: 18,
       boss: 1,
     });
   });
 
   it('endless follows row 9 (wave 11 at 1 player: × 1.16)', () => {
     expect(waveCounts(11, 1, TUNING.waves, 'endless')).toEqual({
-      rusher: 36,
+      rusher: 33,
       brute: 12,
       shield: 5,
-      ranged: 12,
+      ranged: 10,
       archer: 5,
       assassin: 6,
+      revenant: 4,
+      priest: 3,
       boss: 0,
     });
   });

@@ -46,9 +46,18 @@ describe('load-test tuning', () => {
 });
 
 describe('stage 3h: the load mix has every kind but the boss', () => {
-  it('rushers 3 : 1 of each other kind', () => {
+  it('rushers 3 : 1 of each other kind (stage 3i: the revenant and the priest too)', () => {
     const row = loadTuning(TUNING, 120).waves.table[0]!;
-    const n = TUNING.loadTest.waveBase / 8;
-    expect(row).toEqual({ rusher: 3 * n, brute: n, ranged: n, shield: n, archer: n, assassin: n });
+    const n = TUNING.loadTest.waveBase / 10;
+    expect(row).toEqual({
+      rusher: 3 * n,
+      brute: n,
+      ranged: n,
+      shield: n,
+      archer: n,
+      assassin: n,
+      revenant: n,
+      priest: n,
+    });
   });
 });

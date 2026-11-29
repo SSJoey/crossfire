@@ -101,8 +101,9 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
   ENEMY_KINDS.forEach((kind, i) => {
     const scene = loaded[n + 2 + i]!.scene;
     prepare(scene);
-    // Stage 3h: the assassin's dark red (its own file, so its own materials).
-    if (kind === 'assassin') applyTint(scene, k.assassinTint);
+    // Stage 3h: the assassin's dark red; stage 3i: the revenant and the priest (own files, own materials).
+    const tint = k.tints[kind];
+    if (tint !== undefined) applyTint(scene, tint);
     const eyes = k.eyes[kind];
     if (eyes !== null) tintEyes(scene, eyes);
     enemies[kind] = { scene, clips: skelAnims.animations, scale: heightScale(scene, k.height[kind]) };

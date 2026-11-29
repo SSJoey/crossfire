@@ -17,7 +17,7 @@ const OUT = join(import.meta.dirname, '../../../client/public/models');
 const HERO_FILES = HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
 /** One skeleton file per enemy kind (stage 1e.2). */
 const ENEMY_FILES = ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]);
-/** Every character file: the eight heroes and the seven skeleton kinds (stage 3h). */
+/** Every character file: the eight heroes and the nine skeleton kinds (stage 3i). */
 const CHARACTERS = [...HERO_FILES, ...ENEMY_FILES];
 /** Every file the client loads. */
 const ALL_FILES = [...CHARACTERS, MODEL_FILES.heroAnims, MODEL_FILES.skeletonAnims];
@@ -219,6 +219,15 @@ describe('KayKit asset pipeline output', () => {
           { part: 'Skeleton_Blade', bone: 'handslot.r' },
           { part: 'Skeleton_Blade', bone: 'handslot.l' },
         ],
+      },
+      // Stage 3i (NOTES.md 2026-11-30, "Stage 3i planning").
+      revenant: {
+        source: 'skeletons/Skeleton_Warrior.glb',
+        attached: [{ part: 'Skeleton_Blade', bone: 'handslot.r' }],
+      },
+      priest: {
+        source: 'skeletons/Skeleton_Mage.glb',
+        attached: [{ part: 'Skeleton_Staff', bone: 'handslot.r' }],
       },
     };
     expect(new Set(ENEMY_FILES).size).toBe(ENEMY_KINDS.length);

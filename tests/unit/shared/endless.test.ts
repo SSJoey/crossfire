@@ -27,7 +27,17 @@ describe('the endless tuning', () => {
   });
 });
 
-const NONE = { rusher: 0, brute: 0, ranged: 0, boss: 0, shield: 0, archer: 0, assassin: 0 };
+const NONE = {
+  rusher: 0,
+  brute: 0,
+  ranged: 0,
+  boss: 0,
+  shield: 0,
+  archer: 0,
+  assassin: 0,
+  revenant: 0,
+  priest: 0,
+};
 
 describe('waveCounts in endless', () => {
   it('waves 1–10 are the same in both modes', () => {
@@ -57,21 +67,26 @@ describe('waveCounts in endless', () => {
         shield: up(ROW9.shield! * g * f),
         archer: up(ROW9.archer! * g * f),
         assassin: up(ROW9.assassin! * g * f),
+        revenant: up(ROW9.revenant! * g * f),
+        priest: up(ROW9.priest! * g * f),
         boss: 0,
       });
     }
   });
 
   it('pinned: wave 11 at 1 player', () => {
-    // Row 9 × 1.16 (stage 3h's row, JCCJ 2026-11-29): 31 → 35.96, 10 → 11.6, 4 → 4.64, 5 → 5.8.
+    // Row 9 × 1.16 (stage 3i's row, JCCJ 2026-11-30): 28 → 32.48, 10 → 11.6, 8 → 9.28, 4 → 4.64,
+    // 5 → 5.8, 3 → 3.48, 2 → 2.32.
     expect(waveCounts(11, 1, W, 'endless')).toEqual({
-      rusher: 36,
+      rusher: 33,
       brute: 12,
-      ranged: 12,
+      ranged: 10,
       boss: 0,
       shield: 5,
       archer: 5,
       assassin: 6,
+      revenant: 4,
+      priest: 3,
     });
   });
 
@@ -90,6 +105,8 @@ describe('waveCounts in endless', () => {
         shield: up(ROW10.shield! * g * f),
         archer: up(ROW10.archer! * g * f),
         assassin: up(ROW10.assassin! * g * f),
+        revenant: up(ROW10.revenant! * g * f),
+        priest: up(ROW10.priest! * g * f),
         boss: 1,
       });
     }

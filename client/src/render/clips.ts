@@ -16,6 +16,9 @@ export const MODEL_FILES = {
     shield: 'Skeleton_Shield.glb',
     archer: 'Skeleton_Archer.glb',
     assassin: 'Skeleton_Assassin.glb',
+    // Stage 3i: the revenant (Warrior, one blade, tinted) and the bone priest (Mage, tinted).
+    revenant: 'Skeleton_Revenant.glb',
+    priest: 'Skeleton_Priest.glb',
   } satisfies Record<EnemyKind, string>,
   /** Stage 3h: the archer's arrow in flight (static). */
   enemyArrow: 'Skeleton_Arrow.glb',
@@ -119,6 +122,10 @@ export const SKELETON_CLIP = {
   lunge: 'Block',
   dash: 'Dodge_Forward',
   blockHit: 'Block_Hit',
+  /** Stage 3i: the revenant's collapse and its rise; the bone priest's pulse and raise. */
+  collapse: 'Death_C_Skeletons',
+  resurrect: 'Death_C_Skeletons_Resurrect',
+  raise: 'Spellcast_Raise',
 } as const;
 
 export const HERO_CLIPS: readonly string[] = Object.values(HERO_CLIP);

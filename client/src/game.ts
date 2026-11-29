@@ -382,6 +382,8 @@ export class Game {
     shield: 0,
     archer: 0,
     assassin: 0,
+    revenant: 0,
+    priest: 0,
   };
   private readonly seenBefore = new Set<string>();
   private readonly aimTargets: (AimTarget & { e: EnemyEntry | null })[] = [];

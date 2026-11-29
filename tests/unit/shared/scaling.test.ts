@@ -26,21 +26,32 @@ describe('wave scaling', () => {
 /**
  * The 10-wave table at 1 player (tuned in 1e.3, NOTES.md 2026-11-11; waves 4-10 × 1.2 in the 2d
  * retune, JCCJ 2026-11-16; every wave × 1.3, JCCJ 2026-11-19, undone 2026-11-29; stage 3h's kinds
- * swapped in from wave 2, JCCJ 2026-11-29): [rusher, brute, ranged, boss, shield, archer, assassin].
+ * swapped in from wave 2, JCCJ 2026-11-29; stage 3i's revenants from wave 3 and priests from wave
+ * 5, JCCJ 2026-11-30): [rusher, brute, ranged, boss, shield, archer, assassin, revenant, priest].
  */
-const TABLE: [number, number, number, number, number, number, number][] = [
-  [10, 0, 0, 0, 0, 0, 0],
-  [11, 1, 0, 0, 1, 0, 1],
-  [11, 0, 4, 0, 0, 1, 1],
-  [15, 4, 4, 0, 1, 1, 2],
-  [18, 5, 5, 0, 1, 1, 2],
-  [20, 5, 5, 0, 2, 2, 3],
-  [23, 6, 6, 0, 2, 2, 3],
-  [25, 7, 7, 0, 3, 3, 4],
-  [31, 10, 10, 0, 4, 4, 5],
-  [16, 5, 5, 1, 2, 2, 3],
+const TABLE: [number, number, number, number, number, number, number, number, number][] = [
+  [10, 0, 0, 0, 0, 0, 0, 0, 0],
+  [11, 1, 0, 0, 1, 0, 1, 0, 0],
+  [10, 0, 4, 0, 0, 1, 1, 1, 0],
+  [14, 4, 4, 0, 1, 1, 2, 1, 0],
+  [17, 5, 4, 0, 1, 1, 2, 1, 1],
+  [18, 5, 4, 0, 2, 2, 3, 2, 1],
+  [21, 6, 5, 0, 2, 2, 3, 2, 1],
+  [22, 7, 5, 0, 3, 3, 4, 3, 2],
+  [28, 10, 8, 0, 4, 4, 5, 3, 2],
+  [14, 5, 3, 1, 2, 2, 3, 2, 2],
 ];
-const NONE = { rusher: 0, brute: 0, ranged: 0, boss: 0, shield: 0, archer: 0, assassin: 0 };
+const NONE = {
+  rusher: 0,
+  brute: 0,
+  ranged: 0,
+  boss: 0,
+  shield: 0,
+  archer: 0,
+  assassin: 0,
+  revenant: 0,
+  priest: 0,
+};
 
 describe('the 10-wave table (stage 1e)', () => {
   it('exactly 10 waves; the boss only on wave 10', () => {
@@ -59,6 +70,8 @@ describe('the 10-wave table (stage 1e)', () => {
       shield: row[4],
       archer: row[5],
       assassin: row[6],
+      revenant: row[7],
+      priest: row[8],
     });
   });
 
@@ -76,27 +89,33 @@ describe('the 10-wave table (stage 1e)', () => {
         expect(c.shield).toBe(Math.ceil(+(row[4] * f).toFixed(6)));
         expect(c.archer).toBe(Math.ceil(+(row[5] * f).toFixed(6)));
         expect(c.assassin).toBe(Math.ceil(+(row[6] * f).toFixed(6)));
+        expect(c.revenant).toBe(Math.ceil(+(row[7] * f).toFixed(6)));
+        expect(c.priest).toBe(Math.ceil(+(row[8] * f).toFixed(6)));
       }
     }
-    // 20 × 4.3 = 86 exactly (not 87 from the float error).
-    expect(waveCounts(6, 4).rusher).toBe(86);
+    // 10 × 4.3 = 43 exactly (not 44 from the float error): wave 9's brutes.
+    expect(waveCounts(9, 4).brute).toBe(43);
     expect(waveCounts(5, 4)).toEqual({
-      rusher: 78,
+      rusher: 74,
       brute: 22,
-      ranged: 22,
+      ranged: 18,
       boss: 0,
       shield: 5,
       archer: 5,
       assassin: 9,
+      revenant: 5,
+      priest: 5,
     });
     expect(waveCounts(10, 8)).toEqual({
-      rusher: 140,
+      rusher: 122,
       brute: 44,
-      ranged: 44,
+      ranged: 27,
       boss: 1,
       shield: 18,
       archer: 18,
       assassin: 27,
+      revenant: 18,
+      priest: 18,
     });
   });
 

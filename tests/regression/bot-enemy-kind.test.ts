@@ -13,7 +13,7 @@ describe('bots read the synced enemy kind as an index', () => {
   });
 
   it('anything unknown is a rusher', () => {
-    for (const v of [7, -1, 2.5, Number.NaN, 'boss', undefined])
+    for (const v of [9, -1, 2.5, Number.NaN, 'boss', undefined])
       expect(syncedKind(v), String(v)).toBe('rusher');
   });
 });

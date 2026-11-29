@@ -56,6 +56,8 @@ export function waveCounts(
     shield: n(row?.shield),
     archer: n(row?.archer),
     assassin: n(row?.assassin),
+    revenant: n(row?.revenant),
+    priest: n(row?.priest),
   };
 }
 

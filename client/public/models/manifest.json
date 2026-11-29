@@ -762,10 +762,104 @@
         ]
       }
     },
+    "Skeleton_Revenant.glb": {
+      "source": "skeletons/Skeleton_Warrior.glb",
+      "sourceBytes": 4863620,
+      "bytes": 138136,
+      "clips": [],
+      "merge": {
+        "dropped": [],
+        "droppedTriangles": 0,
+        "keptProps": [
+          "Skeleton_Blade"
+        ],
+        "attached": [
+          {
+            "part": "Skeleton_Blade",
+            "bone": "handslot.r"
+          }
+        ],
+        "partsBefore": 11,
+        "drawCallsAfter": 2,
+        "trianglesBefore": 6391,
+        "trianglesAfter": 6391,
+        "boxBefore": [
+          [
+            -1.16947,
+            -0.00003,
+            -0.75823
+          ],
+          [
+            0.97125,
+            2.59044,
+            1.16777
+          ]
+        ],
+        "boxAfter": [
+          [
+            -1.16947,
+            -0.00003,
+            -0.75823
+          ],
+          [
+            0.97125,
+            2.59044,
+            1.16777
+          ]
+        ]
+      }
+    },
+    "Skeleton_Priest.glb": {
+      "source": "skeletons/Skeleton_Mage.glb",
+      "sourceBytes": 4761048,
+      "bytes": 126088,
+      "clips": [],
+      "merge": {
+        "dropped": [],
+        "droppedTriangles": 0,
+        "keptProps": [
+          "Skeleton_Staff"
+        ],
+        "attached": [
+          {
+            "part": "Skeleton_Staff",
+            "bone": "handslot.r"
+          }
+        ],
+        "partsBefore": 10,
+        "drawCallsAfter": 2,
+        "trianglesBefore": 6107,
+        "trianglesAfter": 6107,
+        "boxBefore": [
+          [
+            -1.02315,
+            -0.00003,
+            -0.84832
+          ],
+          [
+            0.96909,
+            2.63023,
+            1.25549
+          ]
+        ],
+        "boxAfter": [
+          [
+            -1.02315,
+            -0.00003,
+            -0.84832
+          ],
+          [
+            0.96909,
+            2.63023,
+            1.25549
+          ]
+        ]
+      }
+    },
     "skeleton-anims.glb": {
       "source": "skeletons/Skeleton_Minion.glb",
       "sourceBytes": 4814296,
-      "bytes": 566836,
+      "bytes": 695796,
       "clips": [
         "1H_Melee_Attack_Chop",
         "1H_Melee_Attack_Jump_Chop",
@@ -775,10 +869,13 @@
         "Block",
         "Block_Hit",
         "Death_A",
+        "Death_C_Skeletons",
+        "Death_C_Skeletons_Resurrect",
         "Dodge_Forward",
         "Hit_A",
         "Idle_Combat",
         "Spawn_Ground_Skeletons",
+        "Spellcast_Raise",
         "Spellcast_Shoot",
         "Spellcast_Summon",
         "Walking_D_Skeletons"

@@ -6,6 +6,7 @@ import { gateRoute, mapLayout, type MapLayout } from '@crossfire/shared/rules/ma
 import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
 import { isShooter, shieldBlocks } from '@crossfire/shared/rules/enemies3h';
+import { keepsDistance } from '@crossfire/shared/rules/enemies3i';
 import { ENEMY_KINDS, type EnemyKind, type HeroStatus, type MapId } from '@crossfire/shared/types';
 
 /** What a bot sees of a hero (from the synced state). */
@@ -106,7 +107,10 @@ const BOT = {
   chaseStartHp: 0.6,
   chaseStopHp: 0.3,
   chaseOut: 8,
-  /** Stage 3h: archers hold 12 m from their target (mages 9), so the chase reaches further. */
+  /**
+   * Stage 3h: archers hold 12 m from their target (mages 9), so the chase reaches further; stage
+   * 3i: bone priests (10 m) too.
+   */
   chaseOutArcher: 12,
   /** Melee bots stop this share of their reach short of the enemy. */
   meleeStand: 0.7,
@@ -197,6 +201,10 @@ export function syncedKind(index: unknown): EnemyKind {
   return typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < ENEMY_KINDS.length
     ? ENEMY_KINDS[index]!
     : 'rusher';
+}
+
+function isPriest(kind: EnemyKind): boolean {
+  return kind === 'priest';
 }
 
 /** The nearest hittable enemy within `range` of the bot (only kinds `only` accepts, if given), or null. */
@@ -395,6 +403,15 @@ export function decide(v: BotView, t: Tuning): BotControls {
     out.aimZ = foe.z;
     out.attack = foeD <= attackRange(me.hero, t);
   }
+  // Stage 3i: a ranged bot shoots a bone priest in range ahead of the nearest foe.
+  if (!melee) {
+    const priest = nearest(v, me, attackRange(me.hero, t), isPriest);
+    if (priest) {
+      out.aimX = priest.x;
+      out.aimZ = priest.z;
+      out.attack = true;
+    }
+  }
   if (me.status !== 'standing') return out;
 
   const cast = chooseCast(v, me, foe, foeD, t);
@@ -447,10 +464,12 @@ export function decide(v: BotView, t: Tuning): BotControls {
     }
     const gate = v.chasing ? BOT.chaseStopHp : BOT.chaseStartHp;
     const healthy = me.maxHp > 0 && me.hp / me.maxHp > gate;
-    // Stage 3h: archers too, a little further out.
-    const chaseLeash = t.ring.radius + (foe.kind === 'archer' ? BOT.chaseOutArcher : BOT.chaseOut);
+    // Stage 3h: archers too, a little further out; stage 3i: bone priests (10 m) as far as archers.
+    const far = foe.kind === 'archer' || foe.kind === 'priest';
+    const chaseLeash = t.ring.radius + (far ? BOT.chaseOutArcher : BOT.chaseOut);
     if (tgt) chase = { tgt, tgtD, leash, reach };
-    else if (isShooter(foe.kind) && healthy && Math.hypot(foe.x, foe.z) <= chaseLeash) {
+    // Stage 3i: bone priests hang back like mages, so they are chased like them.
+    else if (keepsDistance(foe.kind) && healthy && Math.hypot(foe.x, foe.z) <= chaseLeash) {
       chase = { tgt: foe, tgtD: foeD, leash: chaseLeash, reach };
       out.chasing = true;
     }

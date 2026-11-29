@@ -129,6 +129,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3f** (2026-11-25): fps on Low in Overview (the brief's hand check); can you read Overview with 8 heroes and 120 enemies (units are about a third of their Close size); the zoom out and back in when a hero leaves the ring; the 62° pitch; the HUD band on your laptop's screen; the "Camera: … (V)" banner.
 - **3g** (2026-11-29): do the sides, the formations and the guarding of a body read in a real run; is hunting the reviver fair (8 m); does the run feel easier, as the sim says? (Listed here on 2026-11-29, during 3h; it was only in the 3g build notes.)
 - **3h** (2026-11-29): the three models (the Minion's large shield, the archer's 1H aim with this crossbow, the assassin's tint); the archer's aim line and the assassin's tell, readable in time; the block spark; strafing round a shieldbearer at 45°/s; is the assassin fair (40% HP, 7 m dash, 22 damage); fps on Low with the new kinds; the 3.1 MB model download on join.
+- **3i** (2026-11-30): the two models and tints; does the revenant's collapse read as "finish me", and is 4 s enough; the rise clip's timing; the priest's ring, and do players spot priests as the priority target; is a lone priest at the end of a wave a chore; fps on Low with the new kinds.
 
 ### Other open items
 
@@ -898,3 +899,73 @@ Stage 3h: three new enemies (shieldbearer, archer, assassin). No new messages or
   - fps on Low with the three new kinds;
   - the 3.1 MB model download on join.
 - **The full-run load test (15 minutes):** the tick cost grew (3-minute p95 6.7 ms against 3g's 5.6). BRIEF-3's order is to run it after 3i, before audit 5.
+
+## 2026-11-30: Stage 3i planning
+
+Stage 3i: two new enemies (revenant, bone priest). No new messages or routes (`guard.ts` unchanged); on the wire only the kind indices 7 and 8, the enemy state `collapsed` and `ENEMY_FX.channel` (128) are new. Planned in plan mode; JCCJ approved the plan with the defaults below.
+
+### JCCJ's answers (2026-11-30)
+
+1. **Revenant: remains HP.** At 0 HP it collapses for 4 s, still targetable, with "remains" of 25% of its max HP; dealing that finishes it. Unfinished, it rises once at 50% HP. The kill and its XP count only when it is finished for good.
+2. **Priest: heal and raise the dead.** Every 4 s a pulse heals skeletons within 6 m by 15% of their max HP (never the boss). Every 8 s it raises one skeleton that died within 6 m in the last 6 s (any kind but the boss) at 50% HP. A collapsed revenant in range gets up at once. Raised skeletons give kill XP again.
+3. **Models:** revenant = Skeleton Warrior with one blade, no shield, tinted ghostly green (`Death_C_Skeletons` and `Death_C_Skeletons_Resurrect`); priest = Skeleton Mage with the staff, tinted pale violet (`Spellcast_Raise`, a heal ring drawn in code).
+4. **Waves:** revenants from wave 3 (in rushers' places), priests from wave 5 (in mages' places), each row keeping its 1-player total.
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Kinds:** `ENEMY_KINDS` appends `revenant` (7) and `priest` (8).
+- **Rows** (rusher/brute/shield/ranged/archer/assassin/revenant/priest): 3: 10/–/–/4/1/1/1 · 4: 14/4/1/4/1/2/1 · 5: 17/5/1/4/1/2/1/1 · 6: 18/5/2/4/2/3/2/1 · 7: 21/6/2/5/2/3/2/1 · 8: 22/7/3/5/3/4/3/2 · 9: 28/10/4/8/4/5/3/2 · 10: 14/5/2/3/2/3/2/2 + boss. Waves 1 and 2 unchanged; endless follows rows 9 and 10.
+- **Revenant:** 110 HP, 14 damage, speed 1.6, radius 0.5, scale 1.1, swing 1.8 s with a 0.5 s wind-up; hunts, aggros and targets like a brute; XP 3 on the final kill. The collapse (state `collapsed`) uses up the rest of the killing hit, so the remains always start at 25%. Collapsed it doesn't move, swing, get knocked back or pushed; burns and Heat still run (and can finish it); it is no hunt target and no anchor; it counts as alive (the wave waits) and is not a corpse. It rises after 4 s, or at once with a priest within 6 m, at 50% HP in `moving`; its next death is final; a taunt or aggro from before is cleared.
+- **Priest:** 60 HP, speed 1.6, radius 0.45, no attack (damage 0). Moves like a mage: keeps 10 m, backs off inside 7 m, holds behind brutes and shieldbearers. Never hunts, never hits the citadel, never heals itself (other priests yes); heals cap at max HP; XP 3. The pulse fires only when someone in range is hurt (else it waits and fires as soon as someone is). A raise takes the youngest corpse in range and uses it up; the raised skeleton is a fresh one of its kind at its old level with a new speed roll, rising in `spawning`, within the enemy cap; a raised revenant has its own rise; it leaves a corpse again when it dies. Corpses: a fixed pool of 64 (the oldest dropped when full), cleared each run. `ENEMY_FX.channel` shows for 0.6 s after a pulse or a raise.
+- **Kill counting:** the run's kill count and hero stats count raised enemies again, as the XP does.
+- **Bots:** melee bots chase priests out of the ring like mages; ranged bots shoot a priest within their range ahead of the nearest foe.
+- **Load room mix:** both join the 3 : 1 mix, damage 0 there; the priest still heals and raises.
+- **Client:** the revenant plays `Death_C_Skeletons` and holds it, then `Death_C_Skeletons_Resurrect` with one clip's length left of the 4 s (or at once when it leaves `collapsed` early); finished while collapsed, it sinks with no second death clip. The priest plays `Spellcast_Raise` and a violet ring grows to 6 m while `channel` is set. Eye glows: revenant green, priest violet.
+- Every number in `TUNING.enemies.revenant`, `TUNING.enemies.priest` and `TUNING.xp.kill`.
+
+## 2026-11-30: Stage 3i build notes
+
+### Implementation choices and deviations
+
+- **Rules:** `shared/rules/enemies3i.ts` (pure, no allocation): `lethalOutcome` (none, collapse or final), `keepsDistance` (the shooters and the priest), `priestHeals` (every kind but the boss), `priestHeal` (+15%, capped), `pickCorpse` (the youngest in reach and window, never a boss). Hunt kinds in `behaviour.ts`: the revenant hunts revivers and bodies, the priest never hunts. Numbers in `TUNING.enemies.revenant/priest`.
+- **Revenant:** the collapse is decided in `damageEnemy`, so every damage source (bolts, zones, combos, burns, Heat, ultimates) goes through it. A collapsed revenant is skipped by the enemy step until its timer ends (it then rises and acts from the next tick). `rose` on `SimEnemy`.
+- **Priest:** `stepPriests` runs at the end of the enemy step, over the enemies alive at its start (the newly raised act from the next tick). Corpses are recorded in `removeDeadEnemies`, so a priest raises them from the next tick. A corpse waits while the pool is full (the cap). `CorpsePool` (`server/src/sim/corpses.ts`, 64, the oldest overwritten when full). A mark that never rose leaves no corpse.
+- **A default taken during the build:** a stunned or blinded priest neither pulses nor raises (its cooldowns still run). A priest-raised revenant's early rise does not use the 8 s raise.
+- **Bots:** ranged bots shoot a priest within their attack range ahead of the nearest foe; melee bots chase priests out to ring + 12 m (as archers; the plan said ring + 8). **Found in the sim:** 8 bots, seed 1, timed out on wave 5. A lone priest held 10 m from the nearest bot, at 28 m from the centre, just past the ring + 8 m leash.
+- **Load room mix:** rushers 3 : 1 of every other kind, the two new ones included (`waveBase / 10`).
+- **Client:**
+  - `Skeleton_Revenant.glb` (Warrior + one blade) and `Skeleton_Priest.glb` (Mage + staff); 3 new clips in `skeleton-anims.glb`. Tints are in `TUNING.client.enemies.tints` (the assassin's moved there from `assassinTint`): revenant `0x8fd8a8`, priest `0xc8b4e8`. Eye glows: revenant `0x6cff9a`, priest `0xd08cff`.
+  - The revenant holds `Death_C_Skeletons` and starts `Death_C_Skeletons_Resurrect` with the clip's length left of the 4 s, or plays it in 0.6 s when raised early. Finished while lying down, it skips the death clip and sinks.
+  - The priest plays `Spellcast_Raise`, and a violet ring grows from 30% to 100% of 6 m over the 0.6 s of `channel`.
+  - The debug kind counter in `game.ts` has the two new kinds.
+- **The model budget is nearly used up:** the set the client loads is **3.49 MB of the 3.5 MB limit** (the two skeletons add 258 KB and the clips about 140 KB). The next model needs a decision from JCCJ: a higher limit, or a smaller set.
+- **Tests changed:**
+  - The wave pins in `scaling`, `endless` and `enemies3h` follow the new rows. `enemies3h`'s kinds test checks only the first 7.
+  - `loadtest`'s mix test now expects the two new kinds at 1/10 each.
+  - The unknown kind index is 9 in `enemies1e`, `regression/enemy-indices` and `regression/bot-enemy-kind`.
+  - `helpers.ts`' `xpOff` covers the new kinds.
+  - `assets` pins the two new models.
+
+### Results
+
+- **Tests written first and seen failing:** `unit/shared/enemies3i.test.ts` (17; the file didn't load), `unit/server/enemies3i.test.ts` (22), `unit/client/enemies3i.test.ts` (4) and `unit/tools/brain3i.test.ts` (2 of 3, plus the chase-range test added after the sim stall).
+- `npm test`: 2085 passed, 3 skipped (the paused run-length check), after the bot fix. One earlier full run failed `integration/run1e`, the known flake (`sawEnemyBolt`; NOTES "Other open items"); alone it failed 1 run in 6, the same as before 3i. Typecheck and lint clean. Playwright (on mains power): 61 passed.
+- **Load (3 minutes, worst case: Three gates, Citadel, 8 turrets):** tick p95 6.35 ms + patch 0.85 = **7.2 ms** (budget 10; 3h: 6.7). 100% of samples had at least 114 enemies, 8/8 bots, 44.2 kB/s per client (peak 47.7). Too short to judge memory. Log: `logs/load/2026-11-29T21-39-27.332Z_CWMG.jsonl`.
+- **`npm run sim` (5 seeds, report only; targets still paused), after the bot fix:**
+  - 1 bot: median wave 6, 0/5 wins.
+  - 4 bots: median wave 10, 3/5 wins, 9.3 min.
+  - 8 bots: 5/5 wins, 11.8 min.
+  - All inside the paused bands.
+  - With 15 seeds: no timeouts; 4 bots 7/15 wins, 8 bots 15/15.
+  - Citadel mode (5 seeds): 1 and 4 bots fell 5/5 (median waves 5 and 7); 8 bots won 5/5.
+
+### Still open
+
+- **Hand check (3i):**
+  - the two models and tints (the revenant's green, the priest's violet);
+  - does the collapse read as "finish me", and is 4 s enough to finish it;
+  - the rise clip's timing;
+  - does the priest's ring read, and do players spot priests as the priority target;
+  - is a lone priest at the end of a wave a chore (it holds 10 m out and never attacks);
+  - fps on Low with the two new kinds.
+- **The 15-minute load test, then security audit 5** (BRIEF-3's order, NOTES 2026-11-29 answer 1): the tick cost grew again (3-minute p95 7.2 ms against 3h's 6.7).

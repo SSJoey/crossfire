@@ -69,6 +69,10 @@ const SKELETON_CLIPS = [
   'Block',
   'Dodge_Forward',
   'Block_Hit',
+  // Stage 3i: the revenant's collapse and rise, the bone priest's pulse and raise.
+  'Death_C_Skeletons',
+  'Death_C_Skeletons_Resurrect',
+  'Spellcast_Raise',
 ];
 
 /**
@@ -228,6 +232,22 @@ const JOBS = [
       { part: 'Skeleton_Blade', bone: R },
       { part: 'Skeleton_Blade', bone: L },
     ],
+  },
+  // Stage 3i (NOTES.md 2026-11-30, "Stage 3i planning"): the revenant and the bone priest, each in
+  // its own file so its material can be tinted on its own.
+  {
+    out: 'Skeleton_Revenant.glb',
+    src: 'skeletons/Skeleton_Warrior.glb',
+    kind: 'character',
+    body: 'Skeleton_Warrior_',
+    attach: [{ part: 'Skeleton_Blade', bone: R }],
+  },
+  {
+    out: 'Skeleton_Priest.glb',
+    src: 'skeletons/Skeleton_Mage.glb',
+    kind: 'character',
+    body: 'Skeleton_Mage_',
+    attach: [{ part: 'Skeleton_Staff', bone: R }],
   },
   { out: 'skeleton-anims.glb', src: 'skeletons/Skeleton_Minion.glb', kind: 'anims', clips: SKELETON_CLIPS },
   // Stage 3h: the archer's arrow in flight (static).

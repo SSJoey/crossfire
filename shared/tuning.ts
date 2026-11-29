@@ -12,6 +12,9 @@ export interface WaveRow {
   shield?: number;
   archer?: number;
   assassin?: number;
+  /** Stage 3i. */
+  revenant?: number;
+  priest?: number;
 }
 
 export const TUNING = {
@@ -387,8 +390,21 @@ export const TUNING = {
    * skin is up. A combo gives `combo` to each of its two casters.
    */
   xp: {
-    /** Stage 3h: the shieldbearer as a brute, the archer and assassin as a ranged. */
-    kill: { rusher: 1, ranged: 2, brute: 3, boss: 20, shield: 3, archer: 2, assassin: 2 },
+    /**
+     * Stage 3h: the shieldbearer as a brute, the archer and assassin as a ranged. Stage 3i: the
+     * revenant (on its final kill) and the bone priest 3 each.
+     */
+    kill: {
+      rusher: 1,
+      ranged: 2,
+      brute: 3,
+      boss: 20,
+      shield: 3,
+      archer: 2,
+      assassin: 2,
+      revenant: 3,
+      priest: 3,
+    },
     combo: 5,
     perHealHp: 0.05,
     revive: 10,
@@ -625,6 +641,67 @@ export const TUNING = {
       repickSec: 3,
       dash: { range: 7, tellSec: 0.4, speed: 18, cooldownSec: 5, damage: 22 },
     },
+    /**
+     * Stage 3i (NOTES.md 2026-11-30, "Stage 3i planning"): the revenant (Skeleton Warrior, one blade,
+     * ghostly green). Fights like a brute. Its first 0 HP is a collapse for `collapseSec`, still
+     * targetable on `remainsFrac` of its max HP; unfinished, it rises once on `riseFrac`.
+     */
+    revenant: {
+      baseHp: 110,
+      levelHpStep: 0.12,
+      damage: 14,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.6,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.5,
+      attackReach: 1.35,
+      hitReach: 2.1,
+      swingIntervalSec: 1.8,
+      swingWindupSec: 0.5,
+      spawnSec: 0.6,
+      scale: 1.1,
+      collapseSec: 4,
+      remainsFrac: 0.25,
+      riseFrac: 0.5,
+    },
+    /**
+     * Stage 3i: the bone priest (Skeleton Mage, pale violet). No attack of its own (`damage` 0, the
+     * swing fields unused); keeps its distance like a mage and holds behind anchors. Every
+     * `heal.everySec` (once someone in reach is hurt) it heals skeletons within `heal.radius` by
+     * `heal.frac` of their max HP (never the boss or itself); every `raise.everySec` it raises one
+     * skeleton that died within `raise.radius` in the last `raise.windowSec` (never the boss) on
+     * `raise.hpFrac`, and a collapsed revenant within `raise.radius` gets up at once. The ring shows
+     * `channelSec`. `corpseCap`: corpses remembered at once (the oldest goes).
+     */
+    priest: {
+      baseHp: 60,
+      levelHpStep: 0.12,
+      damage: 0,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.6,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.45,
+      attackReach: 0,
+      hitReach: 0,
+      swingIntervalSec: 1,
+      swingWindupSec: 0.5,
+      spawnSec: 0.6,
+      scale: 1,
+      keepDist: 10,
+      backOffDist: 7,
+      heal: { everySec: 4, frac: 0.15, radius: 6 },
+      raise: { everySec: 8, windowSec: 6, radius: 6, hpFrac: 0.5 },
+      channelSec: 0.6,
+      corpseCap: 64,
+    },
     /** Stage 3g (NOTES.md 2026-11-29, "Stage 3g planning"): how today's enemies behave. */
     behaviour: {
       /**
@@ -654,18 +731,20 @@ export const TUNING = {
      * JCCJ, 2026-11-29: that × 1.3 undone (these are the rows from before it); enemy HP × 1.3 instead.
      * Stage 3h (JCCJ, 2026-11-29): shieldbearers, archers and assassins swapped in from wave 2, each
      * row keeping its 1-player total.
+     * Stage 3i (JCCJ, 2026-11-30): revenants from wave 3 (in rushers' places) and bone priests from
+     * wave 5 (in mages' places), each row keeping its 1-player total.
      */
     table: [
       { rusher: 10 },
       { rusher: 11, brute: 1, shield: 1, assassin: 1 },
-      { rusher: 11, ranged: 4, archer: 1, assassin: 1 },
-      { rusher: 15, brute: 4, shield: 1, ranged: 4, archer: 1, assassin: 2 },
-      { rusher: 18, brute: 5, shield: 1, ranged: 5, archer: 1, assassin: 2 },
-      { rusher: 20, brute: 5, shield: 2, ranged: 5, archer: 2, assassin: 3 },
-      { rusher: 23, brute: 6, shield: 2, ranged: 6, archer: 2, assassin: 3 },
-      { rusher: 25, brute: 7, shield: 3, ranged: 7, archer: 3, assassin: 4 },
-      { rusher: 31, brute: 10, shield: 4, ranged: 10, archer: 4, assassin: 5 },
-      { rusher: 16, brute: 5, shield: 2, ranged: 5, archer: 2, assassin: 3, boss: 1 },
+      { rusher: 10, ranged: 4, archer: 1, assassin: 1, revenant: 1 },
+      { rusher: 14, brute: 4, shield: 1, ranged: 4, archer: 1, assassin: 2, revenant: 1 },
+      { rusher: 17, brute: 5, shield: 1, ranged: 4, archer: 1, assassin: 2, revenant: 1, priest: 1 },
+      { rusher: 18, brute: 5, shield: 2, ranged: 4, archer: 2, assassin: 3, revenant: 2, priest: 1 },
+      { rusher: 21, brute: 6, shield: 2, ranged: 5, archer: 2, assassin: 3, revenant: 2, priest: 1 },
+      { rusher: 22, brute: 7, shield: 3, ranged: 5, archer: 3, assassin: 4, revenant: 3, priest: 2 },
+      { rusher: 28, brute: 10, shield: 4, ranged: 8, archer: 4, assassin: 5, revenant: 3, priest: 2 },
+      { rusher: 14, brute: 5, shield: 2, ranged: 3, archer: 2, assassin: 3, revenant: 2, priest: 2, boss: 1 },
     ] as WaveRow[],
     /** Extra share of a wave per player beyond the first. 0.5 → 1.0 (1e.3 bot runs) → 1.1 (2d retune). */
     perExtraPlayer: 1.1,
@@ -1220,7 +1299,17 @@ export const TUNING = {
     /** Enemy visuals (stage 1e.2, NOTES.md 2026-11-11). Art, not rules. */
     enemies: {
       /** Model height at scale 1 (m), per kind; the synced scale multiplies it. */
-      height: { rusher: 1.6, brute: 1.7, ranged: 1.7, boss: 1.7, shield: 1.6, archer: 1.7, assassin: 1.7 },
+      height: {
+        rusher: 1.6,
+        brute: 1.7,
+        ranged: 1.7,
+        boss: 1.7,
+        shield: 1.6,
+        archer: 1.7,
+        assassin: 1.7,
+        revenant: 1.7,
+        priest: 1.7,
+      },
       /** Eye glow (the `Glow` material's emissive), per kind; null keeps the model's own. */
       eyes: {
         rusher: null,
@@ -1231,15 +1320,31 @@ export const TUNING = {
         shield: 0x6cc8ff,
         archer: 0xffc83a,
         assassin: 0xff3048,
-      } as Record<'rusher' | 'brute' | 'ranged' | 'boss' | 'shield' | 'archer' | 'assassin', number | null>,
+        // Stage 3i: ghostly green, violet.
+        revenant: 0x6cff9a,
+        priest: 0xd08cff,
+      } as Record<
+        'rusher' | 'brute' | 'ranged' | 'boss' | 'shield' | 'archer' | 'assassin' | 'revenant' | 'priest',
+        number | null
+      >,
       /**
        * Stage 3h: the archer's aim line, a thin ground strip along its locked facing, `boltRange`
        * long, brightening over the aim; the assassin's dash tell, the same strip `dash.range` long.
        */
       aimLine: { color: 0xff3030, width: 0.08, opacity: 0.75 },
       dashTell: { color: 0xff3048, width: 0.22, opacity: 0.6 },
-      /** Stage 3h: the assassin's tint (the Rogue skeleton's bone, darkened toward red). */
-      assassinTint: 0x8a2a2a,
+      /**
+       * Body tints, per kind (each tinted kind has its own file, so its own materials). Stage 3h:
+       * the assassin's dark red; stage 3i: the revenant's ghostly green and the priest's pale violet.
+       */
+      tints: { assassin: 0x8a2a2a, revenant: 0x8fd8a8, priest: 0xc8b4e8 } as Partial<
+        Record<
+          'rusher' | 'brute' | 'ranged' | 'boss' | 'shield' | 'archer' | 'assassin' | 'revenant' | 'priest',
+          number
+        >
+      >,
+      /** Stage 3i: the bone priest's ring, growing to its heal radius while `ENEMY_FX.channel` shows. */
+      priestRing: { color: 0xc89cff, opacity: 0.55, width: 0.25 },
       /** Stage 3h: the spark on a shieldbearer's shield when it stops a shot (m above the ground). */
       blockSpark: { color: 0xfff1b0, height: 1.0, forward: 0.5, size: 0.9 },
       /** Stage 3h: the archer's arrow in flight (model length, m). */

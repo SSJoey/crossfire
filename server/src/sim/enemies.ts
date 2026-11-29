@@ -8,7 +8,7 @@ export type EnemyState = EnemyStateName;
 export interface SimEnemy {
   /** Stable id for the client (indices change when the pool compacts). */
   uid: number;
-  /** Stage 1e: rusher, brute, ranged or boss; stage 3h: shield, archer or assassin. */
+  /** Stage 1e: rusher, brute, ranged or boss; stage 3h: shield, archer or assassin; 3i: revenant or priest. */
   kind: EnemyKind;
   /** Speed factor rolled at spawn, fixed for life (NOTES.md 2026-11-10). */
   speedVar: number;
@@ -88,6 +88,12 @@ export interface SimEnemy {
   dashHit: boolean;
   /** Stage 3h, shieldbearer: the block spark's time left (s). */
   blockT: number;
+  /** Stage 3i, revenant: its one rise is used up (its next 0 HP is final). */
+  rose: boolean;
+  /** Stage 3i, bone priest: time until the next heal pulse and raise may fire; the ring's time left (s). */
+  healCd: number;
+  raiseCd: number;
+  channelT: number;
 }
 
 /** The `ENEMY_FX` bits the client shows for an enemy (stage 2c: moved here from the room). */
@@ -108,7 +114,8 @@ export function enemyFx(e: SimEnemy): number {
     (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
     (e.rootT > 0 ? ENEMY_FX.rooted : 0) |
     (e.vulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
-    (e.blockT > 1e-9 ? ENEMY_FX.blocked : 0)
+    (e.blockT > 1e-9 ? ENEMY_FX.blocked : 0) |
+    (e.channelT > 1e-9 ? ENEMY_FX.channel : 0)
   );
 }
 
@@ -167,6 +174,10 @@ function blank(): SimEnemy {
     dashLeft: 0,
     dashHit: false,
     blockT: 0,
+    rose: false,
+    healCd: 0,
+    raiseCd: 0,
+    channelT: 0,
   };
 }
 
@@ -253,6 +264,10 @@ export class EnemyPool {
     e.dashLeft = 0;
     e.dashHit = false;
     e.blockT = 0;
+    e.rose = false;
+    e.healCd = 0;
+    e.raiseCd = 0;
+    e.channelT = 0;
     return e;
   }
 
