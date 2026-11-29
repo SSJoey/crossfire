@@ -9,6 +9,8 @@ export class BoltSprite {
   readonly group = new THREE.Group();
   private readonly trail: THREE.Sprite;
   private readonly core: THREE.Sprite;
+  /** Stage 3h: an archer's arrow mesh (made on first use), pointed along the bolt. */
+  private arrow: THREE.Object3D | null = null;
 
   constructor(glow: THREE.Texture) {
     const core = new THREE.Sprite(
@@ -75,15 +77,44 @@ export class BoltSprite {
   /** A ranged skeleton's bolt (stage 1e.2): violet, unlike every hero element. */
   setEnemy(): void {
     const k = TUNING.client.enemies.bolt;
+    this.core.visible = true;
+    if (this.arrow) this.arrow.visible = false;
     this.core.material.color.setHex(k.core);
     this.trail.material.color.setHex(k.trail);
     this.core.scale.setScalar(k.size);
     this.trail.scale.setScalar(k.size * 1.9);
   }
 
+  /**
+   * Stage 3h: an archer's arrow: the model (cloned from `src` once per pooled sprite, scaled to
+   * `arrow.length`) instead of the orb, with a faint trail.
+   */
+  setArrow(src: THREE.Object3D): void {
+    if (!this.arrow) {
+      const a = src.clone();
+      const box = new THREE.Box3().setFromObject(a);
+      const size = box.getSize(new THREE.Vector3());
+      const long = Math.max(size.x, size.y, size.z);
+      const holder = new THREE.Group();
+      a.scale.setScalar(long > 1e-6 ? TUNING.client.enemies.arrow.length / long : 1);
+      // The arrow's long axis along +z (the bolt's direction once the holder turns).
+      if (size.x === long) a.rotation.y = Math.PI / 2;
+      else if (size.y === long) a.rotation.x = Math.PI / 2;
+      holder.add(a);
+      this.arrow = holder;
+      this.group.add(holder);
+    }
+    const k = TUNING.client.enemies.aimLine;
+    this.core.visible = false;
+    this.arrow.visible = true;
+    this.trail.material.color.setHex(k.color);
+    this.trail.scale.setScalar(0.35);
+  }
+
   place(x: number, z: number, dirX: number, dirZ: number): void {
     this.group.position.set(x, 1.1, z);
     this.trail.position.set(-dirX * 0.35, 0, -dirZ * 0.35);
+    if (this.arrow?.visible) this.arrow.rotation.y = Math.atan2(dirX, dirZ);
   }
 }
 

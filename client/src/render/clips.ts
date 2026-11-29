@@ -12,7 +12,13 @@ export const MODEL_FILES = {
     brute: 'Skeleton_Warrior.glb',
     ranged: 'Skeleton_Mage.glb',
     boss: 'Skeleton_Boss.glb',
+    // Stage 3h: the shieldbearer (Minion + large shield), archer and assassin (both Rogues).
+    shield: 'Skeleton_Shield.glb',
+    archer: 'Skeleton_Archer.glb',
+    assassin: 'Skeleton_Assassin.glb',
   } satisfies Record<EnemyKind, string>,
+  /** Stage 3h: the archer's arrow in flight (static). */
+  enemyArrow: 'Skeleton_Arrow.glb',
   skeletonAnims: 'skeleton-anims.glb',
   /** Stage 3a: the citadel (KayKit Medieval Hexagon castle, green) and its ruin after a fall. */
   citadel: 'Citadel.glb',
@@ -107,6 +113,12 @@ export const SKELETON_CLIP = {
   slam: '1H_Melee_Attack_Jump_Chop',
   heavy: '2H_Melee_Attack_Chop',
   summon: 'Spellcast_Summon',
+  /** Stage 3h: the archer's aim and shot, the assassin's tell and dash, the shield's block. */
+  aim: '1H_Ranged_Aiming',
+  shoot: '1H_Ranged_Shoot',
+  lunge: 'Block',
+  dash: 'Dodge_Forward',
+  blockHit: 'Block_Hit',
 } as const;
 
 export const HERO_CLIPS: readonly string[] = Object.values(HERO_CLIP);

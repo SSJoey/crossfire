@@ -8,19 +8,16 @@ import { TARGETS_ACTIVE } from '../../../tools/sim/summary';
  * keeps 3500. The enemy cap stays 120; the sim targets stay paused.
  */
 describe('enemy HP × 1.3 instead of waves × 1.3 (JCCJ 2026-11-29)', () => {
-  it('the 10-wave table is back to the 2026-11-19 rows', () => {
-    expect(TUNING.waves.table).toEqual([
-      { rusher: 10 },
-      { rusher: 12, brute: 2 },
-      { rusher: 12, ranged: 5 },
-      { rusher: 17, brute: 5, ranged: 5 },
-      { rusher: 20, brute: 6, ranged: 6 },
-      { rusher: 23, brute: 7, ranged: 7 },
-      { rusher: 26, brute: 8, ranged: 8 },
-      { rusher: 29, brute: 10, ranged: 10 },
-      { rusher: 36, brute: 14, ranged: 14 },
-      { rusher: 19, brute: 7, ranged: 7, boss: 1 },
-    ]);
+  it('the rows’ 1-player totals are back to the 2026-11-19 rows (stage 3h swaps kinds within them)', () => {
+    const before = [10, 14, 17, 27, 32, 37, 42, 49, 64, 33];
+    TUNING.waves.table.forEach((row, i) => {
+      const { boss = 0, ...rest } = row;
+      expect(
+        Object.values(rest).reduce((a, b) => a + (b ?? 0), 0),
+        `wave ${i + 1}`,
+      ).toBe(before[i]);
+      expect(boss).toBe(i === 9 ? 1 : 0);
+    });
   });
 
   it('base HP: rusher 42 → 55, brute 150 → 195, ranged 30 → 39; the boss stays 3500', () => {

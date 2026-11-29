@@ -63,6 +63,12 @@ const SKELETON_CLIPS = [
   '1H_Melee_Attack_Jump_Chop',
   '2H_Melee_Attack_Chop',
   'Spellcast_Summon',
+  // Stage 3h: the archer's aim and shot, the assassin's tell and dash, the shield's block.
+  '1H_Ranged_Aiming',
+  '1H_Ranged_Shoot',
+  'Block',
+  'Dodge_Forward',
+  'Block_Hit',
 ];
 
 /**
@@ -194,7 +200,38 @@ const JOBS = [
       { part: 'Skeleton_Shield_Large_A', bone: L },
     ],
   },
+  // Stage 3h (NOTES.md 2026-11-29, "Stage 3h planning"): the shieldbearer, archer and assassin.
+  {
+    out: 'Skeleton_Shield.glb',
+    src: 'skeletons/Skeleton_Minion.glb',
+    kind: 'character',
+    body: 'Skeleton_Minion_',
+    attach: [
+      { part: 'Skeleton_Blade', bone: R },
+      { part: 'Skeleton_Shield_Large_B', bone: L },
+    ],
+  },
+  {
+    out: 'Skeleton_Archer.glb',
+    src: 'skeletons/Skeleton_Rogue.glb',
+    kind: 'character',
+    body: 'Skeleton_Rogue_',
+    attach: [{ part: 'Skeleton_Crossbow', bone: R }],
+  },
+  // The assassin is a Rogue in its own file, so its material can be tinted on its own.
+  {
+    out: 'Skeleton_Assassin.glb',
+    src: 'skeletons/Skeleton_Rogue.glb',
+    kind: 'character',
+    body: 'Skeleton_Rogue_',
+    attach: [
+      { part: 'Skeleton_Blade', bone: R },
+      { part: 'Skeleton_Blade', bone: L },
+    ],
+  },
   { out: 'skeleton-anims.glb', src: 'skeletons/Skeleton_Minion.glb', kind: 'anims', clips: SKELETON_CLIPS },
+  // Stage 3h: the archer's arrow in flight (static).
+  { out: 'Skeleton_Arrow.glb', src: 'skeletons/weapons/Skeleton_Arrow.gltf', kind: 'static' },
   // Stage 3a: the citadel and its ruin (KayKit Medieval Hexagon, CC0; NOTES.md 2026-11-21).
   // Static meshes: no skin, no clips; the atlas texture is embedded in the GLB.
   { out: 'Citadel.glb', src: 'medieval-hexagon/building_castle_green.gltf', kind: 'static' },

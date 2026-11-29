@@ -87,12 +87,15 @@ export interface HuntHero {
   holdingRevive: boolean;
 }
 
-/** Which kinds go for a reviver, and which also go for an unattended body. */
+/**
+ * Which kinds go for a reviver, and which also go for an unattended body. Stage 3h: the
+ * shieldbearer hunts like a brute, the archer like a mage; the assassin keeps its own pick.
+ */
 function huntsRevivers(kind: EnemyKind): boolean {
-  return kind !== 'boss';
+  return kind !== 'boss' && kind !== 'assassin';
 }
 function huntsBodies(kind: EnemyKind): boolean {
-  return kind === 'rusher' || kind === 'brute';
+  return kind === 'rusher' || kind === 'brute' || kind === 'shield';
 }
 
 /**
@@ -119,7 +122,8 @@ function bodyOf(i: number, heroes: readonly HuntHero[], t: Tuning): number {
 /**
  * The hero an enemy at (ex, ez) hunts, as an index into `heroes`, or -1. A standing hero reviving
  * a downed body within `hunt.radius` of the enemy comes first (the nearest such reviver); else,
- * for rushers and brutes, the nearest downed body within the radius. The boss never hunts.
+ * for rushers, brutes and shieldbearers, the nearest downed body within the radius. The boss and
+ * the assassin never hunt.
  */
 export function huntTarget(
   ex: number,

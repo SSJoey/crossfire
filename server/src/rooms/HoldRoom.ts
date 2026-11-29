@@ -1277,6 +1277,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         s = new EnemyBoltState();
         s.dirX = b.dirX;
         s.dirZ = b.dirZ;
+        s.look = b.look;
         this.enemyBoltStates.set(b.uid, s);
         this.state.enemyBolts.set(String(b.uid), s);
       }

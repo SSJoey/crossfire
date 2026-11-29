@@ -3,7 +3,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ELEMENT_COLOR, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { auraAttackInterval } from '@crossfire/shared/rules/auras';
 import { TUNING } from '@crossfire/shared/tuning';
-import type { EnemyKind, HeroStatus } from '@crossfire/shared/types';
+import { ENEMY_FX, type EnemyKind, type HeroStatus } from '@crossfire/shared/types';
 import type { EnemyStateName } from '../net/state';
 import type { AuraStyle } from '../hud/auras';
 import type { ModelSet } from './assets';
@@ -506,6 +506,8 @@ export class HeroUnit {
 const telegraphRingGeo = new THREE.RingGeometry(0.82, 1, 40);
 const unitDiscGeo = new THREE.CircleGeometry(1, 40);
 const slamEdgeGeo = new THREE.RingGeometry(0.94, 1, 64);
+/** Stage 3h: a unit strip from the unit's feet forward (local +z once laid flat and turned). */
+const stripGeo = new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0);
 
 function groundMesh(
   geo: THREE.BufferGeometry,
@@ -559,6 +561,14 @@ export class EnemyUnit {
   private readonly cast: THREE.Sprite | null = null;
   private readonly slamDisc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
   private readonly slamEdge: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  /**
+   * Stage 3h: the archer's aim line or the assassin's dash tell, turned to the (locked) facing; and
+   * the shieldbearer's block spark.
+   */
+  private readonly lineTurn: THREE.Group | null = null;
+  private readonly line: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  private readonly spark: THREE.Sprite | null = null;
+  private prevFx = 0;
   /** Set when a slam lands (the boss leaves `slamming` alive); the game reads and clears it. */
   slamLanded = false;
 
@@ -599,6 +609,33 @@ export class EnemyUnit {
       this.cast.visible = false;
       this.holder.add(this.cast);
     }
+    if (kind === 'archer' || kind === 'assassin') {
+      const a = kind === 'archer';
+      const c = a ? k.aimLine : k.dashTell;
+      this.lineTurn = new THREE.Group();
+      this.line = groundMesh(stripGeo, c.color, 0.05);
+      this.line.scale.set(
+        c.width,
+        a ? TUNING.enemies.archer.boltRange : TUNING.enemies.assassin.dash.range,
+        1,
+      );
+      this.lineTurn.add(this.line);
+      this.holder.add(this.lineTurn);
+    }
+    if (kind === 'shield') {
+      this.spark = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glow,
+          color: k.blockSpark.color,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      );
+      this.spark.scale.setScalar(k.blockSpark.size);
+      this.spark.visible = false;
+      this.holder.add(this.spark);
+    }
     if (kind === 'boss') {
       const r = TUNING.enemies.boss.slam.radius;
       this.slamDisc = groundMesh(unitDiscGeo, k.slam.color, 0.05);
@@ -627,6 +664,7 @@ export class EnemyUnit {
     this.speed = 0;
     this.hasPos = false;
     this.slamLanded = false;
+    this.prevFx = 0;
     this.hideMarks();
     this.anim.stopAll();
     this.playSpawn();
@@ -660,6 +698,8 @@ export class EnemyUnit {
     if (this.cast) this.cast.visible = false;
     if (this.slamDisc) this.slamDisc.visible = false;
     if (this.slamEdge) this.slamEdge.visible = false;
+    if (this.line) this.line.visible = false;
+    if (this.spark) this.spark.visible = false;
   }
 
   private playSpawn(): void {
@@ -739,6 +779,36 @@ export class EnemyUnit {
         );
       }
     }
+    // Stage 3h: the archer's aim line brightens over the aim; the assassin's tell pulses.
+    if (this.line && this.lineTurn) {
+      const archer = this.kind === 'archer';
+      const on = archer ? state === 'aiming' : state === 'lunging';
+      this.line.visible = on;
+      if (on) {
+        this.lineTurn.rotation.y = facing;
+        const c = archer ? k.aimLine : k.dashTell;
+        const total = archer ? kt.swingWindupSec : TUNING.enemies.assassin.dash.tellSec;
+        const f = Math.min(1, this.stateT / total);
+        this.line.material.opacity = archer
+          ? c.opacity * (0.3 + 0.7 * f)
+          : c.opacity * (0.6 + 0.4 * Math.sin(this.time * 30));
+      }
+    }
+    // Stage 3h: a spark on the shield while the blocked bit is set.
+    if (this.spark) {
+      const on = (fx & ENEMY_FX.blocked) !== 0;
+      this.spark.visible = on;
+      if (on) {
+        const s = k.blockSpark;
+        this.spark.position.set(
+          Math.sin(facing) * s.forward * scale,
+          s.height * scale,
+          Math.cos(facing) * s.forward * scale,
+        );
+      }
+    }
+    const blockedNow = (fx & ENEMY_FX.blocked) !== 0 && (this.prevFx & ENEMY_FX.blocked) === 0;
+    this.prevFx = fx;
     // Boss slam: a red disc fills to the slam radius over the wind-up.
     if (this.slamDisc && this.slamEdge) {
       const on = state === 'slamming';
@@ -769,6 +839,18 @@ export class EnemyUnit {
       this.playOver(SKELETON_CLIP.cast, kt.swingWindupSec * 1.4);
     } else if (state === 'slamming' && this.state !== 'slamming') {
       this.playOver(SKELETON_CLIP.slam, TUNING.enemies.boss.slam.windupSec * 1.25);
+    } else if (state === 'aiming' && this.state !== 'aiming') {
+      // Stage 3h: the archer raises the crossbow over the aim, then shoots as it leaves it.
+      this.playOver(SKELETON_CLIP.aim, kt.swingWindupSec);
+    } else if (this.state === 'aiming' && state !== 'aiming') {
+      this.anim.play(SKELETON_CLIP.shoot, { once: true, fade: 0.05, timeScale: 1.3 });
+    } else if (state === 'lunging' && this.state !== 'lunging') {
+      this.playOver(SKELETON_CLIP.lunge, TUNING.enemies.assassin.dash.tellSec);
+    } else if (state === 'dashing' && this.state !== 'dashing') {
+      const D = TUNING.enemies.assassin.dash;
+      this.playOver(SKELETON_CLIP.dash, D.range / D.speed);
+    } else if (blockedNow && !this.anim.busy) {
+      this.anim.play(SKELETON_CLIP.blockHit, { once: true, fade: 0.05, timeScale: 1.4 });
     } else if (hp < this.prevHp && this.hitCd <= 0 && state === 'moving' && !this.anim.busy) {
       // The boss shrugs off hits: no flinch on every bolt.
       if (this.kind !== 'boss') {

@@ -5,12 +5,11 @@ import {
   isMapId,
   MSG,
   SERVER_MSG,
-  type EnemyKind,
   type HeroStatus,
   type InputMessage,
   type Phase,
 } from '@crossfire/shared/types';
-import { decide, type BotEnemy, type BotUnit, type BotView } from './brain';
+import { decide, syncedKind, type BotEnemy, type BotUnit, type BotView } from './brain';
 
 const INPUT_MS = 1000 / TUNING.tickHz;
 /** A bot sets itself ready again this long after the room returns to the lobby. */
@@ -36,7 +35,8 @@ interface BotRoomState {
     level: number;
     uCd: number;
   }>;
-  enemies: SyncMap<{ x: number; z: number; state: string; kind: EnemyKind }>;
+  /** `kind` is the synced index into ENEMY_KINDS (`syncedKind` turns it into a kind). */
+  enemies: SyncMap<{ x: number; z: number; state: string; kind: number; facing: number }>;
   /** Stage 3b: the citadel and its overcharge cooldowns (by element). */
   citadel: boolean;
   citadelHp: number;
@@ -174,7 +174,8 @@ export class Bot {
       u.x = e.x;
       u.z = e.z;
       u.state = e.state;
-      u.kind = e.kind;
+      u.kind = syncedKind(e.kind);
+      u.facing = e.facing;
       v.enemies.push(u);
     });
     // Stage 3b: the citadel's state for the overcharge (absent with it off).

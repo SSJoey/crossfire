@@ -24,6 +24,8 @@ export interface Models {
   walls: { wall: THREE.Group; tower: THREE.Group };
   /** Stage 3d: the sentry turret's crossbow, a static mesh at its source size. */
   sentry: THREE.Group;
+  /** Stage 3h: the archer's arrow, a static mesh at its source size. */
+  arrow: THREE.Group;
 }
 
 function heightScale(root: THREE.Object3D, target: number): number {
@@ -71,6 +73,7 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
     MODEL_FILES.wall,
     MODEL_FILES.tower,
     MODEL_FILES.sentry,
+    MODEL_FILES.enemyArrow,
   ];
   let done = 0;
   const loaded = await Promise.all(
@@ -98,6 +101,8 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
   ENEMY_KINDS.forEach((kind, i) => {
     const scene = loaded[n + 2 + i]!.scene;
     prepare(scene);
+    // Stage 3h: the assassin's dark red (its own file, so its own materials).
+    if (kind === 'assassin') applyTint(scene, k.assassinTint);
     const eyes = k.eyes[kind];
     if (eyes !== null) tintEyes(scene, eyes);
     enemies[kind] = { scene, clips: skelAnims.animations, scale: heightScale(scene, k.height[kind]) };
@@ -107,9 +112,10 @@ export async function loadModels(onProgress: (fraction: number) => void): Promis
   const wall = loaded[n + 4 + ENEMY_KINDS.length]!.scene;
   const tower = loaded[n + 5 + ENEMY_KINDS.length]!.scene;
   const sentry = loaded[n + 6 + ENEMY_KINDS.length]!.scene;
+  const arrow = loaded[n + 7 + ENEMY_KINDS.length]!.scene;
   for (const g of [castle, ruin])
     g.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
     });
-  return { heroes, enemies, citadel: { castle, ruin }, walls: { wall, tower }, sentry };
+  return { heroes, enemies, citadel: { castle, ruin }, walls: { wall, tower }, sentry, arrow };
 }

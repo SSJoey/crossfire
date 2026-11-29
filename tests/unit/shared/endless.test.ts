@@ -27,6 +27,8 @@ describe('the endless tuning', () => {
   });
 });
 
+const NONE = { rusher: 0, brute: 0, ranged: 0, boss: 0, shield: 0, archer: 0, assassin: 0 };
+
 describe('waveCounts in endless', () => {
   it('waves 1–10 are the same in both modes', () => {
     for (let wave = 1; wave <= W.table.length; wave++)
@@ -34,8 +36,8 @@ describe('waveCounts in endless', () => {
   });
 
   it('the 10-wave mode still has nothing past the table', () => {
-    expect(waveCounts(11, 1, W)).toEqual({ rusher: 0, brute: 0, ranged: 0, boss: 0 });
-    expect(waveCounts(11, 1, W, 'waves')).toEqual({ rusher: 0, brute: 0, ranged: 0, boss: 0 });
+    expect(waveCounts(11, 1, W)).toEqual(NONE);
+    expect(waveCounts(11, 1, W, 'waves')).toEqual(NONE);
   });
 
   it('a normal wave past 10 is the wave-9 row grown 8% per wave past 9', () => {
@@ -52,14 +54,25 @@ describe('waveCounts in endless', () => {
         rusher: up(ROW9.rusher! * g * f),
         brute: up(ROW9.brute! * g * f),
         ranged: up(ROW9.ranged! * g * f),
+        shield: up(ROW9.shield! * g * f),
+        archer: up(ROW9.archer! * g * f),
+        assassin: up(ROW9.assassin! * g * f),
         boss: 0,
       });
     }
   });
 
   it('pinned: wave 11 at 1 player', () => {
-    // 36 × 1.16 = 41.76, 14 × 1.16 = 16.24 (the waves × 1.3 undone, JCCJ 2026-11-29).
-    expect(waveCounts(11, 1, W, 'endless')).toEqual({ rusher: 42, brute: 17, ranged: 17, boss: 0 });
+    // Row 9 × 1.16 (stage 3h's row, JCCJ 2026-11-29): 31 → 35.96, 10 → 11.6, 4 → 4.64, 5 → 5.8.
+    expect(waveCounts(11, 1, W, 'endless')).toEqual({
+      rusher: 36,
+      brute: 12,
+      ranged: 12,
+      boss: 0,
+      shield: 5,
+      archer: 5,
+      assassin: 6,
+    });
   });
 
   it('a boss wave is the wave-10 row grown 8% per wave past 10, with exactly one boss', () => {
@@ -74,14 +87,16 @@ describe('waveCounts in endless', () => {
         rusher: up(ROW10.rusher! * g * f),
         brute: up(ROW10.brute! * g * f),
         ranged: up(ROW10.ranged! * g * f),
+        shield: up(ROW10.shield! * g * f),
+        archer: up(ROW10.archer! * g * f),
+        assassin: up(ROW10.assassin! * g * f),
         boss: 1,
       });
     }
   });
 
   it('junk waves give nothing', () => {
-    for (const wave of [0, -1, 1.5, NaN, Infinity])
-      expect(waveCounts(wave, 1, W, 'endless')).toEqual({ rusher: 0, brute: 0, ranged: 0, boss: 0 });
+    for (const wave of [0, -1, 1.5, NaN, Infinity]) expect(waveCounts(wave, 1, W, 'endless')).toEqual(NONE);
   });
 });
 

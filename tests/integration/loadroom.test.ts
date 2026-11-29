@@ -109,7 +109,9 @@ describe('load room (CROSSFIRE_LOAD_ROOM)', () => {
         await new Promise((r) => setTimeout(r, 250));
       }
       expect(Math.min(...counts)).toBeGreaterThanOrEqual(18);
-      expect(room.world.kills).toBeGreaterThan(0);
+      // Stage 3h: the load mix has more slow kinds (brutes, shieldbearers), so the first kill can
+      // come later than the 9 s above; wait for it (the walk in from the spawn ring is under 20 s).
+      await until(() => room.world.kills > 0, 12000, 'a kill');
       for (const h of room.world.heroes.values()) {
         expect(h.status).toBe('standing');
         expect(h.hp).toBe(TUNING.heroes.ember.maxHp);
@@ -119,7 +121,7 @@ describe('load room (CROSSFIRE_LOAD_ROOM)', () => {
     } finally {
       clearInterval(timer);
     }
-  });
+  }, 35_000);
 
   it('a bad or missing cap falls back to the game cap', async () => {
     const host = await colyseus.sdk.create(LOAD_ROOM, { role: 'host', enemyCap: 'lots' });

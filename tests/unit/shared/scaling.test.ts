@@ -25,21 +25,22 @@ describe('wave scaling', () => {
 
 /**
  * The 10-wave table at 1 player (tuned in 1e.3, NOTES.md 2026-11-11; waves 4-10 × 1.2 in the 2d
- * retune, JCCJ 2026-11-16; every wave × 1.3, JCCJ 2026-11-19, undone 2026-11-29): [rusher, brute,
- * ranged, boss].
+ * retune, JCCJ 2026-11-16; every wave × 1.3, JCCJ 2026-11-19, undone 2026-11-29; stage 3h's kinds
+ * swapped in from wave 2, JCCJ 2026-11-29): [rusher, brute, ranged, boss, shield, archer, assassin].
  */
-const TABLE: [number, number, number, number][] = [
-  [10, 0, 0, 0],
-  [12, 2, 0, 0],
-  [12, 0, 5, 0],
-  [17, 5, 5, 0],
-  [20, 6, 6, 0],
-  [23, 7, 7, 0],
-  [26, 8, 8, 0],
-  [29, 10, 10, 0],
-  [36, 14, 14, 0],
-  [19, 7, 7, 1],
+const TABLE: [number, number, number, number, number, number, number][] = [
+  [10, 0, 0, 0, 0, 0, 0],
+  [11, 1, 0, 0, 1, 0, 1],
+  [11, 0, 4, 0, 0, 1, 1],
+  [15, 4, 4, 0, 1, 1, 2],
+  [18, 5, 5, 0, 1, 1, 2],
+  [20, 5, 5, 0, 2, 2, 3],
+  [23, 6, 6, 0, 2, 2, 3],
+  [25, 7, 7, 0, 3, 3, 4],
+  [31, 10, 10, 0, 4, 4, 5],
+  [16, 5, 5, 1, 2, 2, 3],
 ];
+const NONE = { rusher: 0, brute: 0, ranged: 0, boss: 0, shield: 0, archer: 0, assassin: 0 };
 
 describe('the 10-wave table (stage 1e)', () => {
   it('exactly 10 waves; the boss only on wave 10', () => {
@@ -50,7 +51,15 @@ describe('the 10-wave table (stage 1e)', () => {
   });
 
   it.each(TABLE.map((row, i) => [i + 1, row] as const))('wave %i at 1 player', (wave, row) => {
-    expect(waveCounts(wave, 1)).toEqual({ rusher: row[0], brute: row[1], ranged: row[2], boss: row[3] });
+    expect(waveCounts(wave, 1)).toEqual({
+      rusher: row[0],
+      brute: row[1],
+      ranged: row[2],
+      boss: row[3],
+      shield: row[4],
+      archer: row[5],
+      assassin: row[6],
+    });
   });
 
   it('4 and 8 players scale every type by the player factor (rounded up); the boss stays 1', () => {
@@ -64,17 +73,36 @@ describe('the 10-wave table (stage 1e)', () => {
         expect(c.brute).toBe(Math.ceil(+(row[1] * f).toFixed(6)));
         expect(c.ranged).toBe(Math.ceil(+(row[2] * f).toFixed(6)));
         expect(c.boss).toBe(row[3]);
+        expect(c.shield).toBe(Math.ceil(+(row[4] * f).toFixed(6)));
+        expect(c.archer).toBe(Math.ceil(+(row[5] * f).toFixed(6)));
+        expect(c.assassin).toBe(Math.ceil(+(row[6] * f).toFixed(6)));
       }
     }
-    // 20 × 4.3 = 86 exactly (not 87 from the float error); 6 × 4.3 = 25.8 → 26.
-    expect(waveCounts(5, 4)).toEqual({ rusher: 86, brute: 26, ranged: 26, boss: 0 });
-    expect(waveCounts(10, 8)).toEqual({ rusher: 166, brute: 61, ranged: 61, boss: 1 });
+    // 20 × 4.3 = 86 exactly (not 87 from the float error).
+    expect(waveCounts(6, 4).rusher).toBe(86);
+    expect(waveCounts(5, 4)).toEqual({
+      rusher: 78,
+      brute: 22,
+      ranged: 22,
+      boss: 0,
+      shield: 5,
+      archer: 5,
+      assassin: 9,
+    });
+    expect(waveCounts(10, 8)).toEqual({
+      rusher: 140,
+      brute: 44,
+      ranged: 44,
+      boss: 1,
+      shield: 18,
+      archer: 18,
+      assassin: 27,
+    });
   });
 
   it('there is no wave 11 (or 0): no enemies', () => {
-    const none = { rusher: 0, brute: 0, ranged: 0, boss: 0 };
-    expect(waveCounts(11, 4)).toEqual(none);
-    expect(waveCounts(0, 4)).toEqual(none);
+    expect(waveCounts(11, 4)).toEqual(NONE);
+    expect(waveCounts(0, 4)).toEqual(NONE);
   });
 });
 

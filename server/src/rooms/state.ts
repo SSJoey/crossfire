@@ -86,7 +86,7 @@ export const EnemyState = schema(
     state: t.string().default('spawning'),
     /** Status effects for visuals: ENEMY_FX bits (slowed, stunned, burning). */
     fx: t.uint8().default(0),
-    /** Stage 1e: index into ENEMY_KINDS (rusher, brute, ranged, boss). */
+    /** Stage 1e: index into ENEMY_KINDS (rusher, brute, ranged, boss; stage 3h: shield, archer, assassin). */
     kind: t.uint8().default(0),
   },
   'EnemyState',
@@ -210,6 +210,8 @@ export const EnemyBoltState = schema(
     z: t.float32().default(0),
     dirX: t.float32().default(0),
     dirZ: t.float32().default(0),
+    /** Stage 3h: `ENEMY_BOLT_LOOKS` (0 a mage's orb, 1 an archer's arrow). */
+    look: t.uint8().default(0),
   },
   'EnemyBoltState',
 );

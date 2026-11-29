@@ -45,7 +45,7 @@ export function auraOff(t: Tuning): Tuning {
  * level 1 however many enemies they kill. The level tests turn it back on.
  */
 export function xpOff(t: Tuning): Tuning {
-  t.xp.kill = { rusher: 0, ranged: 0, brute: 0, boss: 0 };
+  t.xp.kill = { rusher: 0, ranged: 0, brute: 0, boss: 0, shield: 0, archer: 0, assassin: 0 };
   t.xp.combo = 0;
   t.xp.perHealHp = 0;
   t.xp.revive = 0;

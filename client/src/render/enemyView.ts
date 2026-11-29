@@ -1,11 +1,16 @@
 import { TUNING } from '@crossfire/shared/tuning';
-import { ENEMY_KINDS, type EnemyKind } from '@crossfire/shared/types';
+import { ENEMY_BOLT_LOOKS, ENEMY_KINDS, type EnemyKind } from '@crossfire/shared/types';
 
 /** Pure helpers for drawing the enemy kinds (stage 1e.2); unit-tested without WebGL. */
 
 /** The synced `EnemyState.kind` index as a kind; anything unknown draws as a rusher. */
 export function kindAt(index: number): EnemyKind {
   return Number.isInteger(index) && index >= 0 && index < ENEMY_KINDS.length ? ENEMY_KINDS[index]! : 'rusher';
+}
+
+/** Stage 3h: the synced enemy-bolt look as a name; anything unknown draws as the mage's orb. */
+export function boltLookAt(index: number): 'orb' | 'arrow' {
+  return index === ENEMY_BOLT_LOOKS.arrow ? 'arrow' : 'orb';
 }
 
 function frac(elapsed: number, total: number): number {

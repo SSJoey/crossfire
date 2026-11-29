@@ -183,6 +183,6 @@ function fillEnemies(w: World, out: BotEnemy[]): void {
   out.length = 0;
   for (let i = 0; i < w.enemies.count; i++) {
     const e = w.enemies.items[i]!;
-    out.push({ x: e.x, z: e.z, state: e.state, kind: e.kind });
+    out.push({ x: e.x, z: e.z, state: e.state, kind: e.kind, facing: e.facing });
   }
 }

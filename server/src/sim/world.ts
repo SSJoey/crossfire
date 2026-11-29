@@ -112,10 +112,20 @@ import {
   pickFlankGates,
   pickFlankSides,
 } from '@crossfire/shared/rules/behaviour';
+import {
+  alongSegment,
+  assassinPick,
+  dashDamage,
+  isAnchor,
+  isShooter,
+  shieldBlocks,
+  turnToward,
+} from '@crossfire/shared/rules/enemies3h';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import {
   AURA_BITS,
+  ENEMY_BOLT_LOOKS,
   ENEMY_KINDS,
   type EnemyKind,
   type GameMode,
@@ -2078,6 +2088,8 @@ export class World {
       e.tauntId = null;
       e.tauntT = 0;
     }
+    // Stage 3h: the assassin keeps its own pick (the weakest, else the loneliest), in both modes.
+    if (e.kind === 'assassin') return this.assassinTarget(e);
     // Stage 3g: hunting the downed (a reviver first, else the body), in both modes.
     if (this.anyDowned) {
       const i = huntTarget(e.x, e.z, e.kind, this.heroList, this.t);
@@ -2108,6 +2120,19 @@ export class World {
       }
     }
     return best;
+  }
+
+  /** Stage 3h: the assassin's pick, kept for `repickSec` while that hero stands. */
+  private assassinTarget(e: SimEnemy): SimHero | null {
+    if (e.pickId !== null && e.pickT > 1e-9) {
+      const h = this.heroes.get(e.pickId);
+      if (h && h.status === 'standing') return h;
+    }
+    const i = assassinPick(this.heroList, this.t);
+    e.pickT = this.t.enemies.assassin.repickSec;
+    const h = i >= 0 ? this.heroList[i]! : null;
+    e.pickId = h ? h.id : null;
+    return h;
   }
 
   // ---- stage 3b: the citadel powers (NOTES.md 2026-11-21, "Stage 3b planning") ----
@@ -2333,12 +2358,20 @@ export class World {
       e.boltSlowT = Math.max(0, e.boltSlowT - dt);
       e.wardSlowT = Math.max(0, e.wardSlowT - dt);
       e.vulnT = Math.max(0, e.vulnT - dt);
+      // Stage 3h: the block spark, the assassin's pick and its dash cooldown.
+      e.blockT = Math.max(0, e.blockT - dt);
+      e.pickT = Math.max(0, e.pickT - dt);
+      e.dashCd = Math.max(0, e.dashCd - dt);
       e.tauntT = Math.max(0, e.tauntT - dt);
       if (e.tauntT <= 0) e.tauntId = null;
       e.aggroT = Math.max(0, e.aggroT - dt);
       // Blind (Steam burst) works like a stun: no walking, no swings, a wind-up is cancelled.
       const stunned = e.stunT > 1e-9 || e.blindT > 1e-9;
       const rooted = e.rootT > 1e-9;
+      // The facing holds through a slam, and (stage 3h) an archer's aim and an assassin's tell and
+      // dash, so the drawn line is where the shot or the dash goes.
+      const locked =
+        e.state === 'slamming' || e.state === 'aiming' || e.state === 'lunging' || e.state === 'dashing';
 
       const target = this.targetFor(e);
       // Stage 3a: no hero target with the citadel on means the citadel.
@@ -2349,6 +2382,8 @@ export class World {
       let dist = Infinity;
       let dirX = 0;
       let dirZ = 0;
+      // The facing it wants this tick (NaN: keep it), applied once below.
+      let want = Number.NaN;
       if (target) {
         const dx = target.x - e.x;
         const dz = target.z - e.z;
@@ -2356,7 +2391,7 @@ export class World {
         if (dist > 1e-6) {
           dirX = dx / dist;
           dirZ = dz / dist;
-          if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
+          if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
         }
       } else if (onCitadel) {
         // Reach is measured to its surface, as if a hero stood there (NOTES.md 2026-11-21).
@@ -2365,7 +2400,7 @@ export class World {
         if (c > 1e-6) {
           dirX = -e.x / c;
           dirZ = -e.z / c;
-          if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
+          if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
         }
       }
       // Stage 3c: on the other side of the wall from its target, an enemy walks the gate route and
@@ -2380,11 +2415,17 @@ export class World {
           if (wd > 1e-6) {
             dirX = wx / wd;
             dirZ = wz / wd;
-            if (!stunned && e.state !== 'slamming') e.facing = Math.atan2(dirX, dirZ);
+            if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
           }
           dist = Infinity;
         }
       }
+      // Stage 3h: the shieldbearer turns at `turnDegPerSec`; every other kind at once.
+      if (!Number.isNaN(want))
+        e.facing =
+          e.kind === 'shield'
+            ? turnToward(e.facing, want, ((E.shield.turnDegPerSec * Math.PI) / 180) * dt)
+            : want;
       // Quicksand (stage 2c): a third slow slot, from tick-start hero positions, at the strongest
       // Quarry's level (stage 2d).
       const ql = quicksandLevel(e.x, e.z, this.heroList, this.t);
@@ -2403,8 +2444,17 @@ export class World {
           ));
 
       if (stunned) {
-        // A stun cancels a swing or a cast in progress.
-        if (e.state === 'winding' || e.state === 'casting') e.state = 'moving';
+        // A stun cancels a swing or a cast in progress (stage 3h: an aim, a tell or a dash too).
+        if (
+          e.state === 'winding' ||
+          e.state === 'casting' ||
+          e.state === 'aiming' ||
+          e.state === 'lunging' ||
+          e.state === 'dashing'
+        ) {
+          e.state = 'moving';
+          e.dashLeft = 0;
+        }
       } else if (e.state === 'winding') {
         e.timer -= dt;
         if (e.timer <= 1e-9) {
@@ -2432,6 +2482,59 @@ export class World {
           }
           e.state = 'moving';
         }
+      } else if (e.state === 'aiming') {
+        // Stage 3h: the archer's shot goes along its locked facing, whatever the target did.
+        e.timer -= dt;
+        if (e.timer <= 1e-9) {
+          const a = E.archer;
+          this.enemyBolts.spawn(
+            e.x,
+            e.z,
+            Math.sin(e.facing),
+            Math.cos(e.facing),
+            a.boltSpeed,
+            a.boltRange,
+            e.damage,
+            a.boltHitRadius,
+            e.uid,
+            ENEMY_BOLT_LOOKS.arrow,
+          );
+          e.state = 'moving';
+        }
+      } else if (e.state === 'lunging') {
+        e.timer -= dt;
+        if (e.timer <= 1e-9) {
+          e.state = 'dashing';
+          e.dashLeft = E.assassin.dash.range;
+          e.dashHit = false;
+        }
+      } else if (e.state === 'dashing') {
+        // Stage 3h: along the locked line; a root, an obstacle, the end of its range or its
+        // target (hit once) ends it.
+        const D = E.assassin.dash;
+        let step = rooted ? 0 : Math.min(D.speed * dt, e.dashLeft);
+        const dx = e.dashDirX;
+        const dz = e.dashDirZ;
+        const tb =
+          step > 0 ? segmentBlocked(e.x, e.z, e.x + dx * step, e.z + dz * step, e.radius, obstacles) : -1;
+        if (tb >= 0) {
+          step *= tb;
+          e.dashLeft = 0;
+        }
+        if (target && target.status === 'standing' && !e.dashHit) {
+          const s = alongSegment(e.x, e.z, dx, dz, step, target.x, target.z);
+          const reach = k.attackReach * e.scale;
+          if ((e.x + dx * s - target.x) ** 2 + (e.z + dz * s - target.z) ** 2 <= reach * reach) {
+            this.hitHero(target, dashDamage(e.level, this.t));
+            e.dashHit = true;
+            step = s;
+            e.dashLeft = 0;
+          }
+        }
+        e.dashLeft = rooted ? 0 : Math.max(0, e.dashLeft - step);
+        vx = (dx * step) / dt;
+        vz = (dz * step) / dt;
+        if (e.dashLeft <= 1e-9) e.state = 'moving';
       } else if (e.state === 'slamming') {
         e.timer -= dt;
         if (e.timer <= 1e-9) {
@@ -2439,10 +2542,11 @@ export class World {
           e.state = 'moving';
         }
       } else if (target || onCitadel) {
-        if (e.kind === 'ranged') {
-          const r = E.ranged;
+        if (isShooter(e.kind)) {
+          // Stage 3h: the archer aims (a locked line) where the mage casts.
+          const r = e.kind === 'archer' ? E.archer : E.ranged;
           if (dist <= r.attackReach && e.swingCd <= 1e-9) {
-            e.state = 'casting';
+            e.state = e.kind === 'archer' ? 'aiming' : 'casting';
             e.timer = r.swingWindupSec;
             e.swingCd = r.swingIntervalSec;
           } else if (!rooted && dist < Infinity && this.formationFor(e, target, r.keepDist)) {
@@ -2460,6 +2564,19 @@ export class World {
             vx = dirX * s;
             vz = dirZ * s;
           }
+        } else if (
+          e.kind === 'assassin' &&
+          e.dashCd <= 1e-9 &&
+          target &&
+          target.status === 'standing' &&
+          dist <= E.assassin.dash.range
+        ) {
+          // Stage 3h: the tell; the dash line is locked now.
+          e.state = 'lunging';
+          e.timer = E.assassin.dash.tellSec;
+          e.dashCd = E.assassin.dash.cooldownSec;
+          e.dashDirX = dirX;
+          e.dashDirZ = dirZ;
         } else if (e.kind === 'boss' && e.slamCd <= 1e-9 && dist <= E.boss.slam.radius) {
           e.state = 'slamming';
           e.timer = E.boss.slam.windupSec;
@@ -2480,7 +2597,7 @@ export class World {
 
       // Walk around an obstacle on the way (stage 2b); never around the citadel it attacks (3a).
       const walk = Math.hypot(vx, vz);
-      if (walk > 1e-6) {
+      if (walk > 1e-6 && e.state !== 'dashing') {
         steerAround(
           e.x,
           e.z,
@@ -2580,7 +2697,7 @@ export class World {
     let bd = F.radius * F.radius;
     for (let q = 0; q < n; q++) {
       const o = items[this.grid.result[q]!]!;
-      if (o.kind !== 'brute' || o.hp <= 0 || !o.targetable) continue;
+      if (!isAnchor(o.kind) || o.hp <= 0 || !o.targetable) continue;
       const d2 = (o.x - e.x) ** 2 + (o.z - e.z) ** 2;
       if (d2 <= bd) {
         bd = d2;
@@ -2870,10 +2987,16 @@ export class World {
         if (!e.targetable || e.hp <= 0 || e.uid === p.ignoreUid) continue;
         const r = e.radius + p.hitRadius;
         if ((e.x - p.x) ** 2 + (e.z - p.z) ** 2 <= r * r) {
+          hit = true;
+          // Stage 3h: a shieldbearer stops it from the front: no damage, no passive (a rocket
+          // still bursts below).
+          if (e.kind === 'shield' && shieldBlocks(e.facing, p.dirX, p.dirZ, this.t.enemies.shield.arcDeg)) {
+            e.blockT = this.t.enemies.shield.blockFxSec;
+            break;
+          }
           // Stage 3d: a rocket's damage is all in its burst.
           if (!p.rocket) this.damageEnemy(e, p.damage, p.ownerId);
           if (!p.gun) this.boltPassive(p, e);
-          hit = true;
           break;
         }
       }

@@ -127,6 +127,8 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3d** (2026-11-21): each new crate's look and feel (the crossbow turret and its ring, rocket trails and bursts, the magnet line, a crate flying in); the 1.5 m magnet click on a trackpad; dragging a downed teammate; do 8 turrets read in a fight; fps on Low with 8 turrets; the crate rate with 4–8 players.
 - **3e** (2026-11-22): the sound mix in a real run (files against the recipes, the 70% default); does each pick fit its event; the variants; the jingles on won, lost and wave clear; Safari falls back cleanly.
 - **3f** (2026-11-25): fps on Low in Overview (the brief's hand check); can you read Overview with 8 heroes and 120 enemies (units are about a third of their Close size); the zoom out and back in when a hero leaves the ring; the 62° pitch; the HUD band on your laptop's screen; the "Camera: … (V)" banner.
+- **3g** (2026-11-29): do the sides, the formations and the guarding of a body read in a real run; is hunting the reviver fair (8 m); does the run feel easier, as the sim says? (Listed here on 2026-11-29, during 3h; it was only in the 3g build notes.)
+- **3h** (2026-11-29): the three models (the Minion's large shield, the archer's 1H aim with this crossbow, the assassin's tint); the archer's aim line and the assassin's tell, readable in time; the block spark; strafing round a shieldbearer at 45°/s; is the assassin fair (40% HP, 7 m dash, 22 damage); fps on Low with the new kinds; the 3.1 MB model download on join.
 
 ### Other open items
 
@@ -830,3 +832,69 @@ JCCJ, after the 3g build: "undo the fleeing behaviour."
 - This replaces answer 3 of "Stage 3g planning" and the fleeing lines of its defaults and build notes. Flanking, formations and hunting the downed stay.
 - BRIEF-3 and the 2026-11-29 "New enemies and enemy behaviour" pick list named fleeing; it is now out.
 - Checks after the undo: `npm test` 1978 passed, 3 skipped; typecheck and lint clean. Docker check (`bash tools/docker-check.sh`): passed, run by JCCJ (it needs sudo).
+
+## 2026-11-29: Stage 3h planning
+
+Stage 3h: three new enemies (shieldbearer, archer, assassin). No new messages or routes (`guard.ts` unchanged). Planned in plan mode; JCCJ approved the plan with the defaults below.
+
+### JCCJ's answers (2026-11-29)
+
+1. **Waves: swapped in from wave 2**, each row keeping its 1-player total (rusher/brute/shield/ranged/archer/assassin): 1: 10 · 2: 11/1/1/–/–/1 · 3: 11/–/–/4/1/1 · 4: 15/4/1/4/1/2 · 5: 18/5/1/5/1/2 · 6: 20/5/2/5/2/3 · 7: 23/6/2/6/2/3 · 8: 25/7/3/7/3/4 · 9: 31/10/4/10/4/5 · 10: 16/5/2/5/2/3 + boss. Endless follows rows 9 and 10.
+2. **Shield:** projectiles within ±60° of its facing (hero bolts, gun shots, turret bolts, citadel Firebolts) are stopped with no damage and no passive. A rocket still bursts there (the burst hurts it). Melee, zones, combos, mortar, ultimates, Heat and burns hit as normal. It walks and swings like a brute.
+3. **Assassin:** the lowest standing hero below 40% HP, else the hero farthest from any teammate; picks again every 3 s. Within 7 m: a 0.4 s tell, then a dash of up to 7 m that hits on contact; 5 s cooldown, plain swings between. A taunt still wins; it ignores hunting, aggro and the citadel.
+4. **Archer:** a 0.8 s aim with a thin red line toward its target, then a straight bolt at 26 m/s, range 16 m, blocked by obstacles and Wind wall. It holds behind anchors like the mage, at 12 m.
+5. **Models:** shieldbearer = Skeleton Minion with `Skeleton_Shield_Large_B` + blade, scale 1.15; archer = Skeleton Rogue with `Skeleton_Crossbow`; assassin = Skeleton Rogue with two blades, tinted dark red, dashing with `Dodge_Forward`.
+6. **Formation:** mages and archers hold behind the nearest brute **or shieldbearer** within 8 m.
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Kinds:** `ENEMY_KINDS` = rusher, brute, ranged, boss, shield, archer, assassin (new ones at the end, so synced indices don't change).
+- **Shieldbearer:** 160 HP, 14 damage, speed 1.45, radius 0.55, swing 1.8 s with a 0.5 s wind-up. Hunts revivers and bodies like a brute; with the citadel on, today's rules. A block sets `ENEMY_FX.blocked` for 0.2 s (a spark on the client); a blocked hit shows no number and gives no aggro.
+- **Archer:** 36 HP, 14 damage, speed 1.75, radius 0.45, aim 0.8 s, interval 3.2 s, reach 15 m, keeps 12 m, backs off inside 8 m, hit radius 0.25. New state `aiming`; its facing locks when the aim starts, so the shot goes along the drawn line and a sidestep dodges it. The bolt shares the enemy-bolt pool with a synced `look` (0 orb, 1 arrow). Hunts revivers only. Stun and blind cancel the aim.
+- **Assassin:** 70 HP, a 10-damage swing (rusher-like), a 22-damage dash hit, walk speed 2.6. Dash: 7 m, 0.4 s tell (state `lunging`), 18 m/s (state `dashing`), 5 s cooldown. The dash hits only its target, once, then ends; it stops at obstacles. Stun and blind cancel the tell; a root stops the dash. Boss summons stay rushers.
+- **Player factor:** each kind rounds up on its own (as today), so with 2+ players a row can be up to 3 enemies larger than before. The cap stays 120.
+- **Bots:** unchanged, except Zephyr's Wind wall also aims at archers.
+- **Sim targets:** still paused; the sim is reported, any retune is JCCJ's call.
+
+## 2026-11-29: Stage 3h build notes
+
+### JCCJ's answers during the build
+
+- **Model budget 3 MB → 3.5 MB** (the 2c.2 limit in `tests/unit/tools/assets.test.ts`). The three new skeletons add 395 KB and the 5 new clips 150 KB; the set the client loads is 3.10 MB.
+- **The shieldbearer turns at 45°/s** (`TUNING.enemies.shield.turnDegPerSec`). Found in the sim: with an instant turn, a lone ranged hero could never reach its side. JCCJ first chose 90°/s; Claude then corrected its own claim (a hero runs about 5.4 m/s, so at 90°/s strafing only gets round within about 3.4 m), and JCCJ chose 45°/s: strafing gets round within about 7 m.
+- **Bots learn two things** (this replaces the plan's "bots unchanged, except Zephyr's wall"): they chase archers out of the ring the way they chase mages, and a ranged bot whose nearest foe is a shieldbearer facing it strafes sideways to reach its side (the bot view gets the enemy's facing). Found in the sim: 3 of 15 runs timed out (a solo Tide on a shieldbearer at 154 HP for 30 min; a 1-HP archer at 19.5 m that no melee bot went out to).
+- **A pre-existing bot bug, fixed:** the network bot client (`server/src/bots/bot.ts`, used by `npm run load-test` and the host's bots) copied the synced enemy kind, an index into `ENEMY_KINDS`, into a field typed as a kind name. So since 1e every kind rule failed for network bots: stepping out of a slam, chasing a mage, Zephyr's wall, and now 3h's strafe. The headless sim reads the World directly and was never affected. `syncedKind` in `brain.ts` maps the index; test `tests/regression/bot-enemy-kind.test.ts`.
+
+### Implementation choices and deviations
+
+- **Rules:** `shared/rules/enemies3h.ts` (pure, no allocation): `shieldBlocks`, `assassinPick`, `turnToward`, `dashDamage` (the dash × the swing's level step), `alongSegment`, `isAnchor` (brute, shield), `isShooter` (ranged, archer). The hunt kinds are in `behaviour.ts`. Numbers are in `TUNING.enemies.shield/archer/assassin`.
+- **Shield:** the block check runs in `stepProjectiles` before the damage. A blocked projectile is used up (no damage, no passive, no aggro, no number); a rocket still bursts. Its facing turns at most `turnDegPerSec` × dt a tick. Every enemy's wanted facing is now worked out once and applied once a tick (the gate route used to overwrite it).
+- **Archer:** `aiming` locks its facing (like the boss's `slamming`); the arrow leaves along that facing. It uses the enemy-bolt pool with `look` 1, synced as `EnemyBoltState.look`, so obstacles, Wind wall, the citadel and Stone ward treat it like the mage's bolt.
+- **Assassin:** it picks in `targetFor`, right after the taunt, and keeps the pick for `repickSec` while that hero stands. The dash line locks when the tell starts; the cooldown starts there too. A stun or blind cancels the tell or the dash, and a root stops the dash. The dash skips the obstacle steering and stops at the first obstacle on its line.
+- **XP for kills** (a default taken during the build): shieldbearer 3 (as a brute), archer and assassin 2 (as a mage).
+- **Load room mix:** rushers 3 : 1 of every other kind (`shared/rules/loadtest.ts`); every kind's damage and the dash are 0 there.
+- **Client:** three new skeleton files and `Skeleton_Arrow.glb` (`tools/assets.mjs`). The anims gain `1H_Ranged_Aiming`, `1H_Ranged_Shoot`, `Block` (the assassin's tell), `Dodge_Forward` (the dash) and `Block_Hit` (a shield block). The Rogue skeletons are 3 draw calls (the hood and cape have their own material), the others 2. Drawn in code: the archer's red aim line (it brightens over the aim), the assassin's pulsing tell strip, and a pale spark on a block. The assassin is tinted `0x8a2a2a`. Eye glows: shield steel blue, archer amber, assassin blood red.
+- **Bots:** Zephyr's wall goes up against archers too. Melee bots chase archers out to ring + 12 m (mages: + 8). A ranged bot whose nearest foe is a shieldbearer facing it strafes sideways (one way per bot, by seed). The bot view now carries the enemy's facing.
+- **Tests changed:**
+  - `integration/loadroom.test.ts` waits up to 12 s more for the first kill: the new mix walks in slower, and 2 runs in 7 had no kill in the old 9 s window. Its test timeout is now 35 s.
+  - The wave pins in `scaling`, `endless` and `hp30` follow the new rows (`hp30` now pins the 1-player totals).
+  - `enemies1e`'s unknown index is 7, not 4.
+
+### Results
+
+- Tests written first and seen failing: `unit/shared/enemies3h.test.ts` (20), `unit/server/enemies3h.test.ts` (26), `unit/client/enemies3h.test.ts` (4), `unit/tools/brain3h.test.ts` (5), `regression/enemy-indices.test.ts` (2), `regression/bot-enemy-kind.test.ts` (2), plus the load-mix test in `unit/shared/loadtest.test.ts`.
+- `npm test`: 2038 passed, 3 skipped (the paused run-length check). Typecheck and lint clean. Playwright (on mains power): 61 passed after the last change; an earlier run had one `map2b` miss (20 frames sampled where it needs more than 20, a frame-rate dip mid-suite), which passed 3 of 3 alone. Three earlier full runs each tripped one wall-clock test that passed alone every time (`run1e`, the known flake; `reconnect-edge`; `loadroom`, fixed above).
+- **Load (3 minutes, worst case: Three gates, Citadel, 8 turrets):** tick p95 5.8 ms + patch 0.85 = **6.7 ms** (budget 10; 3g: 5.6). 100% of samples ≥ 114 enemies, 8/8 bots, 42.4 kB/s per client (peak 45.1). Too short to judge memory. Log: `logs/load/2026-11-29T19-11-25.795Z_YSFK.jsonl`.
+- **`npm run sim` (5 seeds, report only; targets still paused):** 1 bot median wave 6, 0/5 wins; 4 bots median wave 10, 3/5 wins, 9.1 min; 8 bots 5/5, 11.1 min. All are inside the paused bands (3g's run: 4 bots 4/5, above them). Before the bot fixes, 3 of 15 runs timed out.
+
+### Still open
+
+- **Hand check (3h):**
+  - the three models (does the Minion's large shield read; the archer's 1H aim clip with this crossbow; the assassin's tint);
+  - the aim line and the dash tell: readable in time?
+  - the block spark;
+  - can you strafe round a shieldbearer at 45°/s;
+  - is the assassin fair (40% HP, 7 m dash, 22 damage);
+  - fps on Low with the three new kinds;
+  - the 3.1 MB model download on join.
+- **The full-run load test (15 minutes):** the tick cost grew (3-minute p95 6.7 ms against 3g's 5.6). BRIEF-3's order is to run it after 3i, before audit 5.

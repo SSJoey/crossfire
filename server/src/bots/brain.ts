@@ -5,7 +5,8 @@ import { canOvercharge } from '@crossfire/shared/rules/citadel';
 import { gateRoute, mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
-import type { EnemyKind, HeroStatus, MapId } from '@crossfire/shared/types';
+import { isShooter, shieldBlocks } from '@crossfire/shared/rules/enemies3h';
+import { ENEMY_KINDS, type EnemyKind, type HeroStatus, type MapId } from '@crossfire/shared/types';
 
 /** What a bot sees of a hero (from the synced state). */
 export interface BotUnit {
@@ -30,6 +31,8 @@ export interface BotEnemy {
   z: number;
   state: string;
   kind: EnemyKind;
+  /** Stage 3h: its facing (a ranged bot strafes round a shieldbearer facing it); absent: unknown. */
+  facing?: number;
 }
 
 export interface BotView {
@@ -103,6 +106,8 @@ const BOT = {
   chaseStartHp: 0.6,
   chaseStopHp: 0.3,
   chaseOut: 8,
+  /** Stage 3h: archers hold 12 m from their target (mages 9), so the chase reaches further. */
+  chaseOutArcher: 12,
   /** Melee bots stop this share of their reach short of the enemy. */
   meleeStand: 0.7,
   /** Enemies a Q, Stone skin, Gust dash or Charge needs (the boss counts as `bossWeight`). */
@@ -184,12 +189,27 @@ function attackRange(hero: HeroId, t: Tuning): number {
   return 'bolt' in k ? k.bolt.range : k.melee.reach + t.melee.extraReach;
 }
 
-/** The nearest hittable enemy within `range` of the bot (only `kind`, if given), or null. */
-function nearest(v: BotView, me: BotUnit, range: number, kind?: EnemyKind): BotEnemy | null {
+/**
+ * The synced `EnemyState.kind` (an index into ENEMY_KINDS) as a kind; anything unknown is a rusher.
+ * Found in stage 3h: the bot client used the raw index, so no kind rule ever matched.
+ */
+export function syncedKind(index: unknown): EnemyKind {
+  return typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < ENEMY_KINDS.length
+    ? ENEMY_KINDS[index]!
+    : 'rusher';
+}
+
+/** The nearest hittable enemy within `range` of the bot (only kinds `only` accepts, if given), or null. */
+function nearest(
+  v: BotView,
+  me: BotUnit,
+  range: number,
+  only?: (kind: EnemyKind) => boolean,
+): BotEnemy | null {
   let best: BotEnemy | null = null;
   let bestD = range;
   for (const e of v.enemies) {
-    if (!hittable(e) || (kind && e.kind !== kind)) continue;
+    if (!hittable(e) || (only && !only(e.kind))) continue;
     const d = Math.hypot(e.x - me.x, e.z - me.z);
     if (d <= bestD) {
       bestD = d;
@@ -329,8 +349,8 @@ function chooseCast(
     if (e) return { cast: 'e', x: e.x, z: e.z };
   }
   if (eReady && me.hero === 'zephyr') {
-    // The wall goes up across the aim, between Zephyr and the skeleton mage.
-    const e = nearest(v, me, BOT.zephyrWallRange, 'ranged');
+    // The wall goes up across the aim, between Zephyr and the skeleton mage (stage 3h: or archer).
+    const e = nearest(v, me, BOT.zephyrWallRange, isShooter);
     if (e) return { cast: 'e', x: e.x, z: e.z };
   }
   return null;
@@ -427,9 +447,11 @@ export function decide(v: BotView, t: Tuning): BotControls {
     }
     const gate = v.chasing ? BOT.chaseStopHp : BOT.chaseStartHp;
     const healthy = me.maxHp > 0 && me.hp / me.maxHp > gate;
+    // Stage 3h: archers too, a little further out.
+    const chaseLeash = t.ring.radius + (foe.kind === 'archer' ? BOT.chaseOutArcher : BOT.chaseOut);
     if (tgt) chase = { tgt, tgtD, leash, reach };
-    else if (foe.kind === 'ranged' && healthy && Math.hypot(foe.x, foe.z) <= t.ring.radius + BOT.chaseOut) {
-      chase = { tgt: foe, tgtD: foeD, leash: t.ring.radius + BOT.chaseOut, reach };
+    else if (isShooter(foe.kind) && healthy && Math.hypot(foe.x, foe.z) <= chaseLeash) {
+      chase = { tgt: foe, tgtD: foeD, leash: chaseLeash, reach };
       out.chasing = true;
     }
   }
@@ -499,6 +521,20 @@ export function decide(v: BotView, t: Tuning): BotControls {
       } else {
         mx += 1;
       }
+    }
+    // Stage 3h: a ranged bot strafes round a shieldbearer whose shield faces it (one way per bot).
+    if (
+      !melee &&
+      foe &&
+      foe.kind === 'shield' &&
+      foe.facing !== undefined &&
+      foeD > 1e-6 &&
+      foeD <= attackRange(me.hero, t) &&
+      shieldBlocks(foe.facing, (foe.x - me.x) / foeD, (foe.z - me.z) / foeD, t.enemies.shield.arcDeg)
+    ) {
+      const side = v.seed % 2 === 0 ? 1 : -1;
+      mx = (-(foe.z - me.z) / foeD) * side;
+      mz = ((foe.x - me.x) / foeD) * side;
     }
   }
 

@@ -17,7 +17,7 @@ const OUT = join(import.meta.dirname, '../../../client/public/models');
 const HERO_FILES = HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
 /** One skeleton file per enemy kind (stage 1e.2). */
 const ENEMY_FILES = ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]);
-/** Every character file: the eight heroes and the four skeleton kinds. */
+/** Every character file: the eight heroes and the seven skeleton kinds (stage 3h). */
 const CHARACTERS = [...HERO_FILES, ...ENEMY_FILES];
 /** Every file the client loads. */
 const ALL_FILES = [...CHARACTERS, MODEL_FILES.heroAnims, MODEL_FILES.skeletonAnims];
@@ -86,7 +86,11 @@ describe('KayKit asset pipeline output', () => {
     const limits: [string, number][] = [
       // Stage 2c.2: a prop attached from its own file brings its own material (Surge, Brand).
       ...HERO_FILES.map((f): [string, number] => [f, 2]),
-      ...ENEMY_FILES.map((f): [string, number] => [f, 2]),
+      // Stage 3h: the Rogue skeleton's hood and cape bring a second material of their own.
+      ...ENEMY_FILES.map((f): [string, number] => [
+        f,
+        f.includes('Archer') || f.includes('Assassin') ? 3 : 2,
+      ]),
     ];
     for (const [f, maxDrawCalls] of limits) {
       const root = (await read(f)).getRoot();
@@ -197,6 +201,25 @@ describe('KayKit asset pipeline output', () => {
           { part: 'Skeleton_Shield_Large_A', bone: 'handslot.l' },
         ],
       },
+      // Stage 3h (NOTES.md 2026-11-29, "Stage 3h planning").
+      shield: {
+        source: 'skeletons/Skeleton_Minion.glb',
+        attached: [
+          { part: 'Skeleton_Blade', bone: 'handslot.r' },
+          { part: 'Skeleton_Shield_Large_B', bone: 'handslot.l' },
+        ],
+      },
+      archer: {
+        source: 'skeletons/Skeleton_Rogue.glb',
+        attached: [{ part: 'Skeleton_Crossbow', bone: 'handslot.r' }],
+      },
+      assassin: {
+        source: 'skeletons/Skeleton_Rogue.glb',
+        attached: [
+          { part: 'Skeleton_Blade', bone: 'handslot.r' },
+          { part: 'Skeleton_Blade', bone: 'handslot.l' },
+        ],
+      },
     };
     expect(new Set(ENEMY_FILES).size).toBe(ENEMY_KINDS.length);
     for (const k of ENEMY_KINDS) {
@@ -271,7 +294,8 @@ describe('KayKit asset pipeline output', () => {
 
   it('the whole model set stays small enough for a quick join on Wi-Fi', () => {
     // Stage 2c.2 (JCCJ, 2026-11-15): 2 MB -> 3 MB for the eight heroes and their clips.
+    // Stage 3h (JCCJ, 2026-11-29): 3 MB -> 3.5 MB for the three new skeletons and their clips.
     const total = ALL_FILES.reduce((n, f) => n + statSync(join(OUT, f)).size, 0);
-    expect(total).toBeLessThan(3_000_000);
+    expect(total).toBeLessThan(3_500_000);
   });
 });

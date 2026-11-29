@@ -91,7 +91,7 @@ import { NameTags } from './render/tags';
 import { DamageNumbers } from './render/numbers';
 import { numberCap, unpackNumbers, type NumberSink } from './hud/numbers';
 import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
-import { kindAt } from './render/enemyView';
+import { boltLookAt, kindAt } from './render/enemyView';
 import { zoneOpacity } from './render/fx';
 import { Stage } from './render/scene';
 import { Particles } from './render/particles';
@@ -237,6 +237,8 @@ export class Game {
   private citadelOnNow = false;
   /** Stage 3c: the drawn wall and the map this view plays on (prediction and aim assist use it). */
   private readonly wallsView: WallsView;
+  /** Stage 3h: the archer's arrow model, cloned into each arrow sprite. */
+  private readonly arrowModel: THREE.Object3D;
   /** Stage 3d: sentry turrets and magnet lines. */
   private readonly turretsView: Turrets;
   /** Stage 3d: the last turret tick sound (ms), so 8 turrets don't chatter. */
@@ -372,7 +374,15 @@ export class Game {
   private clock = 0;
   private readonly seenNow = new Set<string>();
   /** Enemies drawn this frame per kind (debug view), reused. */
-  private readonly kindCount: Record<EnemyKind, number> = { rusher: 0, brute: 0, ranged: 0, boss: 0 };
+  private readonly kindCount: Record<EnemyKind, number> = {
+    rusher: 0,
+    brute: 0,
+    ranged: 0,
+    boss: 0,
+    shield: 0,
+    archer: 0,
+    assassin: 0,
+  };
   private readonly seenBefore = new Set<string>();
   private readonly aimTargets: (AimTarget & { e: EnemyEntry | null })[] = [];
   private readonly input: InputMessage = {
@@ -508,6 +518,7 @@ export class Game {
     this.wallsView = new WallsView(models.walls);
     this.stage.scene.add(this.wallsView.group);
     this.turretsView = new Turrets(models.sentry);
+    this.arrowModel = models.arrow;
     this.stage.scene.add(this.turretsView.group);
     debugView().arena = { map: 'field', wallPieces: 0 };
     this.tags = new NameTags(
@@ -1076,6 +1087,9 @@ export class Game {
       if (!known) {
         v.dirX = b.dirX;
         v.dirZ = b.dirZ;
+        // Stage 3h: an archer's arrow or a mage's orb (pooled sprites are reset either way).
+        if (boltLookAt(b.look) === 'arrow') v.sprite.setArrow(this.arrowModel);
+        else v.sprite.setEnemy();
       }
       v.buf.push(now, b.x, b.z, 0);
     });

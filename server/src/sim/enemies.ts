@@ -8,7 +8,7 @@ export type EnemyState = EnemyStateName;
 export interface SimEnemy {
   /** Stable id for the client (indices change when the pool compacts). */
   uid: number;
-  /** Stage 1e: rusher, brute, ranged or boss. */
+  /** Stage 1e: rusher, brute, ranged or boss; stage 3h: shield, archer or assassin. */
   kind: EnemyKind;
   /** Speed factor rolled at spawn, fixed for life (NOTES.md 2026-11-10). */
   speedVar: number;
@@ -77,6 +77,17 @@ export interface SimEnemy {
   vulnMul: number;
   /** Stage 2c: inside a standing Quarry's Quicksand this tick (a third slow slot). */
   quicksand: boolean;
+  /** Stage 3h, assassin: the hero it picked, and the time until it picks again (s). */
+  pickId: string | null;
+  pickT: number;
+  /** Stage 3h, assassin: dash cooldown (s); the dash's direction and metres left; hit landed. */
+  dashCd: number;
+  dashDirX: number;
+  dashDirZ: number;
+  dashLeft: number;
+  dashHit: boolean;
+  /** Stage 3h, shieldbearer: the block spark's time left (s). */
+  blockT: number;
 }
 
 /** The `ENEMY_FX` bits the client shows for an enemy (stage 2c: moved here from the room). */
@@ -96,7 +107,8 @@ export function enemyFx(e: SimEnemy): number {
     (e.burnT > 0 || e.heated ? ENEMY_FX.burning : 0) |
     (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
     (e.rootT > 0 ? ENEMY_FX.rooted : 0) |
-    (e.vulnT > 1e-9 ? ENEMY_FX.vulnerable : 0)
+    (e.vulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
+    (e.blockT > 1e-9 ? ENEMY_FX.blocked : 0)
   );
 }
 
@@ -147,6 +159,14 @@ function blank(): SimEnemy {
     vulnT: 0,
     vulnMul: 1,
     quicksand: false,
+    pickId: null,
+    pickT: 0,
+    dashCd: 0,
+    dashDirX: 0,
+    dashDirZ: 0,
+    dashLeft: 0,
+    dashHit: false,
+    blockT: 0,
   };
 }
 
@@ -225,6 +245,14 @@ export class EnemyPool {
     e.vulnT = 0;
     e.vulnMul = 1;
     e.quicksand = false;
+    e.pickId = null;
+    e.pickT = 0;
+    e.dashCd = 0;
+    e.dashDirX = 0;
+    e.dashDirZ = 0;
+    e.dashLeft = 0;
+    e.dashHit = false;
+    e.blockT = 0;
     return e;
   }
 

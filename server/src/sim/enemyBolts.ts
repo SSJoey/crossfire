@@ -12,6 +12,8 @@ export interface EnemyBolt {
   hitRadius: number;
   /** Stage 3b: the uid of the skeleton that shot it (Stone ward slows it when the bolt lands). */
   shooterUid: number;
+  /** Stage 3h: `ENEMY_BOLT_LOOKS` (0 a mage's orb, 1 an archer's arrow). */
+  look: number;
 }
 
 function blank(): EnemyBolt {
@@ -27,6 +29,7 @@ function blank(): EnemyBolt {
     damage: 0,
     hitRadius: 0,
     shooterUid: 0,
+    look: 0,
   };
 }
 
@@ -50,6 +53,7 @@ export class EnemyBoltPool {
     damage: number,
     hitRadius: number,
     shooterUid = 0,
+    look = 0,
   ): EnemyBolt | null {
     if (this.count >= this.capacity) return null;
     const b = this.items[this.count++]!;
@@ -64,6 +68,7 @@ export class EnemyBoltPool {
     b.damage = damage;
     b.hitRadius = hitRadius;
     b.shooterUid = shooterUid;
+    b.look = look;
     return b;
   }
 

@@ -53,6 +53,9 @@ export function waveCounts(
     brute: n(row?.brute),
     ranged: n(row?.ranged),
     boss: row ? boss : 0,
+    shield: n(row?.shield),
+    archer: n(row?.archer),
+    assassin: n(row?.assassin),
   };
 }
 

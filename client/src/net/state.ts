@@ -91,6 +91,8 @@ export interface EnemyBoltView {
   z: number;
   dirX: number;
   dirZ: number;
+  /** Stage 3h: `ENEMY_BOLT_LOOKS`; checked with `boltLookAt` before use. */
+  look: number;
 }
 
 export interface BoltView {

@@ -8,6 +8,10 @@ export interface WaveRow {
   brute?: number;
   ranged?: number;
   boss?: number;
+  /** Stage 3h. */
+  shield?: number;
+  archer?: number;
+  assassin?: number;
 }
 
 export const TUNING = {
@@ -383,7 +387,8 @@ export const TUNING = {
    * skin is up. A combo gives `combo` to each of its two casters.
    */
   xp: {
-    kill: { rusher: 1, ranged: 2, brute: 3, boss: 20 },
+    /** Stage 3h: the shieldbearer as a brute, the archer and assassin as a ranged. */
+    kill: { rusher: 1, ranged: 2, brute: 3, boss: 20, shield: 3, archer: 2, assassin: 2 },
     combo: 5,
     perHealHp: 0.05,
     revive: 10,
@@ -535,6 +540,91 @@ export const TUNING = {
       /** `count` rushers at each HP fraction (once each). */
       summon: { atHpFrac: [0.66, 0.33], count: 6 },
     },
+    /**
+     * Stage 3h (NOTES.md 2026-11-29, "Stage 3h planning"): the shieldbearer (Skeleton Minion with a
+     * large shield). Walks and swings like a brute; projectiles from within `arcDeg` of its facing
+     * are stopped (no damage, no passive; a rocket still bursts), and the spark shows `blockFxSec`.
+     */
+    shield: {
+      baseHp: 160,
+      levelHpStep: 0.12,
+      damage: 14,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.45,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.55,
+      attackReach: 1.35,
+      hitReach: 2.1,
+      swingIntervalSec: 1.8,
+      swingWindupSec: 0.5,
+      spawnSec: 0.6,
+      scale: 1.15,
+      arcDeg: 60,
+      blockFxSec: 0.2,
+      /** Its facing (and shield) turns toward its target at most this fast (JCCJ 2026-11-29). */
+      turnDegPerSec: 45,
+    },
+    /**
+     * Stage 3h: the archer (Skeleton Rogue with a crossbow). `swingWindupSec` is its aim (the facing
+     * locks, the client draws the line), then a straight bolt at `boltSpeed`; `damage` is the
+     * bolt's. Keeps its distance like the mage and holds behind anchors.
+     */
+    archer: {
+      baseHp: 36,
+      levelHpStep: 0.12,
+      damage: 14,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.75,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.45,
+      attackReach: 15,
+      hitReach: 15,
+      swingIntervalSec: 3.2,
+      swingWindupSec: 0.8,
+      spawnSec: 0.6,
+      scale: 1,
+      keepDist: 12,
+      backOffDist: 8,
+      boltSpeed: 26,
+      boltRange: 16,
+      boltHitRadius: 0.25,
+    },
+    /**
+     * Stage 3h: the assassin (Skeleton Rogue, two blades, dark red). Its target: the lowest standing
+     * hero below `lowHpFrac` of max HP, else the hero farthest from any teammate, picked again every
+     * `repickSec`. Within `dash.range`: a `tellSec` tell, then a dash at `dash.speed` that hits its
+     * target once for `dash.damage`; `damage` is its plain swing.
+     */
+    assassin: {
+      baseHp: 70,
+      levelHpStep: 0.12,
+      damage: 10,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 2.6,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.45,
+      attackReach: 1.35,
+      hitReach: 2.1,
+      swingIntervalSec: 1.6,
+      swingWindupSec: 0.42,
+      spawnSec: 0.6,
+      scale: 1,
+      lowHpFrac: 0.4,
+      repickSec: 3,
+      dash: { range: 7, tellSec: 0.4, speed: 18, cooldownSec: 5, damage: 22 },
+    },
     /** Stage 3g (NOTES.md 2026-11-29, "Stage 3g planning"): how today's enemies behave. */
     behaviour: {
       /**
@@ -562,18 +652,20 @@ export const TUNING = {
      * Stage 2d retune (JCCJ, 2026-11-16): waves 4-10 × 1.2, rounded.
      * JCCJ, 2026-11-19: every wave × 1.3, rounded to the nearest; the boss stays one.
      * JCCJ, 2026-11-29: that × 1.3 undone (these are the rows from before it); enemy HP × 1.3 instead.
+     * Stage 3h (JCCJ, 2026-11-29): shieldbearers, archers and assassins swapped in from wave 2, each
+     * row keeping its 1-player total.
      */
     table: [
       { rusher: 10 },
-      { rusher: 12, brute: 2 },
-      { rusher: 12, ranged: 5 },
-      { rusher: 17, brute: 5, ranged: 5 },
-      { rusher: 20, brute: 6, ranged: 6 },
-      { rusher: 23, brute: 7, ranged: 7 },
-      { rusher: 26, brute: 8, ranged: 8 },
-      { rusher: 29, brute: 10, ranged: 10 },
-      { rusher: 36, brute: 14, ranged: 14 },
-      { rusher: 19, brute: 7, ranged: 7, boss: 1 },
+      { rusher: 11, brute: 1, shield: 1, assassin: 1 },
+      { rusher: 11, ranged: 4, archer: 1, assassin: 1 },
+      { rusher: 15, brute: 4, shield: 1, ranged: 4, archer: 1, assassin: 2 },
+      { rusher: 18, brute: 5, shield: 1, ranged: 5, archer: 1, assassin: 2 },
+      { rusher: 20, brute: 5, shield: 2, ranged: 5, archer: 2, assassin: 3 },
+      { rusher: 23, brute: 6, shield: 2, ranged: 6, archer: 2, assassin: 3 },
+      { rusher: 25, brute: 7, shield: 3, ranged: 7, archer: 3, assassin: 4 },
+      { rusher: 31, brute: 10, shield: 4, ranged: 10, archer: 4, assassin: 5 },
+      { rusher: 16, brute: 5, shield: 2, ranged: 5, archer: 2, assassin: 3, boss: 1 },
     ] as WaveRow[],
     /** Extra share of a wave per player beyond the first. 0.5 → 1.0 (1e.3 bot runs) → 1.1 (2d retune). */
     perExtraPlayer: 1.1,
@@ -1128,12 +1220,30 @@ export const TUNING = {
     /** Enemy visuals (stage 1e.2, NOTES.md 2026-11-11). Art, not rules. */
     enemies: {
       /** Model height at scale 1 (m), per kind; the synced scale multiplies it. */
-      height: { rusher: 1.6, brute: 1.7, ranged: 1.7, boss: 1.7 },
+      height: { rusher: 1.6, brute: 1.7, ranged: 1.7, boss: 1.7, shield: 1.6, archer: 1.7, assassin: 1.7 },
       /** Eye glow (the `Glow` material's emissive), per kind; null keeps the model's own. */
-      eyes: { rusher: null, brute: 0xff8a2a, ranged: 0xb06cff, boss: 0xff2a2a } as Record<
-        'rusher' | 'brute' | 'ranged' | 'boss',
-        number | null
-      >,
+      eyes: {
+        rusher: null,
+        brute: 0xff8a2a,
+        ranged: 0xb06cff,
+        boss: 0xff2a2a,
+        // Stage 3h: steel blue, amber, blood red.
+        shield: 0x6cc8ff,
+        archer: 0xffc83a,
+        assassin: 0xff3048,
+      } as Record<'rusher' | 'brute' | 'ranged' | 'boss' | 'shield' | 'archer' | 'assassin', number | null>,
+      /**
+       * Stage 3h: the archer's aim line, a thin ground strip along its locked facing, `boltRange`
+       * long, brightening over the aim; the assassin's dash tell, the same strip `dash.range` long.
+       */
+      aimLine: { color: 0xff3030, width: 0.08, opacity: 0.75 },
+      dashTell: { color: 0xff3048, width: 0.22, opacity: 0.6 },
+      /** Stage 3h: the assassin's tint (the Rogue skeleton's bone, darkened toward red). */
+      assassinTint: 0x8a2a2a,
+      /** Stage 3h: the spark on a shieldbearer's shield when it stops a shot (m above the ground). */
+      blockSpark: { color: 0xfff1b0, height: 1.0, forward: 0.5, size: 0.9 },
+      /** Stage 3h: the archer's arrow in flight (model length, m). */
+      arrow: { length: 0.8 },
       /** The spawn telegraph: a violet ground ring, `radiusMul` × the kind's radius, pulsing. */
       telegraph: { color: 0x9b5cff, radiusMul: 1.8, opacity: 0.85, pulse: 9 },
       /** Enemy bolts (violet, unlike every hero element): core, trail and core size. */

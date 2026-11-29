@@ -36,7 +36,7 @@ If this file and the brief disagree, stop and ask. A later dated decision by JCC
 
 ## Art and assets
 - Heroes: KayKit Adventurers (CC0). Ember = Mage, Bastion = Knight, Tide = Rogue_Hooded recoloured blue, Gale = Rogue; stage 2c: Brand = Barbarian (1H axe + spiked shield), Quarry = Rogue tinted sandy (2H crossbow), Surge = Knight tinted blue (2H axe), Zephyr = Mage tinted pale (wand + open spellbook).
-- Enemies: KayKit Skeletons (CC0): Minion = rusher, Warrior = brute, Mage or Rogue = ranged, scaled-up Warrior = boss.
+- Enemies: KayKit Skeletons (CC0): Minion = rusher, Warrior = brute, Mage = ranged, scaled-up Warrior = boss; stage 3h: Minion with the large shield B = shieldbearer, Rogue with the crossbow = archer, Rogue with two blades tinted dark red = assassin (the archer's arrow is `Skeleton_Arrow`).
 - Citadel (stage 3a): KayKit Medieval Hexagon (CC0) `building_castle_green`, and `building_destroyed` after a fall.
 - Three gates wall (stage 3c): the same pack's `wall_straight` and `building_tower_A_green` (a tower each side of each gate).
 - Sentry turret (stage 3d): KayKit Adventurers' `crossbow_2handed` on a post drawn in code, with a countdown ring in the owner's colour.
@@ -62,13 +62,13 @@ The controls list (bottom right) can be hidden to a "? Controls" tab; the choice
 Aim assist is on by default: basic attacks snap to the nearest enemy in a cone around the aim direction.
 
 ## Status
-Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19). Phase 3: stage 3a (Citadel mode), stage 3b (Citadel powers and the overcharge) stage 3c (the Three gates map and the map pick) stage 3d (four new crates: magnet, sentry turret, rocket launcher, amphetamines; 8 crate kinds at even odds, more crates with more heroes) are built (2026-11-21), stage 3e (sound files) is built (2026-11-22), stage 3f (the camera option: Close or Overview) is built (2026-11-25), and stage 3g (enemy behaviour: waves from 2 or 3 sides, rangeds behind brutes, hunting the downed; fleeing undone) is built (2026-11-29).
+Phases 1 (1a–1g) and 2 (2a–2h) are built, plus the hero stat bars; security audits 1–4 have passed (the last on 2026-11-19). Phase 3: stage 3a (Citadel mode), stage 3b (Citadel powers and the overcharge) stage 3c (the Three gates map and the map pick) stage 3d (four new crates: magnet, sentry turret, rocket launcher, amphetamines; 8 crate kinds at even odds, more crates with more heroes) are built (2026-11-21), stage 3e (sound files) is built (2026-11-22), stage 3f (the camera option: Close or Overview) is built (2026-11-25), stage 3g (enemy behaviour: waves from 2 or 3 sides, rangeds behind brutes, hunting the downed; fleeing undone) is built (2026-11-29), and stage 3h (shieldbearer, archer, assassin) is built (2026-11-29).
 Phase 3 was planned with JCCJ (claude.ai 2026-11-20, then in the repo 2026-11-21); its scope is frozen in BRIEF-3.md.
 Before planning anything, read NOTES.md's Standing decisions and Open items (deferred hand checks, paused sim targets).
 The full history of Phases 1 and 2 is in NOTES-archive.md.
 
 ## Phase 3
-Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session", "Stage 3a build notes", "Stage 3b planning", "Stage 3b build notes", "Stage 3c planning", "Stage 3c build notes", "Stage 3d planning", "Stage 3d build notes", "Stage 3e planning", "Stage 3e build notes", "Stage 3f planning", "Stage 3f build notes", "Stage 3g planning" and "Stage 3g build notes". 3a to 3g are built and the 15-minute load test passed (2026-11-26, before 3g). Next (JCCJ 2026-11-29, before audit 5): 3h shieldbearer + archer + assassin, 3i revenant + bone priest (NOTES.md "2026-11-29: New enemies and enemy behaviour"), then security audit 5 (BRIEF-3.md; start in plan mode).
+Phase 3: scope frozen 2026-11-21. The brief is BRIEF-3.md; the decisions are in NOTES.md, "2026-11-21: Phase 3 planning session", "Stage 3a build notes", "Stage 3b planning", "Stage 3b build notes", "Stage 3c planning", "Stage 3c build notes", "Stage 3d planning", "Stage 3d build notes", "Stage 3e planning", "Stage 3e build notes", "Stage 3f planning", "Stage 3f build notes", "Stage 3g planning" "Stage 3g build notes", "Stage 3h planning" and "Stage 3h build notes". 3a to 3h are built and the 15-minute load test passed (2026-11-26, before 3g). Next (JCCJ 2026-11-29, before audit 5): 3i revenant + bone priest (NOTES.md "2026-11-29: New enemies and enemy behaviour"), then security audit 5 (BRIEF-3.md; start in plan mode).
 Everything in this file above "Status" describes the game as built today. Change it only when a stage lands.
 
 ## Working style
