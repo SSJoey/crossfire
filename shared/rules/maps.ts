@@ -248,14 +248,14 @@ export function gateRoute(
 }
 
 /**
- * A spawn spot on a walled map: a random gate, within `spawnArcDeg` of its angle, between the spawn
- * radii, re-rolled while it is within `spawnClearance` of a solid (the last try is kept). `rnd`
- * returns [0, 1). Writes into `out`.
+ * A spawn spot on a walled map: a random gate (stage 3g: or gate `gate`, the wave's flank side),
+ * within `spawnArcDeg` of its angle, between the spawn radii, re-rolled while it is within
+ * `spawnClearance` of a solid (the last try is kept). `rnd` returns [0, 1). Writes into `out`.
  */
-export function spawnSpot(m: MapLayout, rnd: () => number, out: Pos, t: Tuning = TUNING): void {
+export function spawnSpot(m: MapLayout, rnd: () => number, out: Pos, t: Tuning = TUNING, gate = -1): void {
   const G = t.maps.gates;
   for (let k = 0; k < G.spawnRerollTries; k++) {
-    const gi = Math.min(m.gates.length - 1, Math.floor(rnd() * m.gates.length));
+    const gi = gate >= 0 ? gate : Math.min(m.gates.length - 1, Math.floor(rnd() * m.gates.length));
     const a = m.gates[gi]!.angle + (rnd() * 2 - 1) * G.spawnArcDeg * RAD;
     const r = G.spawnRadiusMin + rnd() * (G.spawnRadiusMax - G.spawnRadiusMin);
     out.x = Math.cos(a) * r;

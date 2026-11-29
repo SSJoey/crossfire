@@ -13,7 +13,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 ### Play
 
 - **Full death:** a bled-out hero stays dead until every standing player stands within the revive radius and holds F together for 5 s (letting go pauses the timer, it doesn't reset it). The hero comes back at 50% HP. When nobody is standing, the run ends. This replaces the brief's "the dead spectate and return at the intermission". _(2026-11-02 · Stage 1a planning › Deviation from the brief: full death)_
-- **Downed:** one teammate holds F for 3 s and the hero comes back at 50% HP. Enemies ignore downed heroes. The bleed-out keeps running during a revive, and if both finish in the same tick the revive wins. A reviver works on the nearest body. _(2026-11-02 · Stage 1a planning › Game rules; Slice 1a.1 build notes › Implementation choices)_
+- **Downed:** one teammate holds F for 3 s and the hero comes back at 50% HP. Enemies never damage downed heroes; since stage 3g they hunt them (a reviver first, else they stand over the body; 8 m). The bleed-out keeps running during a revive, and if both finish in the same tick the revive wins. A reviver works on the nearest body. _(2026-11-02 · Stage 1a planning › Game rules; Slice 1a.1 build notes › Implementation choices; 2026-11-29 · Stage 3g planning)_
 - **Joining:** players can only join a room the host page has opened. A run starts when every player is ready. Late joiners wait until the run ends, in endless too. _(2026-11-02 · Stage 1a planning › Defaults; Slice 1a.1 build notes; 2026-11-18 · Stage 2g planning › JCCJ's answers 3)_
 - **Host:** the host is a loopback connection, with no tokens. The host page is a control screen, and the host plays from a second tab. _(2026-11-02 · Stage 1a planning › Lobby and host)_
 - **Pause:** Esc opens a menu (Pause for everyone / Leave game / Back). A pause freezes everything, and only the host page resumes. A player can pause again 10 s after their own last pause was resumed; the host page has no cooldown. Bots never pause. _(2026-11-10 · Pause added as slice 1b.3; Slice 1b.3 planning; 2026-11-13 · Phase 2 planning session › JCCJ's answers)_
@@ -52,6 +52,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 ### Phase 3 systems
 
 - **Citadel mode (3a):** a host-page toggle beside "10 waves / Endless", sent in `setMode` as `{ mode, citadel }` (lobby only; `{ mode }` alone keeps it). The hold platform (2.6 m) is the citadel: 2,000 HP at 1 player, +400 per extra player, fixed for the run, no repair. With it on, it blocks shots, aim assist, dashes and blinks like a column; with it off, nothing changes. Enemies: taunt > aggro (a counted hit, never per-tick damage; 6 s, renewed, 10 m leash) > a standing hero in the way (edge gap ≤ 2 m, within 60°) > the citadel. Reach to it is measured to its surface. Bolts and the boss slam hit it. The run ends `fell` when it falls; a boss kill in the same tick wins. The look: KayKit Medieval Hexagon castle (green), the ruin after a fall. _(2026-11-21 · Phase 3 planning session; Stage 3a build notes)_
+- **Enemy behaviour (3g):** each wave comes from 2 or 3 sides at least 90° apart (Three gates: 2 or 3 gates), spawns taking turns. A ranged with a brute within 8 m holds beyond it from their target, at least 9 m out. Enemies within 8 m of a downed hero go for a reviver first (not the boss), else rushers and brutes stand over the body without swinging; this ranks right after the taunt. **No fleeing** (built, then undone by JCCJ the same day). _(2026-11-29 · Stage 3g planning; Stage 3g build notes; Fleeing undone)_
 
 ### Look, sound and settings
 
@@ -778,3 +779,54 @@ Phase 3's scope is frozen (BRIEF-3.md); the decisions below change its order (se
    - **3h, three new enemies:** shieldbearer, archer and assassin.
    - **3i, two new enemies:** revenant and bone priest, together because the priest can raise revenants and both change how deaths work.
    - Then the load test again, if the enemy work per tick has grown, followed by security audit 5.
+
+## 2026-11-29: Stage 3g planning
+
+Stage 3g: smarter behaviour for today's enemies (flanking, formations, hunting the downed, fleeing). No new art, no new messages. Planned in plan mode; JCCJ approved the plan with the defaults below.
+
+### JCCJ's answers (2026-11-29)
+
+1. **Flanking = spawn sides.** Each wave picks 2 or 3 sides at least 90° apart (Three gates: 2 or 3 different gates), and its spawns take turns among them. Walking stays as today.
+2. **Hunting the downed = hit the reviver, guard the body.** Enemies within 8 m of a downed hero go for a standing teammate reviving them; with nobody reviving, they walk to the body and stand over it. Downed heroes still take no damage. (This changes the standing "enemies ignore downed heroes".)
+3. **Fleeing = once, then return.** Below 30% HP a rusher runs from its target for 3 s, once per life, then rejoins the fight. Boss summons (rushers) included; no other type flees.
+4. **Formation = behind the nearest brute.** A ranged with a risen brute within 8 m stands on the far side of that brute from their target, about 9 m out. With no brute near, today's keep-distance.
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Flank sides:** 2 or 3 (seeded, even odds); the first side at a random angle, the others at 360/k ± 15° (so at least 90° apart); each spawn within ±20° of its side, at today's radii. The sides are picked when the wave's queue is prepared, so the telegraphs during the break already use them. The boss (first in the queue) takes the first side; summons still rise around the boss.
+- **Hunt priority:** taunt > hunt (a reviver first, then a body) > today's rules (citadel on: aggro > in the way > the citadel; off: the nearest standing hero). Rushers and brutes hunt revivers and bodies; rangeds hunt revivers only (a bolt can't hit a body); the boss never hunts. A reviver is a standing hero holding F whose nearest body within the revive radius is downed (the revive rule's own pick). An enemy over a body stops at its attack reach and never swings at it. No line of sight needed; on Three gates the gate route still applies.
+- **Fleeing:** away from its current target (a hero, or the citadel's centre), steered around obstacles, kept in the map as today. It stays targetable; a wind-up in progress is cancelled; a stun or root still holds it, and the 3 s keep running. A taunt doesn't stop a flight.
+- **Formation spot:** on the line from the target through the brute, at the larger of `keepDist` (to the citadel: measured to its surface) and the brute's distance + 2 m. The ranged walks there (stops within 1 m) and casts whenever its target is within its 12 m reach, so it waits behind a brute that is still far out. Several rangeds may share a brute (separation spreads them). Not while it walks a gate route.
+- **No client change:** no new enemy state; a fleeing rusher plays the walk clip, facing away (facing comes from the server).
+- Every number in `TUNING.enemies.behaviour`.
+
+## 2026-11-29: Stage 3g build notes
+
+### Implementation choices and deviations
+
+- **Rules:** `shared/rules/behaviour.ts` (pure, allocation-free): `pickFlankSides`, `pickFlankGates`, `flankAngle`, `shouldFlee`, `formationSpot`, `huntTarget`. Numbers in `TUNING.enemies.behaviour`.
+- **Flanking:** `WaveDirector` takes an `onPrepare` hook (the World picks the wave's sides there) and passes each spawn its place in the queue; spawn i comes from side i mod k. `spawnSpot` takes an optional gate. The World exposes `flankCount`, `flankSides` and `flankGates` for the tests. The rng now draws the sides too, so a seed gives a different run than before 3g.
+- **Hunting:** in `targetFor`, right after the taunt, asked only in ticks with a downed hero. An enemy whose target is a downed body starts no wind-up. The reviver test follows the revive rule's own pick (the nearest body within reach, so holding F nearer a dead body is not reviving the downed one).
+- **Fleeing:** `fleeT` and `fled` on `SimEnemy`. The flight is its own branch of the enemy step (after the wind-up, cast and slam branches), so a fleeing rusher starts nothing.
+- **Formation:** the nearest risen brute within 8 m, found with the enemy grid (already built that tick). Skipped while the ranged walks a gate route.
+- **A test changed:** `integration/loadroom.test.ts` shot in a fixed direction (aim 10, 5) and expected a kill within 9 s; with waves from 2 or 3 sides, a random room seed could keep every enemy out of that line. Its heroes now aim at the nearest risen enemy. Nothing else needed a change.
+
+### Results
+
+- Tests written first: `unit/shared/behaviour3g.test.ts` (26) and `unit/server/enemies3g.test.ts` (18; 12 failed before the code, the 6 others pin what must stay as today). One test fixed before the code: "the boss never hunts" had the reviver as the boss's nearest hero too, so it couldn't fail.
+- `npm test`: 1986 passed, 3 skipped (the paused run-length check). Typecheck and lint clean. Playwright: 61 passed (on mains power).
+- **Load (3 minutes, the worst case: Three gates, Citadel, 8 turrets):** tick p95 4.75 ms + patch 0.8 = **5.6 ms** (budget 10; the 15-minute run on 2026-11-26: 4.5). 100% of samples ≥ 114 enemies, 8/8 bots, 40.6 kB/s per client. Too short to judge memory. Log: `logs/load/2026-11-29T08-29-16.319Z_LHTW.jsonl`.
+- **`npm run sim` (5 seeds, report only; targets still paused), against this morning's numbers:** 1 bot median wave 7, 0/5 wins (was 6, 0/5); **4 bots median wave 10, 4/5 wins, 9.5 min (was 8, 1/5: now above the paused 1–3 in 5 target)**; 8 bots 5/5, 11.1 min (was 12.3; the paused band is 11–14). Runs got easier: waves from 2 or 3 sides bunch the enemies into the bots' zones and combos, and fleeing rushers stop swinging. No retune made; that's JCCJ's call.
+
+### Still open
+
+- **Hand check (3g):** do the sides, the formations, the guarding of a body and the fleeing read in a real run; is hunting the reviver fair (8 m); does the run feel easier, as the sim says?
+
+## 2026-11-29: Fleeing undone (JCCJ)
+
+JCCJ, after the 3g build: "undo the fleeing behaviour."
+
+- Removed: `shouldFlee` (`shared/rules/behaviour.ts`), `TUNING.enemies.behaviour.flee`, the `fleeT`/`fled` fields on `SimEnemy`, the flight branch of the enemy step, and the fleeing tests (3 in `behaviour3g.test.ts`, 5 in `enemies3g.test.ts`). Rushers fight to the death as before 3g.
+- This replaces answer 3 of "Stage 3g planning" and the fleeing lines of its defaults and build notes. Flanking, formations and hunting the downed stay.
+- BRIEF-3 and the 2026-11-29 "New enemies and enemy behaviour" pick list named fleeing; it is now out.
+- Checks after the undo: `npm test` 1978 passed, 3 skipped; typecheck and lint clean. Docker check (`bash tools/docker-check.sh`): passed, run by JCCJ (it needs sudo).

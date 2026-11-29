@@ -535,6 +535,22 @@ export const TUNING = {
       /** `count` rushers at each HP fraction (once each). */
       summon: { atHpFrac: [0.66, 0.33], count: 6 },
     },
+    /** Stage 3g (NOTES.md 2026-11-29, "Stage 3g planning"): how today's enemies behave. */
+    behaviour: {
+      /**
+       * Flanking: each wave comes from `sidesMin`–`sidesMax` sides (even odds), the first at a
+       * random angle, the others every 360 / k ± `jitterDeg`; each spawn within `spreadDeg` of its
+       * side. On Three gates: that many different gates.
+       */
+      flank: { sidesMin: 2, sidesMax: 3, jitterDeg: 15, spreadDeg: 20 },
+      /** Hunting the downed: a downed hero within `radius` m draws enemies (a reviver first). */
+      hunt: { radius: 8 },
+      /**
+       * Formation: a ranged with a risen brute within `radius` m holds `behind` m beyond that brute
+       * (from their target), never nearer than its keep distance; it stops within `arrive` m.
+       */
+      formation: { radius: 8, behind: 2, arrive: 1 },
+    },
   },
 
   waves: {

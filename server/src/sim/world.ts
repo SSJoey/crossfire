@@ -105,6 +105,13 @@ import {
   type MapLayout,
 } from '@crossfire/shared/rules/maps';
 import { NumberLedger } from './numbers';
+import {
+  flankAngle,
+  formationSpot,
+  huntTarget,
+  pickFlankGates,
+  pickFlankSides,
+} from '@crossfire/shared/rules/behaviour';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import {
@@ -234,6 +241,18 @@ export class World {
   /** Stage 3c: this run's map and its layout (set by `start`; Open field until then). */
   map: MapId = 'field';
   layout: MapLayout;
+  /**
+   * Stage 3g: this wave's flank sides (read by tests): `flankCount` of them, as angles on Open
+   * field (`flankSides`, radians) or gate indices on Three gates (`flankGates`). Spawn i of the
+   * wave comes from side i mod `flankCount`.
+   */
+  flankCount = 0;
+  readonly flankSides: number[] = [0, 0, 0];
+  readonly flankGates: number[] = [0, 0, 0];
+  /** Stage 3g: a hero is downed this tick (the hunt is asked only then). */
+  private anyDowned = false;
+  /** Stage 3g: a ranged's formation spot (reused). */
+  private readonly formSpot: Pos = { x: 0, z: 0 };
   citadelHp = 0;
   citadelMaxHp = 0;
   /** Stage 3a: angle (atan2(z, x)) from the centre toward the latest hit, and a hit counter (wraps). */
@@ -349,7 +368,7 @@ export class World {
     }
     this.boltReach = hit + this.maxEnemyRadius;
     this.grid = new SpatialGrid(this.t.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
-    this.waves = new WaveDirector(this.t, () => this.rng.next());
+    this.waves = new WaveDirector(this.t, () => this.rng.next(), this.planFlank);
     this.numbers = new NumberLedger(this.t);
     this.layout = mapLayout('field', this.t);
     this.obstacles = this.layout.obstacles;
@@ -2050,6 +2069,7 @@ export class World {
    * A taunted enemy follows its taunter while that hero stands; otherwise the nearest hero.
    * Stage 3a, citadel on: the taunter, else the hero holding its aggro (standing, within the
    * leash, timer running), else the nearest standing hero in its way; null means the citadel.
+   * Stage 3g: right after the taunt, a hunted reviver or downed body (`huntTarget`).
    */
   private targetFor(e: SimEnemy): SimHero | null {
     if (e.tauntT > 0 && e.tauntId !== null) {
@@ -2057,6 +2077,11 @@ export class World {
       if (h && h.status === 'standing') return h;
       e.tauntId = null;
       e.tauntT = 0;
+    }
+    // Stage 3g: hunting the downed (a reviver first, else the body), in both modes.
+    if (this.anyDowned) {
+      const i = huntTarget(e.x, e.z, e.kind, this.heroList, this.t);
+      if (i >= 0) return this.heroList[i]!;
     }
     if (!this.citadelOn) return this.nearestStanding(e.x, e.z);
     const C = this.t.citadel;
@@ -2267,6 +2292,10 @@ export class World {
     const walled = this.layout.wall !== null;
     // Summons spawned below join after this loop.
     const count = this.enemies.count;
+    // Stage 3g: the behaviour rules.
+    const Bh = E.behaviour;
+    this.anyDowned = false;
+    for (const h of this.heroList) if (h.status === 'downed') this.anyDowned = true;
     for (let i = 0; i < count; i++) {
       const e = items[i]!;
       if (e.hp <= 0) continue;
@@ -2416,6 +2445,15 @@ export class World {
             e.state = 'casting';
             e.timer = r.swingWindupSec;
             e.swingCd = r.swingIntervalSec;
+          } else if (!rooted && dist < Infinity && this.formationFor(e, target, r.keepDist)) {
+            // Stage 3g: holds beyond the nearest brute (from its target); stops when there.
+            const fx = this.formSpot.x - e.x;
+            const fz = this.formSpot.z - e.z;
+            const fd = Math.hypot(fx, fz);
+            if (fd > Bh.formation.arrive) {
+              vx = (fx / fd) * speed;
+              vz = (fz / fd) * speed;
+            }
           } else if (!rooted) {
             // Keeps its distance: in to `keepDist`, back off inside `backOffDist`.
             const s = dist > r.keepDist ? speed : dist < r.backOffDist ? -speed : 0;
@@ -2427,7 +2465,8 @@ export class World {
           e.timer = E.boss.slam.windupSec;
           e.slamCd = E.boss.slam.everySec;
         } else if (dist <= k.attackReach * e.scale) {
-          if (e.swingCd <= 1e-9) {
+          // Stage 3g: over a hunted body it stands guard and never swings.
+          if (e.swingCd <= 1e-9 && (!target || target.status === 'standing')) {
             e.state = 'winding';
             e.timer = k.swingWindupSec;
             e.swingCd = k.swingIntervalSec;
@@ -2526,6 +2565,32 @@ export class World {
       const e = items[i]!;
       if (e.summonsPending > 0) this.summon(e);
     }
+  }
+
+  /**
+   * Stage 3g: a ranged's formation spot into `formSpot`, if a risen brute stands within
+   * `formation.radius` of it (the nearest). The spot is beyond the brute from the target (a hero,
+   * or the citadel: `keepDist` then measured to its surface).
+   */
+  private formationFor(e: SimEnemy, target: SimHero | null, keepDist: number): boolean {
+    const F = this.t.enemies.behaviour.formation;
+    const items = this.enemies.items;
+    const n = this.grid.query(e.x, e.z, F.radius);
+    let best: SimEnemy | null = null;
+    let bd = F.radius * F.radius;
+    for (let q = 0; q < n; q++) {
+      const o = items[this.grid.result[q]!]!;
+      if (o.kind !== 'brute' || o.hp <= 0 || !o.targetable) continue;
+      const d2 = (o.x - e.x) ** 2 + (o.z - e.z) ** 2;
+      if (d2 <= bd) {
+        bd = d2;
+        best = o;
+      }
+    }
+    if (!best) return false;
+    return target
+      ? formationSpot(target.x, target.z, best.x, best.z, keepDist, this.formSpot, this.t)
+      : formationSpot(0, 0, best.x, best.z, keepDist - citadelReachDist(0, this.t), this.formSpot, this.t);
   }
 
   /** An enemy hit on a hero (swing, slam or bolt): Steadfast, Stone skin, flak and Bulwark apply. */
@@ -2855,17 +2920,27 @@ export class World {
     }
   }
 
-  private readonly spawnOne = (level: number, kind: EnemyKind): boolean => {
+  /** Stage 3g: the wave's flank sides, picked when its queue is ready (`WaveDirector.onPrepare`). */
+  private readonly planFlank = (): void => {
+    this.flankCount = this.layout.wall
+      ? pickFlankGates(this.rngNext, this.layout.gates.length, this.flankGates, this.t)
+      : pickFlankSides(this.rngNext, this.flankSides, this.t);
+  };
+
+  private readonly spawnOne = (level: number, kind: EnemyKind, index: number): boolean => {
     const E = this.t.enemies;
     let x: number;
     let z: number;
+    // Stage 3g: spawn i of the wave comes from flank side i mod k.
+    const side = this.flankCount > 0 ? index % this.flankCount : -1;
     if (this.layout.wall) {
-      // Stage 3c: a random gate, outside the wall.
-      spawnSpot(this.layout, this.rngNext, this.spot, this.t);
+      // Stage 3c: outside the wall, at a gate (stage 3g: the side's gate).
+      spawnSpot(this.layout, this.rngNext, this.spot, this.t, side >= 0 ? this.flankGates[side]! : -1);
       x = this.spot.x;
       z = this.spot.z;
     } else {
-      const a = this.rng.next() * Math.PI * 2;
+      const a =
+        side >= 0 ? flankAngle(this.flankSides[side]!, this.rngNext, this.t) : this.rng.next() * Math.PI * 2;
       const r = this.rng.range(this.t.waves.spawnRadiusMin, this.t.waves.spawnRadiusMax);
       x = Math.cos(a) * r;
       z = Math.sin(a) * r;

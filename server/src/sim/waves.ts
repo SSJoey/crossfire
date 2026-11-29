@@ -30,9 +30,14 @@ export class WaveDirector {
   /** This wave's spawn order (reused between waves). */
   private readonly queue: EnemyKind[] = [];
 
+  /**
+   * `onPrepare` runs each time a wave's queue is ready (stage 3g: the World picks the wave's flank
+   * sides there, so the telegraphs during the break already use them).
+   */
   constructor(
     private readonly t: Tuning,
     private readonly random: () => number,
+    private readonly onPrepare?: () => void,
   ) {}
 
   start(players: number, mode: GameMode = 'waves'): void {
@@ -59,6 +64,7 @@ export class WaveDirector {
     this.total = q.length;
     this.spawned = 0;
     this.spawnTimer = 0;
+    this.onPrepare?.();
   }
 
   /** Spawns from the queue at the interval, under the cap. */
@@ -67,14 +73,14 @@ export class WaveDirector {
     alive: number,
     players: number,
     level: number,
-    spawn: (level: number, kind: EnemyKind) => boolean,
+    spawn: (level: number, kind: EnemyKind, index: number) => boolean,
   ): void {
     if (this.spawned >= this.total) return;
     this.spawnTimer -= dt;
     const gap = spawnInterval(players, this.t.waves);
     let n = alive;
     while (this.spawnTimer <= 1e-9 && this.spawned < this.total && n < this.t.waves.enemyCap) {
-      if (!spawn(level, this.queue[this.spawned]!)) break;
+      if (!spawn(level, this.queue[this.spawned]!, this.spawned)) break;
       this.spawned++;
       n++;
       this.spawnTimer += gap;
@@ -85,7 +91,8 @@ export class WaveDirector {
 
   /**
    * Advances the director. `alive` is the number of enemies alive now and `standing` the heroes
-   * still standing. Calls `spawn` for each enemy to create (false if the pool is full).
+   * still standing. Calls `spawn` for each enemy to create, with its place in the wave's queue
+   * (false if the pool is full).
    * Returns 'cleared', 'started' or null.
    */
   step(
@@ -93,7 +100,7 @@ export class WaveDirector {
     alive: number,
     players: number,
     standing: number,
-    spawn: (level: number, kind: EnemyKind) => boolean,
+    spawn: (level: number, kind: EnemyKind, index: number) => boolean,
   ): 'cleared' | 'started' | null {
     if (this.state === 'done') return null;
     if (this.state === 'break') {

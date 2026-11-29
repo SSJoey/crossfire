@@ -73,11 +73,30 @@ describe('load room (CROSSFIRE_LOAD_ROOM)', () => {
     host.send(MSG.start, {});
     await until(() => room.state.phase === 'running', 3000, 'running');
 
-    // Walk one hero out of the ring and shoot: nothing should hurt either hero.
+    // Walk one hero out of the ring and shoot: nothing should hurt either hero. Stage 3g: each
+    // shoots at the nearest risen enemy (waves come from only 2 or 3 sides now, so a fixed aim
+    // could miss every enemy for the whole test).
     let seq = 1;
+    const aimAt = (id: string) => {
+      const h = room.world.heroes.get(id);
+      let best = { aimX: 10, aimZ: 5 };
+      let bd = Infinity;
+      if (!h) return best;
+      for (let i = 0; i < room.world.enemies.count; i++) {
+        const e = room.world.enemies.items[i]!;
+        if (!e.targetable) continue;
+        const d = (e.x - h.x) ** 2 + (e.z - h.z) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = { aimX: e.x, aimZ: e.z };
+        }
+      }
+      return best;
+    };
+    const ids = [...room.world.heroes.keys()];
     const timer = setInterval(() => {
-      players[0]!.send(MSG.input, input(seq, { moveX: 1, attack: true }));
-      players[1]!.send(MSG.input, input(seq, { attack: true }));
+      players[0]!.send(MSG.input, input(seq, { moveX: 1, attack: true, ...aimAt(ids[0]!) }));
+      players[1]!.send(MSG.input, input(seq, { attack: true, ...aimAt(ids[1]!) }));
       seq++;
     }, 50);
     try {
