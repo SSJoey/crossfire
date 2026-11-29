@@ -29,7 +29,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Flare:** a ping with no gameplay effect. Right-click in any state, every 10 s per player (sim time), refused while paused. _(2026-11-12 · Stage 1f planning 1; 2026-11-13 · Phase 2 plan › Spec: polish bundle; 2026-11-14 · Slice 2a.1 build notes)_
 - **Wave break: 2 s,** and the next wave's telegraphs show during it. _(2026-11-13 · Phase 2 planning session › JCCJ's answers; 2026-11-14 · Slice 2a.1 build notes)_
 - **Spawn rate scales with team size:** the gap between spawns is divided by the player factor. _(2026-11-11 · Slice 1e.3 planning › Spawn rate scales with players)_
-- **Every wave ×1.3** (rows 1–10, rounded; still one boss). **The enemy cap stays at 120 alive,** so bigger teams get longer waves, not denser ones. The earlier retunes (waves 4–10 ×1.2, `perExtraPlayer` 1.1, enemy damage ×1.4) are already in `shared/tuning.ts`. _(2026-11-19 · Every wave × 1.3; 2026-11-16 · Slice 2d.1 build notes › The retune)_
+- **Enemy HP ×1.3 instead of more enemies:** rusher 55, brute 195, ranged 39 (rounded); the boss stays 3500. The wave rows are back to before the waves ×1.3 of 2026-11-19 (10 · 12/2 · … · 19/7/7 + boss). **The enemy cap stays at 120 alive,** so bigger teams get longer waves, not denser ones. The earlier retunes (waves 4–10 ×1.2, `perExtraPlayer` 1.1, enemy damage ×1.4) are already in `shared/tuning.ts`. _(2026-11-29 · Enemy HP × 1.3 instead of waves × 1.3; 2026-11-19 · Every wave × 1.3; 2026-11-16 · Slice 2d.1 build notes › The retune)_
 - **Winning:** in the 10-wave mode, killing the boss wins even with escorts still alive. A boss kill and a wipe in the same tick count as a win. _(2026-11-11 · Stage 1e planning)_
 - **Enemies:** ranged = Skeleton Mage, with a slow bolt you can dodge (it counts as an enemy hit and is blocked by obstacles and Wind wall). The boss is the "Bone King": a swing, a telegraphed slam, and summons at 66% and 33% HP; immune to stun, blind, root and knockback. Each enemy keeps a speed of ±10% for life. Enemy level = the wave number. A 2 s spawn telegraph. _(2026-11-10 · Enemy speed variation; 2026-11-11 · Stage 1e planning; Slice 1e.2 planning)_
 - **Combos keep their rule for all 8 heroes** (different elements and different owners; the two styles set the shape). A player disconnecting changes nothing. _(2026-11-10 · Stage 1c planning › Answers 3; 2026-11-13 · Phase 2 plan › Spec: the four new heroes)_
@@ -129,7 +129,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 ### Other open items
 
-- **Paused sim targets** (2026-11-19): after every wave ×1.3, 1 bot reaches a median wave of 5 against its target of 6–8 (0/5 wins, inside its band). 4 bots (2/5 wins, median wave 9) and 8 bots (5/5, 13.3 min) are inside theirs.
+- **Paused sim targets** (2026-11-19; re-measured 2026-11-29 after enemy HP ×1.3 replaced the waves ×1.3): 1 bot median wave 6, 0/5 wins (target 6–8, at most 1 in 5: inside); 4 bots median wave 8, 1/5 wins (target 9+, 1–3 in 5: the median is one wave short); 8 bots 5/5, 12.3 min (inside). Still paused; turning them back on is JCCJ's call.
 - **The bandwidth ceiling was never set** (BRIEF.md, "a ceiling set after the first measurement", 2026-11-02). Measured: 38.2 kB/s per client on average in Phase 2's 15-minute load test (2026-11-19); in Phase 3's (2026-11-26), 37.5 kB/s on the plain Open field and 40 kB/s (peak 42.8) on the worst case (Three gates, Citadel mode, 8 turrets).
 - **Version upgrades not taken:** TypeScript 7, waiting for typescript-eslint support (2026-11-02); newer patch releases of `@colyseus/core`, `@colyseus/schema`, `@colyseus/sdk`, Playwright and Vite (2026-11-12).
 - **Occasional Vitest flakes:** `integration/run1e` waits on the wall clock and failed now and then under load (2026-11-14). Seen again on 2026-11-21, during the notes clean-up: once in a full run and once in 3 runs alone; the next full run passed (1621 passed, 3 skipped). Two single failures in full runs had no name captured (2026-11-18). **Cause found (2026-11-21, stage 3a):** in the test-only `BossHoldRoom` the boss has 1 HP and speed 6, and Ember's Heat (3 dps within 4 m) kills it when it reaches her; the test only shoots after it has seen an enemy bolt, so when the boss outruns the ranged skeleton's first cast the run ends with no bolt seen (`sawEnemyBolt` false). Rates measured alone: 1 in 5 on the code before 3a, 3 in 8 with 3a (no 3a code is involved). The likely fix is one line (Heat off in that room); **JCCJ chose to leave it for now** (2026-11-21).
@@ -720,3 +720,25 @@ JCCJ: "remove all sounds from the downloaded pack and use synthesised sounds onl
   - `soundFiles.test.ts` accepts an empty manifest (the 3e coverage test is gone), and a licence counts as stray once its pack is unused.
   - `sound3e.spec.ts` follows the manifest: with none, nothing under `/sounds/` is fetched at all, and the attack plays synthesized.
   - Lint, typechecks, the unit tests (1635) and both sound browser specs pass.
+
+## 2026-11-29: Enemy HP × 1.3 instead of waves × 1.3 (JCCJ)
+
+JCCJ: "reduce the number of enemies in each wave by 30%. lets increase enemy health by 30% instead."
+
+### JCCJ's answers (2026-11-29)
+
+1. **Counts:** undo the waves × 1.3 of 2026-11-19 exactly (not × 0.7 of today, which would have gone below the older rows). `TUNING.waves.table` is back to 10 · 12/2 · 12/–/5 · 17/5/5 · 20/6/6 · 23/7/7 · 26/8/8 · 29/10/10 · 36/14/14 · 19/7/7 + boss. Endless follows from rows 9 and 10.
+2. **HP:** base HP × 1.3, rounded to the nearest, for the rusher (42 → 55), brute (150 → 195) and ranged (30 → 39). **The boss stays 3500,** since its count never went up. Boss summons are rushers, so they get the new HP. The +12% per level is unchanged and grows from the new base.
+
+### What changed
+
+- `shared/tuning.ts`: the table and the three base HPs.
+- Tests: `unit/shared/waves30.test.ts` became `unit/shared/hp30.test.ts` (written first and seen failing: the table, the HPs, the boss at 3500, the cap at 120, the paused flag). `unit/shared/scaling.test.ts` and `unit/shared/endless.test.ts` are back to the pre-× 1.3 pins (wave 5 at 4 players 86/26/26, wave 10 at 8 players 166/61/61 + boss, endless wave 11 at 1 player 42/17/17) and the new HPs. `unit/server/map3c.test.ts` now expects at least the 10 spawns of wave 1 (it expected more than 10).
+- Ember's bolt (20) still kills a level-1 rusher in 3 hits (55 / 20 = 2.75).
+- Unchanged: the enemy cap (120), the player factor, enemy damage and speed, the sim targets (still paused).
+
+### Checks (2026-11-29)
+
+- `npm test`: 1948 passed, 3 skipped (the paused run-length check). Typecheck and lint clean.
+- `npm run sim` (5 seeds, report only): 1 bot median wave 6, 0/5 wins (was 5 after the × 1.3); 4 bots median wave 8, 1/5 wins, 9.1 min (was median 9–10, 1–2/5); 8 bots 5/5 wins, 12.3 min (was 13.3). All but the 4-bot median are inside the paused targets.
+- No load test: fewer enemies spawn per wave, the cap is unchanged, and HP is a number on each enemy (no new work per tick).

@@ -428,7 +428,8 @@ export const TUNING = {
     speedVarMax: 1.1,
     /** Rusher (Skeleton Minion): the 1a minion, unchanged. */
     rusher: {
-      baseHp: 42,
+      /** HP × 1.3 instead of the waves × 1.3 (JCCJ 2026-11-29, rounded). */
+      baseHp: 55, // was 42
       /** HP added per level above 1, as a fraction of base HP (look test: +12% per wave). */
       levelHpStep: 0.12,
       /** 6 → 8.4 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
@@ -454,7 +455,8 @@ export const TUNING = {
     },
     /** Brute (Skeleton Warrior): slow, tough, hits hard. */
     brute: {
-      baseHp: 150,
+      /** HP × 1.3 instead of the waves × 1.3 (JCCJ 2026-11-29, rounded). */
+      baseHp: 195, // was 150
       levelHpStep: 0.12,
       /** 14 → 19.6 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
       damage: 19.6,
@@ -478,7 +480,8 @@ export const TUNING = {
      * standing hero it touches. `damage` is the bolt's; the swing fields time the casts.
      */
     ranged: {
-      baseHp: 30,
+      /** HP × 1.3 instead of the waves × 1.3 (JCCJ 2026-11-29, rounded). */
+      baseHp: 39, // was 30
       levelHpStep: 0.12,
       /** 8 → 11.2 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
       damage: 11.2,
@@ -542,18 +545,19 @@ export const TUNING = {
      * 2026-11-11): the 1e.1 counts × 1.2, rounded; waves 9 and 10 about × 1.15 again.
      * Stage 2d retune (JCCJ, 2026-11-16): waves 4-10 × 1.2, rounded.
      * JCCJ, 2026-11-19: every wave × 1.3, rounded to the nearest; the boss stays one.
+     * JCCJ, 2026-11-29: that × 1.3 undone (these are the rows from before it); enemy HP × 1.3 instead.
      */
     table: [
-      { rusher: 13 },
-      { rusher: 16, brute: 3 },
-      { rusher: 16, ranged: 7 },
-      { rusher: 22, brute: 7, ranged: 7 },
+      { rusher: 10 },
+      { rusher: 12, brute: 2 },
+      { rusher: 12, ranged: 5 },
+      { rusher: 17, brute: 5, ranged: 5 },
+      { rusher: 20, brute: 6, ranged: 6 },
+      { rusher: 23, brute: 7, ranged: 7 },
       { rusher: 26, brute: 8, ranged: 8 },
-      { rusher: 30, brute: 9, ranged: 9 },
-      { rusher: 34, brute: 10, ranged: 10 },
-      { rusher: 38, brute: 13, ranged: 13 },
-      { rusher: 47, brute: 18, ranged: 18 },
-      { rusher: 25, brute: 9, ranged: 9, boss: 1 },
+      { rusher: 29, brute: 10, ranged: 10 },
+      { rusher: 36, brute: 14, ranged: 14 },
+      { rusher: 19, brute: 7, ranged: 7, boss: 1 },
     ] as WaveRow[],
     /** Extra share of a wave per player beyond the first. 0.5 → 1.0 (1e.3 bot runs) → 1.1 (2d retune). */
     perExtraPlayer: 1.1,

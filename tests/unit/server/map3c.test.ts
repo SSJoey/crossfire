@@ -164,7 +164,8 @@ describe('Three gates: spawns, crates and starts', () => {
         for (const o of m.obstacles) expect(Math.hypot(e.x - o.x, e.z - o.z)).toBeGreaterThan(o.r + e.radius);
       }
     }
-    expect(seen.size).toBeGreaterThan(10);
+    // At least all of wave 1 (10 rushers at 1 player since the waves × 1.3 was undone, 2026-11-29).
+    expect(seen.size).toBeGreaterThanOrEqual(10);
   });
 
   it('hero starts and crates never sit inside a solid', () => {
