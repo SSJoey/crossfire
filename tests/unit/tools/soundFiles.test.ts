@@ -1,7 +1,8 @@
 /**
  * Stage 3e: the committed sound files (Kenney, CC0) match the manifest in
  * `TUNING.client.sound.files`: every file is there and is Ogg, nothing stray, each pack carries its
- * licence, and the total stays within the budget.
+ * licence, and the total stays within the budget. Since 2026-11-26 (JCCJ) the manifest starts
+ * empty (synthesis only) and files come back one by one, so an empty manifest passes too.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -31,16 +32,6 @@ describe('stage 3e: the sound files', () => {
     }
   });
 
-  it('covers hits, casts, ultimates, crates, the citadel and the HUD', () => {
-    const has = (re: RegExp) => Object.keys(S.files).some((n) => re.test(n));
-    expect(has(/^enemyHit$|^enemyDeath$|^heroHurt$/)).toBe(true);
-    expect(has(/^q\.|^attack\.|^e$/)).toBe(true);
-    expect(has(/^ult\./)).toBe(true);
-    expect(has(/^crate$|^rocket|^turret$|^magnet$|^mortar$|^gun$/)).toBe(true);
-    expect(has(/^oc\.|^galePulse$/)).toBe(true);
-    expect(has(/^waveStart$|^waveClear$|^levelUp$|^flare$|^won$|^lost$/)).toBe(true);
-  });
-
   it('every listed file is committed and is an Ogg file', () => {
     for (const f of listed) {
       const p = join(DIR, f);
@@ -49,16 +40,16 @@ describe('stage 3e: the sound files', () => {
     }
   });
 
-  it('nothing stray: every file there is listed, or is a pack licence', () => {
+  it('nothing stray: every file there is listed, or is the licence of a pack in use', () => {
+    const packs = new Set(listed.map((f) => f.split('/')[0]!));
     for (const f of walk(DIR)) {
-      if (f.endsWith('License.txt')) continue;
-      expect(listed, f).toContain(f);
+      if (f.endsWith('License.txt')) expect(packs, f).toContain(f.split('/')[0]);
+      else expect(listed, f).toContain(f);
     }
   });
 
   it('each pack used carries its CC0 licence', () => {
     const packs = new Set(listed.map((f) => f.split('/')[0]!));
-    expect(packs.size).toBeGreaterThan(0);
     for (const p of packs) {
       const lic = join(DIR, p, 'License.txt');
       expect(existsSync(lic), p).toBe(true);
@@ -68,7 +59,6 @@ describe('stage 3e: the sound files', () => {
 
   it('the total stays within the budget', () => {
     const total = walk(DIR).reduce((n, f) => n + statSync(join(DIR, f)).size, 0);
-    expect(total).toBeGreaterThan(0);
     expect(total).toBeLessThanOrEqual(S.filesBudgetBytes);
   });
 });

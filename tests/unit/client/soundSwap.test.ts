@@ -30,6 +30,11 @@ describe('sound changes after the 3e hand check', () => {
     expect('gun' in S.files).toBe(false);
   });
 
+  it('synthesis only (JCCJ 2026-11-26): exactly these sounds play from files', () => {
+    // JCCJ adds each sound back by name; add it here when it comes back.
+    expect(Object.keys(S.files).sort()).toEqual([]);
+  });
+
   it('an enemy hit plays its synthesized tick again (no file)', () => {
     expect('enemyHit' in S.files).toBe(false);
     expect(S.recipes.enemyHit).toBeDefined();

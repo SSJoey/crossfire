@@ -1,10 +1,15 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { TUNING } from '@crossfire/shared/tuning';
 import { closeTracked, track } from './pages';
 
 /**
  * Stage 3e in the browser: no sound file is fetched before the lobby; in the lobby the bank loads;
  * my attack then plays from a file. With every file missing, the attack still plays (synthesis).
+ * Since 2026-11-26 (JCCJ) the manifest may be empty (synthesis only): then nothing under /sounds/
+ * is fetched at all, and the attack plays its recipe.
  */
+const ANY_FILES = Object.keys(TUNING.client.sound.files).length > 0;
+const ATTACK_FILE = 'attack.earth.ranged' in TUNING.client.sound.files;
 interface SoundDebug {
   phase: string;
   me: { status: string } | null;
@@ -39,9 +44,11 @@ async function startRun(browser: Browser, page: Page, missingFiles: boolean) {
   expect(sounds).toEqual([]);
   await page.locator('#join-btn').click();
   await expect(page.locator('#lobby-ready')).toBeVisible();
-  await expect.poll(() => sounds.length).toBeGreaterThan(0);
-  if (missingFiles) await expect.poll(async () => (await dbg(page)).sound.bank.failed).toBeGreaterThan(0);
-  else await expect.poll(async () => (await dbg(page)).sound.bank.loaded).toBeGreaterThan(0);
+  if (ANY_FILES) {
+    await expect.poll(() => sounds.length).toBeGreaterThan(0);
+    if (missingFiles) await expect.poll(async () => (await dbg(page)).sound.bank.failed).toBeGreaterThan(0);
+    else await expect.poll(async () => (await dbg(page)).sound.bank.loaded).toBeGreaterThan(0);
+  }
   await page.locator('#pick-quarry').click();
   await page.locator('#lobby-ready').click();
   await host.locator('#host-bot-hero').selectOption('tide');
@@ -50,6 +57,7 @@ async function startRun(browser: Browser, page: Page, missingFiles: boolean) {
   await expect(host.locator('#host-start')).toBeEnabled();
   await host.locator('#host-start').click();
   await expect.poll(async () => (await dbg(page)).me?.status, { timeout: 20_000 }).toBe('standing');
+  return sounds;
 }
 
 async function attackUntilPlayed(page: Page) {
@@ -62,13 +70,19 @@ async function attackUntilPlayed(page: Page) {
   }).toPass({ timeout: 20_000 });
 }
 
-test('sound files: none before the lobby, loaded in it, my attack plays from a file', async ({ browser }) => {
+test('sound files: none before the lobby, loaded in it; my attack plays from its file if it has one', async ({
+  browser,
+}) => {
   const p = track(await browser.newPage({ viewport: { width: 800, height: 450 } }));
   const errors: string[] = [];
   p.on('pageerror', (e) => errors.push(e.message));
-  await startRun(browser, p, false);
+  const sounds = await startRun(browser, p, false);
   await attackUntilPlayed(p);
-  expect((await dbg(p)).sound.fromFile['attack.earth.ranged'] ?? 0).toBeGreaterThan(0);
+  const fromFile = (await dbg(p)).sound.fromFile['attack.earth.ranged'] ?? 0;
+  if (ATTACK_FILE) expect(fromFile).toBeGreaterThan(0);
+  else expect(fromFile).toBe(0);
+  // Synthesis only: nothing under /sounds/ is ever fetched.
+  if (!ANY_FILES) expect(sounds).toEqual([]);
   expect(errors).toEqual([]);
 });
 

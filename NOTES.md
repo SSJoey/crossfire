@@ -58,7 +58,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Ember holds only the staff.** **Tide's teal-green tint stays.** _(2026-11-02 · Body-part merge; 2026-11-10 · 1b hands-on review)_
 - **Player identity:** each player gets their own ring colour, and my own hero also has a thin gold outer ring. Each player's aura motif sits on top of the element colour. _(2026-11-10 · Name and health tags, per-player auras; 2026-11-12 · Stage 1f planning 7; Stage 1g planning)_
 - **No web fonts,** because a game-night LAN may have no internet. _(2026-11-02 · Slice 1a.2 build notes › Implementation choices 4)_
-- **Sound:** Kenney CC0 files where one fits (stage 3e), loaded when the lobby shows; otherwise synthesized with Web Audio, which is also the fallback for any file that fails. My own sounds at full volume, others fading with distance; team cues always play. Volume 70% by default; M mutes. _(2026-11-12 · Slice 1g.2 planning; 2026-11-22 · Stage 3e planning)_
+- **Sound:** synthesized with Web Audio. **Since 2026-11-26 no sound plays from a file;** JCCJ names each sound to bring back from the Kenney CC0 packs, one at a time. The stage 3e machinery stays: files load when the lobby shows, and synthesis is the fallback for any file that fails. My own sounds play at full volume, others fade with distance, and team cues always play. Volume 70% by default; M mutes. _(2026-11-12 · Slice 1g.2 planning; 2026-11-22 · Stage 3e planning; 2026-11-26 · Synthesized sounds only)_
 - **Settings panel:** graphics tier, camera (Close / Overview; V in game), aim assist (the server needs it), auto-fire (the trackpad workaround), camera shake, volume, mute and damage numbers. Saved per browser. _(2026-11-12 · Stage 1f planning 4; Slice 1g.2 planning; 2026-11-18 · Stage 2h, first answers; 2026-11-25 · Stage 3f planning)_
 - **Camera (3f):** Close (today's) or Overview: it looks at the hold point, fits the ring + 2 m (or the farthest drawn hero + 2 m, up to 42 m) in the band above the kit bar, zooming out fast and back in slowly. Sounds and spectate use my followed hero in both. Client only. _(2026-11-25 · Stage 3f planning; Stage 3f build notes)_
 - **Game-night tip:** after an update, players reload the page. _(2026-11-10 · After slice 1b.2)_
@@ -707,3 +707,16 @@ JCCJ, playing the 3e hand checks: "not a fan of the sounds chosen".
   - log: `logs/load/2026-11-26T14-27-46.831Z_CFWX.jsonl`.
 
 **Next:** security audit 5 (BRIEF-3.md), planned in plan mode: `audits/audit-5.md` for a cold subagent.
+
+## 2026-11-26: Synthesized sounds only (JCCJ)
+
+JCCJ: "remove all sounds from the downloaded pack and use synthesised sounds only. I will individually instruct you to add each needed sound."
+
+- **`TUNING.client.sound.files` is empty.** Every sound plays its recipe, including the swapped Ember bolt and gun recipes (2026-11-25). `npm run sounds` removed all 38 served files and the 4 licences from `client/public/sounds/`.
+- **What stays:** the `SoundBank`, `npm run sounds` (`--list <pack>` still lists a pack) and the hand-downloaded packs in `assets/kenney/` (git-ignored, untouched). Bringing a sound back means one line in the manifest plus `npm run sounds`. The 3e picks are listed in "2026-11-22: Stage 3e build notes".
+- **This changes BRIEF-3's 3e** ("CC0 sound files … replace the synthesized sounds"). Its test "the licence files are present" now applies only to packs in use. With an empty manifest no file is served, so no licence is needed.
+- **Tests:**
+  - `soundSwap.test.ts` pins the list of sounds that play from files (now none); each sound JCCJ brings back gets added to it.
+  - `soundFiles.test.ts` accepts an empty manifest (the 3e coverage test is gone), and a licence counts as stray once its pack is unused.
+  - `sound3e.spec.ts` follows the manifest: with none, nothing under `/sounds/` is fetched at all, and the attack plays synthesized.
+  - Lint, typechecks, the unit tests (1635) and both sound browser specs pass.

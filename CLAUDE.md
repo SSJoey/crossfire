@@ -40,7 +40,7 @@ If this file and the brief disagree, stop and ask. A later dated decision by JCC
 - Citadel (stage 3a): KayKit Medieval Hexagon (CC0) `building_castle_green`, and `building_destroyed` after a fall.
 - Three gates wall (stage 3c): the same pack's `wall_straight` and `building_tower_A_green` (a tower each side of each gate).
 - Sentry turret (stage 3d): KayKit Adventurers' `crossbow_2handed` on a post drawn in code, with a countdown ring in the owner's colour.
-- Sounds (stage 3e): Kenney CC0 packs (Impact Sounds, RPG Audio, Interface Sounds, Music Jingles), downloaded by hand into `assets/kenney/`; `npm run sounds` copies the files named in `TUNING.client.sound.files` (with each pack's License.txt) to `client/public/sounds/`. Sounds without a file, or whose file fails, stay synthesized.
+- Sounds (stage 3e): Kenney CC0 packs (Impact Sounds, RPG Audio, Interface Sounds, Music Jingles), downloaded by hand into `assets/kenney/`; `npm run sounds` copies the files named in `TUNING.client.sound.files` (with each pack's License.txt) to `client/public/sounds/`. Sounds without a file, or whose file fails, stay synthesized. Since 2026-11-26 the manifest is empty (synthesis only); JCCJ brings sounds back one at a time.
 - `tools/assets.mjs` slims the models: strip unused clips, keep one shared animation set per rig, compress geometry.
 - Visual identity: body = model, element = aura and effects colour, player = ground ring colour + name tag.
 - Three graphics tiers: High (shadows + bloom), Medium (shadows), Low (no shadows, pixel ratio 1).
