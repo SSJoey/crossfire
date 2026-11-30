@@ -1,12 +1,20 @@
 /**
  * Enemy roads (stage 3j, NOTES.md 2026-11-30, "Citadel fixes planned" and "For the 3j session"),
- * stored as a network: points, and the one-way roads between them toward the citadel. 3j's roads
- * are chains (one road out of each point); 3k adds junctions, which `nextNode` already chooses
- * between. A point with no road out is a road's end at the citadel's surface: it is drawn, but an
- * enemy never heads for it (it walks straight in from the last bend, as before 3j).
- * Built once per layout; the per-tick helpers allocate nothing.
+ * stored as a network: points, and the roads between them toward the citadel. 3j's roads are
+ * chains (one road out of each point). Stage 3k (NOTES.md 2026-11-30, "Stage 3k planning") adds
+ * The Coil's junctions and two-way roads: each point carries `d`, its road distance to the
+ * citadel; a link is a run of roads between junctions, and taking one is outward when the
+ * junction at its end is no nearer the citadel. A point with no road out is a road's end at the
+ * citadel's surface: it is drawn, but an enemy never heads for it (it walks straight in from the
+ * last bend, as before 3j). Built once per layout; the per-tick helpers allocate nothing.
  */
 import type { Pos } from './movement';
+
+/** Stage 3k: a road's drawing class: a plain road, spiral A, spiral B, or a connector. */
+export const ROAD_PLAIN = 0;
+export const ROAD_SPIRAL_A = 1;
+export const ROAD_SPIRAL_B = 2;
+export const ROAD_CONNECTOR = 3;
 
 export interface PathNetwork {
   /** Each point's position. */
@@ -14,30 +22,156 @@ export interface PathNetwork {
   readonly z: Float64Array;
   /** Each point's roads out (the points they lead to); empty at a road's end. */
   readonly next: readonly (readonly number[])[];
-  /** Where each side's road starts: Open field side i, or Three gates gate i. */
+  /** Stage 3k: each point's roads out as road indices (parallel to `next`). */
+  readonly roadsOut: readonly (readonly number[])[];
+  /** Where each side's road starts: Open field side i, or gate i (Three gates, The Coil). */
   readonly entries: readonly number[];
+  /** Stage 3k: each road's start and end points. */
+  readonly from: Int32Array;
+  readonly to: Int32Array;
+  /** Stage 3k: each road's drawing class (`ROAD_*`). */
+  readonly cls: Uint8Array;
+  /** Stage 3k: each point's road distance to the nearest road's end (m; Infinity if none). */
+  readonly d: Float64Array;
+  /** Stage 3k: 1 at a junction (some arrival there has two or more roads on: a real choice). */
+  readonly junction: Uint8Array;
+  /** Stage 3k: each road's link (shared with its reverse), for the traffic counts. */
+  readonly link: Int32Array;
+  readonly linkCount: number;
+  /**
+   * Stage 3k: 1 when the walk along a road (through every point with one road on) to the next
+   * choice, or a road's end, brings the citadel nearer by less than half its length (`inwardFrac`):
+   * the loopback, allowed once per enemy.
+   */
+  readonly linkOut: Uint8Array;
 }
 
-/** A network from its points, its roads (from, to) and its entry points. */
+/** A road: from, to, and its drawing class (plain if left out). */
+export type RoadSpec = readonly [number, number] | readonly [number, number, number];
+
+/**
+ * A network from its points, its roads (from, to[, class]) and its entry points. A road is
+ * inward when the walk along it (to the next choice) brings the citadel nearer by at least
+ * `inwardFrac` of the walk's length; otherwise it is outward (the loopback).
+ */
 export function buildNetwork(
   points: readonly Pos[],
-  roads: readonly (readonly [number, number])[],
+  roads: readonly RoadSpec[],
   entries: readonly number[],
+  inwardFrac = 0.5,
 ): PathNetwork {
   const n = points.length;
+  const nr = roads.length;
   const x = new Float64Array(n);
   const z = new Float64Array(n);
   points.forEach((p, i) => {
     x[i] = p.x;
     z[i] = p.z;
   });
+  const from = new Int32Array(nr);
+  const to = new Int32Array(nr);
+  const cls = new Uint8Array(nr);
   const next: number[][] = Array.from({ length: n }, () => []);
-  for (const [a, b] of roads) next[a]!.push(b);
+  const roadsOut: number[][] = Array.from({ length: n }, () => []);
+  const prevOf: number[][] = Array.from({ length: n }, () => []);
+  roads.forEach((r, i) => {
+    from[i] = r[0];
+    to[i] = r[1];
+    cls[i] = r[2] ?? ROAD_PLAIN;
+    next[r[0]]!.push(r[1]);
+    roadsOut[r[0]]!.push(i);
+    prevOf[r[1]]!.push(i);
+  });
+  const len = (r: number) => Math.hypot(x[to[r]!]! - x[from[r]!]!, z[to[r]!]! - z[from[r]!]!);
+
+  // d: Dijkstra from every road's end over the reversed roads (small networks: a plain scan).
+  const d = new Float64Array(n).fill(Infinity);
+  const done = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (next[i]!.length === 0 && prevOf[i]!.length > 0) d[i] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && d[i]! < Infinity && (u < 0 || d[i]! < d[u]!)) u = i;
+    if (u < 0) break;
+    done[u] = 1;
+    for (const r of prevOf[u]!) {
+      const a = from[r]!;
+      const v = d[u]! + len(r);
+      if (v < d[a]!) d[a] = v;
+    }
+  }
+
+  // Neighbours (either way), junctions, and links (runs of roads through two-neighbour points).
+  const nbrs: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
+  for (let r = 0; r < nr; r++) {
+    nbrs[from[r]!]!.add(to[r]!);
+    nbrs[to[r]!]!.add(from[r]!);
+  }
+  const entrySet = new Set(entries);
+  // The roads on from `q` when arriving from `p` (−1: none), the road back excluded.
+  const onward = (p: number, q: number) => roadsOut[q]!.filter((r) => to[r] !== p);
+  // A junction: some arrival there has two or more roads on (a real choice).
+  const junction = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const arrivals = prevOf[i]!.map((r) => from[r]!);
+    if (entrySet.has(i)) arrivals.push(-1);
+    if (arrivals.some((p) => onward(p, i).length >= 2)) junction[i] = 1;
+  }
+  // Links, for the traffic counts: a road and its reverse, and the roads either side of a point
+  // with exactly two neighbours (union-find over roads).
+  const through = (i: number) => nbrs[i]!.size === 2 && !entrySet.has(i);
+  const parent = Int32Array.from({ length: nr }, (_, i) => i);
+  const find = (a: number): number => {
+    while (parent[a] !== a) a = parent[a] = parent[parent[a]!]!;
+    return a;
+  };
+  const join = (a: number, b: number) => {
+    parent[find(a)] = find(b);
+  };
+  const roadAt = new Map<string, number>();
+  for (let r = 0; r < nr; r++) roadAt.set(`${from[r]},${to[r]}`, r);
+  for (let r = 0; r < nr; r++) {
+    const back = roadAt.get(`${to[r]},${from[r]}`);
+    if (back !== undefined) join(r, back);
+    if (through(to[r]!)) for (const q of roadsOut[to[r]!]!) if (to[q] !== from[r]) join(r, q);
+  }
+  const link = new Int32Array(nr);
+  const ids = new Map<number, number>();
+  for (let r = 0; r < nr; r++) {
+    const root = find(r);
+    if (!ids.has(root)) ids.set(root, ids.size);
+    link[r] = ids.get(root)!;
+  }
+  // Outward: the walk along a road, through every forced point (one road on), to the next choice
+  // or a road's end, brings the citadel nearer by less than `inwardFrac` of its length. (A walk
+  // the long way round The Coil's loop gains a few centimetres over 138 m: outward.)
+  const linkOut = new Uint8Array(nr);
+  for (let r = 0; r < nr; r++) {
+    let p = from[r]!;
+    let q = to[r]!;
+    let walked = len(r);
+    for (let k = 0; k < nr; k++) {
+      const on = onward(p, q);
+      if (on.length !== 1) break;
+      p = q;
+      q = to[on[0]!]!;
+      walked += len(on[0]!);
+    }
+    if (d[from[r]!]! - d[q]! < inwardFrac * walked - 1e-9) linkOut[r] = 1;
+  }
   return {
     x,
     z,
     next: Object.freeze(next.map((l) => Object.freeze(l))),
+    roadsOut: Object.freeze(roadsOut.map((l) => Object.freeze(l))),
     entries: Object.freeze([...entries]),
+    from,
+    to,
+    cls,
+    d,
+    junction,
+    link,
+    linkCount: ids.size,
+    linkOut,
   };
 }
 
@@ -58,14 +192,14 @@ export function chainNetwork(chains: readonly (readonly Pos[])[]): PathNetwork {
 }
 
 /** True when the point has no road out (a road's end at the citadel). */
-function isEnd(net: PathNetwork, node: number): boolean {
+export function isEnd(net: PathNetwork, node: number): boolean {
   return net.next[node]!.length === 0;
 }
 
 /**
  * The point to head for after `node`: one of its roads out (`rnd` picks only when there are
  * several, so a chain never draws a random number), or −1 when that point is a road's end, or
- * when `node` has no road out.
+ * when `node` has no road out. (3j's chooser; the World uses `chooseRoad` since 3k.)
  */
 export function nextNode(net: PathNetwork, node: number, rnd: () => number): number {
   const out = net.next[node];
@@ -75,33 +209,101 @@ export function nextNode(net: PathNetwork, node: number, rnd: () => number): num
 }
 
 /**
- * Rejoining (stage 3j, JCCJ answer 5): the nearest point on any road, and the point that road
- * leads to (the one to head for). −1 when that is a road's end (walk straight in) or the network
- * has no roads.
+ * Stage 3k: how many roads on from `node` when arriving from `prev` (−1: none), the road back
+ * excluded (or all of them, when only the road back is left). Two or more is a real choice.
  */
-export function nearestOnNetwork(net: PathNetwork, x: number, z: number): number {
+export function choiceCount(net: PathNetwork, prev: number, node: number): number {
+  const out = net.roadsOut[node];
+  if (!out) return 0;
+  let n = 0;
+  for (let i = 0; i < out.length; i++) if (net.to[out[i]!] !== prev) n++;
+  return n > 0 ? n : out.length;
+}
+
+/**
+ * Stage 3k: the road to take out of `node`, arriving from `prev` (−1: none), or −1 with no road
+ * out. Never straight back to `prev`, unless nothing else is left. A single road on is forced:
+ * it draws no random number and ignores the loopback. At a real choice, with the loopback used,
+ * outward links are left out (unless every road on is outward), and the rest are weighed
+ * 1 / (1 + k × the enemies on each link (`traffic`; null: none)).
+ */
+export function chooseRoad(
+  net: PathNetwork,
+  prev: number,
+  node: number,
+  loopbackUsed: boolean,
+  traffic: Int32Array | null,
+  k: number,
+  rnd: () => number,
+): number {
+  const out = net.roadsOut[node];
+  if (!out || out.length === 0) return -1;
+  if (out.length === 1) return out[0]!;
+  const n = choiceCount(net, prev, node);
+  const back = n < out.length ? prev : -2;
+  if (n === 1) {
+    for (let i = 0; i < out.length; i++) if (net.to[out[i]!] !== back) return out[i]!;
+  }
+  // With the loopback used, inward roads only, if there are any.
+  let strict = false;
+  if (loopbackUsed)
+    for (let i = 0; i < out.length; i++) {
+      const r = out[i]!;
+      if (net.to[r] !== back && !net.linkOut[r]) strict = true;
+    }
+  let total = 0;
+  let last = -1;
+  for (let i = 0; i < out.length; i++) {
+    const r = out[i]!;
+    if (net.to[r] === back || (strict && net.linkOut[r])) continue;
+    total += traffic ? 1 / (1 + k * traffic[net.link[r]!]!) : 1;
+    last = r;
+  }
+  let u = rnd() * total;
+  for (let i = 0; i < out.length; i++) {
+    const r = out[i]!;
+    if (net.to[r] === back || (strict && net.linkOut[r])) continue;
+    u -= traffic ? 1 / (1 + k * traffic[net.link[r]!]!) : 1;
+    if (u < 0) return r;
+  }
+  return last;
+}
+
+/**
+ * Rejoining (stage 3j, JCCJ answer 5; stage 3k: inward roads only): the nearest road on the whole
+ * network that leads nearer the citadel, as a road index; −1 when the network has none.
+ */
+export function nearestRoad(net: PathNetwork, x: number, z: number): number {
   let best = -1;
   let bd = Infinity;
-  for (let a = 0; a < net.next.length; a++) {
-    const out = net.next[a]!;
+  for (let r = 0; r < net.from.length; r++) {
+    const a = net.from[r]!;
+    const b = net.to[r]!;
+    if (!(net.d[b]! < net.d[a]!)) continue;
     const ax = net.x[a]!;
     const az = net.z[a]!;
-    for (let k = 0; k < out.length; k++) {
-      const b = out[k]!;
-      const dx = net.x[b]! - ax;
-      const dz = net.z[b]! - az;
-      const l2 = dx * dx + dz * dz;
-      const u = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
-      const px = ax + dx * u - x;
-      const pz = az + dz * u - z;
-      const d = px * px + pz * pz;
-      if (d < bd) {
-        bd = d;
-        best = b;
-      }
+    const dx = net.x[b]! - ax;
+    const dz = net.z[b]! - az;
+    const l2 = dx * dx + dz * dz;
+    const u = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+    const px = ax + dx * u - x;
+    const pz = az + dz * u - z;
+    const dd = px * px + pz * pz;
+    if (dd < bd) {
+      bd = dd;
+      best = r;
     }
   }
-  return best < 0 || isEnd(net, best) ? -1 : best;
+  return best;
+}
+
+/**
+ * Rejoining as 3j had it: the point the nearest road leads to (the one to head for), or −1 when
+ * that is a road's end (walk straight in) or the network has no roads.
+ */
+export function nearestOnNetwork(net: PathNetwork, x: number, z: number): number {
+  const r = nearestRoad(net, x, z);
+  return r < 0 || isEnd(net, net.to[r]!) ? -1 : net.to[r]!;
 }
 
 /** The points from `start`, always taking the first road out, to a road's end (tests, drawing). */

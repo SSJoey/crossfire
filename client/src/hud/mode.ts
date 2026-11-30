@@ -1,4 +1,5 @@
 import { isBossWave } from '@crossfire/shared/rules/scaling';
+import { mapNeedsCitadel } from '@crossfire/shared/rules/validation';
 import { isGameMode, isMapId, type GameMode, type MapId } from '@crossfire/shared/types';
 
 /**
@@ -35,7 +36,7 @@ export function asMap(map: string): MapId {
   return isMapId(map) ? map : 'field';
 }
 
-const MAP_NAMES: Record<MapId, string> = { field: 'Open field', gates: 'Three gates' };
+const MAP_NAMES: Record<MapId, string> = { field: 'Open field', gates: 'Three gates', coil: 'The Coil' };
 
 /** Stage 3c: the map's name on the host page and in the lobby. */
 export function mapName(map: string): string {
@@ -44,4 +45,13 @@ export function mapName(map: string): string {
 
 export function lobbyMapLine(map: string): string {
   return `Map: ${mapName(map)}`;
+}
+
+/**
+ * Stage 3k (NOTES.md 2026-11-30, "Stage 3k planning", JCCJ answer 4): the host page's map pick
+ * with the citadel set to `citadel`. The Coil is offered only with the citadel on, and turning
+ * the citadel off on The Coil sends Three gates (the server refuses The Coil without it).
+ */
+export function hostMapPick(citadel: boolean, map: MapId): { map: MapId; coilEnabled: boolean } {
+  return { map: mapNeedsCitadel(map) && !citadel ? 'gates' : map, coilEnabled: citadel };
 }

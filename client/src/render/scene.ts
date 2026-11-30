@@ -33,6 +33,8 @@ export class Stage {
   env: Environment;
   /** The layout the props were built for (stage 3j: a Citadel layout is another, ×1.5). */
   private envMap: MapLayout | null = null;
+  /** Stage 3k: the dirt disc (resized on The Coil). */
+  private dirt: THREE.Mesh | null = null;
   /** Stage 3j: the ground, the dirt, the ring edge and the outside tint, scaled with the layout's ring. */
   private readonly floor = new THREE.Group();
   private readonly groundTex: THREE.Texture;
@@ -123,6 +125,7 @@ export class Stage {
     dirt.position.y = 0.01;
     dirt.receiveShadow = true;
     this.floor.add(dirt);
+    this.dirt = dirt;
 
     // Outside the ring: tinted red (heroes lose health there).
     const danger = new THREE.Mesh(
@@ -203,6 +206,9 @@ export class Stage {
     const sc = m.ring.radius / TUNING.ring.radius;
     this.floor.scale.set(sc, 1, sc);
     this.groundTex.repeat.set(16 * sc, 16 * sc);
+    // Stage 3k: on The Coil the dirt is the inner ring (open ground round the citadel), not ×sc.
+    const dirtK = m.id === 'coil' ? coilDirtRadius() / (TUNING.client.env.dirtRadius * sc) : 1;
+    this.dirt?.scale.set(dirtK, dirtK, 1);
     // Open field's normal props are the ones built at start.
     if (first && m === mapLayout('field')) return;
     const lit = this.env.brazierLit;
@@ -386,4 +392,9 @@ export class Stage {
     this.composer.dispose();
     this.renderer.dispose();
   }
+}
+
+/** Stage 3k: The Coil's dirt disc covers its inner ring, a metre past the spirals' inner end. */
+export function coilDirtRadius(): number {
+  return TUNING.maps.coil.spiral.innerR + 1;
 }

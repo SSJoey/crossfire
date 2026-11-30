@@ -9,7 +9,16 @@ import { TUNING, type Tuning } from '../tuning';
 import type { MapId } from '../types';
 import type { Pos } from './movement';
 import type { Obstacle, Solid } from './obstacles';
-import { chainNetwork, type PathNetwork } from './paths';
+import {
+  buildNetwork,
+  chainNetwork,
+  ROAD_CONNECTOR,
+  ROAD_PLAIN,
+  ROAD_SPIRAL_A,
+  ROAD_SPIRAL_B,
+  type PathNetwork,
+  type RoadSpec,
+} from './paths';
 
 /** A gate: the edge normal (out), the tangent, and the two mouths enemies are routed through. */
 export interface Gate {
@@ -74,13 +83,16 @@ interface Cached {
   gates?: MapLayout;
   fieldC?: { src: readonly Obstacle[]; ring: Tuning['ring']; m: MapLayout };
   gatesC?: MapLayout;
+  /** Stage 3k: The Coil (Citadel mode only, one layout). */
+  coil?: MapLayout;
 }
 
 const cache = new WeakMap<Tuning, Cached>();
 
 /**
  * A map's layout, built once per tuning object (Open field again if its arena list changes).
- * Stage 3j: `citadel` gives the Citadel-mode layout (×`citadel.scale`, with its roads).
+ * Stage 3j: `citadel` gives the Citadel-mode layout (×`citadel.scale`, with its roads). Stage 3k:
+ * The Coil is Citadel-only, so it gives the same layout whatever the flag.
  */
 export function mapLayout(id: MapId = 'field', t: Tuning = TUNING, citadel = false): MapLayout {
   let c = cache.get(t);
@@ -88,6 +100,7 @@ export function mapLayout(id: MapId = 'field', t: Tuning = TUNING, citadel = fal
     c = {};
     cache.set(t, c);
   }
+  if (id === 'coil') return (c.coil ??= buildCoil(t));
   if (citadel) {
     if (id === 'gates') return (c.gatesC ??= withRoads(buildGates(t, t.citadel.scale), t));
     if (!c.fieldC || c.fieldC.src !== t.arena.obstacles || c.fieldC.ring !== t.ring)
@@ -163,12 +176,17 @@ function withRoads(m: MapLayout, t: Tuning): MapLayout {
   };
 }
 
-function buildGates(t: Tuning, s: number): MapLayout {
+/** A wall of circles at `apothem` with `sides` edges, its gates and its shape (3c's rules). */
+function buildWall(
+  t: Tuning,
+  apothem: number,
+  sides: number,
+  firstEdgeDeg: number,
+  gateAngles: readonly number[],
+): { shape: WallShape; gates: Gate[]; walls: Solid[] } {
   const g = t.maps.gates;
-  const apothem = g.apothem * s;
-  const sides = Math.round(g.sides * s);
   const step = (2 * Math.PI) / sides;
-  const offset = g.firstEdgeDeg * RAD;
+  const offset = firstEdgeDeg * RAD;
   const half = apothem * Math.tan(step / 2);
   const shape: WallShape = {
     apothem,
@@ -177,7 +195,7 @@ function buildGates(t: Tuning, s: number): MapLayout {
     step,
     circumradius: apothem / Math.cos(step / 2),
   };
-  const gates: Gate[] = g.gateAngles.map((deg) => {
+  const gates: Gate[] = gateAngles.map((deg) => {
     const a = deg * RAD;
     const nx = Math.cos(a);
     const nz = Math.sin(a);
@@ -227,6 +245,18 @@ function buildGates(t: Tuning, s: number): MapLayout {
     if (o.kind === 'wall' && towers.some((q) => Math.hypot(o.x - q.x, o.z - q.z) + o.r <= q.r + 0.3))
       walls.splice(i, 1);
   }
+  return { shape, gates, walls };
+}
+
+function buildGates(t: Tuning, s: number): MapLayout {
+  const g = t.maps.gates;
+  const { shape, gates, walls } = buildWall(
+    t,
+    g.apothem * s,
+    Math.round(g.sides * s),
+    g.firstEdgeDeg,
+    g.gateAngles,
+  );
   const own = g.obstacles as readonly Obstacle[];
   const props = s === 1 ? own : Object.freeze(own.map((o) => scaled(o, s)));
   return {
@@ -243,6 +273,97 @@ function buildGates(t: Tuning, s: number): MapLayout {
     wall: shape,
     gates: Object.freeze(gates),
   };
+}
+
+/**
+ * Stage 3k (NOTES.md 2026-11-30, "Stage 3k map design, The Coil" and "Stage 3k planning"): The
+ * Coil. Outer ring: 3c's wall at `coil.apothem` and a loop road; middle ring: two interleaved
+ * spirals with connectors; inner ring: open ground, two short paths in (one splitting once).
+ */
+function buildCoil(t: Tuning): MapLayout {
+  const K = t.maps.coil;
+  const { shape, gates, walls } = buildWall(t, K.apothem, K.sides, K.firstEdgeDeg, K.gateAngles);
+  const props = Object.freeze((K.obstacles as readonly Obstacle[]).map((o) => ({ ...o })));
+  return {
+    id: 'coil',
+    citadel: true,
+    ring: Object.freeze({ ...t.ring, radius: K.ringRadius, mapRadius: K.mapRadius }),
+    spawnMin: K.spawnRadiusMin,
+    spawnMax: K.spawnRadiusMax,
+    sides: [],
+    network: coilNetwork(t, gates),
+    obstacles: Object.freeze([...walls, ...props]),
+    walls: Object.freeze(walls),
+    props,
+    wall: shape,
+    gates: Object.freeze(gates),
+  };
+}
+
+/**
+ * The Coil's roads. Entries: each gate's inner mouth (in gate order). The loop road (two-way, a
+ * point every `loopStepDeg`), a spoke in from each gate and out to each spiral's start; the
+ * spirals (one-way, inward); the connectors (two-way, radial, between the arms); the inner paths.
+ */
+function coilNetwork(t: Tuning, gates: readonly Gate[]): PathNetwork {
+  const K = t.maps.coil;
+  const S = K.spiral;
+  const hold = t.ring.holdRadius;
+  const pts: Pos[] = [];
+  const roads: RoadSpec[] = [];
+  const at = (r: number, deg: number): number => {
+    pts.push({ x: Math.cos(deg * RAD) * r, z: Math.sin(deg * RAD) * r });
+    return pts.length - 1;
+  };
+  const both = (a: number, b: number, cls: number) => roads.push([a, b, cls], [b, a, cls]);
+  const norm = (deg: number) => ((deg % 360) + 360) % 360;
+  const index = (deg: number, step: number): number => {
+    const k = norm(deg) / step;
+    if (Math.abs(k - Math.round(k)) > 1e-9) throw new Error(`The Coil: ${deg}° is not on a ${step}° grid`);
+    return Math.round(k) % Math.round(360 / step);
+  };
+  const entries = gates.map((g) => {
+    pts.push({ x: g.inX, z: g.inZ });
+    return pts.length - 1;
+  });
+  // The loop road.
+  const nLoop = Math.round(360 / K.loopStepDeg);
+  const loop: number[] = [];
+  for (let k = 0; k < nLoop; k++) loop.push(at(K.loopR, k * K.loopStepDeg));
+  for (let k = 0; k < nLoop; k++) both(loop[k]!, loop[(k + 1) % nLoop]!, ROAD_PLAIN);
+  gates.forEach((g, i) => roads.push([entries[i]!, loop[index(g.angle / RAD, K.loopStepDeg)]!]));
+  // The spirals: one turn each, outerR → innerR.
+  const nSp = Math.round(360 / S.stepDeg);
+  const spirals = S.startsDeg.map((start, s) => {
+    const nodes: number[] = [];
+    for (let j = 0; j <= nSp; j++)
+      nodes.push(at(S.outerR - ((S.outerR - S.innerR) * j) / nSp, start + j * S.stepDeg));
+    for (let j = 0; j < nSp; j++)
+      roads.push([nodes[j]!, nodes[j + 1]!, s === 0 ? ROAD_SPIRAL_A : ROAD_SPIRAL_B]);
+    roads.push([loop[index(start, K.loopStepDeg)]!, nodes[0]!]);
+    return { start, nodes };
+  });
+  // The connectors: at each angle, the two arms' points (never a start or an end).
+  for (const deg of K.connectorsDeg) {
+    const [a, b] = spirals.map((sp) => {
+      const j = index(deg - sp.start, S.stepDeg);
+      if (j === 0) throw new Error(`The Coil: a connector at ${deg}° meets a spiral's start`);
+      return sp.nodes[j]!;
+    });
+    both(a!, b!, ROAD_CONNECTOR);
+  }
+  // The inner ring: A's end → a bend → the citadel; B's end → a split → two forks → the citadel.
+  const I = K.inner;
+  const [A, B] = spirals;
+  const aBend = at(I.bendR, A!.start + I.bendDeg);
+  roads.push([A!.nodes[nSp]!, aBend], [aBend, at(hold, A!.start + I.bendDeg)]);
+  const split = at(I.splitR, B!.start);
+  roads.push([B!.nodes[nSp]!, split]);
+  for (const sgn of [-1, 1]) {
+    const fork = at(I.forkR, B!.start + sgn * I.splitDeg);
+    roads.push([split, fork], [fork, at(hold, B!.start + sgn * I.splitDeg)]);
+  }
+  return buildNetwork(pts, roads, entries, K.inwardFrac);
 }
 
 /** True when (x, z) is beyond the wall's line (the polygon); always false on a map with no wall. */

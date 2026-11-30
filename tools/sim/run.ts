@@ -7,6 +7,7 @@
 import { parseArgs } from 'node:util';
 import { isHeroId, type HeroId } from '@crossfire/shared/heroes';
 import { isGameMode, isMapId, type MapId } from '@crossfire/shared/types';
+import { mapNeedsCitadel } from '@crossfire/shared/rules/validation';
 import { simulateRun } from './runner';
 import {
   citadelPace,
@@ -49,12 +50,14 @@ if (
   !(maxMinutes > 0) ||
   !isGameMode(mode) ||
   !isMapId(values.map) ||
+  // Stage 3k: The Coil is Citadel-only.
+  (mapNeedsCitadel(values.map) && !values.citadel) ||
   !(Number.isInteger(maxWave) && maxWave >= 1) ||
   (heroList !== 'mix' && !heroList.every(isHeroId))
 ) {
   console.error(
     'Usage: npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30] ' +
-      '[--mode waves|endless] [--max-wave 40] [--citadel] [--map field|gates]',
+      '[--mode waves|endless] [--max-wave 40] [--citadel] [--map field|gates|coil (with --citadel)]',
   );
   process.exit(2);
 }

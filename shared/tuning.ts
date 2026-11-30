@@ -839,6 +839,57 @@ export const TUNING = {
         { x: 0, z: -10, r: 0.6, kind: 'column' },
       ] as { x: number; z: number; r: number; kind: 'column' | 'rock' }[],
     },
+    /**
+     * Stage 3k (NOTES.md 2026-11-30, "Stage 3k map design, The Coil" and "Stage 3k planning"):
+     * The Coil, Citadel mode only. Outer ring: a wall (3c's pieces, towers and gate rules, at
+     * `apothem` with `sides` edges) and a two-way loop road at `loopR` (a point every `loopStepDeg`),
+     * a spoke in from each gate's inner mouth and out to each spiral's start. Middle ring: two
+     * spirals, `outerR` → `innerR` over one turn each (a point every `stepDeg`), starting at
+     * `startsDeg`, so the arms interleave 10 m apart; two-way connectors join them at
+     * `connectorsDeg`. Inner ring: spiral A's end → `inner.bendR` (turned `bendDeg`) → the citadel;
+     * spiral B's end → `inner.splitR`, splitting ±`splitDeg` to `inner.forkR` → the citadel.
+     * Starting values (JCCJ answer 1).
+     */
+    coil: {
+      apothem: 55,
+      sides: 51,
+      firstEdgeDeg: 90,
+      gateAngles: [90, 210, 330],
+      spawnRadiusMin: 59,
+      spawnRadiusMax: 64,
+      /** The drain edge (the middle of the outer ring) and the map edge. */
+      ringRadius: 47.5,
+      mapRadius: 68,
+      loopR: 44,
+      loopStepDeg: 10,
+      spiral: { outerR: 40, innerR: 20, startsDeg: [0, 180], stepDeg: 15 },
+      connectorsDeg: [45, 135, 225, 315],
+      inner: { bendR: 11, bendDeg: 12, splitR: 13, splitDeg: 20, forkR: 7 },
+      /** Junctions lean toward the emptier link: weight 1 / (1 + leanK × enemies on it). */
+      leanK: 0.5,
+      /**
+       * A road is inward when the walk along it (to the next choice) brings the citadel nearer by
+       * at least this share of the walk's length; otherwise it is the one allowed loopback.
+       */
+      inwardFrac: 0.5,
+      /** Every enemy kind, the boss and summons too, is this much faster on The Coil (JCCJ decision 7). */
+      enemySpeedMul: 1.3,
+      /**
+       * Crates anywhere (JCCJ decision 9): a ring at equal odds, then uniform by area; at least
+       * `citadelGap` m off the citadel's surface and `wallGap` m inside the wall.
+       */
+      crate: { citadelGap: 5, wallGap: 1.5 },
+      /** Cover (JCCJ answer 2): between the spiral arms and in the inner ring, off every road. */
+      obstacles: [
+        { x: 0, z: 30, r: 1.4, kind: 'rock' },
+        { x: 0, z: -30, r: 1.4, kind: 'rock' },
+        { x: 25, z: 0, r: 1.4, kind: 'rock' },
+        { x: -25, z: 0, r: 1.4, kind: 'rock' },
+        { x: 0, z: 13, r: 0.6, kind: 'column' },
+        { x: 0, z: -13, r: 0.6, kind: 'column' },
+        { x: 9.19, z: -9.19, r: 0.6, kind: 'column' },
+      ] as { x: number; z: number; r: number; kind: 'column' | 'rock' }[],
+    },
   },
 
   /**
@@ -1198,6 +1249,11 @@ export const TUNING = {
       /** Stage 3j: the repair toast at a wave's end stays this long (s). */
       repairToastSec: 2.5,
     },
+    /**
+     * Stage 3k: The Coil's two spirals in two road shades, so a team can call "the dark road"
+     * (A) and "the light road" (B). The other roads keep `citadel.road`'s colour. Art values.
+     */
+    coil: { road: { colorA: 0x6e5a3e, colorB: 0xc4ad84 } },
     /** Stage 2f.2: the pick screen's hero preview (CSS px, seconds, metres). */
     preview: {
       width: 240,

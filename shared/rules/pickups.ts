@@ -25,6 +25,30 @@ export function crateDistance(u: number, t: Tuning = TUNING, ring: { radius: num
 }
 
 /**
+ * Stage 3k (NOTES.md 2026-11-30, "Stage 3k map design, The Coil" decision 9): a crate spot on
+ * The Coil, written into `out`. `u1` picks a ring at equal odds (inner, middle, outer), `u2` the
+ * radius uniform by area within it, `u3` the angle. The inner ring starts `crate.citadelGap` m
+ * off the citadel's surface; the outer ring ends `crate.wallGap` m inside the wall. Roads allowed.
+ */
+export function coilCrateSpot(
+  u1: number,
+  u2: number,
+  u3: number,
+  out: { x: number; z: number },
+  t: Tuning = TUNING,
+): void {
+  const K = t.maps.coil;
+  const ring = Math.min(2, Math.floor(u1 * 3));
+  const a =
+    ring === 0 ? t.ring.holdRadius + K.crate.citadelGap : ring === 1 ? K.spiral.innerR : K.spiral.outerR;
+  const b = ring === 0 ? K.spiral.innerR : ring === 1 ? K.spiral.outerR : K.apothem - K.crate.wallGap;
+  const r = Math.sqrt(a * a + u2 * (b * b - a * a));
+  const ang = u3 * Math.PI * 2;
+  out.x = Math.cos(ang) * r;
+  out.z = Math.sin(ang) * r;
+}
+
+/**
  * Seconds until the next crate: 9–13 s, divided by `crateGapDiv` for the run's team size
  * (stage 3d; one hero: unchanged).
  */

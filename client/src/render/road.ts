@@ -2,17 +2,28 @@
  * Stage 3j: the enemy roads drawn on the ground in Citadel mode (NOTES.md 2026-11-30, "Citadel
  * fixes planned"): a dusty ribbon, one quad per road, each running half a width past its ends so
  * the bends join up. One mesh per layout, built only when the layout changes; none in normal mode.
+ * Stage 3k: The Coil's two spirals each get their own shade ("the dark road", "the light road"),
+ * so its layout has three meshes: the plain roads (connectors included), spiral A, spiral B.
  */
 import * as THREE from 'three';
 import type { MapLayout } from '@crossfire/shared/rules/maps';
-import { forEachRoad, type PathNetwork } from '@crossfire/shared/rules/paths';
+import { ROAD_SPIRAL_A, ROAD_SPIRAL_B, type PathNetwork } from '@crossfire/shared/rules/paths';
 import { TUNING } from '@crossfire/shared/tuning';
 
-/** Two triangles per road (x, y = 0, z per vertex), `width` wide (pure). */
-export function roadQuads(net: PathNetwork, width: number): Float32Array {
-  let n = 0;
-  forEachRoad(net, () => n++);
-  const out = new Float32Array(n * 6 * 3);
+/**
+ * Two triangles per road (x, y = 0, z per vertex), `width` wide (pure). Stage 3k: with `only`,
+ * the roads of that drawing class alone; a road and its reverse are drawn once (the first).
+ */
+export function roadQuads(net: PathNetwork, width: number, only = -1): Float32Array {
+  const keep: number[] = [];
+  for (let r = 0; r < net.from.length; r++) {
+    if (only >= 0 && net.cls[r] !== only) continue;
+    // A two-way road is drawn once: skip the reverse of an earlier road.
+    const back = net.roadsOut[net.to[r]!]!.find((q) => net.to[q] === net.from[r]);
+    if (back !== undefined && back < r) continue;
+    keep.push(r);
+  }
+  const out = new Float32Array(keep.length * 6 * 3);
   const h = width / 2;
   let i = 0;
   const put = (x: number, z: number) => {
@@ -20,7 +31,11 @@ export function roadQuads(net: PathNetwork, width: number): Float32Array {
     out[i++] = 0;
     out[i++] = z;
   };
-  forEachRoad(net, (ax, az, bx, bz) => {
+  for (const r of keep) {
+    const ax = net.x[net.from[r]!]!;
+    const az = net.z[net.from[r]!]!;
+    const bx = net.x[net.to[r]!]!;
+    const bz = net.z[net.to[r]!]!;
     const l = Math.hypot(bx - ax, bz - az) || 1;
     const dx = ((bx - ax) / l) * h;
     const dz = ((bz - az) / l) * h;
@@ -35,54 +50,85 @@ export function roadQuads(net: PathNetwork, width: number): Float32Array {
     put(x0 - dz, z0 + dx);
     put(x1 + dz, z1 - dx);
     put(x1 - dz, z1 + dx);
-  });
+  }
   return out;
 }
 
 export class RoadView {
   readonly group = new THREE.Group();
-  /** How many meshes were built (read by tests). */
+  /** How many times the meshes were built (read by tests). */
   builds = 0;
   private shown: PathNetwork | null = null;
-  private mesh: THREE.Mesh | null = null;
-  private readonly mat: THREE.MeshBasicMaterial;
+  private readonly meshes: THREE.Mesh[] = [];
+  /** Stage 3k: the plain roads' material, then spiral A's and spiral B's. */
+  private readonly mats: THREE.MeshBasicMaterial[];
 
   constructor() {
     const R = TUNING.client.citadel.road;
+    const C = TUNING.client.coil.road;
     this.group.name = 'roads';
-    this.mat = new THREE.MeshBasicMaterial({
-      color: R.color,
-      transparent: true,
-      opacity: R.opacity,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
+    this.mats = [R.color, C.colorA, C.colorB].map(
+      (color) =>
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: R.opacity,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+    );
   }
 
   /** The roads of this layout (none in normal mode). */
   setLayout(m: MapLayout): void {
     if (m.network === this.shown) return;
     this.shown = m.network;
-    if (this.mesh) {
-      this.group.remove(this.mesh);
-      this.mesh.geometry.dispose();
-      this.mesh = null;
+    for (const mesh of this.meshes) {
+      this.group.remove(mesh);
+      mesh.geometry.dispose();
     }
-    if (!m.network) return;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute(
-      'position',
-      new THREE.BufferAttribute(roadQuads(m.network, TUNING.client.citadel.road.width), 3),
-    );
-    this.mesh = new THREE.Mesh(geo, this.mat);
-    this.mesh.position.y = TUNING.client.citadel.road.y;
-    this.mesh.renderOrder = 1;
-    this.group.add(this.mesh);
+    this.meshes.length = 0;
+    const net = m.network;
+    if (!net) return;
+    const R = TUNING.client.citadel.road;
+    // The plain roads and connectors in one mesh; each spiral in its own shade (The Coil only).
+    const parts: [Float32Array, THREE.MeshBasicMaterial][] = [];
+    const spirals = [ROAD_SPIRAL_A, ROAD_SPIRAL_B];
+    const plain = roadQuadsExcept(net, R.width, spirals);
+    if (plain.length > 0) parts.push([plain, this.mats[0]!]);
+    spirals.forEach((c, i) => {
+      const q = roadQuads(net, R.width, c);
+      if (q.length > 0) parts.push([q, this.mats[i + 1]!]);
+    });
+    for (const [q, mat] of parts) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(q, 3));
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = R.y;
+      mesh.renderOrder = 1;
+      this.group.add(mesh);
+      this.meshes.push(mesh);
+    }
     this.builds++;
   }
 
   dispose(): void {
-    if (this.mesh) this.mesh.geometry.dispose();
-    this.mat.dispose();
+    for (const mesh of this.meshes) mesh.geometry.dispose();
+    for (const mat of this.mats) mat.dispose();
   }
+}
+
+/** The quads of every road not in `skip`'s classes. */
+function roadQuadsExcept(net: PathNetwork, width: number, skip: readonly number[]): Float32Array {
+  const parts: Float32Array[] = [];
+  const classes = new Set<number>();
+  for (let r = 0; r < net.cls.length; r++) if (!skip.includes(net.cls[r]!)) classes.add(net.cls[r]!);
+  for (const c of classes) parts.push(roadQuads(net, width, c));
+  const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
 }

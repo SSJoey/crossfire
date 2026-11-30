@@ -9,7 +9,7 @@ import type { RoomState } from '../net/state';
 import { hostHeroText } from './team';
 import { cssColor, playerColor } from './colors';
 import { hostEndLine } from './end';
-import { asMap, asMode } from './mode';
+import { asMap, asMode, hostMapPick } from './mode';
 import { teamPowersLine } from './citadel';
 import type { GameMode } from '@crossfire/shared/types';
 
@@ -76,6 +76,12 @@ export class HostApp {
     text: 'Three gates',
     attrs: { type: 'button', 'aria-pressed': 'false' },
   });
+  /** Stage 3k: The Coil, offered only with the citadel on. */
+  private readonly mapCoil = el('button', {
+    id: 'host-map-coil',
+    text: 'The Coil',
+    attrs: { type: 'button', 'aria-pressed': 'false', title: 'Citadel mode only' },
+  });
   /** The synced choice, so each toggle sends every half. */
   private shownMode: GameMode = 'waves';
   private shownCitadel = false;
@@ -107,14 +113,17 @@ export class HostApp {
     this.citadelOn.disabled = true;
     this.mapField.disabled = true;
     this.mapGates.disabled = true;
+    this.mapCoil.disabled = true;
+    // Stage 3k: the citadel off on The Coil sends Three gates.
     const pick = (mode: GameMode, citadel: boolean, map: MapId) =>
-      this.room?.send(MSG.setMode, { mode, citadel, map });
+      this.room?.send(MSG.setMode, { mode, citadel, map: hostMapPick(citadel, map).map });
     this.modeWaves.addEventListener('click', () => pick('waves', this.shownCitadel, this.shownMap));
     this.modeEndless.addEventListener('click', () => pick('endless', this.shownCitadel, this.shownMap));
     this.citadelOff.addEventListener('click', () => pick(this.shownMode, false, this.shownMap));
     this.citadelOn.addEventListener('click', () => pick(this.shownMode, true, this.shownMap));
     this.mapField.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'field'));
     this.mapGates.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'gates'));
+    this.mapCoil.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'coil'));
     this.addBotBtn.addEventListener('click', () =>
       this.room?.send(MSG.addBot, { hero: this.botHero.value as HeroId | 'random' }),
     );
@@ -176,6 +185,7 @@ export class HostApp {
             el('div', { className: 'k', text: 'Map' }),
             this.mapField,
             this.mapGates,
+            this.mapCoil,
           ),
           this.powers,
           el('div', { className: 'row' }, this.startBtn, this.pauseBtn, this.restartBtn),
@@ -291,11 +301,14 @@ export class HostApp {
       [this.citadelOn, this.shownCitadel],
       [this.mapField, this.shownMap === 'field'],
       [this.mapGates, this.shownMap === 'gates'],
+      [this.mapCoil, this.shownMap === 'coil'],
     ] as const) {
       btn.disabled = phase !== 'lobby';
       btn.setAttribute('aria-pressed', String(on));
       btn.classList.toggle('primary', on);
     }
+    // Stage 3k: The Coil only with the citadel on.
+    if (!hostMapPick(this.shownCitadel, this.shownMap).coilEnabled) this.mapCoil.disabled = true;
     setText(
       this.phaseText,
       phase === 'lobby'

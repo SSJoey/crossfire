@@ -176,3 +176,45 @@ export function segmentsCross(
   const eps = 1e-9;
   return t < -eps || t > 1 + eps || u < -eps || u > 1 + eps ? -1 : Math.min(1, Math.max(0, t));
 }
+
+/**
+ * Stage 3k (NOTES.md 2026-11-30, "Stage 3k planning", JCCJ answer 3): a list of solids with its
+ * wall circles and gate towers split off by the band of radii they cover. A unit whose reach
+ * can't touch that band gets the same list without them (`solidsNear`), in the same order, so
+ * every rule above gives the same answer for less work. Built once per list.
+ */
+export interface BandedSolids {
+  readonly all: readonly Solid[];
+  /** `all` without the wall circles and towers (the list itself when it has none). */
+  readonly inner: readonly Solid[];
+  /** The nearest and farthest any wall circle or tower reaches from the centre (m). */
+  readonly bandMin: number;
+  readonly bandMax: number;
+}
+
+const bands = new WeakMap<readonly Solid[], BandedSolids>();
+
+export function bandSolids(all: readonly Solid[]): BandedSolids {
+  let b = bands.get(all);
+  if (b) return b;
+  let bandMin = Infinity;
+  let bandMax = -Infinity;
+  const inner: Solid[] = [];
+  for (const o of all) {
+    if (o.kind === 'wall' || o.kind === 'tower') {
+      const d = Math.hypot(o.x, o.z);
+      bandMin = Math.min(bandMin, d - o.r);
+      bandMax = Math.max(bandMax, d + o.r);
+    } else inner.push(o);
+  }
+  b = { all, inner: inner.length === all.length ? all : Object.freeze(inner), bandMin, bandMax };
+  bands.set(all, b);
+  return b;
+}
+
+/** The solids a unit at (x, z) can touch within `reach` m: all of them, or none of the wall's. */
+export function solidsNear(b: BandedSolids, x: number, z: number, reach: number): readonly Solid[] {
+  if (b.inner === b.all) return b.all;
+  const d = Math.sqrt(x * x + z * z);
+  return d + reach < b.bandMin || d - reach > b.bandMax ? b.inner : b.all;
+}

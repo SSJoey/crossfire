@@ -7,16 +7,15 @@
  * unchanged; before: 269608389).
  */
 import { describe, expect, it } from 'vitest';
-import type { MapId } from '@crossfire/shared/types';
 import { simulateRun } from '../../../tools/sim/runner';
 
-const BEFORE_3J: Record<MapId, { hash: number; wave: number; kills: number }> = {
+const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
   field: { hash: 26919362, wave: 6, kills: 263 },
   gates: { hash: 943416426, wave: 6, kills: 233 },
 };
 
 describe('normal mode is unchanged by 3j', () => {
-  for (const map of ['field', 'gates'] as MapId[]) {
+  for (const map of ['field', 'gates'] as const) {
     it(`${map}: the same enemy positions, tick by tick, as before 3j (gates: with the jam fix)`, () => {
       let h = 0;
       const r = simulateRun({

@@ -53,6 +53,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 - **Citadel mode (3a):** a host-page toggle beside "10 waves / Endless", sent in `setMode` as `{ mode, citadel }` (lobby only; `{ mode }` alone keeps it). The hold platform (2.6 m) is the citadel: 2,000 HP at 1 player, +400 per extra player, fixed for the run (3j: +10% of max at each wave's end). With it on, it blocks shots, aim assist, dashes and blinks like a column; with it off, nothing changes. Enemies: taunt > aggro (a counted hit, never per-tick damage; 6 s, renewed, 14 m leash since 3j) > the threat radius (3j; it replaced "in the way") > the citadel. Reach to it is measured to its surface. Bolts and the boss slam hit it. The run ends `fell` when it falls; a boss kill in the same tick wins. The look: KayKit Medieval Hexagon castle (green), the ruin after a fall. _(2026-11-21 · Phase 3 planning session; Stage 3a build notes)_
 - **Citadel fixes (3j):** in Citadel mode only, both maps are ×1.5 (ring 30 m, map 60 m, spawns, props, the Three gates wall at 39 m with 36 sides; the platform, the hero starts, the gates and bodies keep their size). Enemies walk a winding road per side (3 on Open field at 90/210/330°, one inside each gate), stored as a network for 3k, and leave it for a hero; when aggro ends they rejoin the nearest road. **Threat radius:** a skeleton within a 5 m edge gap of a standing hero, in any direction, takes aggro on the nearest (6 s, renewed while in range); the bone priest is exempt. **Repair:** +10% of max health at each wave's end (capped). **Break:** 6 s (normal mode 2 s). Normal mode is unchanged, except the gate-jam fix (no ranged formation in a gate's passage or across the wall), which JCCJ chose for both modes. _(2026-11-30 · Citadel fixes planned; Stage 3j build notes)_
+- **The Coil (3k):** a third map, Citadel only (the host page greys it out with Citadel off; Citadel off on The Coil moves to Three gates; the server refuses The Coil without the citadel). A 55 m wall with 3 gates, a loop road at 44 m (the drain at 47.5 m, the map edge 68 m), two interleaved spirals 40 → 20 m with connectors every 90°, open ground with two short paths in (one splits). Enemies choose at junctions: inward always, outward (a walk that gains less than half its length) once, no U-turns, leaning to the emptier link (1 / (1 + 0.5 × enemies)); ×1.3 speed; no formation while a ranged walks its road. Crates anywhere across the three rings. _(2026-11-30 · Stage 3k map design, The Coil; Stage 3k planning; Stage 3k build notes)_
 - **Enemy behaviour (3g):** each wave comes from 2 or 3 sides at least 90° apart (Three gates: 2 or 3 gates), spawns taking turns. A ranged with a brute within 8 m holds beyond it from their target, at least 9 m out. Enemies within 8 m of a downed hero go for a reviver first (not the boss), else rushers and brutes stand over the body without swinging; this ranks right after the taunt. **No fleeing** (built, then undone by JCCJ the same day). _(2026-11-29 · Stage 3g planning; Stage 3g build notes; Fleeing undone)_
 
 ### Look, sound and settings
@@ -132,6 +133,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3h** (2026-11-29): the three models (the Minion's large shield, the archer's 1H aim with this crossbow, the assassin's tint); the archer's aim line and the assassin's tell, readable in time; the block spark; strafing round a shieldbearer at 45°/s; is the assassin fair (40% HP, 7 m dash, 22 damage); fps on Low with the new kinds; the 3.1 MB model download on join.
 - **3i** (2026-11-30): the two models and tints; does the revenant's collapse read as "finish me", and is 4 s enough; the rise clip's timing; the priest's ring, and do players spot priests as the priority target; is a lone priest at the end of a wave a chore; fps on Low with the new kinds.
 - **3j** (2026-11-30): does the road read (on Low, and in Overview); do enemies peel off at 5 m, and does it feel fair; the ×1.5 field's size on the Overview camera; the "Citadel repaired +10%" toast; the 6 s break; fps on Low on Three gates in Citadel mode.
+- **3k** (2026-11-30): The Coil's look (the two road shades, can a team call "the dark road"; the forks and connectors on Low and in Overview; the 21 m dirt disc; loose rocks on roads); the walk's length in a real run (is +30% enough?); do the junctions and the loopback read; crates across all three rings (is stepping onto a road for one good bait?); the cover rocks; fps on Low on The Coil; the host page's greyed-out button.
 
 ### Other open items
 
@@ -1194,3 +1196,97 @@ Planned in plan mode the same day; JCCJ approved the plan with the build default
 - **Hand check (3j):** listed under "Deferred hand checks".
 - **The tick margin** (9.5 ms against 10) before 3k's bigger wall.
 - **The sim bands** in Citadel mode (above), for JCCJ.
+
+## 2026-11-30: Stage 3k planning
+
+Planned in plan mode on 2026-11-30, after 3j was committed. JCCJ approved the plan with the defaults below. It settles the open points of "Stage 3k map design, The Coil".
+
+### JCCJ's answers (2026-11-30)
+
+1. **Sizes (starting values):** wall apothem 55 m with 51 sides (each piece keeps 3c's length; gates at 90/210/330°), spawns 59–64 m, map edge 68 m, drain ring 47.5 m, loop road 44 m, spirals 40 → 20 m over one turn each (arms 10 m apart) starting at 0° and 180°, inner ring 0–20 m, connectors every 90°.
+2. **Cover:** about 6–8 hand-placed rocks and columns between the spiral arms and in the inner ring, off the roads (1 m clear, tested).
+3. **Tick:** if the p95 passes 10 ms, first a static-solid grid (enemies check only the solids near them; behaviour identical, proven by fingerprints), then JCCJ's levers in their order.
+4. **Citadel off with The Coil picked:** the map switches to Three gates. The Coil's button is greyed out while Citadel is off; the server refuses `coil` without the citadel.
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Network:** the loop road and the connectors are two-way; spirals, spokes and inner paths one-way. Each point carries `d`, its road distance to the citadel. A link is a run of roads between junctions; taking one is outward when its end junction's `d` is not below its start's. Inward always; outward at most once per enemy; no U-turns. Chain points never draw a random number (3j's runs stay identical).
+- **Junction lean:** weight 1 / (1 + k × enemies on that link), k = 0.5; traffic counted once per tick per link.
+- **Rejoin:** the nearest inward road on the whole network; it doesn't use up the loopback.
+- **Inner ring:** spiral A's end → one bend → the citadel; spiral B's end → one bend that splits in two (±20°) → the citadel.
+- **Rangeds and the boss:** 3j's rule (leave the road inside reach of the citadel).
+- **Speed +30%** on The Coil, every kind, set at spawn.
+- **Crates on The Coil:** a ring at equal odds (inner from 5 m off the citadel's surface, middle, outer up to 1.5 m inside the wall), then uniform by area; roads allowed; the rate unchanged (the sim reports it).
+- **Look:** the two spirals in two road shades; the other roads in 3j's colour; 3c's wall art.
+- **Bots:** no change unless the sim stalls. **Sim and load test:** `--map coil` needs `--citadel`.
+
+## 2026-11-30: Stage 3k build notes
+
+Built in the same session as the planning, after JCCJ approved the plan.
+
+### Implementation choices and deviations
+
+- **The map:** `mapLayout('coil', t, citadel)` gives the same layout whatever the flag (Citadel-only). 3c's wall builder was factored out of Three gates (`buildWall`) and reused: apothem 55, 51 sides, gates at 90/210/330°, towers and gate rules unchanged (`gateRoute`, `inGateSpan`, `spawnSpot` read the layout). `World.start` turns the citadel on for The Coil whatever it is passed.
+- **The network** (`paths.ts`): roads carry a class (plain, spiral A, spiral B, connector), each point its road distance `d` to the citadel, each road a link id (shared with its reverse; runs through two-neighbour points) for the traffic.
+  - **"Outward" changed during the build.** The planned rule (the end junction no nearer) let enemies walk the loop the long way round: the two inner paths differ by 0.34 m, so 138 m from 0° to 180° counted as inward. A road is now **inward when the walk along it, to the next real choice, brings the citadel nearer by at least half its length** (`maps.coil.inwardFrac` 0.5). The spirals score about 0.7, a gate to its nearest spoke about 1.0, the long way round the loop and a connector taken outward are the loopback. 3j's chains score 1.
+  - **A forced road is not a choice:** with one road on (the road back excluded), an enemy takes it without a random number, and it neither checks nor uses up the loopback. At a real choice with the loopback used, outward roads are left out (unless every road on is outward); the road back only when nothing else is left.
+  - **Rejoining** (`nearestRoad`) takes the nearest road whose end is nearer the citadel than its start, and sets `prev` to its start (no U-turn). 3j's `nearestOnNetwork` is now a wrapper; its answers are unchanged.
+- **Traffic:** counted once per tick at the start of the enemy step, from each enemy's `prev` → `node`, for enemies not chasing a hero.
+- **Speed:** ×1.3 on The Coil at spawn (`enemy.speed`, not its `speedVar`). **Default added in the build:** on The Coil, a boss summon or a priest's raise gets the speed too and joins the nearest inward road (elsewhere they walk straight in, as before).
+- **Crates:** `coilCrateSpot` (a ring at equal odds, uniform by area, inner from 7.6 m, outer up to 53.5 m); the World's re-roll near solids as on the other maps; three loot draws per try on The Coil only.
+- **Found in the sim: the 3g formation on The Coil.** The first Coil sim timed out at 4 and 8 bots. Two jams, both from "a ranged holds 2 m beyond the nearest brute, measured from the citadel's centre":
+  - a brute walking the loop the other way dragged rangeds past their own road point (2 m off it, so they never reached it) for minutes;
+  - a brute just behind rangeds at a gate's inner mouth sent them back out "beyond" it into the gate's passage, where formation stops (3j's jam fix), so they shuffled at the passage's edge for good and the brute behind them couldn't pass.
+
+  **The fix: on The Coil, a ranged walking its road holds no formation;** on the last straight (off the road, within reach of the citadel) it does, as in 3g. Open field and Three gates are unchanged (fingerprints). Both jams have a test.
+
+- **The tick:** the first 3-minute worst case on The Coil (8 bots, 8 turrets) was **11.8 ms** (p95 tick 10.9 + patch 0.9), over budget. The profile: `steerAround` 21% and `pushOutOfObstacles` 15% of the time, scanning every solid (The Coil's wall is about 400 circles) for every enemy. Per JCCJ answer 3, the speed-up first: `bandSolids` / `solidsNear` (`obstacles.ts`) give a unit whose reach can't touch the wall's band of radii the same list without the wall circles and towers, in the same order. Used for the enemies' steering, dash check and push-outs. Proven: identical answers at 4,000 random points per walled map (test), the 3j fingerprints unchanged, and The Coil's fingerprint the same with and without it.
+- **Client:** a third map button ("The Coil", greyed out with Citadel off; Citadel off on The Coil sends Three gates), "Map: The Coil". Roads: one mesh per shade (plain and connectors in 3j's colour, spiral A dark `0x6e5a3e`, spiral B light `0xc4ad84`); a two-way road is drawn once. The floor scales with the ring (×2.375); **the dirt disc covers the inner ring (21 m) on The Coil** rather than ×2.375. Overview's cap is ring-relative, so it already fits.
+- **Tests changed:** `normal3j` types its two maps explicitly; `maps3c`'s map list has three ids. New: `citadel3jPin` (3j's Citadel runs pinned before any 3k code, commit 8d570d7, plus The Coil's own fingerprint).
+
+### Results
+
+- **Tests written first and seen failing:** `unit/shared/maps3k`, `paths3k`, `crates3k`, `unit/server/coil3k` (40 failed in the first run), `unit/client/coil3k` (didn't load), `regression/set-mode-coil`; then `unit/shared/solids3k` before the speed-up, and the two formation tests before their fix.
+- `npm test`: 2227 passed, 3 skipped. Lint and typecheck clean. Playwright (on mains power, 2026-12-01): 62 passed, the new `coil3k` included.
+- **3j unchanged:** `normal3j` and `citadel3jPin` pass (Open field and Three gates, both modes, tick by tick).
+- **Load (3 minutes, 8 bots, Citadel, 8 turrets, each run alone):**
+  - The Coil: before the speed-up **11.8 ms** (`logs/load/2026-11-30T17-46-11.615Z_CHTJ.jsonl`); after, tick p95 6.8 + patch 0.95 = **7.8 ms**, 41.4 kB/s per client, 100% of samples ≥ 114 enemies (`logs/load/2026-11-30T17-51-40.285Z_ARGT.jsonl`).
+  - Three gates (3j's worst case): **8.1 ms** (was 9.5), 42.8 kB/s (`logs/load/2026-11-30T17-54-47.965Z_TBZX.jsonl`).
+  - Under 10 ms: none of JCCJ's levers applies.
+- **Coil sim** (`npm run sim -- --citadel --map coil --players 1,4,8 --seeds 5`, report only, targets paused; after both formation fixes):
+
+  | Bots | The Coil                                                               | Band                        |
+  | ---- | ---------------------------------------------------------------------- | --------------------------- |
+  | 1    | fell 3/5, wiped 2/5, median wave 8, 9–25 min                           | median wave 6–8, ≤ 1/5 wins |
+  | 4    | **4/5 wins** (median 26.9 min), 1 timeout at wave 10                   | 1–3/5 wins                  |
+  | 8    | **0/5: all 30-minute timeouts** at wave 9–10, citadel never below 100% | 3+/5 wins, 11–14 min        |
+  - **Runs are about twice as long as the bands.** No enemy is stuck (checked minute by minute: none moved under 5 m in 30 s); each wave takes 2.5–4 min, the walk (about 120–250 m) under the 120-alive cap. 8 bots never let the citadel be touched but can't finish in 30 min.
+  - The crate rate is unchanged; crates land in all three rings (tested).
+  - A retune is JCCJ's call. The knobs: `maps.coil.enemySpeedMul` (1.3), the spirals' size and `connectorsDeg` (the walk), `leanK`, `inwardFrac`, and the shared ones (`waves.enemyCap`, `citadel.breakSec`).
+
+### Still open
+
+- **The pacing** above, for JCCJ.
+- **Hand check (3k):** listed under "Deferred hand checks".
+
+## 2026-12-01: JCCJ's first look at The Coil (hand check, partial)
+
+JCCJ played The Coil (uncommitted 3k build) and reported, in his words:
+
+1. The map needs **more concentric lanes**, plus **obstacles or terrain that force enemies to stay on their lane** for segments.
+2. **A lower aggro radius for heroes** (today: the 3j threat radius, a 5 m edge gap).
+3. **Enemies go back to attacking the citadel** if they stay outside the aggro zone too long (today: aggro lasts 6 s, renewed by hits or while within the threat gap, and breaks past the 14 m leash).
+4. **The right-click flare should be visible in the Overview camera** (today: a 7 m beam, 0.5 m wide, and a 1.4 m ground ring).
+5. **Consider a minimap** in a corner of the screen.
+6. **Enemies are hard to see in Overview.**
+7. **The lanes could be thinner** (today 2.6 m wide).
+8. **In Overview, highlight heroes and enemies** for better visibility.
+
+Nothing here is decided yet; the questions that follow and JCCJ's answers are recorded below.
+
+### JCCJ's answers (2026-12-01)
+
+1. **Schedule:** commit 3k as built (after Playwright on mains power). These observations become **stage 3l**, planned in its own session in plan mode, before the 15-minute load test and audit 5.
+2. **Aggro** (radius and the time out of range before going back to the citadel): numbers to be decided in the 3l planning session.
+3. **Overview visibility, all four:** a bigger flare in Overview; enemy markers in Overview; hero highlights in Overview (bigger, glowing rings in the player colour); and a minimap in a corner (wall, roads, citadel, heroes, enemies, flares; both camera modes; a settings switch).
+4. **Lanes:** JCCJ picked all three options: low walls or rock rows between lanes with gaps at the junctions, more concentric lanes, and the exact design settled in the 3l planning session. Point for planning: "more rings, open sides" and "walls between lanes" pull in different directions, so ask JCCJ which lanes get barriers. Thinner lanes (point 7) go with it.

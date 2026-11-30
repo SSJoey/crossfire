@@ -22,6 +22,7 @@ import {
   isEmptyPayload,
   sanitizeFlare,
   sanitizeInput,
+  resolveMapChoice,
   sanitizeMode,
   sanitizeName,
   sanitizePerfReport,
@@ -425,12 +426,17 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       if (!this.isHost(client)) return;
       const choice = sanitizeMode(payload);
       if (!choice || this.state.phase !== 'lobby') return this.reject(client);
+      // Stage 3a: without the flag the setting stays; stage 3c: likewise the map. Stage 3k: The
+      // Coil needs the citadel (refused without it; the citadel off on The Coil moves to Three gates).
+      const next = resolveMapChoice(
+        { citadel: this.state.citadel, map: isMapId(this.state.map) ? this.state.map : 'field' },
+        choice,
+      );
+      if (!next) return this.reject(client);
       this.accept(client);
       this.state.mode = choice.mode;
-      // Stage 3a: without the flag the setting stays.
-      if (choice.citadel !== undefined) this.state.citadel = choice.citadel;
-      // Stage 3c: likewise the map.
-      if (choice.map !== undefined) this.state.map = choice.map;
+      this.state.citadel = next.citadel;
+      this.state.map = next.map;
     });
 
     this.onMessage(MSG.removeBots, (client) => {

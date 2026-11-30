@@ -51,6 +51,7 @@ import {
   canUseSlot,
   clampMark,
   crateCap,
+  coilCrateSpot,
   crateDistance,
   crateKind,
   heroDamageTaken,
@@ -67,9 +68,11 @@ import {
 } from '@crossfire/shared/rules/pickups';
 import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
 import {
+  bandSolids,
   pushOutOfObstacles,
   segmentBlocked,
   segmentsCross,
+  solidsNear,
   steerAround,
   type Solid,
 } from '@crossfire/shared/rules/obstacles';
@@ -106,7 +109,7 @@ import {
   spawnSpot,
   type MapLayout,
 } from '@crossfire/shared/rules/maps';
-import { nearestOnNetwork, nextNode } from '@crossfire/shared/rules/paths';
+import { choiceCount, chooseRoad, isEnd, nearestRoad, type PathNetwork } from '@crossfire/shared/rules/paths';
 import { NumberLedger } from './numbers';
 import {
   flankAngle,
@@ -220,6 +223,12 @@ export interface WorldOptions {
 const PROJECTILE_CAP = 256;
 
 /**
+ * Stage 3k: the reach for a push-out's short list of solids: a push moves a unit at most its
+ * radius plus the largest solid's (1.5 m), so 3.5 m past its radius covers every solid it can touch.
+ */
+const PUSH_SLACK = 3.5;
+
+/**
  * The authoritative game simulation, in plain data (no networking).
  * The room feeds it inputs and calls step() at a fixed rate; it mirrors the result into state.
  */
@@ -264,6 +273,13 @@ export class World {
   /** Stage 3c: this run's map and its layout (set by `start`; Open field until then). */
   map: MapId = 'field';
   layout: MapLayout;
+  /**
+   * Stage 3k: the enemies walking each link of the network this tick (counted once per tick, read
+   * by The Coil's junctions and the tests); empty with no network.
+   */
+  traffic = new Int32Array(0);
+  /** Stage 3k: every enemy's speed × this at spawn (The Coil's +30%; 1 elsewhere). */
+  private speedMul = 1;
   /**
    * Stage 3g: this wave's flank sides (read by tests): `flankCount` of them, as angles on Open
    * field (`flankSides`, radians) or gate indices on Three gates (`flankGates`). Spawn i of the
@@ -531,7 +547,13 @@ export class World {
     // Stage 3c: the map's solids (Open field: the arena list itself).
     this.map = map;
     // Stage 3j: in Citadel mode the layout is ×1.5, with roads; normal mode keeps the same objects.
+    // Stage 3k: The Coil is Citadel-only, so it always runs with the citadel on.
+    if (map === 'coil') citadel = true;
     this.layout = mapLayout(map, this.t, citadel);
+    // Stage 3k: the traffic per link (The Coil's junctions), and every enemy's speed there.
+    const links = this.layout.network?.linkCount ?? 0;
+    if (this.traffic.length !== links) this.traffic = new Int32Array(links);
+    this.speedMul = map === 'coil' ? this.t.maps.coil.enemySpeedMul : 1;
     // The enemy grid covers this map (rebuilt only when the size changes, at a run's start).
     if (this.grid.halfExtent !== this.layout.ring.mapRadius + 4)
       this.grid = new SpatialGrid(this.layout.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
@@ -681,9 +703,17 @@ export class World {
       let r = 0;
       let clear = false;
       // A spot that touches an obstacle is re-rolled; after the last try this crate is skipped (stage 2b).
+      const coil = this.map === 'coil';
       for (let k = 0; k < this.t.arena.crateRerollTries && !clear; k++) {
-        a = this.lootRng.next() * Math.PI * 2;
-        r = crateDistance(this.lootRng.next(), this.t, this.layout.ring);
+        if (coil) {
+          // Stage 3k: anywhere across The Coil's three rings.
+          coilCrateSpot(this.lootRng.next(), this.lootRng.next(), this.lootRng.next(), this.spot, this.t);
+          a = Math.atan2(this.spot.z, this.spot.x);
+          r = Math.hypot(this.spot.x, this.spot.z);
+        } else {
+          a = this.lootRng.next() * Math.PI * 2;
+          r = crateDistance(this.lootRng.next(), this.t, this.layout.ring);
+        }
         clear = this.crateSpotClear(Math.cos(a) * r, Math.sin(a) * r);
       }
       const kind = crateKind(this.lootRng.next());
@@ -2380,6 +2410,56 @@ export class World {
   }
 
   /**
+   * Stage 3k: an enemy risen mid-map on The Coil (a boss summon, a priest's raise) gets The
+   * Coil's speed and joins the nearest inward road; on the other maps it walks straight in, as
+   * before 3k.
+   */
+  private coilSpawn(m: SimEnemy): void {
+    if (this.map !== 'coil') return;
+    m.speed *= this.speedMul;
+    const net = this.layout.network!;
+    const r = nearestRoad(net, m.x, m.z);
+    m.prev = r < 0 ? -1 : net.from[r]!;
+    m.node = r < 0 || isEnd(net, net.to[r]!) ? -1 : net.to[r]!;
+  }
+
+  /** Stage 3k: counts the enemies walking each link (from `prev` to `node`) into `traffic`. */
+  private countTraffic(net: PathNetwork): void {
+    const tr = this.traffic;
+    tr.fill(0);
+    const items = this.enemies.items;
+    for (let i = 0; i < this.enemies.count; i++) {
+      const e = items[i]!;
+      // On its road: heading for a point, not chasing a hero (its target is set later this tick).
+      if (e.hp <= 0 || e.node < 0 || e.prev < 0 || (e.targetId !== null && e.targetId !== CITADEL_ID))
+        continue;
+      const out = net.roadsOut[e.prev]!;
+      for (let k = 0; k < out.length; k++) {
+        const r = out[k]!;
+        if (net.to[r] === e.node) {
+          tr[net.link[r]!]!++;
+          break;
+        }
+      }
+    }
+  }
+
+  /**
+   * Stage 3j: the next road point once an enemy reaches `e.node` (−1: a road's end, walk straight
+   * in). Stage 3k: no U-turn; at a real choice it leans toward the emptier link, and an outward
+   * link uses up its one loopback. 3j's chains never draw a random number.
+   */
+  private nextRoadNode(net: PathNetwork, e: SimEnemy): number {
+    const choice = choiceCount(net, e.prev, e.node) >= 2;
+    const r = chooseRoad(net, e.prev, e.node, e.loopback, this.traffic, this.t.maps.coil.leanK, this.rngNext);
+    if (r < 0) return -1;
+    if (choice && net.linkOut[r]) e.loopback = true;
+    e.prev = e.node;
+    const n = net.to[r]!;
+    return isEnd(net, n) ? -1 : n;
+  }
+
+  /**
    * Stage 3j: how close to the citadel (its reach distance) an enemy leaves its road and goes
    * straight in: within its attack reach, or for a ranged kind, where it would stop or shoot.
    */
@@ -2397,7 +2477,9 @@ export class World {
     const items = this.enemies.items;
     const hold = this.t.ring.holdRadius;
     const decay = this.kvDecay;
-    const obstacles = this.layout.obstacles;
+    // Stage 3k: away from the wall's band of radii, the same solids without the wall circles.
+    const bandL = bandSolids(this.layout.obstacles);
+    const bandA = bandSolids(this.obstacles);
     // Stage 3c: a walled map routes enemies through its gates and keeps them on their side.
     const walled = this.layout.wall !== null;
     // Stage 3j: the roads (Citadel mode only).
@@ -2409,6 +2491,8 @@ export class World {
     const Bh = E.behaviour;
     this.anyDowned = false;
     for (const h of this.heroList) if (h.status === 'downed') this.anyDowned = true;
+    // Stage 3k: the enemies walking each link, counted once at the tick's start.
+    if (net && net.linkCount > 0) this.countTraffic(net);
     for (let i = 0; i < count; i++) {
       const e = items[i]!;
       if (e.hp <= 0) continue;
@@ -2472,8 +2556,13 @@ export class World {
       // Stage 3a: no hero target with the citadel on means the citadel.
       const onCitadel = target === null && this.citadelOn && this.citadelHp > 0;
       e.targetId = target ? target.id : onCitadel ? CITADEL_ID : null;
-      // Stage 3j: back from a hero to the citadel, it rejoins the nearest road (JCCJ answer 5).
-      if (onCitadel && wasOnHero && net) e.node = nearestOnNetwork(net, e.x, e.z);
+      // Stage 3j: back from a hero to the citadel, it rejoins the nearest road (JCCJ answer 5);
+      // stage 3k: the nearest inward road, coming from its start (no U-turn back along it).
+      if (onCitadel && wasOnHero && net) {
+        const r = nearestRoad(net, e.x, e.z);
+        e.prev = r < 0 ? -1 : net.from[r]!;
+        e.node = r < 0 || isEnd(net, net.to[r]!) ? -1 : net.to[r]!;
+      }
       let vx = 0;
       let vz = 0;
       let dist = Infinity;
@@ -2505,7 +2594,7 @@ export class World {
           let wx = net.x[e.node]! - e.x;
           let wz = net.z[e.node]! - e.z;
           if (wx * wx + wz * wz <= Pth.advanceDist * Pth.advanceDist) {
-            e.node = nextNode(net, e.node, this.rngNext);
+            e.node = this.nextRoadNode(net, e);
             wx = e.node >= 0 ? net.x[e.node]! - e.x : -e.x;
             wz = e.node >= 0 ? net.z[e.node]! - e.z : -e.z;
           }
@@ -2630,7 +2719,16 @@ export class World {
         const dx = e.dashDirX;
         const dz = e.dashDirZ;
         const tb =
-          step > 0 ? segmentBlocked(e.x, e.z, e.x + dx * step, e.z + dz * step, e.radius, obstacles) : -1;
+          step > 0
+            ? segmentBlocked(
+                e.x,
+                e.z,
+                e.x + dx * step,
+                e.z + dz * step,
+                e.radius,
+                solidsNear(bandL, e.x, e.z, step + e.radius + 0.5),
+              )
+            : -1;
         if (tb >= 0) {
           step *= tb;
           e.dashLeft = 0;
@@ -2720,7 +2818,7 @@ export class World {
           vz / walk,
           e.radius,
           this.t.arena.steerLookAhead,
-          this.obstacles,
+          solidsNear(bandA, e.x, e.z, e.radius + this.t.arena.steerLookAhead + 0.5),
           this.tmp,
           onCitadel ? this.citadelObs : undefined,
         );
@@ -2769,11 +2867,11 @@ export class World {
       if (Math.abs(e.kvx) < 1e-4) e.kvx = 0;
       if (Math.abs(e.kvz) < 1e-4) e.kvz = 0;
       // Never left inside an obstacle: covers walking, the air pull and every knockback (stage 2b).
-      pushOutOfObstacles(e, e.radius, obstacles);
+      pushOutOfObstacles(e, e.radius, solidsNear(bandL, e.x, e.z, e.radius + PUSH_SLACK));
       if (walled) {
         // Stage 3c: overlapping wall circles take a second pass; a step that changed sides outside
         // a gate (a hard knockback, a crowd's push) is undone, with its knockback.
-        pushOutOfObstacles(e, e.radius, obstacles);
+        pushOutOfObstacles(e, e.radius, solidsNear(bandL, e.x, e.z, e.radius + PUSH_SLACK));
         if (outsideWall(this.layout, e.x, e.z) !== wasOut && !inGateSpan(this.layout, e.x, e.z, 0, this.t)) {
           e.x = x0;
           e.z = z0;
@@ -2848,6 +2946,7 @@ export class World {
       const v = this.rng.range(E.speedVarMin, E.speedVarMax);
       const m = this.enemies.spawn(c.x, c.z, c.level, this.t, c.kind, v);
       if (!m) continue;
+      this.coilSpawn(m);
       m.hp = m.maxHp * P.raise.hpFrac;
       this.corpses.release(k);
       p.raiseCd = P.raise.everySec;
@@ -2868,6 +2967,11 @@ export class World {
     const walled = this.layout.wall !== null;
     if (walled && inGateSpan(this.layout, e.x, e.z, 0, this.t)) return false;
     const eOut = walled && outsideWall(this.layout, e.x, e.z);
+    // Stage 3k (found in the sim): on The Coil a ranged walking its road holds no formation.
+    // "Beyond the brute, from the citadel's centre" means nothing on a winding road: a brute on
+    // the loop's other way dragged rangeds past their own point, and a brute behind them at a
+    // gate held them at the gate's edge for good. On the last straight (off the road) it holds.
+    if (this.map === 'coil' && !target && e.node >= 0) return false;
     const n = this.grid.query(e.x, e.z, F.radius);
     let best: SimEnemy | null = null;
     let bd = F.radius * F.radius;
@@ -2956,6 +3060,7 @@ export class World {
         v,
       );
       if (!m) break;
+      this.coilSpawn(m);
       pushOutOfObstacles(m, m.radius, this.layout.obstacles);
       // Stage 3c: a summon never rises on the other side of the wall from the boss.
       if (this.layout.wall && outsideWall(this.layout, m.x, m.z) !== outsideWall(this.layout, e.x, e.z)) {
@@ -3269,7 +3374,11 @@ export class World {
     const hpMul =
       kind === 'boss' ? playerFactor(this.heroes.size, this.t.waves) * bossHpMul(level, this.t.waves) : 1;
     const e = this.enemies.spawn(x, z, level, this.t, kind, v, hpMul, true);
-    if (e) e.node = node;
+    if (e) {
+      e.node = node;
+      // Stage 3k: × The Coil's speed (1 elsewhere).
+      e.speed *= this.speedMul;
+    }
     if (e && kind === 'boss') this.events.push({ type: 'bossSpawned' });
     return e !== null;
   };

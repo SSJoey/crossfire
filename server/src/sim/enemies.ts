@@ -69,9 +69,13 @@ export interface SimEnemy {
   /**
    * Stage 3j (Citadel mode): the road point it heads for while it attacks the citadel; −1 for
    * none (it walks straight in). Set at spawn to its side's road; reset after aggro to the
-   * nearest road (`nearestOnNetwork`).
+   * nearest road (`nearestOnNetwork`; stage 3k: `nearestRoad`, inward roads only).
    */
   node: number;
+  /** Stage 3k: the road point it came from (no U-turns; the link it walks for the traffic); −1 for none. */
+  prev: number;
+  /** Stage 3k: it has taken its one outward link (the loopback). */
+  loopback: boolean;
   /** Knockback velocity, decaying (m/s). */
   kvx: number;
   kvz: number;
@@ -167,6 +171,8 @@ function blank(): SimEnemy {
     aggroId: null,
     aggroT: 0,
     node: -1,
+    prev: -1,
+    loopback: false,
     kvx: 0,
     kvz: 0,
     dashHitId: 0,
@@ -258,6 +264,8 @@ export class EnemyPool {
     e.aggroId = null;
     e.aggroT = 0;
     e.node = -1;
+    e.prev = -1;
+    e.loopback = false;
     e.kvx = 0;
     e.kvz = 0;
     e.dashHitId = 0;
