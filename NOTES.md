@@ -138,7 +138,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Version upgrades not taken:** TypeScript 7, waiting for typescript-eslint support (2026-11-02); newer patch releases of `@colyseus/core`, `@colyseus/schema`, `@colyseus/sdk`, Playwright and Vite (2026-11-12).
 - **Occasional Vitest flakes:** `integration/run1e` waits on the wall clock and failed now and then under load (2026-11-14). Seen again on 2026-11-21, during the notes clean-up: once in a full run and once in 3 runs alone; the next full run passed (1621 passed, 3 skipped). Two single failures in full runs had no name captured (2026-11-18). **Cause found (2026-11-21, stage 3a):** in the test-only `BossHoldRoom` the boss has 1 HP and speed 6, and Ember's Heat (3 dps within 4 m) kills it when it reaches her; the test only shoots after it has seen an enemy bolt, so when the boss outruns the ranged skeleton's first cast the run ends with no bolt seen (`sawEnemyBolt` false). Rates measured alone: 1 in 5 on the code before 3a, 3 in 8 with 3a (no 3a code is involved). The likely fix is one line (Heat off in that room); **JCCJ chose to leave it for now** (2026-11-21).
 - **Known edges, no change asked:** at phone width the kit bar overflows (the game is laptop-only); at 960 × 540 the level and ultimate toasts overlap the Paused panel (2026-11-18).
-- **Parked** (the Phase 2 out-of-scope list, 2026-11-13, and the ideas for later, 2026-11-11): Citadel mode and its abilities; new maps and a map picker; the magnet or lasso crate (what it pulls is undecided); better sounds; anything that carries over between runs; the follow and overview cameras. BRIEF.md's parked list still holds too.
+- **Parked** (tidied 2026-11-30; built since being parked: Citadel mode and its powers, new maps and the map pick, the magnet, sound files, the Overview camera, the Phase 2 heroes, in-run levels, the rocket launcher and adrenaline as amphetamines): hero-specific combo flavours; a distinct Tide model (paid KayKit tier); the bombing run and element orb crates; a citadel zone that fuses with heroes' zones; citadel upgrades between waves; anything that carries over between runs; music; the enemies not picked on 2026-11-29 (element-warded skeleton, bomber, sapper, zone-dodging, bone thrower, warcaller); mobile and touch, internet play, PvP, more than 8 players. BRIEF.md's parked list still holds for anything not built.
 
 ## Phase 3
 
@@ -1046,3 +1046,64 @@ JCCJ (small teams only): in Citadel mode the skeletons reach the citadel too eas
   - the field's size on the Overview camera;
   - the repair toast;
   - fps on Low.
+
+## 2026-11-30: Stage 3k map design, "The Coil" (worked out by JCCJ with Claude on claude.ai)
+
+It settles the design of stage 3k ("a map built for Citadel", NOTES 2026-11-30 "Citadel fixes planned") and adds two rules for 3j. **3j is unchanged in scope and still comes first**, in its own session. 3k is planned in its own session after 3j, in plan mode; every number below is a starting value, nothing here was checked against the code.
+
+### For the 3j session (JCCJ, 2026-11-30)
+
+1. **Store paths as a network** (points and the roads between them), even though 3j's paths are simple chains. 3k needs junctions, shortcuts and loopbacks; a network from the start avoids rewriting 3j's path follower.
+2. **Measure the tick at the end of 3j and of 3k** (a 3-minute load test is enough), not only in the 15-minute load test after 3k. Today: p95 7.2 ms against the 10 ms budget (end of Phase 2: 2.1 ms).
+3. **If the tick goes over 10 ms (p95), apply these levers in this order:**
+   1. **Enemies think less often:** each skeleton re-decides its target and route every 2nd or 3rd tick, staggered so a share of the horde decides each tick; movement still runs every tick.
+   2. **A host graphics mode:** the host's own window drops to Low (and, if needed, a 30 fps cap) automatically.
+   3. **Only then: fewer, stronger, faster enemies** (a lower alive cap with more health per enemy).
+
+### Options considered and not chosen
+
+- A single spiral, switchbacks, or a single road that forks (one mouth, about 130 m): replaced by The Coil.
+- A late second gate on the long road: not taken.
+
+### JCCJ's decisions (2026-11-30)
+
+1. **Layout: three concentric rings**, named outer ring, middle ring, inner ring.
+2. **Outer ring:** enemies enter through **3 gates** in a wall (as on Three gates). A loop road joins the gates; its junctions let enemies split and loop back and join either spiral.
+3. **Middle ring: two interleaved spirals**, each going once fully around. Because they interleave, one spiral runs about 10 m inside the other at any angle.
+4. **Connectors between the spirals** are short radial roads. Taken inward, a connector is a shortcut (it skips about half a turn); taken outward, it is a loopback. **Inward is always allowed; outward at most once per enemy**, so no enemy walks in circles.
+5. **Junctions: random, leaning toward the emptier road** (the next segment with fewer enemies on it). Traffic is counted once per tick per road segment, not per enemy. This rule applies at every junction: the loop road, the connectors and the inner split.
+6. **Inner ring:** open ground around the citadel, with short, straighter paths from the two spiral ends; one of them splits once.
+7. **Enemy speed +30% on The Coil only** (every enemy kind, the boss included), to offset the long walk. Tuned with the sim.
+8. **Drain ring moved out:** it covers at most the outer half of the outer ring. Everything inside it (the inner half of the outer ring, the middle ring, the inner ring) is safe.
+9. **Crates on The Coil only: anywhere across all three rings.** Defaults (Claude, JCCJ didn't object):
+   - equal chance per ring, not per square metre (otherwise the big outer ring gets most);
+   - never inside walls or obstacles, and at least about 5 m from the citadel;
+   - roads allowed: stepping into the horde's road for a crate is the new bait.
+   Open field and Three gates keep the ring-edge rule.
+10. **Modes: Citadel and Endless citadel only.** The host page offers The Coil only with the citadel on.
+11. **Name: The Coil.**
+
+### Starting values (Claude's proposal, to settle in the 3k planning session)
+
+- **Scale:** Citadel scale (3j's ×1.5), map radius about 60 m or a little more if the spawns outside the wall need room.
+- **Rings:** outer about 40–55 m (the wall at about 55 m, the gates at 90/210/330° as on Three gates), middle about 20–40 m, inner about 0–20 m.
+- **Drain ring:** the middle of the outer ring, about 47.5 m.
+- **Loop road:** in the inner, safe half of the outer ring (about 44 m), with a spoke from each gate and a spoke to each spiral's start (the two starts 180° apart).
+- **Spirals:** each from the outer edge of the middle ring to its inner edge over one full turn (about 20 m inward per turn, so the arms sit about 10 m apart). About 210 m per full spiral; with the connectors, an enemy's walk through the middle ring is between about half and one turn.
+- **Connectors:** 4 per pair of arms (every 90°) to start.
+- **Junction lean:** weight = 1 / (1 + k × enemies on that segment), k tuned in play.
+- **Waves from 2 or 3 sides (3g):** waves pick 2 or 3 of the 3 gates, as on Three gates.
+- **Rejoining after aggro (3j's rule):** an enemy walks to the nearest point on the network and carries on, still under the inward rule.
+- **Look:** the two spirals in two shades of road so a team can call "the dark road"; junctions drawn as visible forks; the inner ring as open dirt; the wall, gates and towers reuse 3c's art (`wall_straight`, `building_tower_A_green`). Readable in Overview.
+
+### Open points for the 3k planning session (ask JCCJ; nothing here is decided)
+
+1. The exact radii, the wall's place against the map radius and the spawns outside the gates.
+2. Road width and steering on narrow connectors; every segment keeps 1 m clear of every solid (as 3j).
+3. Ranged enemies stopping about 9 m from the citadel on a curved inner path; the boss's radius on the spirals.
+4. How "the inward rule" is defined on the network (for example each point carries its distance to the citadel along the roads, and a step outward counts as the one allowed loopback).
+5. The tick cost of the network, the traffic counts and the +30% speed with 120 enemies (see the levers above).
+6. The Overview camera fitting the whole map; readability of two spirals and their junctions on Low.
+7. Bots: reading the network for leashes, crates anywhere on the map.
+8. The sim: bands for The Coil at 1, 4 and 8 players (the targets are still paused, report only); run length with the long walk.
+9. Whether crates across all rings changes the crate rate.
