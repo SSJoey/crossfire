@@ -846,16 +846,62 @@ export const TUNING = {
    * becomes a citadel the skeletons attack; the run is lost when it falls. Starting values.
    */
   citadel: {
-    /** Health at 1 player, and added per extra player (bots count); fixed for the run, no repair. */
+    /**
+     * Health at 1 player, and added per extra player (bots count); fixed for the run. Stage 3j: it
+     * gets `repairFrac` of max back at each wave's end.
+     */
     baseHp: 2000,
     hpPerPlayer: 400,
     /** A counted hero hit (not an aura or damage over time) holds an enemy on that hero this long (s). */
     aggroSec: 6,
-    /** ... unless the hero is further than this from the enemy (m). */
-    aggroLeash: 10,
-    /** A standing hero within this edge gap (m) and this half-angle of an enemy's heading is in its way. */
-    blockAhead: 2,
-    blockConeDeg: 60,
+    /** ... unless the hero is further than this from the enemy (m). 10 → 14 (stage 3j). */
+    aggroLeash: 14,
+    /**
+     * Stage 3j (NOTES.md 2026-11-30, "Citadel fixes planned"): a skeleton within this edge gap (m)
+     * of a standing hero, in any direction, takes aggro on the nearest one (renewed while in
+     * range). Replaces 3a's "in the way" (2 m ahead, within 60°). The bone priest is exempt.
+     */
+    threatGap: 5,
+    /** Stage 3j: at each wave's end the citadel gets back this share of its max health (capped). */
+    repairFrac: 0.1,
+    /** Stage 3j: the break between waves with the citadel on (s); `waves.breakSec` with it off. */
+    breakSec: 6,
+    /**
+     * Stage 3j: in Citadel mode both maps are this much bigger: the ring, the map edge, the spawn
+     * radii, the props' positions and the Three gates wall (its sides too, so each piece keeps its
+     * length). The hold platform, the hero starts, the gates and every body keep their size.
+     */
+    scale: 1.5,
+    /**
+     * Stage 3j: the enemy roads, Citadel mode only. One road per side: Open field's `sidesDeg`, or
+     * inside each Three gates gate. `template` is the road's bends as polar points (m, degrees
+     * from the side's angle), outer first; the road then runs straight to the citadel's surface.
+     * On Three gates the road starts at the gate's inner mouth and keeps the bends inside it.
+     * Enemies head for their next bend and move on within `advanceDist`; a spawn sits within
+     * `mouthJitter` of its road's start. Every road keeps `clearance` from every solid (tested).
+     * `rocks` (radius `rockR`) stand outside the outer bends; they are props (solid).
+     */
+    paths: {
+      sidesDeg: [90, 210, 330],
+      // NOTES' example (±25/20/10°) wound 2.0× (Open field) and 2.4× (Three gates) and ran into
+      // two ×1.5 props; these bends keep every road 1 m clear on both maps: 1.39× (≈59 m) on Open
+      // field and 1.61× (≈54 m) on Three gates (stage 3j build notes).
+      template: [
+        { r: 45, deg: 0 },
+        { r: 36, deg: 13 },
+        { r: 27, deg: -15 },
+        { r: 18, deg: 8 },
+        { r: 9, deg: -8 },
+      ] as { r: number; deg: number }[],
+      rocks: [
+        { r: 36, deg: 21 },
+        { r: 27, deg: -23 },
+      ] as { r: number; deg: number }[],
+      rockR: 1.4,
+      advanceDist: 1.5,
+      mouthJitter: 2,
+      clearance: 1,
+    },
     /** Client: the under-attack arrow shows for this long after a hit (s). */
     hitMarkerSec: 1.5,
     /** Every hit on the citadel × this (the load room sets 0; stage 3b's Stone ward lowers it). */
@@ -1144,6 +1190,13 @@ export const TUNING = {
       overchargeParticles: 70,
       pulseParticles: 36,
       fireRingPerSec: 90,
+      /**
+       * Stage 3j: the enemy roads, a dusty ribbon on the ground (one quad per road, each running
+       * half a width past its ends so the bends join). Art values.
+       */
+      road: { width: 2.6, color: 0x9a8058, opacity: 0.85, y: 0.025 },
+      /** Stage 3j: the repair toast at a wave's end stays this long (s). */
+      repairToastSec: 2.5,
     },
     /** Stage 2f.2: the pick screen's hero preview (CSS px, seconds, metres). */
     preview: {

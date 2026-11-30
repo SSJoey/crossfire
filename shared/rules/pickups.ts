@@ -18,10 +18,10 @@ import { segmentBlocked, type Solid } from './obstacles';
  * [0, 1), so the server's seeded generator decides and the tests can pick any value.
  */
 
-/** Distance from the centre where a crate lands: 1.8–4.2 m past the ring edge. */
-export function crateDistance(u: number, t: Tuning = TUNING): number {
+/** Distance from the centre where a crate lands: 1.8–4.2 m past the ring edge (stage 3j: the layout's). */
+export function crateDistance(u: number, t: Tuning = TUNING, ring: { radius: number } = t.ring): number {
   const p = t.pickups;
-  return t.ring.radius + p.spawnPastEdgeMin + u * (p.spawnPastEdgeMax - p.spawnPastEdgeMin);
+  return ring.radius + p.spawnPastEdgeMin + u * (p.spawnPastEdgeMax - p.spawnPastEdgeMin);
 }
 
 /**

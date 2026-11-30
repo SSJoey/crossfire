@@ -34,6 +34,8 @@ export interface DebugView {
   /** Meteor marks drawn so far (a mark lasts 1.5 s; tests on slow machines can miss it live). */
   meteorMarks: number;
   ultToasts: number;
+  /** Stage 3j: citadel repair toasts shown. */
+  repairToasts: number;
   /** Zones on the ground. */
   zones: number;
   /** Stage 2c.3: the zone id of each zone drawn, Wind walls drawn, my Tidal guard bubble is
@@ -80,7 +82,8 @@ export interface DebugView {
   /** Stage 3a: Citadel mode as drawn: on, health share, the castle or the ruin, the arrow, the brazier. */
   citadel: { on: boolean; frac: number; model: '' | 'castle' | 'ruin'; arrow: boolean };
   /** Stage 3c: the map drawn and its wall pieces (0 on Open field). */
-  arena: { map: string; wallPieces: number };
+  /** Stage 3j: `roads`, the enemy roads are drawn (Citadel mode). */
+  arena: { map: string; wallPieces: number; roads?: boolean };
   brazierLit: boolean;
   /** Stage 1f.2: my colour index, name tags on screen, team panel rows, who I spectate (''),
    * flares drawn, the connection is down and retrying, and my settings. */
@@ -133,6 +136,7 @@ const view: DebugView = {
   meteorsLanded: 0,
   meteorMarks: 0,
   ultToasts: 0,
+  repairToasts: 0,
   shieldBubble: false,
   spikeBursts: 0,
   qPreview: false,

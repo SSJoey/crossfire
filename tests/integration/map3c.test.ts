@@ -70,7 +70,8 @@ describe('the map pick in a room', () => {
     const { room, code, ann, ended } = await gatesRun(true);
     expect(room.world.map).toBe('gates');
     expect(room.world.citadelOn).toBe(true);
-    expect(room.world.obstacles.length).toBe(mapLayout('gates', room.world.t).obstacles.length + 1);
+    // Stage 3j: a Citadel run uses the ×1.5 layout.
+    expect(room.world.obstacles.length).toBe(mapLayout('gates', room.world.t, true).obstacles.length + 1);
     await until(() => lines(code).some((l) => l.ev === 'start'), 5000, 'start line');
     expect(lines(code).find((l) => l.ev === 'start')!.map).toBe('gates');
     const h = room.world.heroes.get(ann.sessionId)!;

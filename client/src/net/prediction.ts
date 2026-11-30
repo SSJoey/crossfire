@@ -124,6 +124,17 @@ export class Predictor {
     this.o.obstacles = list;
   }
 
+  /** Stage 3j: the run's ring (×1.5 in Citadel mode) and obstacles, as the server uses them. */
+  setLayout(ring: typeof TUNING.ring, list: readonly Solid[]): void {
+    this.o.ring = ring;
+    this.o.obstacles = list;
+  }
+
+  /** Stage 3j: the ring prediction clamps to. */
+  get ring(): typeof TUNING.ring {
+    return this.o.ring;
+  }
+
   /** Jumps to a position and forgets pending inputs and any dash (run start, downed, revived). */
   reset(x: number, z: number): void {
     this.x = x;

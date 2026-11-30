@@ -316,7 +316,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.onMessage(MSG.input, (client, payload: unknown) => {
       // Inputs while paused are ignored (valid, so not counted as rejected).
       if (this.state.phase !== 'running' || this.state.paused) return;
-      const input = sanitizeInput(payload);
+      // Stage 3j: aim points are clamped to this run's map (×1.5 in Citadel mode).
+      const input = sanitizeInput(payload, TUNING.net, this.world.layout.ring);
       if (!input) return this.reject(client);
       this.accept(client);
       this.world.setInput(client.sessionId, input, now());
@@ -988,7 +989,12 @@ export class HoldRoom extends Room<{ state: HoldState }> {
             t0,
             ev.citadelDamage === undefined
               ? { ev: ev.type, wave: ev.wave }
-              : { ev: ev.type, wave: ev.wave, citadelDamage: ev.citadelDamage },
+              : {
+                  ev: ev.type,
+                  wave: ev.wave,
+                  citadelDamage: ev.citadelDamage,
+                  citadelRepair: ev.citadelRepair ?? 0,
+                },
           );
           break;
         case 'citadelFell':

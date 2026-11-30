@@ -162,7 +162,9 @@ describe('enemies attack the citadel', () => {
 });
 
 describe('who an enemy targets', () => {
-  it('a hero just ahead (edge gap ≤ 2 m) pulls the enemy; one behind it does not', () => {
+  // Stage 3j: the 5 m threat radius replaced "in the way", so a hero behind pulls it too
+  // (citadel3j.test.ts has the threat's own tests).
+  it('a hero just ahead pulls the enemy, and (stage 3j) one just behind it too', () => {
     const ahead = new CitadelSim([['h', 'bastion', 8.4, 0], FAR]);
     const a = ahead.foe(10, 0, 'rusher', 0);
     ahead.tick();
@@ -170,7 +172,7 @@ describe('who an enemy targets', () => {
     const behind = new CitadelSim([['h', 'bastion', 11.5, 0], FAR]);
     const b = behind.foe(10, 0, 'rusher', 0);
     behind.tick();
-    expect(b.targetId).toBe(CITADEL_ID);
+    expect(b.targetId).toBe('h');
   });
 
   it('a basic attack aggroes the enemy for 6 s; hits renew it', () => {
@@ -192,7 +194,7 @@ describe('who an enemy targets', () => {
     expect(e.targetId).toBe(CITADEL_ID);
   });
 
-  it('aggro ends when the hero is more than 10 m away, downed or dead', () => {
+  it('aggro ends when the hero is past the leash (14 m since 3j), downed or dead', () => {
     for (const end of ['leash', 'downed', 'dead'] as const) {
       const s = new CitadelSim([['e', 'ember', 17, 0], FAR]);
       const e = s.foe(10, 0, 'rusher', 0);
@@ -215,8 +217,9 @@ describe('who an enemy targets', () => {
   it('damage over time never aggroes: a burn, Heat; a direct hit does; a combo hit goes to the nearer caster', () => {
     const t = quietTuning();
     t.heroes.ember.aura.dps = TUNING.heroes.ember.aura.dps;
-    // Ember 2 m behind the enemy: inside Heat, not in its way.
-    const s = new CitadelSim([['e', 'ember', 12, 0], ['b', 'bastion', 10, 9], FAR], t);
+    // Stage 3j: Heat (4 m) always sits inside the 5 m threat radius, which aggroes by itself, so
+    // Ember now stands out of both; the burn and the direct hits below are what this checks.
+    const s = new CitadelSim([['e', 'ember', 17, 0], ['b', 'bastion', 10, 9], FAR], t);
     const e = s.foe(10, 0, 'rusher', 0);
     e.burnT = 2;
     e.burnDps = 4;

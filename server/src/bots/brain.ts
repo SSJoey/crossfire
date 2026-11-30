@@ -71,9 +71,14 @@ export interface BotControls {
 /** Scratch vector for clamping and steering (bots decide every tick). */
 const tmp = { x: 0, z: 0 };
 
-/** Stage 3c: the map the bot plays on (Open field when the view names none). */
+/** Stage 3c: the map the bot plays on (Open field when the view names none; stage 3j: ×1.5 with the citadel on). */
 function layoutOf(v: BotView, t: Tuning): MapLayout {
-  return mapLayout(v.map ?? 'field', t);
+  return mapLayout(v.map ?? 'field', t, v.citadel !== undefined);
+}
+
+/** Stage 3j: the ring the bot plays in (the layout's: 30 m in Citadel mode). */
+function ringOf(v: BotView, t: Tuning): Tuning['ring'] {
+  return layoutOf(v, t).ring;
 }
 
 /** True when a hero circle moving from (x0, z0) to (x1, z1) would hit an obstacle (stage 2b). */
@@ -240,7 +245,7 @@ function dashCast(v: BotView, me: BotUnit, t: Tuning): { cast: 'e'; x: number; z
   if (d <= 1e-6) return null;
   const ex = me.x + ((p.e.x - me.x) / d) * k.distance;
   const ez = me.z + ((p.e.z - me.z) / d) * k.distance;
-  if (Math.hypot(ex, ez) >= t.ring.radius || pathBlocked(v, me.x, me.z, ex, ez, t)) return null;
+  if (Math.hypot(ex, ez) >= ringOf(v, t).radius || pathBlocked(v, me.x, me.z, ex, ez, t)) return null;
   return { cast: 'e', x: p.e.x, z: p.e.z };
 }
 
@@ -270,7 +275,7 @@ function ultCast(
       return allies >= BOT.fortressAllies && foe && foeD <= BOT.fortressFoe ? here : null;
     }
     case 'quarry':
-      return packAt(v, 0, 0, t.ring.radius) >= BOT.quakePack ? here : null;
+      return packAt(v, 0, 0, ringOf(v, t).radius) >= BOT.quakePack ? here : null;
     case 'tide': {
       let hurt = 0;
       for (const h of v.heroes) {
@@ -437,7 +442,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
   let bodyD = Infinity;
   for (const h of v.heroes) {
     if (h.id === me.id || h.status === 'standing') continue;
-    if (Math.hypot(h.x, h.z) > t.ring.radius + BOT.bodyReach) continue;
+    if (Math.hypot(h.x, h.z) > ringOf(v, t).radius + BOT.bodyReach) continue;
     const d = Math.hypot(h.x - me.x, h.z - me.z);
     if (d < bodyD) {
       bodyD = d;
@@ -451,7 +456,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
   let chase: { tgt: BotEnemy; tgtD: number; leash: number; reach: number } | null = null;
   if (melee && foe) {
     const reach = meleeReach(me.hero, t);
-    const leash = t.ring.radius * BOT.meleeLeash;
+    const leash = ringOf(v, t).radius * BOT.meleeLeash;
     let tgt: BotEnemy | null = null;
     let tgtD = Infinity;
     for (const e of v.enemies) {
@@ -466,7 +471,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
     const healthy = me.maxHp > 0 && me.hp / me.maxHp > gate;
     // Stage 3h: archers too, a little further out; stage 3i: bone priests (10 m) as far as archers.
     const far = foe.kind === 'archer' || foe.kind === 'priest';
-    const chaseLeash = t.ring.radius + (far ? BOT.chaseOutArcher : BOT.chaseOut);
+    const chaseLeash = ringOf(v, t).radius + (far ? BOT.chaseOutArcher : BOT.chaseOut);
     if (tgt) chase = { tgt, tgtD, leash, reach };
     // Stage 3i: bone priests hang back like mages, so they are chased like them.
     else if (keepsDistance(foe.kind) && healthy && Math.hypot(foe.x, foe.z) <= chaseLeash) {
@@ -510,7 +515,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
       mx = dx / d;
       mz = dz / d;
     }
-  } else if (r > t.ring.radius * BOT.homeShare) {
+  } else if (r > ringOf(v, t).radius * BOT.homeShare) {
     mx = -me.x / r;
     mz = -me.z / r;
     // Stage 3c: outside the wall, home is through the nearest gate.

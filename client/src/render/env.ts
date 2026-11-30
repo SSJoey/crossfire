@@ -66,14 +66,18 @@ function nearObstacle(x: number, z: number, s: number, gap: number, obstacles: r
 /** A pebble re-rolls its spot this many times while it touches a solid obstacle. */
 const PEBBLE_TRIES = 20;
 
-/** Where every prop goes, from the seed and the shared obstacle list (pure). */
+/**
+ * Where every prop goes, from the seed and the shared obstacle list (pure). Stage 3j: `scale` (the
+ * Citadel layout's ×1.5) spreads the torches, pebbles, rocks and trees with the bigger ring.
+ */
 export function envLayout(
   seed: number = E.seed,
   solid: readonly Obstacle[] = TUNING.arena.obstacles,
+  scale = 1,
 ): EnvLayout {
   const rng = seededRng(seed);
   const rand = (a: number, b: number) => a + rng() * (b - a);
-  const ringR = TUNING.ring.radius;
+  const ringR = TUNING.ring.radius * scale;
 
   const torches: EnvPoint[] = [];
   const T = E.torches;
@@ -108,7 +112,7 @@ export function envLayout(
     // A pebble never sits against a solid obstacle (stage 2b.2); the outer rocks are beyond them.
     for (let tries = 0; tries < PEBBLE_TRIES; tries++) {
       const a = rng() * TAU;
-      const r = rand(k.rMin, k.rMax);
+      const r = rand(k.rMin * scale, k.rMax * scale);
       x = Math.cos(a) * r;
       z = Math.sin(a) * r;
       if (!pebble || !nearObstacle(x, z, s, R.inner.clearance, solid)) break;
@@ -127,7 +131,7 @@ export function envLayout(
   const Tr = E.trees;
   for (let i = 0; i < Tr.count; i++) {
     const a = rng() * TAU;
-    const r = rand(Tr.rMin, Tr.rMax);
+    const r = rand(Tr.rMin * scale, Tr.rMax * scale);
     trees.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, s: rand(Tr.sMin, Tr.sMax), rotY: rand(0, 3) });
   }
   return { torches, obstacles, rocks, trees };
@@ -140,7 +144,9 @@ export function envLayout(
  * band or in front of a gate (re-rolled, then dropped), so the gates stay readable.
  */
 export function envLayoutFor(m: MapLayout): EnvLayout {
-  if (!m.wall) return envLayout(E.seed, m.props);
+  // Stage 3j: the Citadel layout's ×1.5 (1 in normal mode).
+  const sc = m.ring.radius / TUNING.ring.radius;
+  if (!m.wall) return envLayout(E.seed, m.props, sc);
   const GE = TUNING.client.gatesEnv;
   const G = TUNING.maps.gates;
   const w = m.wall;
@@ -183,8 +189,8 @@ export function envLayoutFor(m: MapLayout): EnvLayout {
   for (let i = 0; i < R.inner.count + R.outer.count; i++) {
     const pebble = i < R.inner.count;
     const k = pebble ? R.inner : R.outer;
-    const rMin = pebble ? k.rMin : GE.outerRMin;
-    const rMax = pebble ? GE.pebbleRMax : k.rMax;
+    const rMin = (pebble ? k.rMin : GE.outerRMin) * sc;
+    const rMax = (pebble ? GE.pebbleRMax : k.rMax) * sc;
     const s = rand(k.sMin, k.sMax);
     let placed = false;
     let x = 0;
@@ -213,7 +219,7 @@ export function envLayoutFor(m: MapLayout): EnvLayout {
     const s = rand(Tr.sMin, Tr.sMax);
     for (let tries = 0; tries < GE.tries; tries++) {
       const a = rng() * TAU;
-      const r = rand(GE.outerRMin, Tr.rMax);
+      const r = rand(GE.outerRMin * sc, Tr.rMax * sc);
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       if (blocked(x, z, s)) continue;

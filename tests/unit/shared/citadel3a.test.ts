@@ -7,7 +7,6 @@ import {
   citadelMaxHp,
   citadelObstacle,
   citadelReachDist,
-  inTheWay,
   obstaclesFor,
   runOutcome,
 } from '@crossfire/shared/rules/citadel';
@@ -59,35 +58,7 @@ describe('reach to the citadel', () => {
   });
 });
 
-describe('a hero in the way', () => {
-  // An enemy at (10, 0) heading to the centre (−x); hero radius h, enemy radius e.
-  const e = 0.45;
-  const h = HERO_RADIUS;
-  const gap = C.blockAhead;
-
-  it('straight ahead at a 2 m edge gap: in the way; just over: not', () => {
-    expect(inTheWay(10, 0, e, 10 - (e + h + gap), 0, h)).toBe(true);
-    expect(inTheWay(10, 0, e, 10 - (e + h + gap + 0.01), 0, h)).toBe(false);
-  });
-
-  it('behind the enemy: not in the way', () => {
-    expect(inTheWay(10, 0, e, 11, 0, h)).toBe(false);
-  });
-
-  it('at 60° of the heading: in; at 61°: not', () => {
-    const d = e + h + 1;
-    const at = (deg: number) => {
-      const a = Math.PI - (deg * Math.PI) / 180;
-      return inTheWay(10, 0, e, 10 + Math.cos(a) * d, Math.sin(a) * d, h);
-    };
-    expect(at(59.9)).toBe(true);
-    expect(at(61)).toBe(false);
-  });
-
-  it('touching (gap below 0) counts as in the way when ahead', () => {
-    expect(inTheWay(10, 0, e, 10 - (e + h) * 0.5, 0, h)).toBe(true);
-  });
-});
+// Stage 3j: "a hero in the way" is replaced by the threat radius (tests/unit/shared/citadel3j.test.ts).
 
 describe('how a citadel run ends', () => {
   it('nothing happened: the run goes on', () => {

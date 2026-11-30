@@ -34,8 +34,8 @@ export type LogEvent =
   | { ev: 'waveStarted'; wave: number }
   /** Stage 1e: the wave-10 boss rose, or died. */
   | { ev: 'boss'; what: 'spawned' | 'killed' }
-  /** Stage 3a: `citadelDamage`, HP the citadel lost this wave (citadel on only). */
-  | { ev: 'waveCleared'; wave: number; citadelDamage?: number }
+  /** Stage 3a: `citadelDamage`, HP the citadel lost this wave; stage 3j: `citadelRepair`, HP given back at its end (citadel on only). */
+  | { ev: 'waveCleared'; wave: number; citadelDamage?: number; citadelRepair?: number }
   /** Stage 3a: the citadel fell. */
   | { ev: 'citadelFell'; wave: number }
   /** Stage 3b: a hero (by name) overcharged its element's citadel power. */

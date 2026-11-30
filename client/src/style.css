@@ -1230,6 +1230,22 @@ dialog.settings output.vol {
   text-overflow: ellipsis;
 }
 
+/* Stage 3j: "Citadel repaired +10%" at a wave's end, below the ultimate toast. */
+.repair-toast {
+  top: 178px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px 4px;
+  font: 500 18px/1.1 var(--display);
+  letter-spacing: 0.04em;
+  color: var(--ok);
+  border-color: rgba(120, 200, 140, 0.5);
+  white-space: nowrap;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .spectate {
   /* Above the ability bar, clear of the "You died" panel. */
   bottom: 178px;

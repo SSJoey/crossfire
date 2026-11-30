@@ -27,6 +27,8 @@ export class WaveDirector {
   private spawnTimer = 0;
   breakTimer = 0;
   mode: GameMode = 'waves';
+  /** The break between waves (s): `waves.breakSec`, or stage 3j's `citadel.breakSec` (set by `start`). */
+  breakSec: number;
   /** This wave's spawn order (reused between waves). */
   private readonly queue: EnemyKind[] = [];
 
@@ -38,10 +40,13 @@ export class WaveDirector {
     private readonly t: Tuning,
     private readonly random: () => number,
     private readonly onPrepare?: () => void,
-  ) {}
+  ) {
+    this.breakSec = t.waves.breakSec;
+  }
 
-  start(players: number, mode: GameMode = 'waves'): void {
+  start(players: number, mode: GameMode = 'waves', breakSec = this.t.waves.breakSec): void {
     this.mode = mode;
+    this.breakSec = breakSec;
     this.prepare(1, players);
     this.wave = 1;
     this.state = 'spawning';
@@ -125,7 +130,7 @@ export class WaveDirector {
     }
     if (alive === 0) {
       this.state = this.mode === 'waves' && this.wave >= this.t.waves.table.length ? 'done' : 'break';
-      this.breakTimer = this.t.waves.breakSec;
+      this.breakTimer = this.breakSec;
       if (this.state === 'break') this.prepare(this.wave + 1, players);
       return 'cleared';
     }

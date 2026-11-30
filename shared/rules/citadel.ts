@@ -69,10 +69,10 @@ export function citadelReachDist(d: number, t: Tuning = TUNING): number {
 }
 
 /**
- * A standing hero is in an enemy's way when the gap between their edges is at most `blockAhead`
- * and the hero is within `blockConeDeg` of the enemy's heading to the citadel (the centre).
+ * Stage 3j (NOTES.md 2026-11-30, answer 8): a standing hero threatens an enemy when the gap
+ * between their edges is at most `threatGap`, in any direction. It replaces 3a's "in the way".
  */
-export function inTheWay(
+export function inThreat(
   ex: number,
   ez: number,
   eRadius: number,
@@ -81,16 +81,17 @@ export function inTheWay(
   hRadius: number,
   t: Tuning = TUNING,
 ): boolean {
-  const dx = hx - ex;
-  const dz = hz - ez;
-  const d = Math.hypot(dx, dz);
-  if (d - eRadius - hRadius > t.citadel.blockAhead) return false;
-  if (d < 1e-9) return true;
-  const c = Math.hypot(ex, ez);
-  if (c < 1e-9) return true;
-  // cos of the angle between the hero's direction and the heading (−ex, −ez).
-  const cos = (-ex * dx - ez * dz) / (c * d);
-  return cos >= Math.cos((t.citadel.blockConeDeg * Math.PI) / 180) - 1e-12;
+  const reach = t.citadel.threatGap + eRadius + hRadius;
+  return (hx - ex) ** 2 + (hz - ez) ** 2 <= reach * reach + 1e-9;
+}
+
+/**
+ * Stage 3j (answer 7): the health a wave's end gives back: `repairFrac` of max, capped at what is
+ * missing. A fallen citadel (0 HP) stays fallen.
+ */
+export function citadelRepair(hp: number, maxHp: number, t: Tuning = TUNING): number {
+  if (hp <= 0 || maxHp <= 0) return 0;
+  return Math.max(0, Math.min(maxHp - hp, maxHp * t.citadel.repairFrac));
 }
 
 /**

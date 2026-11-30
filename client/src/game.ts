@@ -40,7 +40,14 @@ import {
 } from './hud/combo';
 import { bossBarView, type BossBarEnemy } from './hud/boss';
 import { BossBar } from './hud/bossBar';
-import { citadelBarView, edgeArrow, markerActive, overchargeCue, powerChips } from './hud/citadel';
+import {
+  citadelBarView,
+  citadelRepairToast,
+  edgeArrow,
+  markerActive,
+  overchargeCue,
+  powerChips,
+} from './hud/citadel';
 import { CitadelBar } from './hud/citadelBar';
 import { canSendR, pickupBanner } from './hud/crate';
 import { bossWaveBanner, waveKey } from './hud/mode';
@@ -75,6 +82,7 @@ import { ComboMesh, emitCombo, emitFuse, particleBurst } from './render/combos';
 import { emitBrazier } from './render/env';
 import { CitadelView } from './render/citadel';
 import { WallsView } from './render/mapWalls';
+import { RoadView } from './render/road';
 import { obstaclesFor } from '@crossfire/shared/rules/citadel';
 import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { asMap } from './hud/mode';
@@ -312,6 +320,18 @@ export class Game {
     attrs: { role: 'status', 'aria-live': 'polite' },
   });
   private ultUntil = 0;
+  /** Stage 3j: "Citadel repaired +10%" at a wave's end in Citadel mode. */
+  private readonly repairEl = el('div', {
+    id: 'hud-repair',
+    className: 'hud panel repair-toast',
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  });
+  private repairUntil = 0;
+  /** Stage 3j: the last synced wave state and citadel health (the repair shows as a rise at the break). */
+  private repairWave = '';
+  private repairHp = -1;
+  /** Stage 3j: the enemy roads on the ground (Citadel mode). */
+  private readonly roads = new RoadView();
   /** My level and ultimate cooldown left (synced), for the Space gate. */
   private myLevel = 1;
   private myUCd = 0;
@@ -519,6 +539,7 @@ export class Game {
     this.stage.addShadowCasters(this.citadelView.shadowCasters());
     this.wallsView = new WallsView(models.walls);
     this.stage.scene.add(this.wallsView.group);
+    this.stage.scene.add(this.roads.group);
     this.turretsView = new Turrets(models.sentry);
     this.arrowModel = models.arrow;
     this.stage.scene.add(this.turretsView.group);
@@ -541,7 +562,16 @@ export class Game {
     this.soundEl.hidden = true;
     this.levelEl.hidden = true;
     this.ultEl.hidden = true;
-    this.root.append(this.team.root, this.spectateEl, this.dropEl, this.soundEl, this.levelEl, this.ultEl);
+    this.repairEl.hidden = true;
+    this.root.append(
+      this.team.root,
+      this.spectateEl,
+      this.dropEl,
+      this.soundEl,
+      this.levelEl,
+      this.ultEl,
+      this.repairEl,
+    );
     for (let i = 0; i < TUNING.lobby.maxPlayers; i++)
       this.spectatePool.push({ id: '', name: '', color: 0, x: 0, z: 0, standing: false });
     this.controls.onCycle = () => this.cycleSpectate();
@@ -822,6 +852,7 @@ export class Game {
     this.walls.releaseAll();
     this.ults.releaseAll();
     this.ultEl.hidden = true;
+    this.repairEl.hidden = true;
     this.myLevel = 1;
     this.myUCd = 0;
     this.combos.releaseAll();
@@ -1118,6 +1149,7 @@ export class Game {
     this.setCitadel(cit);
     this.citadelBar.update(citadelBarView(cit, s.citadelHp, s.citadelMaxHp));
     this.citadelFrac = cit && s.citadelMaxHp > 0 ? s.citadelHp / s.citadelMaxHp : 1;
+    this.repairToast(s, cit);
     if (s.citadelHits !== this.citadelLastHits) {
       if (this.citadelLastHits >= 0 && cit) {
         this.citadelHitAt = this.clock;
@@ -1711,6 +1743,7 @@ export class Game {
     if (!this.soundEl.hidden && now >= this.soundUntil) this.soundEl.hidden = true;
     if (!this.levelEl.hidden && now >= this.levelUntil) this.levelEl.hidden = true;
     if (!this.ultEl.hidden && now >= this.ultUntil) this.ultEl.hidden = true;
+    if (!this.repairEl.hidden && now >= this.repairUntil) this.repairEl.hidden = true;
     if (this.powerUps.landed > this.soundShells) this.sfx.play('mortar');
     this.soundShells = this.powerUps.landed;
     if (this.hudView.pickupMsg && now >= this.pickupUntil) this.hudView.pickupMsg = '';
@@ -1949,7 +1982,7 @@ export class Game {
           this.canvas.getBoundingClientRect().bottom - top + TUNING.client.camera.overview.hudGapPx,
         );
     }
-    this.stage.setCameraFit(fitRadiusFor(farthestDrawn(this.heroes.values()), TUNING));
+    this.stage.setCameraFit(fitRadiusFor(farthestDrawn(this.heroes.values()), TUNING, this.layout.ring));
     // Dead: follow the spectated teammate; with nobody standing the camera holds (1f.2).
     const spec = this.spectateId ? this.heroes.get(this.spectateId) : undefined;
     if (spec?.drawn) this.stage.follow(spec.drawX, spec.drawZ, frameDt);
@@ -1984,7 +2017,7 @@ export class Game {
       setText(this.dropEl, `Connection lost, reconnecting… ${left} s`);
     }
     const v = this.hudView;
-    v.outsideRing = Math.hypot(meX, meZ) > TUNING.ring.radius;
+    v.outsideRing = Math.hypot(meX, meZ) > this.layout.ring.radius;
     v.qHeld = qHeld;
     v.paused = paused;
     v.pausedBy = this.pausedBy;
@@ -2049,21 +2082,49 @@ export class Game {
     this.citadelOnNow = on;
     this.stage.setBrazier(!on);
     debugView().brazierLit = !on;
-    this.predictor.setObstacles(obstaclesFor(on, TUNING, this.layout));
+    // Stage 3j: Citadel mode has its own layout (×1.5, with roads).
+    this.applyLayout(mapLayout(this.layout.id, TUNING, on));
     this.root.classList.toggle('citadel-on', on);
   }
 
   /** Stage 3c: the map for this view: the props, the wall, and prediction's obstacles. */
   private setMap(id: MapId): void {
     if (id === this.layout.id) return;
-    this.layout = mapLayout(id);
-    this.stage.setMap(this.layout);
+    this.applyLayout(mapLayout(id, TUNING, this.citadelOnNow));
+  }
+
+  /** Stage 3c/3j: a new layout: the props, the ground, the wall, the roads and prediction. */
+  private applyLayout(m: MapLayout): void {
+    if (m === this.layout) return;
+    this.layout = m;
+    this.stage.setMap(m);
     this.stage.removeShadowCasters(this.wallsView.shadowCasters());
-    this.wallsView.setLayout(this.layout);
+    this.wallsView.setLayout(m);
     this.stage.addShadowCasters(this.wallsView.shadowCasters());
-    this.predictor.setObstacles(obstaclesFor(this.citadelOnNow, TUNING, this.layout));
+    this.roads.setLayout(m);
+    this.predictor.setLayout(m.ring, obstaclesFor(this.citadelOnNow, TUNING, m));
     debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
-    debugView().arena = { map: id, wallPieces: this.wallsView.pieces };
+    debugView().arena = { map: m.id, wallPieces: this.wallsView.pieces, roads: m.network !== null };
+  }
+
+  /**
+   * Stage 3j: the repair at a wave's end shows as the citadel's health rising in the snapshot
+   * where the wave turns to its break (no new wire state).
+   */
+  private repairToast(s: RoomState, cit: boolean): void {
+    const wave = s.phase === 'running' ? `${s.wave}:${s.waveState}` : '';
+    const hp = s.citadelHp;
+    if (cit && wave !== this.repairWave && s.waveState === 'break' && this.repairHp >= 0) {
+      const msg = citadelRepairToast(hp - this.repairHp, s.citadelMaxHp);
+      if (msg) {
+        setText(this.repairEl, msg);
+        this.repairEl.hidden = false;
+        this.repairUntil = performance.now() + TUNING.client.citadel.repairToastSec * 1000;
+        debugView().repairToasts++;
+      }
+    }
+    this.repairWave = wave;
+    this.repairHp = cit ? hp : -1;
   }
 
   private updateAim(): void {
@@ -2071,6 +2132,6 @@ export class Game {
     this.ray.setFromCamera(this.ndc, this.stage.camera);
     const o = this.ray.ray.origin;
     const d = this.ray.ray.direction;
-    if (rayToGround(o.x, o.y, o.z, d.x, d.y, d.z, this.aim)) clampToMap(this.aim, TUNING.ring.mapRadius);
+    if (rayToGround(o.x, o.y, o.z, d.x, d.y, d.z, this.aim)) clampToMap(this.aim, this.layout.ring.mapRadius);
   }
 }

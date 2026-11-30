@@ -35,6 +35,8 @@ class Sim3b {
     citadel = true,
     mode: GameMode = 'waves',
   ) {
+    // Stage 3j: no wave-end repair, so the power sums hold (an empty wave table clears at once).
+    t.citadel.repairFrac = 0;
     this.w = new World({ seed: 1, tuning: t });
     for (const [id, hero] of heroes) this.w.addHero(id, id, hero);
     this.w.start(0, mode, citadel);
@@ -185,9 +187,10 @@ describe('Firebolts', () => {
   });
 
   it('tier 2: two targets a second', () => {
+    // Stage 3j: the heroes stand 4 m off the wall, out of the foes' 5 m threat radius.
     const s = new Sim3b([
-      ['e', 'ember', ...SOUTH(1, -1)],
-      ['b', 'brand', ...SOUTH(1, 1)],
+      ['e', 'ember', ...SOUTH(4, -1)],
+      ['b', 'brand', ...SOUTH(4, 1)],
     ]);
     const a = s.foe(R + 3, 0);
     const b = s.foe(R + 5, 1.5);
@@ -214,7 +217,8 @@ describe('Stone ward', () => {
       heroes.map(([id, h], i) => [id, h, ...SOUTH(1, i * 1.2 - 0.6)] as [string, HeroId, number, number]),
       hitting(10),
     );
-    const foe = s.foe(R + 4, 0, 'rusher', 10_000, TUNING.enemies.rusher.speed);
+    // Stage 3j: from the north, so it never comes within 5 m of the heroes south of the wall.
+    const foe = s.foe(0, R + 4, 'rusher', 10_000, TUNING.enemies.rusher.speed);
     s.run(6);
     return { s, foe };
   }
@@ -275,7 +279,8 @@ describe('Spring', () => {
   it('a hit that brings it to 0 ends the run: the repair never lifts it back', () => {
     const s = new Sim3b([['t', 'tide', ...SOUTH(1)]], hitting(5000));
     s.w.citadelHp = 5;
-    s.foe(R + 1, 0, 'rusher', 10_000, TUNING.enemies.rusher.speed);
+    // Stage 3j: north of the wall, out of Tide's 5 m threat radius.
+    s.foe(0, R + 1, 'rusher', 10_000, TUNING.enemies.rusher.speed);
     s.run(3);
     expect(s.w.result).toBe('fell');
     expect(s.w.citadelHp).toBe(0);
@@ -317,8 +322,9 @@ describe('the overcharge (G)', () => {
     const s = new Sim3b([['e', 'ember', ...SOUTH(1)]]);
     s.w.t.citadel.powers.fire.damage = 0; // keep Firebolts out of the sums
     s.w.t.citadel.powers.fire.burnDps = 0;
-    const inside = s.foe(R + 2);
-    const outside = s.foe(R + O.fire.width + 1.5, 2);
+    // Stage 3j: north of the wall, out of Ember's 5 m threat radius (so no aggro at all).
+    const inside = s.foe(0, R + 2);
+    const outside = s.foe(2, R + O.fire.width + 1.5);
     s.press('e');
     s.tick();
     expect(s.w.ocCd[fi('fire')]).toBeCloseTo(O.cooldownSec, 1);

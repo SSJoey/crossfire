@@ -9,7 +9,7 @@ export class SpatialGrid {
   readonly result: Int32Array;
 
   constructor(
-    private readonly halfExtent: number,
+    readonly halfExtent: number,
     private readonly cellSize: number,
     capacity: number,
   ) {

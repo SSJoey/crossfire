@@ -79,9 +79,10 @@ import {
   citadelMaxHp,
   citadelObstacle,
   citadelReachDist,
+  citadelRepair,
   elementTiers,
   firePick,
-  inTheWay,
+  inThreat,
   obstaclesFor,
   powerInterval,
   runOutcome,
@@ -100,10 +101,12 @@ import {
   gateRoute,
   inGateSpan,
   mapLayout,
+  nearestGate,
   outsideWall,
   spawnSpot,
   type MapLayout,
 } from '@crossfire/shared/rules/maps';
+import { nearestOnNetwork, nextNode } from '@crossfire/shared/rules/paths';
 import { NumberLedger } from './numbers';
 import {
   flankAngle,
@@ -178,7 +181,7 @@ export const DEBUG_CRATES_EXTRA = 2;
 export type WorldEvent =
   | { type: 'waveStarted'; wave: number }
   /** Stage 3a: `citadelDamage`, the HP the citadel lost this wave (citadel on only). */
-  | { type: 'waveCleared'; wave: number; citadelDamage?: number }
+  | { type: 'waveCleared'; wave: number; citadelDamage?: number; citadelRepair?: number }
   | { type: 'heroDowned'; id: string }
   | { type: 'heroDied'; id: string }
   | { type: 'heroRevived'; id: string }
@@ -264,7 +267,8 @@ export class World {
   /**
    * Stage 3g: this wave's flank sides (read by tests): `flankCount` of them, as angles on Open
    * field (`flankSides`, radians) or gate indices on Three gates (`flankGates`). Spawn i of the
-   * wave comes from side i mod `flankCount`.
+   * wave comes from side i mod `flankCount`. Stage 3j: in Citadel mode on Open field,
+   * `flankGates` holds road side indices (the layout's `sides`).
    */
   flankCount = 0;
   readonly flankSides: number[] = [0, 0, 0];
@@ -320,7 +324,7 @@ export class World {
   get simTimeSec(): number {
     return this.simSec;
   }
-  private readonly grid: SpatialGrid;
+  private grid: SpatialGrid;
   private readonly waves: WaveDirector;
   private readonly rng: Rng;
   /**
@@ -465,7 +469,7 @@ export class World {
       cooldownLeft: h.flareCd,
     });
     if (!ok) return false;
-    const p = clampFlare(x, z, this.tmp, this.t.ring);
+    const p = clampFlare(x, z, this.tmp, this.layout.ring);
     if (!this.flares.spawn(h.id, h.name, h.color, p.x, p.z, this.t.flare.durationSec)) return false;
     h.flareCd = this.t.flare.cooldownSec;
     return true;
@@ -526,8 +530,12 @@ export class World {
     this.mode = mode;
     // Stage 3c: the map's solids (Open field: the arena list itself).
     this.map = map;
-    this.layout = mapLayout(map, this.t);
-    // Stage 3a: the citadel's health is set once from the team size; no repair during the run.
+    // Stage 3j: in Citadel mode the layout is ×1.5, with roads; normal mode keeps the same objects.
+    this.layout = mapLayout(map, this.t, citadel);
+    // The enemy grid covers this map (rebuilt only when the size changes, at a run's start).
+    if (this.grid.halfExtent !== this.layout.ring.mapRadius + 4)
+      this.grid = new SpatialGrid(this.layout.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
+    // Stage 3a: the citadel's health is set once from the team size (stage 3j: repaired at wave ends).
     this.citadelOn = citadel;
     this.obstacles = obstaclesFor(citadel, this.t, this.layout);
     this.citadelMaxHp = citadel ? citadelMaxHp(this.heroes.size, this.t) : 0;
@@ -570,7 +578,7 @@ export class World {
     this.nowMs = nowMs;
     const slots = Math.max(this.t.lobby.maxPlayers, this.heroes.size);
     for (const h of this.heroList) resetHero(h, slots, nowMs, this.t);
-    this.waves.start(this.heroes.size, mode);
+    this.waves.start(this.heroes.size, mode, citadel ? this.t.citadel.breakSec : this.t.waves.breakSec);
     this.phase = 'running';
     this.events.length = 0;
     this.numbers.clear();
@@ -675,7 +683,7 @@ export class World {
       // A spot that touches an obstacle is re-rolled; after the last try this crate is skipped (stage 2b).
       for (let k = 0; k < this.t.arena.crateRerollTries && !clear; k++) {
         a = this.lootRng.next() * Math.PI * 2;
-        r = crateDistance(this.lootRng.next(), this.t);
+        r = crateDistance(this.lootRng.next(), this.t, this.layout.ring);
         clear = this.crateSpotClear(Math.cos(a) * r, Math.sin(a) * r);
       }
       const kind = crateKind(this.lootRng.next());
@@ -819,7 +827,7 @@ export class World {
   private markMortar(h: SimHero): void {
     const m = this.t.pickups.mortar;
     const p = this.tmp;
-    clampMark(h.input.aimX, h.input.aimZ, p, this.t.ring);
+    clampMark(h.input.aimX, h.input.aimZ, p, this.layout.ring);
     for (let k = 0; k < m.shells; k++) {
       const ox = this.lootRng.range(-m.scatter, m.scatter);
       const oz = this.lootRng.range(-m.scatter, m.scatter);
@@ -1352,7 +1360,7 @@ export class World {
           inp.moveZ,
           ampSpeed(h.speed, h.ampT, this.t),
           dt,
-          this.t.ring,
+          this.layout.ring,
           h.radius,
           this.obstacles,
         );
@@ -1379,13 +1387,13 @@ export class World {
 
       const regen = auraRegen(h.auras, this.t);
       const hp0 = h.hp;
-      h.hp = ringHealth(hp0, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, regen);
+      h.hp = ringHealth(hp0, h.maxHp, h.x, h.z, dt, h.status, this.layout.ring, regen);
       // Stage 2h: ring drain as taken, summed.
       if (h.hp < hp0) this.numbers.taken(h.id, hp0 - h.hp, false);
       // Healing XP for the Tide (stage 2d): only what Wellspring added on top of the ring.
       let well = 0;
       if (regen > 0 && h.hp > hp0) {
-        const without = ringHealth(hp0, h.maxHp, h.x, h.z, dt, h.status, this.t.ring, 0);
+        const without = ringHealth(hp0, h.maxHp, h.x, h.z, dt, h.status, this.layout.ring, 0);
         well = h.hp - Math.max(hp0, without);
         const src = this.wellspringSource(h);
         this.grantHealXp(src, h, well);
@@ -1523,7 +1531,7 @@ export class World {
           h.input.aimZ,
           u.range,
           this.tmp,
-          this.t.ring,
+          this.layout.ring,
           h.radius,
           this.obstacles,
         );
@@ -1635,7 +1643,7 @@ export class World {
         if (!this.ults.spawn('fortress', h.x, h.z, u.fortress.durationSec, h.id)) return;
         break;
       case 'quarry': {
-        const r = this.t.ring.radius;
+        const r = this.layout.ring.radius;
         for (let i = 0; i < this.enemies.count; i++) {
           const e = items[i]!;
           if (!e.targetable || e.hp <= 0 || !inDisc(e.x, e.z, r)) continue;
@@ -1768,7 +1776,16 @@ export class World {
     const px = h.x;
     const pz = h.z;
     const speed = u.distance / u.durationSec;
-    const stopped = dashStep(h, h.dashDirX, h.dashDirZ, speed, dt, this.t.ring, h.radius, this.obstacles);
+    const stopped = dashStep(
+      h,
+      h.dashDirX,
+      h.dashDirZ,
+      speed,
+      dt,
+      this.layout.ring,
+      h.radius,
+      this.obstacles,
+    );
     h.dashT = Math.max(0, h.dashT - dt);
     // An obstacle ends the dash (stage 2b).
     if (h.dashT <= 1e-9 || stopped) h.dashT = 0;
@@ -2124,6 +2141,9 @@ export class World {
    * Stage 3a, citadel on: the taunter, else the hero holding its aggro (standing, within the
    * leash, timer running), else the nearest standing hero in its way; null means the citadel.
    * Stage 3g: right after the taunt, a hunted reviver or downed body (`huntTarget`).
+   * Stage 3j: "in the way" became the threat radius: with no aggro, the nearest standing hero
+   * within `threatGap` (any direction) takes it; the holder's aggro is renewed while it is within
+   * it. The bone priest is exempt (it still takes aggro from hits).
    */
   private targetFor(e: SimEnemy): SimHero | null {
     if (e.tauntT > 0 && e.tauntId !== null) {
@@ -2141,6 +2161,7 @@ export class World {
     }
     if (!this.citadelOn) return this.nearestStanding(e.x, e.z);
     const C = this.t.citadel;
+    const threatened = e.kind !== 'priest';
     if (e.aggroId !== null) {
       const h = this.heroes.get(e.aggroId);
       if (
@@ -2148,20 +2169,27 @@ export class World {
         h.status === 'standing' &&
         e.aggroT > 1e-9 &&
         (h.x - e.x) ** 2 + (h.z - e.z) ** 2 <= C.aggroLeash * C.aggroLeash
-      )
+      ) {
+        if (threatened && inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t)) e.aggroT = C.aggroSec;
         return h;
+      }
       e.aggroId = null;
       e.aggroT = 0;
     }
+    if (!threatened) return null;
     let best: SimHero | null = null;
     let bd = Infinity;
     for (const h of this.heroList) {
-      if (h.status !== 'standing' || !inTheWay(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t)) continue;
+      if (h.status !== 'standing' || !inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t)) continue;
       const d = (h.x - e.x) ** 2 + (h.z - e.z) ** 2;
       if (d < bd) {
         bd = d;
         best = h;
       }
+    }
+    if (best) {
+      e.aggroId = best.id;
+      e.aggroT = C.aggroSec;
     }
     return best;
   }
@@ -2351,6 +2379,19 @@ export class World {
     this.citadelHits = (this.citadelHits + 1) & 0xffff;
   }
 
+  /**
+   * Stage 3j: how close to the citadel (its reach distance) an enemy leaves its road and goes
+   * straight in: within its attack reach, or for a ranged kind, where it would stop or shoot.
+   */
+  private roadEnd(e: SimEnemy): number {
+    const E = this.t.enemies;
+    if (keepsDistance(e.kind)) {
+      const r = e.kind === 'archer' ? E.archer : e.kind === 'priest' ? E.priest : E.ranged;
+      return Math.max(r.keepDist, isShooter(e.kind) ? r.attackReach : 0);
+    }
+    return E[e.kind].attackReach * e.scale;
+  }
+
   private stepEnemies(dt: number): void {
     const E = this.t.enemies;
     const items = this.enemies.items;
@@ -2359,6 +2400,9 @@ export class World {
     const obstacles = this.layout.obstacles;
     // Stage 3c: a walled map routes enemies through its gates and keeps them on their side.
     const walled = this.layout.wall !== null;
+    // Stage 3j: the roads (Citadel mode only).
+    const net = this.citadelOn ? this.layout.network : null;
+    const Pth = this.t.citadel.paths;
     // Summons spawned below join after this loop.
     const count = this.enemies.count;
     // Stage 3g: the behaviour rules.
@@ -2423,10 +2467,13 @@ export class World {
       const locked =
         e.state === 'slamming' || e.state === 'aiming' || e.state === 'lunging' || e.state === 'dashing';
 
+      const wasOnHero = e.targetId !== null && e.targetId !== CITADEL_ID;
       const target = this.targetFor(e);
       // Stage 3a: no hero target with the citadel on means the citadel.
       const onCitadel = target === null && this.citadelOn && this.citadelHp > 0;
       e.targetId = target ? target.id : onCitadel ? CITADEL_ID : null;
+      // Stage 3j: back from a hero to the citadel, it rejoins the nearest road (JCCJ answer 5).
+      if (onCitadel && wasOnHero && net) e.node = nearestOnNetwork(net, e.x, e.z);
       let vx = 0;
       let vz = 0;
       let dist = Infinity;
@@ -2451,6 +2498,23 @@ export class World {
           dirX = -e.x / c;
           dirZ = -e.z / c;
           if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
+        }
+        // Stage 3j: out of its reach of the citadel, it walks its road: on to the next point
+        // within `advanceDist`, and straight in after the last bend (node −1).
+        if (net && e.node >= 0 && dist > this.roadEnd(e)) {
+          let wx = net.x[e.node]! - e.x;
+          let wz = net.z[e.node]! - e.z;
+          if (wx * wx + wz * wz <= Pth.advanceDist * Pth.advanceDist) {
+            e.node = nextNode(net, e.node, this.rngNext);
+            wx = e.node >= 0 ? net.x[e.node]! - e.x : -e.x;
+            wz = e.node >= 0 ? net.z[e.node]! - e.z : -e.z;
+          }
+          const wd = Math.hypot(wx, wz);
+          if (wd > 1e-6) {
+            dirX = wx / wd;
+            dirZ = wz / wd;
+            if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
+          }
         }
       }
       // Stage 3c: on the other side of the wall from its target, an enemy walks the gate route and
@@ -2718,7 +2782,7 @@ export class World {
         }
       }
       // Enemies stay off the hold platform and inside the map.
-      const ring = this.t.ring;
+      const ring = this.layout.ring;
       const minR = hold + e.radius;
       const d = Math.hypot(e.x, e.z);
       if (d < minR && d > 1e-6) {
@@ -2799,12 +2863,18 @@ export class World {
   private formationFor(e: SimEnemy, target: SimHero | null, keepDist: number): boolean {
     const F = this.t.enemies.behaviour.formation;
     const items = this.enemies.items;
+    // Stage 3j (found in the sim): in a gate's passage a ranged walks on, and a brute on the other
+    // side of the wall is no anchor; holding "beyond" it jammed the gate for good.
+    const walled = this.layout.wall !== null;
+    if (walled && inGateSpan(this.layout, e.x, e.z, 0, this.t)) return false;
+    const eOut = walled && outsideWall(this.layout, e.x, e.z);
     const n = this.grid.query(e.x, e.z, F.radius);
     let best: SimEnemy | null = null;
     let bd = F.radius * F.radius;
     for (let q = 0; q < n; q++) {
       const o = items[this.grid.result[q]!]!;
       if (!isAnchor(o.kind) || o.hp <= 0 || !o.targetable) continue;
+      if (walled && outsideWall(this.layout, o.x, o.z) !== eOut) continue;
       const d2 = (o.x - e.x) ** 2 + (o.z - e.z) ** 2;
       if (d2 <= bd) {
         bd = d2;
@@ -2857,7 +2927,7 @@ export class World {
       h.x += ux * k;
       h.z += uz * k;
       // Out of obstacles, off the hold platform, inside the map (stage 2b).
-      constrainToArena(h, this.t.ring, h.radius, this.obstacles);
+      constrainToArena(h, this.layout.ring, h.radius, this.obstacles);
     }
   }
 
@@ -3155,15 +3225,21 @@ export class World {
 
   /** Stage 3g: the wave's flank sides, picked when its queue is ready (`WaveDirector.onPrepare`). */
   private readonly planFlank = (): void => {
-    this.flankCount = this.layout.wall
-      ? pickFlankGates(this.rngNext, this.layout.gates.length, this.flankGates, this.t)
-      : pickFlankSides(this.rngNext, this.flankSides, this.t);
+    // Stage 3j: Citadel mode on Open field picks 2 or 3 of its 3 road sides, like the gates.
+    const fixed = this.layout.wall ? this.layout.gates.length : this.layout.sides.length;
+    this.flankCount =
+      fixed > 0
+        ? pickFlankGates(this.rngNext, fixed, this.flankGates, this.t)
+        : pickFlankSides(this.rngNext, this.flankSides, this.t);
   };
 
   private readonly spawnOne = (level: number, kind: EnemyKind, index: number): boolean => {
     const E = this.t.enemies;
     let x: number;
     let z: number;
+    // Stage 3j: the road it walks (Citadel mode); −1 for none.
+    let node = -1;
+    const net = this.citadelOn ? this.layout.network : null;
     // Stage 3g: spawn i of the wave comes from flank side i mod k.
     const side = this.flankCount > 0 ? index % this.flankCount : -1;
     if (this.layout.wall) {
@@ -3171,6 +3247,16 @@ export class World {
       spawnSpot(this.layout, this.rngNext, this.spot, this.t, side >= 0 ? this.flankGates[side]! : -1);
       x = this.spot.x;
       z = this.spot.z;
+      if (net) node = net.entries[nearestGate(this.layout, x, z)] ?? -1;
+    } else if (net) {
+      // Stage 3j: at its side's road mouth, within `mouthJitter`.
+      const road =
+        net.entries[side >= 0 ? this.flankGates[side]! : Math.floor(this.rngNext() * net.entries.length)]!;
+      const a = this.rngNext() * Math.PI * 2;
+      const j = this.t.citadel.paths.mouthJitter * Math.sqrt(this.rngNext());
+      x = net.x[road]! + Math.cos(a) * j;
+      z = net.z[road]! + Math.sin(a) * j;
+      node = road;
     } else {
       const a =
         side >= 0 ? flankAngle(this.flankSides[side]!, this.rngNext, this.t) : this.rng.next() * Math.PI * 2;
@@ -3183,6 +3269,7 @@ export class World {
     const hpMul =
       kind === 'boss' ? playerFactor(this.heroes.size, this.t.waves) * bossHpMul(level, this.t.waves) : 1;
     const e = this.enemies.spawn(x, z, level, this.t, kind, v, hpMul, true);
+    if (e) e.node = node;
     if (e && kind === 'boss') this.events.push({ type: 'bossSpawned' });
     return e !== null;
   };
@@ -3192,10 +3279,14 @@ export class World {
     for (const h of this.heroList) if (h.status === 'standing') standing++;
     const r = this.waves.step(dt, this.enemies.count, this.heroes.size, standing, this.spawnOne);
     if (r === 'cleared') {
+      // Stage 3j: the citadel gets `repairFrac` of its max back (capped) at each wave's end.
+      const repair = this.citadelOn ? citadelRepair(this.citadelHp, this.citadelMaxHp, this.t) : 0;
+      this.citadelHp += repair;
       this.events.push({
         type: 'waveCleared',
         wave: this.waves.wave,
         citadelDamage: this.citadelOn ? Math.round(this.citadelDmgWave) : undefined,
+        citadelRepair: this.citadelOn ? Math.round(repair) : undefined,
       });
       this.citadelDmgWave = 0;
     } else if (r === 'started') this.events.push({ type: 'waveStarted', wave: this.waves.wave });

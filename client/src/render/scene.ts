@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { TUNING } from '@crossfire/shared/tuning';
 import { dirtTexture, glowTexture, groundTexture, ringGlowTexture } from './textures';
-import type { MapLayout } from '@crossfire/shared/rules/maps';
+import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { brazierLight, edgeGlow, envLayout, envLayoutFor, Environment } from './env';
 import { CameraRig, hudReserve, type CameraMode } from './camera';
 import { Shake } from './shake';
@@ -31,7 +31,11 @@ export class Stage {
   private tier: Tier = 'medium';
   /** The arena's props; stage 3c: rebuilt when the map changes (`setMap`). */
   env: Environment;
-  private envMap = 'field';
+  /** The layout the props were built for (stage 3j: a Citadel layout is another, ×1.5). */
+  private envMap: MapLayout | null = null;
+  /** Stage 3j: the ground, the dirt, the ring edge and the outside tint, scaled with the layout's ring. */
+  private readonly floor = new THREE.Group();
+  private readonly groundTex: THREE.Texture;
   private readonly brazierLight: THREE.PointLight;
   /** Stage 3a: the brazier bowl (hidden with its light and flame while the citadel stands). */
   private readonly brazier: THREE.Mesh;
@@ -80,12 +84,18 @@ export class Stage {
     this.brazierLight = arena.light;
     this.brazier = arena.brazier;
     this.edgeGlowMat = arena.edgeGlow;
+    this.groundTex = arena.groundTex;
     this.env = new Environment(envLayout(), this.glow);
     this.scene.add(this.env.group);
     this.shadowCasters.push(...this.env.shadowCasters);
   }
 
-  private buildArena(): { light: THREE.PointLight; edgeGlow: THREE.MeshBasicMaterial; brazier: THREE.Mesh } {
+  private buildArena(): {
+    light: THREE.PointLight;
+    edgeGlow: THREE.MeshBasicMaterial;
+    brazier: THREE.Mesh;
+    groundTex: THREE.Texture;
+  } {
     const ringR = TUNING.ring.radius;
     const gtex = groundTexture();
     gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping;
@@ -97,7 +107,8 @@ export class Stage {
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
-    this.scene.add(ground);
+    this.floor.add(ground);
+    this.scene.add(this.floor);
 
     const dirt = new THREE.Mesh(
       new THREE.CircleGeometry(TUNING.client.env.dirtRadius, 64),
@@ -111,7 +122,7 @@ export class Stage {
     dirt.rotation.x = -Math.PI / 2;
     dirt.position.y = 0.01;
     dirt.receiveShadow = true;
-    this.scene.add(dirt);
+    this.floor.add(dirt);
 
     // Outside the ring: tinted red (heroes lose health there).
     const danger = new THREE.Mesh(
@@ -120,7 +131,7 @@ export class Stage {
     );
     danger.rotation.x = -Math.PI / 2;
     danger.position.y = 0.015;
-    this.scene.add(danger);
+    this.floor.add(danger);
 
     const edge = new THREE.Mesh(
       new THREE.RingGeometry(ringR - 0.09, ringR + 0.09, 180),
@@ -147,7 +158,7 @@ export class Stage {
     const edgeGlow = new THREE.Mesh(new THREE.RingGeometry(ringR - 0.9, ringR + 0.9, 180), edgeGlowMat);
     edgeGlow.rotation.x = -Math.PI / 2;
     edgeGlow.position.y = 0.025;
-    this.scene.add(edge, edgeGlow);
+    this.floor.add(edge, edgeGlow);
 
     // Hold point: a two-tier stone platform with a brazier (radius matches TUNING.ring.holdRadius).
     const stone = new THREE.MeshStandardMaterial({ color: 0x8b8578, roughness: 0.95, flatShading: true });
@@ -170,7 +181,7 @@ export class Stage {
     light.position.y = 1.7;
     hold.add(tier1, tier2, brazier, light);
     this.scene.add(hold);
-    return { light, edgeGlow: edgeGlowMat, brazier };
+    return { light, edgeGlow: edgeGlowMat, brazier, groundTex: gtex };
   }
 
   /** Stage 3a: Citadel mode hides the brazier (bowl, light, flame); the citadel takes its place. */
@@ -181,12 +192,19 @@ export class Stage {
   }
 
   /**
-   * Stage 3c: the props for this map (Open field's are built at start). The ground, the ring and
-   * the hold platform are the same on both maps.
+   * Stage 3c: the props for this map (Open field's are built at start). The hold platform is the
+   * same on both maps. Stage 3j: in Citadel mode (×1.5) the ground, the dirt and the ring's edge
+   * and outside tint scale with the layout's ring (the ground's texture keeps its density).
    */
   setMap(m: MapLayout): void {
-    if (m.id === this.envMap) return;
-    this.envMap = m.id;
+    if (m === this.envMap) return;
+    const first = this.envMap === null;
+    this.envMap = m;
+    const sc = m.ring.radius / TUNING.ring.radius;
+    this.floor.scale.set(sc, 1, sc);
+    this.groundTex.repeat.set(16 * sc, 16 * sc);
+    // Open field's normal props are the ones built at start.
+    if (first && m === mapLayout('field')) return;
     const lit = this.env.brazierLit;
     this.scene.remove(this.env.group);
     this.removeShadowCasters(this.env.shadowCasters);

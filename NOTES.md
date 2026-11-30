@@ -51,7 +51,8 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 ### Phase 3 systems
 
-- **Citadel mode (3a):** a host-page toggle beside "10 waves / Endless", sent in `setMode` as `{ mode, citadel }` (lobby only; `{ mode }` alone keeps it). The hold platform (2.6 m) is the citadel: 2,000 HP at 1 player, +400 per extra player, fixed for the run, no repair. With it on, it blocks shots, aim assist, dashes and blinks like a column; with it off, nothing changes. Enemies: taunt > aggro (a counted hit, never per-tick damage; 6 s, renewed, 10 m leash) > a standing hero in the way (edge gap ≤ 2 m, within 60°) > the citadel. Reach to it is measured to its surface. Bolts and the boss slam hit it. The run ends `fell` when it falls; a boss kill in the same tick wins. The look: KayKit Medieval Hexagon castle (green), the ruin after a fall. _(2026-11-21 · Phase 3 planning session; Stage 3a build notes)_
+- **Citadel mode (3a):** a host-page toggle beside "10 waves / Endless", sent in `setMode` as `{ mode, citadel }` (lobby only; `{ mode }` alone keeps it). The hold platform (2.6 m) is the citadel: 2,000 HP at 1 player, +400 per extra player, fixed for the run (3j: +10% of max at each wave's end). With it on, it blocks shots, aim assist, dashes and blinks like a column; with it off, nothing changes. Enemies: taunt > aggro (a counted hit, never per-tick damage; 6 s, renewed, 14 m leash since 3j) > the threat radius (3j; it replaced "in the way") > the citadel. Reach to it is measured to its surface. Bolts and the boss slam hit it. The run ends `fell` when it falls; a boss kill in the same tick wins. The look: KayKit Medieval Hexagon castle (green), the ruin after a fall. _(2026-11-21 · Phase 3 planning session; Stage 3a build notes)_
+- **Citadel fixes (3j):** in Citadel mode only, both maps are ×1.5 (ring 30 m, map 60 m, spawns, props, the Three gates wall at 39 m with 36 sides; the platform, the hero starts, the gates and bodies keep their size). Enemies walk a winding road per side (3 on Open field at 90/210/330°, one inside each gate), stored as a network for 3k, and leave it for a hero; when aggro ends they rejoin the nearest road. **Threat radius:** a skeleton within a 5 m edge gap of a standing hero, in any direction, takes aggro on the nearest (6 s, renewed while in range); the bone priest is exempt. **Repair:** +10% of max health at each wave's end (capped). **Break:** 6 s (normal mode 2 s). Normal mode is unchanged, except the gate-jam fix (no ranged formation in a gate's passage or across the wall), which JCCJ chose for both modes. _(2026-11-30 · Citadel fixes planned; Stage 3j build notes)_
 - **Enemy behaviour (3g):** each wave comes from 2 or 3 sides at least 90° apart (Three gates: 2 or 3 gates), spawns taking turns. A ranged with a brute within 8 m holds beyond it from their target, at least 9 m out. Enemies within 8 m of a downed hero go for a reviver first (not the boss), else rushers and brutes stand over the body without swinging; this ranks right after the taunt. **No fleeing** (built, then undone by JCCJ the same day). _(2026-11-29 · Stage 3g planning; Stage 3g build notes; Fleeing undone)_
 
 ### Look, sound and settings
@@ -130,6 +131,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3g** (2026-11-29): do the sides, the formations and the guarding of a body read in a real run; is hunting the reviver fair (8 m); does the run feel easier, as the sim says? (Listed here on 2026-11-29, during 3h; it was only in the 3g build notes.)
 - **3h** (2026-11-29): the three models (the Minion's large shield, the archer's 1H aim with this crossbow, the assassin's tint); the archer's aim line and the assassin's tell, readable in time; the block spark; strafing round a shieldbearer at 45°/s; is the assassin fair (40% HP, 7 m dash, 22 damage); fps on Low with the new kinds; the 3.1 MB model download on join.
 - **3i** (2026-11-30): the two models and tints; does the revenant's collapse read as "finish me", and is 4 s enough; the rise clip's timing; the priest's ring, and do players spot priests as the priority target; is a lone priest at the end of a wave a chore; fps on Low with the new kinds.
+- **3j** (2026-11-30): does the road read (on Low, and in Overview); do enemies peel off at 5 m, and does it feel fair; the ×1.5 field's size on the Overview camera; the "Citadel repaired +10%" toast; the 6 s break; fps on Low on Three gates in Citadel mode.
 
 ### Other open items
 
@@ -975,11 +977,13 @@ Stage 3i: two new enemies (revenant, bone priest). No new messages or routes (`g
 JCCJ (small teams only): in Citadel mode the skeletons reach the citadel too easily, and the heroes get overwhelmed. Planned in plan mode on 2026-11-30, after 3i was committed. These two stages are added to the frozen BRIEF-3 scope by JCCJ's decision, before the 15-minute load test and audit 5. **3j** comes first, in its own session and in plan mode. **3k**, a map built for Citadel (it can be built around a single long road), comes after 3j, also in its own session.
 
 **The sim agrees** (`npm run sim -- --citadel --seeds 5`, after 3i):
+
 - 1 bot fell 5/5 (median wave 5);
 - 4 bots fell 5/5 (median wave 7);
 - 8 bots won 5/5 (lowest health 86%).
 
 **Causes:**
+
 - Every skeleton heads straight for the citadel. A hero only pulls one off by hitting it, or by standing within a 2 m gap and 60° of its heading.
 - Waves come from 2 or 3 sides, 27–32 m out, with a 2 s break.
 - There is no repair.
@@ -1004,6 +1008,7 @@ JCCJ (small teams only): in Citadel mode the skeletons reach the citadel too eas
    - Three gates wall 26 → 39 m.
 
    Normal mode doesn't change.
+
 7. **The citadel:** 10% of max health is repaired at each wave's end; the break is 2 → 6 s in Citadel mode. HP stays 2,000 + 400 per player. This changes 3a's "no repair" decision.
 8. **Threat radius 5 m:** a skeleton within a 5 m edge gap of a standing hero turns on the nearest one. This replaces "in the way". It counts as aggro (6 s), and the leash goes from 10 to 14 m.
 
@@ -1079,7 +1084,7 @@ It settles the design of stage 3k ("a map built for Citadel", NOTES 2026-11-30 "
    - equal chance per ring, not per square metre (otherwise the big outer ring gets most);
    - never inside walls or obstacles, and at least about 5 m from the citadel;
    - roads allowed: stepping into the horde's road for a crate is the new bait.
-   Open field and Three gates keep the ring-edge rule.
+     Open field and Three gates keep the ring-edge rule.
 10. **Modes: Citadel and Endless citadel only.** The host page offers The Coil only with the citadel on.
 11. **Name: The Coil.**
 
@@ -1107,3 +1112,85 @@ It settles the design of stage 3k ("a map built for Citadel", NOTES 2026-11-30 "
 7. Bots: reading the network for leashes, crates anywhere on the map.
 8. The sim: bands for The Coil at 1, 4 and 8 players (the targets are still paused, report only); run length with the long walk.
 9. Whether crates across all rings changes the crate rate.
+
+## 2026-11-30: Stage 3j build notes
+
+Planned in plan mode the same day; JCCJ approved the plan with the build defaults of "Citadel fixes planned" and the two additions marked below.
+
+### JCCJ's answers during the build
+
+1. **The gate jam fix applies to both modes** (2026-11-30). Found in the sim: on Three gates in Citadel mode, 3 of 5 runs with 4 bots, and 3 of 5 with 8 bots, stalled until the 30-minute limit. Rangeds in a gate's passage held their 3g formation spot "beyond" a brute that was still outside the wall. They blocked the brute, and the gate, for good. Before 3j the bots cleared such a jam at the 26 m wall; the 39 m wall is past their chase range. The fix: no formation while a ranged is in a gate's passage, nor with a brute on the other side of the wall. It changes normal Three gates runs slightly; normal Open field stays identical.
+
+### Implementation choices and deviations
+
+- **Layouts:**
+  - `mapLayout(id, t, citadel)`: the citadel flag is the **third** argument, not the second as proposed, so every existing `mapLayout(id, t)` call stays as it is.
+  - Normal mode returns the same objects as before. A Citadel layout is cached per tuning: the ring copied with radius and map edge ×1.5, the props moved ×1.5, the wall's apothem ×1.5 and its sides `round(24 × 1.5)` = 36. Roads, road rocks, `spawnMin`/`spawnMax` and Open field's `sides` are added.
+  - The wall rules (`gateRoute`, `inGateSpan`, `spawnSpot`) read the layout's wall and spawn radii instead of `TUNING.maps.gates`.
+- **The road template changed from NOTES' example.** The example (bends at ±25/20/10°) wound 2.0× on Open field and 2.4× on Three gates. Scaled ×1.5, Open field's rock at (−21, −5.6) and Three gates' rock at (−2.9, 20.8) also sat on a road.
+  - Per the plan, the template's angles moved and the props did not. A search over the bends picked r 45/0° → 36/+13° → 27/−15° → 18/+8° → 9/−8°, then the surface.
+  - Every road keeps at least 1.1 m clear of every solid on both maps.
+  - It winds **1.39× (≈59 m) on Open field and 1.61× (≈54 m) on Three gates**. The walks are about the same length, because Open field's road starts at 45 m and Three gates' at the inner mouth (36.5 m).
+  - No single template reached 1.6× on both maps while staying clear. The test band is 1.35–1.9×.
+  - The road rocks sit at 36/+21° and 27/−23° (radius 1.4).
+- **The network** (`shared/rules/paths.ts`): points and one-way roads toward the citadel, with `entries` per side or gate.
+  - A road's last point is at the citadel's surface. It is drawn, but an enemy never heads for it: from the last bend it walks straight in with the code of before 3j.
+  - `nextNode` draws a random number only at a junction (3k), so 3j's chains never change the run's random sequence.
+  - `nearestOnNetwork` gives the point after the nearest point on any road. That is the whole network, not only the enemy's own road, as in 3k's rule; 3j's roads are 120° apart.
+- **Following a road:**
+  - An enemy follows its road only while it is out of attack reach of the citadel: for a melee kind its swing reach, for a ranged kind the larger of its stop distance and its shot reach. Inside that, it uses today's straight code, so bolts, the archer's locked aim and facing all point at the citadel. Rangeds still stop about 9 m from the surface (tested).
+  - On Three gates, the gate route comes first while the enemy is outside the wall.
+  - The rejoin runs once, in the tick an enemy's target goes from a hero back to the citadel.
+  - Enemies placed by hand (tests, summons, the load room) have no road (node −1) and walk straight in as before 3j.
+- **Threat:** `inThreat` replaced `inTheWay` (`blockAhead` and `blockConeDeg` are gone). With no aggro, the nearest standing hero within the 5 m gap takes it, and the holder's aggro is renewed while it is within the gap. The priest is skipped by the threat but still takes aggro from hits.
+- **Spawns:**
+  - Open field in Citadel mode picks 2 or 3 of the 3 sides with the gates' picker. `flankGates` then holds side indices.
+  - Each spawn sits within 2 m of its road's mouth.
+  - Three gates spawns use the layout's radii (45–51 m) and the nearest gate's road.
+- **Repair and break:**
+  - `citadelRepair(hp, max)` gives back 10% of max, capped, and nothing at 0 HP. It goes on `waveCleared` and on the log line (`citadelRepair`).
+  - `WaveDirector.start` takes the break length (6 s with the citadel on).
+- **The ring everywhere:** the world, crates (`crateDistance` takes the ring), flares, the drain, dashes, the clamps, `sanitizeInput` in `HoldRoom` (the run's layout ring) and the bots (`ringOf`) read the layout's ring. The spatial grid is rebuilt at a run's start only when the map size changes, so normal runs keep their grid.
+- **Client:**
+  - `game.ts` has one `applyLayout`, used for both map and citadel changes. The scene scales the ground, the dirt, the ring edge and the outside tint with the ring (the ground's texture keeps its density). `envLayout` takes a scale.
+  - The roads are one quad per road, `TUNING.client.citadel.road` (2.6 m, dusty, 85%), one mesh per layout.
+  - **Default added in the plan:** Overview's fit cap is ×1.5 in Citadel mode (63 m).
+  - **The repair toast** ("Citadel repaired +10%", 2.5 s, green, under the ultimate toast): the client gets no `waveCleared`, so it shows when the citadel's health rose in the snapshot where the wave turns to its break. No new wire state.
+- **Tests changed (each from a 3j rule):**
+  - `shared/citadel3a`: "a hero in the way" was removed; the threat's tests are in `citadel3j`.
+  - `server/citadel3a`: a hero just behind now pulls; the leash test's name says 14 m; in the damage-over-time test Ember stands out of the threat, because Heat (4 m) is always inside the 5 m threat radius.
+  - `server/citadel3b`: no wave-end repair in that world (an empty wave table clears at once); enemies moved north of the wall, or the heroes further south, out of the 5 m threat radius.
+  - `server/map3c`, `integration/map3c`: the Citadel run uses the ×1.5 layout; the foes start at 46–47 m and the hero stands off their way.
+  - `normal3j`: fingerprints of normal runs taken before 3j (commit 230fb28). Three gates' hash was taken again after the jam fix (wave and kills unchanged).
+
+### Results
+
+- **Tests written first and seen failing:** `unit/shared/maps3j` (the module's new fields), `unit/shared/paths3j` (the file didn't load), `unit/shared/citadel3j`, `unit/server/citadel3j` (27 failed in the first four files together), `unit/client/citadel3j` (the files didn't load) and `unit/tools/brain3j`. The gate-jam test was added after the sim stall, and was seen failing with the fix taken out.
+- `npm test`: 2160 passed, 3 skipped. One full run failed `integration/run1e` on `sawEnemyBolt`, the known flake (normal mode, which 3j doesn't touch; 2 failures in 16 runs alone). Typecheck clean. Lint clean except the untracked `3k-the-coil.md` (its text is already in this file; delete it). Playwright (on mains power): 61 passed. A first full run failed `map2b`'s column walk with 20 samples against "more than 20" (it samples once per frame); it passed alone and in a second full run.
+- **Normal mode:** `normal3j` pins the enemy positions tick by tick. `npm run sim` on Open field gives the same runs as before 3j: 4 bots won 3/5 (9.3 min); 8 bots won 5/5 (11.8 min).
+- **Normal Three gates, with the jam fix** (5 seeds):
+  - 1 bot: median wave 6, no wins.
+  - 4 bots: 5/5 wins, 9.5 min.
+  - 8 bots: 5/5 wins, 11.0 min.
+  - Before 3j: 1 bot median wave 5 with **one 30-minute stall** (seed 3, the same jam); 4 bots 5/5 wins (10.9 min); 8 bots 5/5 (12.0 min).
+- **Load (3 minutes, 8 bots, cap 120, each run alone):**
+  - Worst case (Three gates, Citadel, 8 turrets): tick p95 8.7 ms + patch 0.85 = **9.5 ms** (budget 10; 3i: 7.2). 100% of samples had at least 114 enemies, 8/8 bots, 42.5 kB/s per client. Log: `logs/load/2026-11-30T10-13-55.083Z_GLNV.jsonl`.
+  - Open field in Citadel mode: tick p95 3.8 ms + patch 0.85 = **4.6 ms**, 40.3 kB/s. Log: `logs/load/2026-11-30T10-16-57.720Z_AXGF.jsonl`.
+  - Under 10 ms, so none of JCCJ's tick levers applies yet. The margin is thin, though. The likely cost is the 36-sided wall (about 1.5× the wall circles), which every enemy's steering and push-out read every tick, plus enemies living longer on the longer walk. **3k's wall at about 55 m will cost more**, so it should be measured early in 3k.
+- **Citadel sim** (`npm run sim -- --citadel [--map gates] --seeds 5`, report only; targets still paused; before 3j on Open field: 1 and 4 bots fell 5/5, 8 bots won 5/5):
+
+  | Bots | Open field                                | Three gates (with the jam fix)            | Band                        |
+  | ---- | ----------------------------------------- | ----------------------------------------- | --------------------------- |
+  | 1    | fell 4/5, median wave 5.5, 0 wins         | fell 4/5 (1 wiped), median wave 6, 0 wins | median wave 6–8, ≤ 1/5 wins |
+  | 4    | **4/5 wins** (fell 1), 12.2 min           | 3/5 wins (fell 2), 14.1 min               | 1–3/5 wins                  |
+  | 8    | 5/5 wins, **16.4 min**, lowest health 98% | 5/5 wins, **17.8 min**                    | 3+/5 wins, 11–14 min        |
+  - Small teams hold much longer. On Open field, 4 bots win a little too often.
+  - Wins take longer than the band, from the longer walk and the 6 s breaks.
+  - 1 bot sits just under the band on Open field.
+  - A retune is JCCJ's call. The knobs are `citadel.repairFrac`, `citadel.breakSec`, `citadel.threatGap` and the road template.
+
+### Still open
+
+- **Hand check (3j):** listed under "Deferred hand checks".
+- **The tick margin** (9.5 ms against 10) before 3k's bigger wall.
+- **The sim bands** in Citadel mode (above), for JCCJ.

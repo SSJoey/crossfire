@@ -9,6 +9,7 @@ import { TUNING, type Tuning } from '../tuning';
 import type { MapId } from '../types';
 import type { Pos } from './movement';
 import type { Obstacle, Solid } from './obstacles';
+import { chainNetwork, type PathNetwork } from './paths';
 
 /** A gate: the edge normal (out), the tangent, and the two mouths enemies are routed through. */
 export interface Gate {
@@ -39,8 +40,23 @@ export interface WallShape {
 
 export interface MapLayout {
   id: MapId;
-  /** Both maps share `TUNING.ring` (the drain edge, the map clamp, the hold platform, the starts). */
+  /**
+   * Stage 3j: the Citadel-mode layout (×`citadel.scale`, with roads). Normal mode is the layout
+   * of before 3j, the same objects.
+   */
+  citadel: boolean;
+  /**
+   * The drain edge, the map clamp, the hold platform, the starts. Normal mode: `TUNING.ring`
+   * itself on both maps; stage 3j, Citadel mode: a copy with the radius and map edge ×1.5.
+   */
   ring: Tuning['ring'];
+  /** Where enemies spawn (m from the centre): Open field the waves' radii, Three gates its own. */
+  spawnMin: number;
+  spawnMax: number;
+  /** Stage 3j: Open field's road sides in Citadel mode (radians); empty otherwise. */
+  sides: readonly number[];
+  /** Stage 3j: the enemy roads in Citadel mode; null in normal mode. */
+  network: PathNetwork | null;
   /** Every solid: on Open field the arena list itself; on Three gates the walls then the props. */
   obstacles: readonly Solid[];
   /** The wall's circles and the gate towers (kind 'wall' / 'tower'); empty on Open field. */
@@ -53,41 +69,113 @@ export interface MapLayout {
 
 const RAD = Math.PI / 180;
 
-const cache = new WeakMap<Tuning, { field?: MapLayout; gates?: MapLayout }>();
+interface Cached {
+  field?: MapLayout;
+  gates?: MapLayout;
+  fieldC?: { src: readonly Obstacle[]; ring: Tuning['ring']; m: MapLayout };
+  gatesC?: MapLayout;
+}
 
-/** A map's layout, built once per tuning object (Open field again if its arena list changes). */
-export function mapLayout(id: MapId = 'field', t: Tuning = TUNING): MapLayout {
+const cache = new WeakMap<Tuning, Cached>();
+
+/**
+ * A map's layout, built once per tuning object (Open field again if its arena list changes).
+ * Stage 3j: `citadel` gives the Citadel-mode layout (×`citadel.scale`, with its roads).
+ */
+export function mapLayout(id: MapId = 'field', t: Tuning = TUNING, citadel = false): MapLayout {
   let c = cache.get(t);
   if (!c) {
     c = {};
     cache.set(t, c);
   }
-  if (id === 'gates') return (c.gates ??= buildGates(t));
-  if (!c.field || c.field.obstacles !== t.arena.obstacles || c.field.ring !== t.ring) {
-    c.field = {
-      id: 'field',
-      ring: t.ring,
-      obstacles: t.arena.obstacles,
-      walls: [],
-      props: t.arena.obstacles,
-      wall: null,
-      gates: [],
-    };
+  if (citadel) {
+    if (id === 'gates') return (c.gatesC ??= withRoads(buildGates(t, t.citadel.scale), t));
+    if (!c.fieldC || c.fieldC.src !== t.arena.obstacles || c.fieldC.ring !== t.ring)
+      c.fieldC = { src: t.arena.obstacles, ring: t.ring, m: withRoads(buildField(t, t.citadel.scale), t) };
+    return c.fieldC.m;
   }
+  if (id === 'gates') return (c.gates ??= buildGates(t, 1));
+  if (!c.field || c.field.obstacles !== t.arena.obstacles || c.field.ring !== t.ring)
+    c.field = buildField(t, 1);
   return c.field;
 }
 
-function buildGates(t: Tuning): MapLayout {
+/** A prop moved out from the centre by `s` (its size kept). */
+function scaled(o: Obstacle, s: number): Obstacle {
+  return { x: o.x * s, z: o.z * s, r: o.r, kind: o.kind };
+}
+
+/** The ring at `s`: the drain edge and the map edge scaled, the rest as it is. */
+function ringAt(t: Tuning, s: number): Tuning['ring'] {
+  return s === 1
+    ? t.ring
+    : Object.freeze({ ...t.ring, radius: t.ring.radius * s, mapRadius: t.ring.mapRadius * s });
+}
+
+function buildField(t: Tuning, s: number): MapLayout {
+  const props = s === 1 ? t.arena.obstacles : Object.freeze(t.arena.obstacles.map((o) => scaled(o, s)));
+  return {
+    id: 'field',
+    citadel: s !== 1,
+    ring: ringAt(t, s),
+    spawnMin: t.waves.spawnRadiusMin * s,
+    spawnMax: t.waves.spawnRadiusMax * s,
+    sides: s === 1 ? [] : Object.freeze(t.citadel.paths.sidesDeg.map((d) => d * RAD)),
+    network: null,
+    obstacles: props,
+    walls: [],
+    props,
+    wall: null,
+    gates: [],
+  };
+}
+
+/**
+ * Stage 3j: a Citadel layout's roads and road rocks. Open field: the template turned to each
+ * side. Three gates: from each gate's inner mouth, the template's bends inside it. Each road ends
+ * at the citadel's surface, in line with its last bend.
+ */
+function withRoads(m: MapLayout, t: Tuning): MapLayout {
+  const P = t.citadel.paths;
+  const hold = t.ring.holdRadius;
+  const angles = m.gates.length > 0 ? m.gates.map((g) => g.angle) : m.sides;
+  const polar = (a: number, p: { r: number; deg: number }): Pos => ({
+    x: Math.cos(a + p.deg * RAD) * p.r,
+    z: Math.sin(a + p.deg * RAD) * p.r,
+  });
+  const chains = angles.map((a, i) => {
+    const g = m.gates[i];
+    const mouth = g ? Math.hypot(g.inX, g.inZ) : Infinity;
+    const pts: Pos[] = g ? [{ x: g.inX, z: g.inZ }] : [];
+    for (const p of P.template) if (p.r < mouth) pts.push(polar(a, p));
+    const last = P.template.at(-1)!;
+    pts.push(polar(a, { r: hold, deg: last.deg }));
+    return pts;
+  });
+  const rocks: Obstacle[] = [];
+  for (const a of angles) for (const p of P.rocks) rocks.push({ ...polar(a, p), r: P.rockR, kind: 'rock' });
+  const props = Object.freeze([...m.props, ...rocks]);
+  return {
+    ...m,
+    props,
+    obstacles: Object.freeze([...m.walls, ...props]),
+    network: chainNetwork(chains),
+  };
+}
+
+function buildGates(t: Tuning, s: number): MapLayout {
   const g = t.maps.gates;
-  const step = (2 * Math.PI) / g.sides;
+  const apothem = g.apothem * s;
+  const sides = Math.round(g.sides * s);
+  const step = (2 * Math.PI) / sides;
   const offset = g.firstEdgeDeg * RAD;
-  const half = g.apothem * Math.tan(step / 2);
+  const half = apothem * Math.tan(step / 2);
   const shape: WallShape = {
-    apothem: g.apothem,
-    sides: g.sides,
+    apothem,
+    sides,
     offset,
     step,
-    circumradius: g.apothem / Math.cos(step / 2),
+    circumradius: apothem / Math.cos(step / 2),
   };
   const gates: Gate[] = g.gateAngles.map((deg) => {
     const a = deg * RAD;
@@ -99,23 +187,23 @@ function buildGates(t: Tuning): MapLayout {
       nz,
       tx: -nz,
       tz: nx,
-      outX: nx * (g.apothem + g.orbit),
-      outZ: nz * (g.apothem + g.orbit),
-      inX: nx * (g.apothem - g.mouth),
-      inZ: nz * (g.apothem - g.mouth),
+      outX: nx * (apothem + g.orbit),
+      outZ: nz * (apothem + g.orbit),
+      inX: nx * (apothem - g.mouth),
+      inZ: nz * (apothem - g.mouth),
     };
   });
   // The tower centres sit `gateWidth / 2 + towerR` either side of the gate, on the wall line.
   const towerOff = g.gateWidth / 2 + g.towerR;
   const walls: Solid[] = [];
-  for (let k = 0; k < g.sides; k++) {
+  for (let k = 0; k < sides; k++) {
     const a = offset + k * step;
     const nx = Math.cos(a);
     const nz = Math.sin(a);
     const tx = -nz;
     const tz = nx;
-    const cx = nx * g.apothem;
-    const cz = nz * g.apothem;
+    const cx = nx * apothem;
+    const cz = nz * apothem;
     const gate = gates.find(
       (q) => Math.abs(Math.atan2(Math.sin(q.angle - a), Math.cos(q.angle - a))) < step / 4,
     );
@@ -139,10 +227,16 @@ function buildGates(t: Tuning): MapLayout {
     if (o.kind === 'wall' && towers.some((q) => Math.hypot(o.x - q.x, o.z - q.z) + o.r <= q.r + 0.3))
       walls.splice(i, 1);
   }
-  const props = g.obstacles as readonly Obstacle[];
+  const own = g.obstacles as readonly Obstacle[];
+  const props = s === 1 ? own : Object.freeze(own.map((o) => scaled(o, s)));
   return {
     id: 'gates',
-    ring: t.ring,
+    citadel: s !== 1,
+    ring: ringAt(t, s),
+    spawnMin: g.spawnRadiusMin * s,
+    spawnMax: g.spawnRadiusMax * s,
+    sides: [],
+    network: null,
     obstacles: Object.freeze([...walls, ...props]),
     walls: Object.freeze(walls),
     props,
@@ -189,7 +283,8 @@ export function inGateSpan(m: MapLayout, x: number, z: number, margin: number, t
   const g = m.gates[nearestGate(m, x, z)]!;
   const rad = x * g.nx + z * g.nz;
   const lat = Math.abs(x * g.tx + z * g.tz);
-  return lat <= G.gateWidth / 2 - margin && rad >= G.apothem - G.mouth - 1 && rad <= G.apothem + G.orbit + 1;
+  const ap = m.wall.apothem;
+  return lat <= G.gateWidth / 2 - margin && rad >= ap - G.mouth - 1 && rad <= ap + G.orbit + 1;
 }
 
 /**
@@ -217,8 +312,9 @@ export function gateRoute(
   const rad = x * g.nx + z * g.nz;
   const lat = Math.abs(x * g.tx + z * g.tz);
   const fits = lat <= Math.max(0.2, G.gateWidth / 2 - radius - 0.1);
+  const ap = m.wall.apothem;
   if (meOut) {
-    if (fits && rad <= G.apothem + G.orbit + 0.5) {
+    if (fits && rad <= ap + G.orbit + 0.5) {
       out.x = g.inX;
       out.z = g.inZ;
       return true;
@@ -231,13 +327,13 @@ export function gateRoute(
       out.z = g.outZ;
     } else {
       const a = Math.atan2(z, x) + Math.sign(da) * max;
-      const r = G.apothem + G.orbit;
+      const r = ap + G.orbit;
       out.x = Math.cos(a) * r;
       out.z = Math.sin(a) * r;
     }
     return true;
   }
-  if (fits && rad >= G.apothem - G.mouth - 0.5) {
+  if (fits && rad >= ap - G.mouth - 0.5) {
     out.x = g.outX;
     out.z = g.outZ;
   } else {
@@ -257,7 +353,7 @@ export function spawnSpot(m: MapLayout, rnd: () => number, out: Pos, t: Tuning =
   for (let k = 0; k < G.spawnRerollTries; k++) {
     const gi = gate >= 0 ? gate : Math.min(m.gates.length - 1, Math.floor(rnd() * m.gates.length));
     const a = m.gates[gi]!.angle + (rnd() * 2 - 1) * G.spawnArcDeg * RAD;
-    const r = G.spawnRadiusMin + rnd() * (G.spawnRadiusMax - G.spawnRadiusMin);
+    const r = m.spawnMin + rnd() * (m.spawnMax - m.spawnMin);
     out.x = Math.cos(a) * r;
     out.z = Math.sin(a) * r;
     if (clearOf(out.x, out.z, G.spawnClearance, m.obstacles)) return;

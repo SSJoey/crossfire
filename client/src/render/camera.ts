@@ -51,10 +51,14 @@ export function hudReserve(heightPx: number, bandPx: number, t: Tuning): number 
   return heightPx > 0 ? Math.min(o.maxReserve, Math.max(0, bandPx) / heightPx) : 0;
 }
 
-/** Overview's fit radius: the ring plus its margin, or the farthest hero plus its margin. */
-export function fitRadiusFor(farthest: number, t: Tuning): number {
+/**
+ * Overview's fit radius: the ring plus its margin, or the farthest hero plus its margin. Stage
+ * 3j: `ring` is the layout's; in Citadel mode (×1.5) the cap grows with it.
+ */
+export function fitRadiusFor(farthest: number, t: Tuning, ring: { radius: number } = t.ring): number {
   const o = t.client.camera.overview;
-  return Math.min(o.maxFitRadius, Math.max(t.ring.radius + o.ringMargin, farthest + o.heroMargin));
+  const cap = o.maxFitRadius * (ring.radius / t.ring.radius);
+  return Math.min(cap, Math.max(ring.radius + o.ringMargin, farthest + o.heroMargin));
 }
 
 /** The farthest drawn hero from the hold point (m), whatever its status; 0 with none. */

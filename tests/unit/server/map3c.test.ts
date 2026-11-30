@@ -32,7 +32,8 @@ class MapSim {
     this.w = new World({ seed: 1, tuning: citadelPowersOff(t) });
     for (const [id, hero] of heroes) this.w.addHero(id, id, hero);
     this.w.start(0, mode, citadel, map);
-    this.m = mapLayout(map, this.w.t);
+    // Stage 3j: a Citadel run has its own (×1.5) layout.
+    this.m = mapLayout(map, this.w.t, citadel);
     for (const [id, , x, z] of heroes) {
       const h = this.w.heroes.get(id)!;
       h.x = x;
@@ -232,9 +233,11 @@ describe('Three gates: enemies come in only through the gates', () => {
   it('in Citadel mode they come through the gates to the citadel', () => {
     const t = quietTuning();
     t.enemies.rusher.damage = 10;
-    const s = new MapSim([['a', 'ember', 18, 0]], t, 'gates', true);
+    // Stage 3j: the ×1.5 wall (39 m), so the foes start at 46–47 m; the hero stands well off their
+    // way (the 5 m threat radius would pull them).
+    const s = new MapSim([['a', 'ember', 0, -30]], t, 'gates', true);
     const watch = new CrossingWatch(s.m);
-    const foes = [at(100, 31), at(240, 32), at(0, 31)].map(([x, z]) => s.foe(x, z, 'rusher', 4));
+    const foes = [at(100, 46), at(240, 47), at(0, 46)].map(([x, z]) => s.foe(x, z, 'rusher', 4));
     s.run(40, () => watch.check(s.w));
     expect(s.w.citadelHp).toBeLessThan(s.w.citadelMaxHp);
     for (const e of foes) expect(Math.hypot(e.x, e.z)).toBeLessThan(TUNING.ring.holdRadius + 2);
