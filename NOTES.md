@@ -969,3 +969,80 @@ Stage 3i: two new enemies (revenant, bone priest). No new messages or routes (`g
   - is a lone priest at the end of a wave a chore (it holds 10 m out and never attacks);
   - fps on Low with the two new kinds.
 - **The 15-minute load test, then security audit 5** (BRIEF-3's order, NOTES 2026-11-29 answer 1): the tick cost grew again (3-minute p95 7.2 ms against 3h's 6.7).
+
+## 2026-11-30: Citadel fixes planned (stages 3j and 3k, JCCJ)
+
+JCCJ (small teams only): in Citadel mode the skeletons reach the citadel too easily, and the heroes get overwhelmed. Planned in plan mode on 2026-11-30, after 3i was committed. These two stages are added to the frozen BRIEF-3 scope by JCCJ's decision, before the 15-minute load test and audit 5. **3j** comes first, in its own session and in plan mode. **3k**, a map built for Citadel (it can be built around a single long road), comes after 3j, also in its own session.
+
+**The sim agrees** (`npm run sim -- --citadel --seeds 5`, after 3i):
+- 1 bot fell 5/5 (median wave 5);
+- 4 bots fell 5/5 (median wave 7);
+- 8 bots won 5/5 (lowest health 86%).
+
+**Causes:**
+- Every skeleton heads straight for the citadel. A hero only pulls one off by hitting it, or by standing within a 2 m gap and 60° of its heading.
+- Waves come from 2 or 3 sides, 27–32 m out, with a 2 s break.
+- There is no repair.
+
+### JCCJ's answers (2026-11-30)
+
+1. **Levers:**
+   - pull enemies to heroes;
+   - a tougher citadel (repair in wave breaks and longer breaks; its HP stays);
+   - a bigger map;
+   - a fixed, winding path for enemies, which they leave to attack a hero who pulls aggro.
+2. **The aim:** the same bands as normal mode. 1 player: median wave 6–8, at most 1 in 5 wins. 4 players: 1–3 in 5 win. 8 players: 3+ in 5 win, median win 11–14 min. The targets stay paused (report only).
+3. **Paths:**
+   - 3j: one path per side on both maps, 3 on Open field and one inside each gate on Three gates.
+   - 3k: a new Citadel map.
+4. **The path:** a road drawn on the ground with open sides. Enemies follow its waypoints; heroes and aggroed enemies cross it freely. A few rocks at the bends.
+5. **Rejoining:** an enemy whose aggro ends walks to the nearest point on its path and carries on from there.
+6. **A bigger map, in Citadel mode only, ×1.5:**
+   - map radius 40 → 60 m;
+   - spawns 27–32 → 42–48 m;
+   - ring 20 → 30 m;
+   - Three gates wall 26 → 39 m.
+
+   Normal mode doesn't change.
+7. **The citadel:** 10% of max health is repaired at each wave's end; the break is 2 → 6 s in Citadel mode. HP stays 2,000 + 400 per player. This changes 3a's "no repair" decision.
+8. **Threat radius 5 m:** a skeleton within a 5 m edge gap of a standing hero turns on the nearest one. This replaces "in the way". It counts as aggro (6 s), and the leash goes from 10 to 14 m.
+
+### Build defaults proposed (to confirm at the 3j session)
+
+- **Layout per (map, citadel):** `mapLayout(id, citadel, t)`.
+  - In Citadel mode, `layout.ring` (radius, mapRadius, spawn radii), the props' positions and the wall's apothem are ×1.5. `holdRadius`, `heroStartRadius` and body sizes are not.
+  - Three gates gets 24 → 36 sides, so each wall piece keeps its length; the gates stay at 90/210/330°.
+  - No new wire state: the client builds the same layout from the synced map and citadel flag.
+- **The layout's ring everywhere:** the `TUNING.ring` reads of radius, mapRadius and spawns (about 36 sites) go through the layout's ring.
+  - On the server: world, crates, validation, players and the bots.
+  - On the client: the prediction clamp, scene, env, the Overview camera and the ring drawing.
+- **Paths:**
+  - **The template:** one, in `TUNING.citadel.paths`, as polar waypoints relative to the side's angle. An S-curve about 1.6× the straight distance, e.g. r 45/0° → 36/+25° → 27/−25° → 18/+20° → 9/−10° → the citadel's surface.
+  - **Open field:** the template at 90/210/330°. The flank picks 2–3 of those sides, and spawns sit at a path's mouth (±2 m).
+  - **Three gates:** the gate route outside, then the template's inner part from the inner mouth.
+  - **Clearance:** every segment keeps 1 m clear of every solid (tested).
+  - **Rocks:** 2 per path at the outer bends (props: they collide and block shots).
+- **Following a path:** `SimEnemy` gets `path` and `wp`.
+  - An unaggroed enemy on the citadel heads for waypoint `wp` and advances within 1.5 m.
+  - After aggro it resumes from the nearest segment.
+  - The boss follows a path too.
+  - Ranged kinds still stop about 9 m from the surface.
+- **Threat:**
+  - `inThreat` replaces `inTheWay`, and `blockAhead` and `blockConeDeg` go.
+  - A skeleton with no aggro within the 5 m gap takes aggro on the nearest standing hero, renewed while in range.
+  - Taunts still win.
+  - The priest is exempt; the boss isn't.
+- **Repair and break:**
+  - At wave clear, +10% of max health (capped), with a "+10%" toast and `citadelRepair` on the `waveCleared` log line.
+  - `TUNING.citadel.breakSec` 6 replaces `waves.breakSec` when the citadel is on.
+- **Client:** the road is a dusty ground ribbon along each path, built once per layout (`TUNING.client.citadel.road`). The ground and env follow the layout's mapRadius; the Overview camera fits the bigger ring.
+- **Bots:** they read the layout's ring (their leashes grow with it). Nothing else changes unless the sim stalls.
+- **Verification:**
+  - the Citadel sim against the bands above, and the normal sim unchanged;
+  - a 3-minute worst-case load test (about 1.5× more wall circles and longer-lived enemies; budget 10 ms, 3i's 7.2).
+- **Hand checks (3j):**
+  - does the road read;
+  - do enemies peel off at 5 m;
+  - the field's size on the Overview camera;
+  - the repair toast;
+  - fps on Low.
