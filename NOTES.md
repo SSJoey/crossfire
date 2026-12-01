@@ -53,7 +53,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 - **Citadel mode (3a):** a host-page toggle beside "10 waves / Endless", sent in `setMode` as `{ mode, citadel }` (lobby only; `{ mode }` alone keeps it). The hold platform (2.6 m) is the citadel: 2,000 HP at 1 player, +400 per extra player, fixed for the run (3j: +10% of max at each wave's end). With it on, it blocks shots, aim assist, dashes and blinks like a column; with it off, nothing changes. Enemies: taunt > aggro (a counted hit, never per-tick damage; 6 s, renewed; leash 14 m in 3j, 10 m since 3l; since 3l it also ends after 3 s outside the 3 m zone, see below) > the threat radius (3j; it replaced "in the way") > the citadel. Reach to it is measured to its surface. Bolts and the boss slam hit it. The run ends `fell` when it falls; a boss kill in the same tick wins. The look: KayKit Medieval Hexagon castle (green), the ruin after a fall. _(2026-11-21 · Phase 3 planning session; Stage 3a build notes)_
 - **Citadel fixes (3j):** in Citadel mode only, both maps are ×1.5 (ring 30 m, map 60 m, spawns, props, the Three gates wall at 39 m with 36 sides; the platform, the hero starts, the gates and bodies keep their size). Enemies walk a winding road per side (3 on Open field at 90/210/330°, one inside each gate), stored as a network for 3k, and leave it for a hero; when aggro ends they rejoin the nearest road. **Threat radius:** a skeleton within a 5 m (3l: 3 m) edge gap of a standing hero, in any direction, takes aggro on the nearest (6 s, renewed while in range); the bone priest is exempt. **3l, every Citadel map:** the leash is 10 m; more than 3 s outside the 3 m zone of the hero holding its aggro sends a skeleton back to the citadel, even while that hero keeps hitting it; a hit that takes aggro (none held, or another hero) starts the 3 s afresh, so each hit after it went back pulls it again; the zone stops at The Coil's rock rows. **Repair:** +10% of max health at each wave's end (capped); **5% since 2026-12-01** (JCCJ). **Break:** 6 s (normal mode 2 s). Normal mode is unchanged, except the gate-jam fix (no ranged formation in a gate's passage or across the wall), which JCCJ chose for both modes. _(2026-11-30 · Citadel fixes planned; Stage 3j build notes)_
-- **The Coil (3k, lanes since 3l):** a third map, Citadel only (the host page greys it out with Citadel off; Citadel off on The Coil moves to Three gates; the server refuses The Coil without the citadel). **Since 3l round 2 (the smaller Coil):** three two-way lanes at 25.8, 20.8 and 15.8 m between rock rows at 23.3, 18.3 and 13.3 m (r 0.9 circles, touching; 4 m gaps: 6, 6 and 2, every 60°, 60° and 180°, each row's 30° from the next row's; they block movement, not shots), half a lane (0.8 m) clear either side of each 1.6 m lane; a radial through each gap; open ground inside the inner row with three columns at 8.4 m; the wall (27 sides) on the outer lane, each gate opening onto it; the drain at its outer edge (26.6 m), spawns 32–37 m, the map edge 41 m; routes ≈56–72 m, ≈105 m at most with the loopback. (3l first had the wall at 55 m, lanes at 44/34/24 m, 6 inner gaps and routes of 103 m.) Enemies choose at junctions: inward always, outward (a walk that gains less than half its length; on a lane, carrying on past a gap) once, no U-turns, leaning to the emptier link (1 / (1 + 0.5 × enemies)); they rejoin a road in their own lane; ×1.3 speed in 3k and 3l, ×1.0 since 3l round 2; no formation while a ranged walks its road; chasers and bots go round a row through a gap. Crates in four zones at equal odds (split at the rows). Drawn: lanes 1.6 m wide (lane 34 dark, lane 24 light), the rows as low rocks. _(2026-11-30 · Stage 3k map design, The Coil; Stage 3k planning; Stage 3k build notes; 2026-12-01 · Stage 3l planning; Stage 3l build notes; The Coil made smaller)_
+- **The Coil (3k, lanes since 3l):** a third map. **Since 2026-12-02 it works with the citadel on or off** (3k had it Citadel-only). With the citadel off, skeletons walk the lanes with the citadel's targeting (the 3 m zone, aggro, 3 s out of it) and go for the nearest hero at their road's end; everything else is normal mode. **Since 3l round 2 (the smaller Coil):** three two-way lanes at 25.8, 20.8 and 15.8 m between rock rows at 23.3, 18.3 and 13.3 m (r 0.9 circles, touching; 4 m gaps: 6, 6 and 2, every 60°, 60° and 180°, each row's 30° from the next row's; they block movement, not shots), half a lane (0.8 m) clear either side of each 1.6 m lane; a radial through each gap; open ground inside the inner row with three columns at 8.4 m; the wall (27 sides) on the outer lane, each gate opening onto it; the drain at its outer edge (26.6 m), spawns 32–37 m, the map edge 41 m; routes ≈56–72 m, ≈105 m at most with the loopback. (3l first had the wall at 55 m, lanes at 44/34/24 m, 6 inner gaps and routes of 103 m.) Enemies choose at junctions: inward always, outward (a walk that gains less than half its length; on a lane, carrying on past a gap) once, no U-turns, leaning to the emptier link (1 / (1 + 0.5 × enemies)); they rejoin a road in their own lane; ×1.3 speed in 3k and 3l, ×1.0 since 3l round 2; no formation while a ranged walks its road; chasers and bots go round a row through a gap. Crates in four zones at equal odds (split at the rows). Drawn: lanes 1.6 m wide (lane 34 dark, lane 24 light), the rows as low rocks. _(2026-11-30 · Stage 3k map design, The Coil; Stage 3k planning; Stage 3k build notes; 2026-12-01 · Stage 3l planning; Stage 3l build notes; The Coil made smaller; 2026-12-02 · The Coil with Citadel off)_
 - **Enemy behaviour (3g):** each wave comes from 2 or 3 sides at least 90° apart (Three gates: 2 or 3 gates), spawns taking turns. A ranged with a brute within 8 m holds beyond it from their target, at least 9 m out. Enemies within 8 m of a downed hero go for a reviver first (not the boss), else rushers and brutes stand over the body without swinging; this ranks right after the taunt. **No fleeing** (built, then undone by JCCJ the same day). _(2026-11-29 · Stage 3g planning; Stage 3g build notes; Fleeing undone)_
 
 ### Look, sound and settings
@@ -133,7 +133,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3h** (2026-11-29): the three models (the Minion's large shield, the archer's 1H aim with this crossbow, the assassin's tint); the archer's aim line and the assassin's tell, readable in time; the block spark; strafing round a shieldbearer at 45°/s; is the assassin fair (40% HP, 7 m dash, 22 damage); fps on Low with the new kinds; the 3.1 MB model download on join.
 - **3i** (2026-11-30): the two models and tints; does the revenant's collapse read as "finish me", and is 4 s enough; the rise clip's timing; the priest's ring, and do players spot priests as the priority target; is a lone priest at the end of a wave a chore; fps on Low with the new kinds.
 - **3j** (2026-11-30): does the road read (on Low, and in Overview); do enemies peel off at 5 m, and does it feel fair; the ×1.5 field's size on the Overview camera; the "Citadel repaired +10%" toast; the 6 s break; fps on Low on Three gates in Citadel mode.
-- **3l** (2026-12-01; round 2 the same day): The Coil's lanes and rock rows (round 2: are the 3.2 m corridors wide enough to fight in; the wall on the outer lane; the 2 inner roads; do enemies stay on a lane for a segment; do the gaps read; is the low-rock look right on Low and in Overview; is 1.6 m wide enough to read); the 3 m pull and the 3 s return in a real run (does the back-and-forth from steady fire from range feel right); the walk's length (≈103 m, the sim's run lengths below); in Overview, the red dots, the ×2 glowing rings and the ×3 flare; the minimap's place above the controls list on your screen, its colours, and whether 10 updates a second is smooth enough; fps on Low on The Coil.
+- **3l** (2026-12-01; round 2 the same day; Citadel off 2026-12-02): The Coil with the citadel off (do the lanes play well with no citadel to defend; skeletons turning on a hero at the inner gap); The Coil's lanes and rock rows (round 2: are the 3.2 m corridors wide enough to fight in; the wall on the outer lane; the 2 inner roads; do enemies stay on a lane for a segment; do the gaps read; is the low-rock look right on Low and in Overview; is 1.6 m wide enough to read); the 3 m pull and the 3 s return in a real run (does the back-and-forth from steady fire from range feel right); the walk's length (≈103 m, the sim's run lengths below); in Overview, the red dots, the ×2 glowing rings and the ×3 flare; the minimap's place above the controls list on your screen, its colours, and whether 10 updates a second is smooth enough; fps on Low on The Coil.
 - **3k** (2026-11-30): The Coil's look (the two road shades, can a team call "the dark road"; the forks and connectors on Low and in Overview; the 21 m dirt disc; loose rocks on roads); the walk's length in a real run (is +30% enough?); do the junctions and the loopback read; crates across all three rings (is stepping onto a road for one good bait?); the cover rocks; fps on Low on The Coil; the host page's greyed-out button.
 
 ### Other open items
@@ -1498,3 +1498,55 @@ Planned in plan mode the same day; JCCJ approved the plan with the defaults belo
   - Open field: median wave 6; 3/5 wins; 5/5 wins, 16.3 min.
   - Three gates: median wave 7; 2/5 wins; 5/5 wins, 18.2 min.
   - The sim's falls happen within a wave, and 8 bots keep the citadel near full, so the repair barely matters to the bots.
+
+## 2026-12-02: The Coil with Citadel off (JCCJ)
+
+JCCJ: "The Coil map should work in Citadel Off mode too." This **replaces 3k decision 10** (The Coil in Citadel and Endless citadel only) and 3k answer 4 (the host page greyed it out; Citadel off moved to Three gates; the server refused it). Planned in plan mode; JCCJ approved the plan with the defaults below.
+
+### JCCJ's answer (2026-12-02)
+
+1. **With the citadel off, skeletons walk the lanes, then go for the heroes** (not straight for the nearest hero, as on the other maps in normal mode).
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Choosing the map:** The Coil is offered and accepted with the citadel on or off. Turning the citadel off on The Coil keeps The Coil.
+- **On The Coil with the citadel off:**
+  - skeletons spawn at the gates and walk the lane roads, choosing at junctions as in Citadel mode;
+  - while on a road they use Citadel mode's targeting: the 3 m zone, aggro from hits, the 10 m leash, 3 s out of the zone, then rejoin a road in their own lane (taunts and hunting the downed come first);
+  - at the road's end they go for the nearest standing hero;
+  - nothing attacks the centre; with no hero standing they stop; assassins hunt heroes directly, as on every map.
+- **Everything else is normal mode:** no citadel, powers, bar, repair or fall; a 2 s break; the drain at 26.6 m. Crates use The Coil's four zones and the lanes are drawn in both modes.
+- **Unchanged:** The Coil with the citadel on, and every other map in both modes.
+
+### Build notes
+
+- **The map choice:** `mapNeedsCitadel` is gone. `resolveMapChoice` takes the choice as given (it never refuses or switches). The host page always offers The Coil. The sim and load test take `--map coil` without `--citadel`.
+- **The World:**
+  - `roadsOn` (the citadel on, or The Coil) replaces `citadelOn` where roads are read (the spawns, the enemy step) and for taking aggro from hits.
+  - `targetFor` keeps the citadel's targeting for an enemy with a road point on The Coil with the citadel off; null there means "walk the road".
+  - The road branch sets `dist` to Infinity with the citadel off, so nothing hits or casts at the centre and the road is always followed to its end; `targetId` stays null.
+  - The road ends at the inner lane's gap point, where an enemy turns to the nearest hero (through the gap by 3l's gap route).
+- **Tests:**
+  - first, seen failing: the regression test `set-mode-coil` (The Coil without the citadel taken, the citadel off keeps it, malformed maps still refused and counted, a player still can't pick it); `maps3k`'s and `client/coil3k`'s choice rules; `coil3k`'s "runs with the citadel off too"; the new `server/coilOff3l` (roads from the gates, each row at a gap, no target on the outer and middle lanes, then the hero; the 3 m pull and the rejoin; a ranged walking casts at nothing; no citadel to fall);
+  - e2e `coil3k`: The Coil enabled with the citadel off, a run starts that way.
+- **Two wrong guesses while chasing a sim stall, taken back:** a test of a shieldbearer fighting in a gap, and a test of a ranged bot's strafe. The bot in the stall was Tide, a melee hero.
+
+### Results
+
+- `npm test`: 2327 passed, 3 skipped. One failure: `integration/run1e`, the known `sawEnemyBolt` flake (normal mode; 2 of 3 passed alone). The fingerprints (`normal3j`, `citadel3jPin`) are unchanged: Citadel mode and the other maps behave as before. Lint and typecheck clean.
+- **Playwright** (`coil3k`, `minimap3l`, `citadel3a`, `citadel3b`, `map3c`): 5 passed, **but on battery**, not mains power. The full suite is still to run on mains power.
+- **Sim, The Coil with the citadel off** (`npm run sim -- --map coil --players 1,4,8 --seeds 5`, report only):
+  - 1 bot: wiped 4/5, median wave 7, and **1 timeout (seed 3, Tide, wave 4)**;
+  - 4 bots: 4/5 wins, 16.3 min;
+  - 8 bots: 5/5 wins, 18.7 min.
+- **The timeout is a bot weakness, not a game bug.**
+  - A melee Tide bot stood in the middle row's 150° gap trading blows with a shieldbearer for 15 minutes. The shield blocked every hit from the front, and Tide's healing kept it up.
+  - Bots only strafe round a shieldbearer as ranged heroes (3h); a melee bot has no way round. A player would walk round it.
+  - A fix would change bots on every map (and the normal-mode fingerprints), so it is left for JCCJ.
+- **Load test:** not re-run (on battery, the numbers would not compare). Due with the 15-minute load test.
+
+### Still open
+
+- **The bot stall above:** melee bots against a shieldbearer facing them. JCCJ's call.
+- **The full Playwright suite on mains power.**
+- **Hand check:** The Coil with the citadel off (do the lanes play well without a citadel to defend; turning on a hero at the inner gap).

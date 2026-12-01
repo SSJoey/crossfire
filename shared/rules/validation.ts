@@ -95,24 +95,16 @@ export function sanitizeMode(raw: unknown): ModeChoice | null {
   };
 }
 
-/** Stage 3k (NOTES.md 2026-11-30, "Stage 3k planning", JCCJ answer 4): The Coil is Citadel-only. */
-export function mapNeedsCitadel(map: MapId): boolean {
-  return map === 'coil';
-}
-
 /**
- * Stage 3k: the room's citadel flag and map after a checked `setMode` choice, or null to refuse
- * it. The Coil without the citadel is refused; turning the citadel off on The Coil (with no map
- * named) moves to Three gates. Every other choice passes as before.
+ * Stage 3k: the room's citadel flag and map after a checked `setMode` choice (null would refuse
+ * it). Since 2026-12-02 (NOTES.md, "The Coil with Citadel off") every map works with the citadel
+ * on or off, so the choice is taken as given: what it names changes, the rest stays.
  */
 export function resolveMapChoice(
   cur: { citadel: boolean; map: MapId },
   choice: ModeChoice,
 ): { citadel: boolean; map: MapId } | null {
-  const citadel = choice.citadel ?? cur.citadel;
-  if (choice.map !== undefined)
-    return mapNeedsCitadel(choice.map) && !citadel ? null : { citadel, map: choice.map };
-  return { citadel, map: mapNeedsCitadel(cur.map) && !citadel ? 'gates' : cur.map };
+  return { citadel: choice.citadel ?? cur.citadel, map: choice.map ?? cur.map };
 }
 
 /** Validates an Add bot payload `{ hero }` (stage 1e.3): exactly that own key, a HeroId or 'random'. */

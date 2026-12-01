@@ -21,14 +21,14 @@ describe('The Coil: the name', () => {
   });
 });
 
-describe('the host page’s map pick (JCCJ answer 4)', () => {
-  it('The Coil is offered only with the citadel on', () => {
+describe('the host page’s map pick (2026-12-02: The Coil with the citadel on or off)', () => {
+  it('The Coil is offered either way', () => {
     expect(hostMapPick(true, 'coil').coilEnabled).toBe(true);
-    expect(hostMapPick(false, 'field').coilEnabled).toBe(false);
+    expect(hostMapPick(false, 'field').coilEnabled).toBe(true);
   });
 
-  it('turning the citadel off on The Coil sends Three gates', () => {
-    expect(hostMapPick(false, 'coil').map).toBe('gates');
+  it('turning the citadel off on The Coil keeps The Coil', () => {
+    expect(hostMapPick(false, 'coil').map).toBe('coil');
     expect(hostMapPick(true, 'coil').map).toBe('coil');
     expect(hostMapPick(false, 'field').map).toBe('field');
     expect(hostMapPick(false, 'gates').map).toBe('gates');

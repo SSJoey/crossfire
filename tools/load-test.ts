@@ -14,7 +14,6 @@ import { Client } from '@colyseus/sdk';
 import { HERO_IDS } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 import { isMapId, LOAD_ROOM_NAME, MSG } from '@crossfire/shared/types';
-import { mapNeedsCitadel } from '@crossfire/shared/rules/validation';
 import type { RoomState } from '../client/src/net/state';
 import { Bot } from '../server/src/bots/bot';
 import { parseTraceGc, verdict, type GcSample, type LogRecord } from './load/verdict';
@@ -37,16 +36,9 @@ const { values } = parseArgs({
 const minutes = Number(values.minutes);
 const botCount = Math.max(1, Math.min(TUNING.lobby.maxPlayers, Math.floor(Number(values.bots))));
 const cap = Math.max(1, Math.min(TUNING.waves.enemyCap, Math.floor(Number(values.cap))));
-if (
-  !(minutes > 0) ||
-  !Number.isFinite(botCount) ||
-  !Number.isFinite(cap) ||
-  !isMapId(values.map) ||
-  // Stage 3k: The Coil is Citadel-only.
-  (mapNeedsCitadel(values.map) && !values.citadel)
-) {
+if (!(minutes > 0) || !Number.isFinite(botCount) || !Number.isFinite(cap) || !isMapId(values.map)) {
   console.error(
-    'Usage: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates|coil (with --citadel)]',
+    'Usage: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates|coil]',
   );
   process.exit(2);
 }

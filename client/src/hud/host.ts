@@ -307,8 +307,6 @@ export class HostApp {
       btn.setAttribute('aria-pressed', String(on));
       btn.classList.toggle('primary', on);
     }
-    // Stage 3k: The Coil only with the citadel on.
-    if (!hostMapPick(this.shownCitadel, this.shownMap).coilEnabled) this.mapCoil.disabled = true;
     setText(
       this.phaseText,
       phase === 'lobby'

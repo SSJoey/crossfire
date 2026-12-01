@@ -126,10 +126,10 @@ describe('The Coil: spawns and speed', () => {
     }
   });
 
-  it('The Coil always runs with the citadel on', () => {
+  it('The Coil runs with the citadel off too (2026-12-02, JCCJ)', () => {
     const s = new SimCoil([FAR], quietTuning(), 'coil', false);
-    expect(s.w.citadelOn).toBe(true);
-    expect(s.w.citadelHp).toBeGreaterThan(0);
+    expect(s.w.citadelOn).toBe(false);
+    expect(s.w.citadelHp).toBe(0);
   });
 });
 

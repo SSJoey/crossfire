@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { mapLayout } from '@crossfire/shared/rules/maps';
 import { forEachRoad } from '@crossfire/shared/rules/paths';
 import { TUNING } from '@crossfire/shared/tuning';
-import { mapNeedsCitadel, resolveMapChoice } from '@crossfire/shared/rules/validation';
+import { resolveMapChoice } from '@crossfire/shared/rules/validation';
 import { isMapId } from '@crossfire/shared/types';
 
 const K = TUNING.maps.coil;
@@ -111,13 +111,7 @@ describe('The Coil: the layout (JCCJ answer 1)', () => {
   });
 });
 
-describe('The Coil needs the citadel (JCCJ answer 4)', () => {
-  it('only The Coil needs it', () => {
-    expect(mapNeedsCitadel('coil')).toBe(true);
-    expect(mapNeedsCitadel('field')).toBe(false);
-    expect(mapNeedsCitadel('gates')).toBe(false);
-  });
-
+describe('The Coil with the citadel on or off (2026-12-02, JCCJ; replaces 3k answer 4)', () => {
   const cur = (citadel: boolean, map: 'field' | 'gates' | 'coil') => ({ citadel, map });
 
   it('The Coil with the citadel on is taken', () => {
@@ -131,17 +125,23 @@ describe('The Coil needs the citadel (JCCJ answer 4)', () => {
     });
   });
 
-  it('The Coil without the citadel is refused', () => {
-    expect(resolveMapChoice(cur(false, 'field'), { mode: 'waves', citadel: false, map: 'coil' })).toBeNull();
-    expect(
-      resolveMapChoice(cur(false, 'gates'), { mode: 'waves', citadel: undefined, map: 'coil' }),
-    ).toBeNull();
+  it('The Coil without the citadel is taken', () => {
+    expect(resolveMapChoice(cur(false, 'field'), { mode: 'waves', citadel: false, map: 'coil' })).toEqual({
+      citadel: false,
+      map: 'coil',
+    });
+    expect(resolveMapChoice(cur(false, 'gates'), { mode: 'waves', citadel: undefined, map: 'coil' })).toEqual(
+      {
+        citadel: false,
+        map: 'coil',
+      },
+    );
   });
 
-  it('Citadel off while on The Coil switches to Three gates', () => {
+  it('Citadel off while on The Coil keeps The Coil', () => {
     expect(resolveMapChoice(cur(true, 'coil'), { mode: 'waves', citadel: false, map: undefined })).toEqual({
       citadel: false,
-      map: 'gates',
+      map: 'coil',
     });
   });
 

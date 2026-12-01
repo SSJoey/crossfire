@@ -283,6 +283,12 @@ export class World {
   mode: GameMode = 'waves';
   /** Stage 3a: Citadel mode is on for this run (set by `start`). */
   citadelOn = false;
+  /**
+   * Enemies walk the roads and use the citadel's targeting (the 3 m zone, aggro from hits): with
+   * the citadel on, and on The Coil with it off too (NOTES.md 2026-12-02, "The Coil with Citadel
+   * off": the lanes, then the heroes).
+   */
+  roadsOn = false;
   /** Stage 3c: this run's map and its layout (set by `start`; Open field until then). */
   map: MapId = 'field';
   layout: MapLayout;
@@ -574,9 +580,10 @@ export class World {
     // Stage 3c: the map's solids (Open field: the arena list itself).
     this.map = map;
     // Stage 3j: in Citadel mode the layout is ×1.5, with roads; normal mode keeps the same objects.
-    // Stage 3k: The Coil is Citadel-only, so it always runs with the citadel on.
-    if (map === 'coil') citadel = true;
+    // Stage 3k made The Coil Citadel-only; since 2026-12-02 it runs with the citadel on or off,
+    // and its skeletons walk the lanes either way.
     this.layout = mapLayout(map, this.t, citadel);
+    this.roadsOn = citadel || map === 'coil';
     // Stage 3k: the traffic per link (The Coil's junctions), and every enemy's speed there.
     const links = this.layout.network?.linkCount ?? 0;
     if (this.traffic.length !== links) this.traffic = new Int32Array(links);
@@ -1229,7 +1236,7 @@ export class World {
     if (by !== '') e.lastHitBy = by;
     // Stage 3a: a counted hit (never per-tick damage: zones, burns, auras) takes the enemy's
     // aggro; a combo's goes to the nearer of its two casters.
-    if (this.citadelOn && !over) this.takeAggro(e, by, partner);
+    if (this.roadsOn && !over) this.takeAggro(e, by, partner);
     const fate = lethalOutcome(e.kind, e.hp, e.rose, e.state === 'collapsed');
     // Stage 3i: a revenant's first 0 is a collapse (the rest of the hit is used up), not a kill.
     if (fate === 'collapse') this.collapse(e);
@@ -2228,7 +2235,9 @@ export class World {
       const i = huntTarget(e.x, e.z, e.kind, this.heroList, this.t);
       if (i >= 0) return this.heroList[i]!;
     }
-    if (!this.citadelOn) return this.nearestStanding(e.x, e.z);
+    // The Coil with the citadel off: the citadel's targeting while on a road (null: walk it), the
+    // nearest standing hero once off it.
+    if (!this.citadelOn && !(this.roadsOn && e.node >= 0)) return this.nearestStanding(e.x, e.z);
     const C = this.t.citadel;
     const threatened = e.kind !== 'priest';
     const rows = solidsNear(this.rowBands, e.x, e.z, C.threatGap + e.radius + HERO_RADIUS + 0.5);
@@ -2530,7 +2539,7 @@ export class World {
     // Stage 3c: a walled map routes enemies through its gates and keeps them on their side.
     const walled = this.layout.wall !== null;
     // Stage 3j: the roads (Citadel mode only).
-    const net = this.citadelOn ? this.layout.network : null;
+    const net = this.roadsOn ? this.layout.network : null;
     const Pth = this.t.citadel.paths;
     // Summons spawned below join after this loop.
     const count = this.enemies.count;
@@ -2603,8 +2612,10 @@ export class World {
       const wasOnHero = e.targetId !== null && e.targetId !== CITADEL_ID;
       const target = this.targetFor(e);
       // Stage 3a: no hero target with the citadel on means the citadel.
-      const onCitadel = target === null && this.citadelOn && this.citadelHp > 0;
-      e.targetId = target ? target.id : onCitadel ? CITADEL_ID : null;
+      // 2026-12-02: on The Coil with the citadel off, no target on a road means walk it.
+      const onCitadel =
+        target === null && (this.citadelOn ? this.citadelHp > 0 : this.roadsOn && e.node >= 0);
+      e.targetId = target ? target.id : onCitadel && this.citadelOn ? CITADEL_ID : null;
       // Stage 3j: back from a hero to the citadel, it rejoins the nearest road (JCCJ answer 5);
       // stage 3k: the nearest inward road, coming from its start (no U-turn back along it).
       // Stage 3l: on The Coil, a road in its own lane (never across a rock row).
@@ -2638,6 +2649,8 @@ export class World {
           dirZ = -e.z / c;
           if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
         }
+        // With the citadel off (The Coil), there is nothing to reach: it walks its road to the end.
+        if (!this.citadelOn) dist = Infinity;
         // Stage 3j: out of its reach of the citadel, it walks its road: on to the next point
         // within `advanceDist`, and straight in after the last bend (node −1).
         if (net && e.node >= 0 && dist > this.roadEnd(e)) {
@@ -3423,7 +3436,7 @@ export class World {
     let z: number;
     // Stage 3j: the road it walks (Citadel mode); −1 for none.
     let node = -1;
-    const net = this.citadelOn ? this.layout.network : null;
+    const net = this.roadsOn ? this.layout.network : null;
     // Stage 3g: spawn i of the wave comes from flank side i mod k.
     const side = this.flankCount > 0 ? index % this.flankCount : -1;
     if (this.layout.wall) {
