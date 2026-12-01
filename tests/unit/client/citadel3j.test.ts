@@ -82,8 +82,8 @@ describe('the field’s props in Citadel mode', () => {
 
 describe('the Overview fit in Citadel mode', () => {
   const ring = mapLayout('field', TUNING, true).ring;
-  it('the 30 m ring plus its margin', () => {
-    expect(fitRadiusFor(0, TUNING, ring)).toBe(30 + O.ringMargin);
+  it('the 30 m ring plus its margin (3l round 2: 75% of it)', () => {
+    expect(fitRadiusFor(0, TUNING, ring)).toBeCloseTo((30 + O.ringMargin) * O.ringFitShare, 9);
   });
   it('the cap ×1.5, so a hero at the 60 m edge stays in view', () => {
     expect(fitRadiusFor(60, TUNING, ring)).toBe(60 + O.heroMargin);
@@ -109,6 +109,8 @@ describe('prediction in Citadel mode', () => {
 describe('the repair toast', () => {
   it('names the share of max health repaired', () => {
     expect(citadelRepairToast(200, 2000)).toBe('Citadel repaired +10%');
+    // 3l round 2: the repair is 5%.
+    expect(citadelRepairToast(100, 2000)).toBe('Citadel repaired +5%');
     expect(citadelRepairToast(50, 2000)).toBe('Citadel repaired +3%');
   });
   it('nothing repaired: no toast', () => {

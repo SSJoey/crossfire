@@ -323,7 +323,7 @@ export class Game {
     attrs: { role: 'status', 'aria-live': 'polite' },
   });
   private ultUntil = 0;
-  /** Stage 3j: "Citadel repaired +10%" at a wave's end in Citadel mode. */
+  /** Stage 3j: "Citadel repaired +5%" at a wave's end in Citadel mode. */
   private readonly repairEl = el('div', {
     id: 'hud-repair',
     className: 'hud panel repair-toast',

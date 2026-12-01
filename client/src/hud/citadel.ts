@@ -134,7 +134,7 @@ export function teamPowersLine(heroes: readonly HeroId[]): string {
 }
 
 /**
- * Stage 3j: the toast when a wave's end repairs the citadel ("Citadel repaired +10%"), or null
+ * Stage 3j: the toast when a wave's end repairs the citadel ("Citadel repaired +5%"), or null
  * when nothing was repaired. `repaired` is the health it rose by at the wave's end.
  */
 export function citadelRepairToast(repaired: number | undefined, maxHp: number): string | null {

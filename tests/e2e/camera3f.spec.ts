@@ -72,7 +72,8 @@ test('Overview: remembered, centred on the hold point, aim on the ground; V flip
       (1 - (await debugState(player)).camera.reserve) * box.height - 2,
     );
   const s = await debugState(player);
-  expect(s.camera.fitRadius).toBeGreaterThanOrEqual(22 - 1e-6);
+  // 3l round 2: 75% of the ring plus its margin (16.5 m in normal mode).
+  expect(s.camera.fitRadius).toBeGreaterThanOrEqual(16.5 - 1e-6);
 
   // Aim projects onto the ground: the mouse on the hold point aims at (0, 0), on my hero at me.
   await player.mouse.move(box.x + s.holdScreen.x, box.y + s.holdScreen.y);

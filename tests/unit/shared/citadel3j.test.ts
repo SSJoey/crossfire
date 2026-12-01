@@ -46,14 +46,14 @@ describe('the threat radius (5 m; 3 m since 3l)', () => {
   });
 });
 
-describe('the repair at a wave’s end (10% of max)', () => {
-  it('adds 10% of max health', () => {
-    expect(C.repairFrac).toBe(0.1);
-    expect(citadelRepair(1000, 2000)).toBe(200);
+describe('the repair at a wave’s end (10% of max in 3j; 5% since 3l round 2, JCCJ)', () => {
+  it('adds 5% of max health', () => {
+    expect(C.repairFrac).toBe(0.05);
+    expect(citadelRepair(1000, 2000)).toBe(100);
   });
 
   it('never above max: only what is missing', () => {
-    expect(citadelRepair(1900, 2000)).toBe(100);
+    expect(citadelRepair(1950, 2000)).toBe(50);
     expect(citadelRepair(2000, 2000)).toBe(0);
   });
 

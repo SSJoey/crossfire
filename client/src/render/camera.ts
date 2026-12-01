@@ -58,7 +58,8 @@ export function hudReserve(heightPx: number, bandPx: number, t: Tuning): number 
 export function fitRadiusFor(farthest: number, t: Tuning, ring: { radius: number } = t.ring): number {
   const o = t.client.camera.overview;
   const cap = o.maxFitRadius * (ring.radius / t.ring.radius);
-  return Math.min(cap, Math.max(ring.radius + o.ringMargin, farthest + o.heroMargin));
+  // Stage 3l round 2: 75% of the ring plus its margin (JCCJ: it zoomed out too far).
+  return Math.min(cap, Math.max((ring.radius + o.ringMargin) * o.ringFitShare, farthest + o.heroMargin));
 }
 
 /** The farthest drawn hero from the hold point (m), whatever its status; 0 with none. */

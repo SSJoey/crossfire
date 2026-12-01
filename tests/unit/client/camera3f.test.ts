@@ -198,9 +198,9 @@ describe('Overview fits the ring (3f)', () => {
 });
 
 describe('the fit radius: every hero in view (3f)', () => {
-  it('no hero out past the ring: the ring plus its margin', () => {
-    expect(fitRadiusFor(0, TUNING)).toBe(RING + O.ringMargin);
-    expect(fitRadiusFor(15, TUNING)).toBe(RING + O.ringMargin);
+  it('no hero out past the ring: the ring plus its margin (3l round 2: 75% of it)', () => {
+    expect(fitRadiusFor(0, TUNING)).toBeCloseTo((RING + O.ringMargin) * O.ringFitShare, 9);
+    expect(fitRadiusFor(12, TUNING)).toBeCloseTo((RING + O.ringMargin) * O.ringFitShare, 9);
   });
 
   it('a hero at 30 m: 30 + the hero margin', () => {

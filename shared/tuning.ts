@@ -933,8 +933,11 @@ export const TUNING = {
      * 5 → 3 (stage 3l). It stops at The Coil's rock rows.
      */
     threatGap: 3,
-    /** Stage 3j: at each wave's end the citadel gets back this share of its max health (capped). */
-    repairFrac: 0.1,
+    /**
+     * Stage 3j: at each wave's end the citadel gets back this share of its max health (capped).
+     * 0.1 → 0.05 (JCCJ 2026-12-01, 3l round 2).
+     */
+    repairFrac: 0.05,
     /** Stage 3j: the break between waves with the citadel on (s); `waves.breakSec` with it off. */
     breakSec: 6,
     /**
@@ -1220,6 +1223,11 @@ export const TUNING = {
       overview: {
         pitchDeg: 62,
         ringMargin: 2,
+        /**
+         * Stage 3l round 2 (JCCJ 2026-12-01: "doesn't need to zoom out so much"): Overview fits
+         * this share of the ring plus its margin, on every map; a farther hero still widens it.
+         */
+        ringFitShare: 0.75,
         heroMargin: 2,
         maxFitRadius: 42,
         zoomOutSec: 0.25,

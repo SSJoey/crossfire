@@ -305,7 +305,7 @@ describe('rejoining the road when aggro ends', () => {
 });
 
 describe('the citadel between waves', () => {
-  it('a wave’s end repairs 10% of max health, on the event too; none with the citadel off', () => {
+  it('a wave’s end repairs 5% of max health (10% in 3j), on the event too; none with the citadel off', () => {
     const t = quietTuning();
     t.waves.table = [{}, {}];
     for (const on of [true, false]) {
@@ -316,8 +316,8 @@ describe('the citadel between waves', () => {
         for (const ev of s.w.events)
           if (ev.type === 'waveCleared' && repair === null) repair = ev.citadelRepair;
       });
-      expect(repair).toBe(on ? 200 : undefined);
-      if (on) expect(s.w.citadelHp).toBe(1200);
+      expect(repair).toBe(on ? 100 : undefined);
+      if (on) expect(s.w.citadelHp).toBe(1100);
     }
   });
 
