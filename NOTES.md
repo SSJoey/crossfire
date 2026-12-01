@@ -145,7 +145,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **New players struggle** (same game night):
   - Ashwini (first time) was downed 5 times and fully died 4 times in the first game (Tide; 41 kills against 708 and 495), and was downed 4 times and died 3 times in the second (Brand, 90 kills). She left with "Leave game" at 6.7 min.
   - The game was before 3g. Whether to make the game easier for a newcomer (a gentler start, a hint, a handicap) is JCCJ's call.
-- **One 124 ms tick** (27 Nov, Joey + 3 bots, Three gates, Citadel, `logs/2026-11-27T10-24-24.294Z_WCCC.jsonl`): at 40 s, with 30 enemies; the p95 was 6.8 ms and it didn't recur. Likely a garbage-collection pause; watch for it in the 15-minute load test.
+- **One 124 ms tick** (27 Nov, Joey + 3 bots, Three gates, Citadel, `logs/2026-11-27T10-24-24.294Z_WCCC.jsonl`): at 40 s, with 30 enemies; the p95 was 6.8 ms and it didn't recur. Likely a garbage-collection pause; watch for it in the 15-minute load test. _(2026-12-02: three 15-minute runs, no spike above 19.4 ms; see "2026-12-02: the full Playwright suite and the 15-minute load test again".)_
 - **Runs with no end line** (30 Nov and 1 Dec, four logs): each was paused, then its connection dropped, and nothing more was written. That fits the dev server being stopped mid-run, so no result was logged. Harmless.
 
 - **Paused sim targets** (2026-11-19; re-measured 2026-11-29 after enemy HP ×1.3 replaced the waves ×1.3): 1 bot median wave 6, 0/5 wins (target 6–8, at most 1 in 5: inside); 4 bots median wave 8, 1/5 wins (target 9+, 1–3 in 5: the median is one wave short); 8 bots 5/5, 12.3 min (inside). Still paused; turning them back on is JCCJ's call.
@@ -1553,10 +1553,34 @@ JCCJ: "The Coil map should work in Citadel Off mode too." This **replaces 3k dec
   - A melee Tide bot stood in the middle row's 150° gap trading blows with a shieldbearer for 15 minutes. The shield blocked every hit from the front, and Tide's healing kept it up.
   - Bots only strafe round a shieldbearer as ranged heroes (3h); a melee bot has no way round. A player would walk round it.
   - A fix would change bots on every map (and the normal-mode fingerprints), so it is left for JCCJ.
-- **Load test:** not re-run (on battery, the numbers would not compare). Due with the 15-minute load test.
+- **Load test:** not re-run (on battery, the numbers would not compare). Done in the entry "2026-12-02: the full Playwright suite and the 15-minute load test again".
 
 ### Still open
 
 - **The bot stall above:** melee bots against a shieldbearer facing them. JCCJ's call.
-- **The full Playwright suite on mains power.**
+- ~~The full Playwright suite on mains power.~~ Done 2026-12-02 (63 passed; see the entry below).
 - **Hand check:** The Coil with the citadel off (do the lanes play well without a citadel to defend; turning on a hero at the inner gap).
+
+## 2026-12-02: the full Playwright suite and the 15-minute load test again
+
+No game code changed. Mains power (`/sys/class/power_supply/AC/online` = 1 before the suite and after each run), nothing else running, each run alone. Run on `e33b238`+ (the tree was clean). The load logs' file names say 2026-12-01T21 (the machine's clock); the session date is 2026-12-02.
+
+### Playwright (no retries)
+
+- **63 passed, 0 failed, 15.4 min.** `map2b`'s column walk and outside-the-ring banner passed this time (no flake seen).
+
+### 15-minute load tests (8 bots, one per hero, cap 120, server with `--trace-gc`)
+
+| Run | tick p95 + patch | live heap (limit) | ≥ 114 enemies | bots | bandwidth per client | log |
+|---|---|---|---|---|---|---|
+| `npm run load-test` (Open field) | 2.4 + 0.8 = **3.2 ms** | 99.3 → 98.7 MB (114.2) | 100% | 8/8 | avg 42.4 kB/s, peak 51.3 | `logs/load/2026-12-01T21-00-32.671Z_QMAE.jsonl` |
+| `--map gates --citadel --turrets` | 5.7 + 0.8 = **6.5 ms** | 99.8 → 98.6 MB (114.8) | 99% | 8/8 | avg 42.7, peak 46.4 | `logs/load/2026-12-01T21-15-35.284Z_MTPL.jsonl` |
+| `--map coil --citadel --turrets` | 6.05 + 0.8 = **6.9 ms** | 100 → 99.4 MB (114.9) | 100% | 8/8 | avg 42.4, peak 45.1 | `logs/load/2026-12-01T21-30-37.992Z_DGWN.jsonl` |
+
+All three: **PASSED** (budget 10 ms; memory rule held, the live heap did not grow).
+
+- **Against 2026-11-26:** the worst case (Three gates, Citadel, turrets) went from 4.5 to 6.5 ms; the Open field baseline from 2.4 to 3.2 ms. The Coil is the new worst at 6.9 ms. Both are inside the 10 ms budget, so the staggered-decisions fallback in CLAUDE.md is not needed yet. Bandwidth rose from about 37.5–40 to 42.4–42.7 kB/s per client on average (no ceiling is set).
+- **Spikes:** no 124 ms tick. The largest single tick in any 10 s window was 10.8 ms (Open field), 19.4 ms (Three gates) and 15.3 ms (The Coil). In Three gates and The Coil the only windows with a p95 above 9 ms were in the first minute (20 s: 12.65 ms and 10.3 ms), while the 120 enemies are being spawned and walk in; after that every window is under the budget. The longest scavenge in the GC trace was 3.2 ms.
+- The first-minute peak is not a pass/fail item (the verdict judges the whole run's p95), but it is the number to watch if a later stage adds work per enemy.
+
+**Next:** security audit 5 (BRIEF-3.md), in its own session, starting in plan mode.
