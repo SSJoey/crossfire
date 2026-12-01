@@ -1290,3 +1290,17 @@ Nothing here is decided yet; the questions that follow and JCCJ's answers are re
 2. **Aggro** (radius and the time out of range before going back to the citadel): numbers to be decided in the 3l planning session.
 3. **Overview visibility, all four:** a bigger flare in Overview; enemy markers in Overview; hero highlights in Overview (bigger, glowing rings in the player colour); and a minimap in a corner (wall, roads, citadel, heroes, enemies, flares; both camera modes; a settings switch).
 4. **Lanes:** JCCJ picked all three options: low walls or rock rows between lanes with gaps at the junctions, more concentric lanes, and the exact design settled in the 3l planning session. Point for planning: "more rings, open sides" and "walls between lanes" pull in different directions, so ask JCCJ which lanes get barriers. Thinner lanes (point 7) go with it.
+
+### JCCJ's decisions for 3l (2026-12-01, a discussion after the 3k commit; input for the 3l planning session)
+
+1. **Lanes:** the two spirals give way to **3 concentric rings** (about 44, 34 and 24 m), with **rock-row barriers** between them (solid circles, as today's rocks). Each ring has **3 gaps**, offset **60°** from the next ring's, so every lane is a choice and enemies stay on a ring for a segment.
+2. **Pacing:** the longest road from a gate to the citadel is **at most about 120 m** (3k: 100–250 m). Enemies stay **×1.3** faster on The Coil. (The 3k sim ran about twice as long as the bands.)
+3. **Lane width:** drawn **1.6 m** (was 2.6 m). The look only; enemies walk the centre line. The space between barriers stays wide enough for the boss.
+4. **Aggro, on every Citadel map:** taken within a **3 m** edge gap (was 5 m); the leash is **10 m** (was 14 m); an enemy **more than 3 s outside the 3 m zone goes back to the citadel, even while being hit** (today hits renew the 6 s aggro).
+5. **Overview:**
+   - the flare drawn **×3** in Overview;
+   - a **red dot** under each enemy;
+   - hero rings about **×2**, glowing in the player colour;
+   - a **minimap of about 180 px in the bottom-right corner**, on by default, with a switch in Settings.
+   - **Point for planning:** the controls list also sits in the bottom right.
+6. **The other open items** (paused sim targets, the `run1e` flake, the bandwidth ceiling, version upgrades, the deferred hand checks) stay **paused** as listed under "Open items".
