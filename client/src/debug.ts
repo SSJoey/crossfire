@@ -84,6 +84,8 @@ export interface DebugView {
   /** Stage 3c: the map drawn and its wall pieces (0 on Open field). */
   /** Stage 3j: `roads`, the enemy roads are drawn (Citadel mode). */
   arena: { map: string; wallPieces: number; roads?: boolean };
+  /** Stage 3l: the minimap is shown (the setting), its static layer's builds, the rocks it draws. */
+  minimap: { shown: boolean; builds: number; rocks: number };
   brazierLit: boolean;
   /** Stage 1f.2: my colour index, name tags on screen, team panel rows, who I spectate (''),
    * flares drawn, the connection is down and retrying, and my settings. */
@@ -161,6 +163,7 @@ const view: DebugView = {
   result: '',
   citadel: { on: false, frac: 1, model: '', arrow: false },
   arena: { map: 'field', wallPieces: 0 },
+  minimap: { shown: true, builds: 0, rocks: 0 },
   brazierLit: true,
   env: { props: 0, flames: 0 },
   particles: 0,

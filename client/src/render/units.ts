@@ -404,6 +404,20 @@ export class HeroUnit {
     if (this.colorMat.color.getHex() !== hex) this.colorMat.color.setHex(hex);
   }
 
+  /**
+   * Stage 3l (NOTES.md 2026-12-01): in Overview the colour ring (and my gold ring) is drawn
+   * `ringScale` times as big and glows (additive, full opacity), so heroes read from far away.
+   */
+  setOverview(on: boolean): void {
+    const k = on ? TUNING.client.overview.ringScale : 1;
+    if (this.colorRing.scale.x === k) return;
+    this.colorRing.scale.set(k, k, 1);
+    this.youRing.scale.set(k, k, 1);
+    this.colorMat.blending = on ? THREE.AdditiveBlending : THREE.NormalBlending;
+    this.colorMat.opacity = on ? TUNING.client.overview.ringOpacity : TUNING.client.rings.colorOpacity;
+    this.colorMat.needsUpdate = true;
+  }
+
   /** The player's colour slot (stage 1g.1): picks the motif on the aura. */
   setMotif(colorIndex: number): void {
     this.auraRing.setMotif(colorIndex);

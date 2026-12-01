@@ -1,0 +1,228 @@
+import type { MapLayout } from '@crossfire/shared/rules/maps';
+import { TUNING } from '@crossfire/shared/tuning';
+
+/**
+ * Stage 3l (NOTES.md 2026-12-01, "JCCJ's decisions for 3l" 5 and "Stage 3l planning"): the
+ * minimap, about 180 px in the bottom right, above the controls list, in both camera modes. It
+ * shows the wall, The Coil's rock rows, the roads, the props and the citadel (a static layer,
+ * drawn once per layout on its own canvas), and the heroes, enemies and flares (redrawn about 10
+ * times a second on a canvas above it). It is turned like the screen: the camera looks toward −z,
+ * so +x is right and +z is down. Drawn through `MinimapCtx`, a slice of the 2D canvas context.
+ */
+
+const MM = TUNING.client.minimap;
+
+/** The parts of `CanvasRenderingContext2D` the minimap uses. */
+export interface MinimapCtx {
+  fillStyle: string | object;
+  strokeStyle: string | object;
+  lineWidth: number;
+  globalAlpha: number;
+  clearRect(x: number, y: number, w: number, h: number): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  beginPath(): void;
+  arc(x: number, y: number, r: number, a0: number, a1: number): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  stroke(): void;
+  fill(): void;
+}
+
+export interface MinimapHero {
+  x: number;
+  z: number;
+  color: number;
+  me: boolean;
+  standing: boolean;
+}
+
+/**
+ * One update's units. The game reuses these objects and arrays; the counts (when given) say how
+ * many entries are live, so nothing is allocated per update.
+ */
+export interface MinimapFrame {
+  heroes: MinimapHero[];
+  enemies: { x: number; z: number }[];
+  flares: { x: number; z: number; color: number }[];
+  heroCount?: number;
+  enemyCount?: number;
+  flareCount?: number;
+  /** The citadel's health, 0–1 (1 with no citadel). */
+  citadelFrac: number;
+}
+
+/** How far from the centre the minimap reaches (m): the wall (or the ring) plus a margin. */
+export function minimapExtent(m: MapLayout): number {
+  return (m.wall ? m.wall.circumradius : m.ring.radius) + MM.marginM;
+}
+
+/** A world point on a minimap `size` px across that shows ±`extent` m (written into `out`). */
+export function toMinimap(
+  x: number,
+  z: number,
+  extent: number,
+  size: number,
+  out: { px: number; py: number },
+): void {
+  const k = size / 2 / extent;
+  out.px = size / 2 + x * k;
+  out.py = size / 2 + z * k;
+}
+
+const TAU = Math.PI * 2;
+const cssCache = new Map<number, string>();
+function css(hex: number): string {
+  let s = cssCache.get(hex);
+  if (!s) {
+    s = `#${hex.toString(16).padStart(6, '0')}`;
+    cssCache.set(hex, s);
+  }
+  return s;
+}
+
+export class Minimap {
+  /** How many times the static layer was drawn (read by tests). */
+  builds = 0;
+  private layout: MapLayout | null = null;
+  private dirty = false;
+  private extent = 1;
+  private readonly p = { px: 0, py: 0 };
+  private readonly q = { px: 0, py: 0 };
+
+  constructor(readonly size: number = MM.sizePx) {}
+
+  /** The rocks drawn in the static layer (The Coil's rows; 0 elsewhere). */
+  get rocks(): number {
+    return this.layout?.barriers.length ?? 0;
+  }
+
+  setLayout(m: MapLayout): void {
+    if (m === this.layout) return;
+    this.layout = m;
+    this.extent = minimapExtent(m);
+    this.dirty = true;
+  }
+
+  /** A hero's dot radius (px): mine is larger. */
+  dotRadius(me: boolean): number {
+    return me ? MM.meDotPx : MM.heroDotPx;
+  }
+
+  /** Draws the static layer when the layout changed, then this update's units. */
+  draw(staticCtx: MinimapCtx, ctx: MinimapCtx, f: MinimapFrame): void {
+    if (!this.layout) return;
+    if (this.dirty) {
+      this.drawStatic(staticCtx, this.layout);
+      this.dirty = false;
+      this.builds++;
+    }
+    this.drawUnits(ctx, f);
+  }
+
+  private at(x: number, z: number, out = this.p): { px: number; py: number } {
+    toMinimap(x, z, this.extent, this.size, out);
+    return out;
+  }
+
+  private disc(ctx: MinimapCtx, x: number, z: number, rPx: number): void {
+    const p = this.at(x, z);
+    ctx.beginPath();
+    ctx.arc(p.px, p.py, rPx, 0, TAU);
+    ctx.fill();
+  }
+
+  private drawStatic(ctx: MinimapCtx, m: MapLayout): void {
+    const S = this.size;
+    const k = S / 2 / this.extent;
+    ctx.clearRect(0, 0, S, S);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = MM.background;
+    ctx.beginPath();
+    ctx.arc(S / 2, S / 2, S / 2, 0, TAU);
+    ctx.fill();
+    // The playable ground: inside the wall, or the ring.
+    ctx.fillStyle = MM.ground;
+    ctx.beginPath();
+    ctx.arc(S / 2, S / 2, (m.wall ? m.wall.apothem : m.ring.radius) * k, 0, TAU);
+    ctx.fill();
+    // The roads.
+    const net = m.network;
+    if (net) {
+      ctx.strokeStyle = MM.road;
+      ctx.lineWidth = Math.max(1, 1.6 * k);
+      ctx.beginPath();
+      for (let r = 0; r < net.from.length; r++) {
+        const a = this.at(net.x[net.from[r]!]!, net.z[net.from[r]!]!, this.p);
+        const b = this.at(net.x[net.to[r]!]!, net.z[net.to[r]!]!, this.q);
+        ctx.moveTo(a.px, a.py);
+        ctx.lineTo(b.px, b.py);
+      }
+      ctx.stroke();
+    }
+    // The wall and its towers, The Coil's rows, the props.
+    ctx.fillStyle = MM.wall;
+    for (const o of m.walls) this.disc(ctx, o.x, o.z, Math.max(1, o.r * k));
+    ctx.fillStyle = MM.rock;
+    for (const o of m.barriers) this.disc(ctx, o.x, o.z, Math.max(0.8, o.r * k));
+    for (const o of m.props) this.disc(ctx, o.x, o.z, Math.max(1, o.r * k));
+  }
+
+  private drawUnits(ctx: MinimapCtx, f: MinimapFrame): void {
+    const S = this.size;
+    const m = this.layout!;
+    const k = S / 2 / this.extent;
+    ctx.clearRect(0, 0, S, S);
+    ctx.globalAlpha = 1;
+    // The citadel (or the hold platform), dimmed as it loses health.
+    ctx.fillStyle = MM.citadel;
+    ctx.globalAlpha = m.citadel ? 0.35 + 0.65 * Math.max(0, Math.min(1, f.citadelFrac)) : 0.5;
+    this.disc(ctx, 0, 0, Math.max(2, m.ring.holdRadius * k));
+    ctx.globalAlpha = 1;
+    // Flares under the units.
+    const nf = f.flareCount ?? f.flares.length;
+    for (let i = 0; i < nf; i++) {
+      const fl = f.flares[i]!;
+      const p = this.at(fl.x, fl.z);
+      ctx.strokeStyle = css(fl.color);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.px, p.py, MM.flarePx, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.fillStyle = MM.enemyColor;
+    const ne = f.enemyCount ?? f.enemies.length;
+    for (let i = 0; i < ne; i++) {
+      const e = f.enemies[i]!;
+      this.disc(ctx, e.x, e.z, MM.enemyDotPx);
+    }
+    const nh = f.heroCount ?? f.heroes.length;
+    for (let i = 0; i < nh; i++) {
+      const h = f.heroes[i]!;
+      if (h.me) continue;
+      ctx.globalAlpha = h.standing ? 1 : 0.45;
+      // A white edge, so a red player's dot never reads as an enemy's.
+      const p = this.at(h.x, h.z);
+      ctx.fillStyle = css(h.color);
+      ctx.beginPath();
+      ctx.arc(p.px, p.py, this.dotRadius(false), 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = MM.heroEdge;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // My hero last, on top, with a gold edge.
+    for (let i = 0; i < nh; i++) {
+      const h = f.heroes[i]!;
+      if (!h.me) continue;
+      const p = this.at(h.x, h.z);
+      ctx.fillStyle = css(h.color);
+      ctx.beginPath();
+      ctx.arc(p.px, p.py, this.dotRadius(true), 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = MM.meEdge;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+}

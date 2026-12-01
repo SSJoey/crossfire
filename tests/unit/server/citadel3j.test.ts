@@ -218,33 +218,33 @@ describe('spawns sit at the road mouths of the wave’s sides', () => {
   });
 });
 
-describe('the threat radius (5 m) replaces "in the way"', () => {
-  it('a standing hero within a 5 m edge gap pulls the enemy, behind it too; beyond, no', () => {
-    const near = new Sim3j([['h', 'bastion', 10 + 0.45 + 0.5 + 4.9, 0], FAR]);
+describe('the threat radius (5 m; 3 m since 3l) replaces "in the way"', () => {
+  it('a standing hero within the edge gap pulls the enemy, behind it too; beyond, no', () => {
+    const near = new Sim3j([['h', 'bastion', 10 + 0.45 + 0.5 + C.threatGap - 0.1, 0], FAR]);
     const a = near.foe(10, 0, 'rusher', 0);
     near.tick();
     expect(a.targetId).toBe('h');
     expect(a.aggroId).toBe('h');
     expect(a.aggroT).toBeGreaterThan(C.aggroSec - 0.1);
-    const far = new Sim3j([['h', 'bastion', 10 + 0.45 + 0.5 + 5.2, 0], FAR]);
+    const far = new Sim3j([['h', 'bastion', 10 + 0.45 + 0.5 + C.threatGap + 0.2, 0], FAR]);
     const b = far.foe(10, 0, 'rusher', 0);
     far.tick();
     expect(b.targetId).toBe(CITADEL_ID);
   });
 
-  it('the aggro is renewed while in range, and holds out to the 14 m leash once out of it', () => {
-    const s = new Sim3j([['h', 'bastion', 14, 0], FAR]);
+  it('the aggro is renewed while in range, and holds out to the leash once out of it (3l: 10 m, for up to 3 s)', () => {
+    const s = new Sim3j([['h', 'bastion', 13, 0], FAR]);
     const e = s.foe(10, 0, 'rusher', 0);
     s.run(3);
     expect(e.targetId).toBe('h');
     expect(e.aggroT).toBeGreaterThan(C.aggroSec - 0.1);
     // Out of the threat, inside the leash: the timer runs down, the target stays.
-    s.hero('h').x = 10 + 13;
+    s.hero('h').x = 10 + C.aggroLeash - 1;
     s.run(1);
     expect(e.targetId).toBe('h');
     expect(e.aggroT).toBeLessThan(C.aggroSec - 0.9);
     // Past the leash: back to the citadel.
-    s.hero('h').x = 10 + 14.5;
+    s.hero('h').x = 10 + C.aggroLeash + 0.5;
     s.tick();
     expect(e.targetId).toBe(CITADEL_ID);
   });
@@ -283,9 +283,9 @@ describe('rejoining the road when aggro ends', () => {
     const net = s.m.network!;
     const r = s.route(0);
     const p = s.at(r[2]!);
-    // A hero 4 m off the road's bend pulls the enemy off it.
+    // A hero 3 m off the road's bend pulls the enemy off it (4 m before 3l's 3 m zone).
     s.w.addHero('h', 'h', 'bastion');
-    s.hero('h').x = p.x + 4;
+    s.hero('h').x = p.x + 3;
     s.hero('h').z = p.z;
     const e = s.foe(p.x, p.z, 'rusher', 4, r[3]!);
     s.run(2);

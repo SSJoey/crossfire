@@ -1,20 +1,27 @@
 /**
- * Stage 3k: 3j's Citadel runs must not change. The fingerprints below were taken on the code at
- * the end of 3j (2026-11-30, commit 8d570d7), before any 3k code: every enemy's position on every
- * tick of a 3-minute 2-bot Citadel run, hashed, plus the run's wave, kills and result. 3k's
- * junctions, traffic and speed only act on The Coil.
+ * Stage 3k: 3j's Citadel runs must not change. The fingerprints were taken on the code at the end
+ * of 3j (2026-11-30, commit 8d570d7), before any 3k code: every enemy's position on every tick of
+ * a 3-minute 2-bot Citadel run, hashed, plus the run's wave, kills and result. 3k's junctions,
+ * traffic and speed only act on The Coil.
+ *
+ * Re-pinned on purpose in stage 3l (2026-12-01): the new aggro numbers (a 3 m zone, a 10 m leash,
+ * 3 s outside the zone) change every Citadel map. Before re-pinning, 3l's code with 3j's aggro
+ * numbers put back (5 m, 14 m, no clock) still gave 3j's fingerprints (field 708074069 / 4 / 145,
+ * gates 939636433 / 4 / 93): its other changes (the rows, the shot list, the bands) leave these
+ * maps as they were. The pins below also carry 3l's road fix found in the Three gates sim (an
+ * enemy already on the stretch after a bend moves on, `pastNode`), which changes Citadel roads.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
-const AT_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 708074069, wave: 4, kills: 145 },
-  gates: { hash: 939636433, wave: 4, kills: 93 },
+const AT_3L: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
+  field: { hash: 634899685, wave: 4, kills: 145 },
+  gates: { hash: 424215981, wave: 4, kills: 134 },
 };
 
-describe('Citadel mode on the 3j maps is unchanged by 3k', () => {
+describe('Citadel mode on the 3j maps (pinned at 3l)', () => {
   for (const map of ['field', 'gates'] as const) {
-    it(`${map}: the same enemy positions, tick by tick, as at the end of 3j`, () => {
+    it(`${map}: the same enemy positions, tick by tick, as at 3l`, () => {
       let h = 0;
       const r = simulateRun({
         players: 2,
@@ -30,7 +37,7 @@ describe('Citadel mode on the 3j maps is unchanged by 3k', () => {
           }
         },
       });
-      expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual(AT_3J[map]);
+      expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual(AT_3L[map]);
       expect(r.result).toBe('timeout');
     });
   }
@@ -38,7 +45,8 @@ describe('Citadel mode on the 3j maps is unchanged by 3k', () => {
 
 /**
  * Stage 3k: The Coil's own fingerprint, the same with and without the wall-band short lists of
- * solids (`solidsNear`, taken both ways on 2026-11-30): the speed-up changes nothing.
+ * solids (`solidsNear`, taken both ways on 2026-11-30): the speed-up changes nothing. Stage 3l:
+ * the lanes and rows give a new one, again taken both ways (2026-12-01, one band per wall or row).
  */
 describe('The Coil is unchanged by the wall-band speed-up', () => {
   it('coil: the same enemy positions, tick by tick, with and without the short lists', () => {
@@ -57,6 +65,6 @@ describe('The Coil is unchanged by the wall-band speed-up', () => {
         }
       },
     });
-    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 305704751, wave: 2, kills: 31 });
+    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 108287831, wave: 3, kills: 54 });
   });
 });

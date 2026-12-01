@@ -175,22 +175,25 @@ describe('who an enemy targets', () => {
     expect(b.targetId).toBe('h');
   });
 
-  it('a basic attack aggroes the enemy for 6 s; hits renew it', () => {
+  it('a basic attack aggroes the enemy; from out of the zone, 3 s at most, then the next hit pulls again (3l)', () => {
+    // Stage 3l (NOTES.md 2026-12-01): hits from the same hero no longer hold it; 3 s outside the
+    // 3 m zone sends it back, and a hit after that pulls it again with a fresh 3 s.
     const s = new CitadelSim([['e', 'ember', 17, 0], FAR]);
     const e = s.foe(10, 0, 'rusher', 0);
     s.patch.e = { attack: true, aimX: 10, aimZ: 0 };
     s.run(1);
     expect(e.targetId).toBe('e');
-    // Keep hitting for 4 s: still on it, timer near full.
-    s.run(4);
-    expect(e.targetId).toBe('e');
-    expect(e.aggroT).toBeGreaterThan(TUNING.citadel.aggroSec - 1);
-    // Stop; Kindle's burn ticks don't renew it. The last hit lands within about 0.6 s of
-    // stopping (interval plus flight), so it holds for 5 s and is gone after 7.
+    // Keep hitting for 5 s: it goes back at least once, and is pulled again.
+    let backs = 0;
+    let was = e.targetId;
+    s.run(5, () => {
+      if (was === 'e' && e.targetId === CITADEL_ID) backs++;
+      was = e.targetId;
+    });
+    expect(backs).toBeGreaterThanOrEqual(1);
+    // Stop: Kindle's burn ticks don't pull it; it is back on the citadel within 3 s.
     s.patch.e = {};
-    s.run(TUNING.citadel.aggroSec - 1);
-    expect(e.targetId).toBe('e');
-    s.run(2);
+    s.run(TUNING.citadel.aggroOutSec + 0.8);
     expect(e.targetId).toBe(CITADEL_ID);
   });
 

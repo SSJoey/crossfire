@@ -2,7 +2,7 @@
  * Stage 3k in the World (NOTES.md 2026-11-30, "Stage 3k map design, The Coil" and "Stage 3k
  * planning"): enemies spawn outside The Coil's gates, walk the network to the citadel (junctions,
  * one loopback at most, no U-turns), +30% speed on The Coil only, rejoin an inward road after
- * aggro, and crates land anywhere across the three rings.
+ * aggro. Stage 3l replaced the spirals with lanes; the crates' zones are in coil3l.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import type { HeroId } from '@crossfire/shared/heroes';
@@ -77,8 +77,11 @@ class SimCoil {
   }
 }
 
-/** A hero in the inner ring, off every road (the run needs one standing). */
-const FAR: [string, HeroId, number, number] = ['far', 'bastion', 0, -8];
+/**
+ * A hero in the inner ring, off every road (the run needs one standing). Stage 3l: at 150°, 10 m
+ * out, 5 m from the inner radials (outside the 3 m zone of anything walking them).
+ */
+const FAR: [string, HeroId, number, number] = ['far', 'bastion', -8.66, 5];
 
 describe('The Coil: spawns and speed', () => {
   it('spawns outside the wave’s gates (59–64 m), on their roads, at +30% speed', () => {
@@ -137,32 +140,27 @@ describe('The Coil: walking the network', () => {
       const net = s.m.network!;
       const g = s.m.gates[gate]!;
       const e = s.foe(g.nx * 60, g.nz * 60, 'rusher', 6, net.entries[gate]!);
-      let minSpiral = Infinity;
       let outward = 0;
       let wasUsed = false;
       s.run(120, () => {
         expect(e.targetId).toBe(CITADEL_ID);
         if (e.loopback && !wasUsed) outward++;
         wasUsed = e.loopback;
-        // It walks between the arms (the middle ring), not straight across it.
-        const r = Math.hypot(e.x, e.z);
-        if (r < K.spiral.outerR - 1 && r > K.spiral.innerR + 1) minSpiral = Math.min(minSpiral, r);
       });
-      expect(minSpiral).toBeLessThan(K.spiral.outerR - 2);
       expect(outward).toBeLessThanOrEqual(1);
       expect(Math.hypot(e.x, e.z) - R).toBeLessThan(1.5);
       expect(e.node).toBe(-1);
     }
   });
 
-  it('it follows the road: never more than 2.5 m off the nearest road while in the middle ring', () => {
+  it('it follows the road: never more than 2.5 m off the nearest road between rows 39 and 19 (3l)', () => {
     const s = new SimCoil([FAR]);
     const net = s.m.network!;
     const e = s.foe(net.x[net.entries[1]!]!, net.z[net.entries[1]!]!, 'rusher', 6, net.entries[1]!);
     let worst = 0;
     s.run(90, () => {
       const r = Math.hypot(e.x, e.z);
-      if (r > K.spiral.outerR || r < K.spiral.innerR) return;
+      if (r > K.rows.radii[0]! || r < K.rows.radii[2]!) return;
       const q = nearestRoad(net, e.x, e.z);
       const a = net.from[q]!;
       const b = net.to[q]!;
@@ -175,15 +173,15 @@ describe('The Coil: walking the network', () => {
     expect(worst).toBeLessThan(2.5);
   });
 
-  it('a ranged on the split inner path still holds about 9 m from the surface', () => {
+  it('a ranged on an inner radial (3l) still holds about 9 m from the surface', () => {
     const s = new SimCoil([FAR]);
     const net = s.m.network!;
-    // Spiral B's end (20 m at 180°) and the road it leads to.
-    let endB = -1;
+    // Lane 24's point at 0°, where the radial through row 19's gap leads to the citadel.
+    let p24 = -1;
     for (let i = 0; i < net.x.length; i++)
-      if (Math.abs(net.x[i]! + K.spiral.innerR) < 1e-6 && Math.abs(net.z[i]!) < 1e-6) endB = i;
-    expect(endB).toBeGreaterThanOrEqual(0);
-    const e = s.foe(net.x[endB]!, net.z[endB]!, 'ranged', 4, net.next[endB]![0]!, endB);
+      if (Math.abs(net.x[i]! - K.lanesR[2]!) < 1e-6 && Math.abs(net.z[i]!) < 1e-6) p24 = i;
+    expect(p24).toBeGreaterThanOrEqual(0);
+    const e = s.foe(net.x[p24]!, net.z[p24]!, 'ranged', 4, -1, p24);
     s.run(20);
     const surface = Math.hypot(e.x, e.z) - R;
     expect(surface).toBeGreaterThan(7.5);
@@ -194,13 +192,14 @@ describe('The Coil: walking the network', () => {
   it('after aggro it rejoins the nearest inward road, and carries on to the citadel', () => {
     const s = new SimCoil([FAR]);
     const net = s.m.network!;
-    // A point on the loop road at 120° (between gates 90 and 210).
-    const a = (120 * Math.PI) / 180;
-    const px = Math.cos(a) * K.loopR;
-    const pz = Math.sin(a) * K.loopR;
+    // A point on lane 44 (3k's loop road) at 150° (between gates 90 and 210); the hero 2.5 m
+    // inside it, on the same side of row 39 (3l).
+    const a = (150 * Math.PI) / 180;
+    const px = Math.cos(a) * K.lanesR[0]!;
+    const pz = Math.sin(a) * K.lanesR[0]!;
     s.w.addHero('h', 'h', 'bastion');
-    s.hero('h').x = px * 0.9;
-    s.hero('h').z = pz * 0.9;
+    s.hero('h').x = Math.cos(a) * (K.lanesR[0]! - 2.5);
+    s.hero('h').z = Math.sin(a) * (K.lanesR[0]! - 2.5);
     const e = s.foe(px, pz, 'rusher', 6, -1);
     s.run(1);
     expect(e.targetId).toBe('h');
@@ -210,7 +209,7 @@ describe('The Coil: walking the network', () => {
     const ez = e.z;
     s.tick();
     expect(e.targetId).toBe(CITADEL_ID);
-    const q = nearestRoad(net, ex, ez);
+    const q = nearestRoad(net, ex, ez, K.rows.radii);
     expect(e.node).toBe(net.to[q]);
     expect(e.prev).toBe(net.from[q]);
     expect(net.d[e.node]).toBeLessThan(net.d[e.prev]!);
@@ -227,7 +226,7 @@ describe('The Coil: no formation while a ranged walks its road (found in the sim
       for (let i = 0; i < net.x.length; i++) {
         const r = Math.hypot(net.x[i]!, net.z[i]!);
         const a = ((((Math.atan2(net.z[i]!, net.x[i]!) * 180) / Math.PI) % 360) + 360) % 360;
-        if (Math.abs(r - K.loopR) < 1e-6 && Math.abs(a - deg) < 1e-6) return i;
+        if (Math.abs(r - K.lanesR[0]!) < 1e-6 && Math.abs(a - deg) < 1e-6) return i;
       }
       throw new Error(`no loop point at ${deg}°`);
     };
@@ -272,29 +271,5 @@ describe('The Coil: traffic', () => {
     for (let i = 0; i < 3; i++) s.foe(net.x[a]!, net.z[a]!, 'rusher', 0, b, a);
     s.tick();
     expect(s.w.traffic[net.link[road]!]).toBe(3);
-  });
-});
-
-describe('The Coil: crates anywhere', () => {
-  it('crates land in all three rings, clear of solids, inside the wall', () => {
-    const t = quietTuning();
-    t.pickups.firstCrateSec = 0.5;
-    t.pickups.crateIntervalMinSec = 0.5;
-    t.pickups.crateIntervalMaxSec = 0.5;
-    const s = new SimCoil([FAR], t);
-    const rings = [0, 0, 0];
-    s.run(120, () => {
-      // Each crate is checked the tick it lands, then taken away so the next one can drop.
-      while (s.w.crates.count > 0) {
-        const c = s.w.crates.items[0]!;
-        const r = Math.hypot(c.x, c.z);
-        expect(r).toBeGreaterThanOrEqual(R + K.crate.citadelGap - 1e-6);
-        expect(outsideWall(s.m, c.x, c.z)).toBe(false);
-        for (const o of s.m.obstacles) expect(Math.hypot(c.x - o.x, c.z - o.z)).toBeGreaterThanOrEqual(o.r);
-        rings[r < K.spiral.innerR ? 0 : r < K.spiral.outerR ? 1 : 2]!++;
-        s.w.crates.release(0);
-      }
-    });
-    for (const n of rings) expect(n).toBeGreaterThan(0);
   });
 });

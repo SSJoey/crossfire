@@ -82,6 +82,9 @@ import { ComboMesh, emitCombo, emitFuse, particleBurst } from './render/combos';
 import { emitBrazier } from './render/env';
 import { CitadelView } from './render/citadel';
 import { WallsView } from './render/mapWalls';
+import { RowsView } from './render/rows';
+import { EnemyDots } from './render/overview';
+import { Minimap, type MinimapCtx, type MinimapFrame } from './hud/minimap';
 import { RoadView } from './render/road';
 import { obstaclesFor } from '@crossfire/shared/rules/citadel';
 import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
@@ -332,6 +335,16 @@ export class Game {
   private repairHp = -1;
   /** Stage 3j: the enemy roads on the ground (Citadel mode). */
   private readonly roads = new RoadView();
+  /** Stage 3l: The Coil's rock rows, the Overview enemy dots, and the minimap. */
+  private readonly rowsView = new RowsView();
+  private readonly enemyDots = new EnemyDots();
+  private readonly minimap = new Minimap();
+  private minimapOn = true;
+  /** When the minimap is redrawn next (performance.now() ms). */
+  private minimapAt = 0;
+  private readonly mmFrame: MinimapFrame = { heroes: [], enemies: [], flares: [], citadelFrac: 1 };
+  private mmStatic: MinimapCtx | null = null;
+  private mmUnits: MinimapCtx | null = null;
   /** My level and ultimate cooldown left (synced), for the Space gate. */
   private myLevel = 1;
   private myUCd = 0;
@@ -540,6 +553,8 @@ export class Game {
     this.wallsView = new WallsView(models.walls);
     this.stage.scene.add(this.wallsView.group);
     this.stage.scene.add(this.roads.group);
+    this.stage.scene.add(this.rowsView.group, this.enemyDots.mesh);
+    this.initMinimap();
     this.turretsView = new Turrets(models.sentry);
     this.arrowModel = models.arrow;
     this.stage.scene.add(this.turretsView.group);
@@ -749,6 +764,10 @@ export class Game {
     if (!s.shake) this.stage.clearShake();
     this.hud.setHelpOpen(s.helpOpen);
     this.dmgNums.enabled = s.damageNumbers;
+    // Stage 3l: the minimap switch.
+    this.minimapOn = s.minimap;
+    this.hud.setMinimapShown(s.minimap);
+    debugView().minimap.shown = s.minimap;
     // Stage 3f: the first time it snaps; a later change (the panel, V) eases over.
     if (s.camera !== this.stage.cameraMode || !this.cameraSet)
       this.stage.setCameraMode(s.camera, !this.cameraSet);
@@ -1767,7 +1786,11 @@ export class Game {
     // Heroes: mine predicted, the others interpolated.
     let meX = 0;
     let meZ = 0;
+    // Stage 3l: in Overview, bigger glowing hero rings, red enemy dots and ×3 flares.
+    const overview = this.stage.cameraMode === 'overview';
+    this.flares.setOverview(overview);
     for (const [id, h] of this.heroes) {
+      h.unit.setOverview(overview);
       if (id === myId && h.status === 'standing' && !paused) {
         this.controls.keys.move(this.move);
         this.predictor.decay(dt);
@@ -1809,10 +1832,12 @@ export class Game {
     let telegraphs = 0;
     const kinds = this.kindCount;
     kinds.rusher = kinds.brute = kinds.ranged = kinds.boss = 0;
+    this.enemyDots.begin();
     this.enemies.forEachActive((e) => {
       if (!e.buf.sample(renderTime, this.sample)) return;
       e.x = this.sample.x;
       e.z = this.sample.z;
+      if (e.state !== 'telegraph') this.enemyDots.add(e.x, e.z);
       e.unit.update(dt, e.x, e.z, this.sample.facing, e.state, e.hp, e.maxHp, e.scale, e.fx);
       if (e.unit.slamLanded) {
         e.unit.slamLanded = false;
@@ -1831,6 +1856,7 @@ export class Game {
         a.e = e;
       }
     });
+    this.enemyDots.end(overview);
     this.enemies.update(dt);
     this.enemies.forEachDying((e) => e.unit.updateDying(dt));
 
@@ -2003,6 +2029,10 @@ export class Game {
     }
     this.flares.update(now, paused, this.clock, this.tags);
     this.tags.end();
+    if (now >= this.minimapAt) {
+      this.minimapAt = now + 1000 / TUNING.client.minimap.hz;
+      this.drawMinimap(myId);
+    }
     debugView().tags = this.tags.shown;
     const nv = debugView().numbers;
     nv.live = this.dmgNums.update(now / 1000);
@@ -2087,6 +2117,54 @@ export class Game {
     this.root.classList.toggle('citadel-on', on);
   }
 
+  /** Stage 3l: the minimap's two canvases at the screen's pixel ratio. */
+  private initMinimap(): void {
+    const size = TUNING.client.minimap.sizePx;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const ctxOf = (c: HTMLCanvasElement): MinimapCtx | null => {
+      c.width = Math.round(size * dpr);
+      c.height = Math.round(size * dpr);
+      const ctx = c.getContext('2d');
+      ctx?.scale(dpr, dpr);
+      return ctx;
+    };
+    this.mmStatic = ctxOf(this.hud.minimapStatic);
+    this.mmUnits = ctxOf(this.hud.minimapUnits);
+  }
+
+  /** Stage 3l: the minimap's units, about 10 times a second (the objects are reused). */
+  private drawMinimap(myId: string): void {
+    if (!this.minimapOn || !this.mmStatic || !this.mmUnits || this.phase !== 'running') return;
+    const f = this.mmFrame;
+    let nh = 0;
+    for (const [id, h] of this.heroes) {
+      if (!h.drawn || h.status === 'dead') continue;
+      const o = (f.heroes[nh] ??= { x: 0, z: 0, color: 0, me: false, standing: true });
+      o.x = h.drawX;
+      o.z = h.drawZ;
+      o.color = h.color;
+      o.me = id === myId;
+      o.standing = h.status === 'standing';
+      nh++;
+    }
+    let ne = 0;
+    this.enemies.forEachActive((e) => {
+      if (e.state === 'telegraph') return;
+      const o = (f.enemies[ne] ??= { x: 0, z: 0 });
+      o.x = e.x;
+      o.z = e.z;
+      ne++;
+    });
+    f.heroCount = nh;
+    f.enemyCount = ne;
+    f.flareCount = this.flares.fill(f.flares);
+    f.citadelFrac = this.citadelFrac;
+    this.minimap.draw(this.mmStatic, this.mmUnits, f);
+    const dv = debugView().minimap;
+    dv.builds = this.minimap.builds;
+    dv.rocks = this.minimap.rocks;
+  }
+
   /** Stage 3c: the map for this view: the props, the wall, and prediction's obstacles. */
   private setMap(id: MapId): void {
     if (id === this.layout.id) return;
@@ -2102,6 +2180,10 @@ export class Game {
     this.wallsView.setLayout(m);
     this.stage.addShadowCasters(this.wallsView.shadowCasters());
     this.roads.setLayout(m);
+    this.stage.removeShadowCasters(this.rowsView.shadowCasters());
+    this.rowsView.setLayout(m);
+    this.stage.addShadowCasters(this.rowsView.shadowCasters());
+    this.minimap.setLayout(m);
     this.predictor.setLayout(m.ring, obstaclesFor(this.citadelOnNow, TUNING, m));
     debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
     debugView().arena = { map: m.id, wallPieces: this.wallsView.pieces, roads: m.network !== null };

@@ -51,10 +51,13 @@ describe('the wall band', () => {
 
     it(`${id}${citadel ? ' (Citadel)' : ''}: the short list keeps every other solid, in order; built once`, () => {
       expect(bandSolids(list)).toBe(b);
-      expect(b.inner).toEqual(list.filter((o) => o.kind !== 'wall' && o.kind !== 'tower'));
+      // Stage 3l: The Coil's rock rows are bands too (solids3l.test.ts).
+      expect(b.inner).toEqual(
+        list.filter((o) => o.kind !== 'wall' && o.kind !== 'tower' && o.kind !== 'barrier'),
+      );
       expect(b.inner.length).toBeLessThan(list.length);
       expect(solidsNear(b, 0, 0, 3)).toBe(b.inner);
-      expect(solidsNear(b, m.wall!.apothem, 0, 1)).toBe(list);
+      expect(solidsNear(b, m.wall!.apothem, 0, 1)).toEqual(list.filter((o) => o.kind !== 'barrier'));
     });
 
     it(`${id}${citadel ? ' (Citadel)' : ''}: steering, push-out and blocking give the same answers`, () => {

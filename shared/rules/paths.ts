@@ -10,10 +10,14 @@
  */
 import type { Pos } from './movement';
 
-/** Stage 3k: a road's drawing class: a plain road, spiral A, spiral B, or a connector. */
+/**
+ * Stage 3k: a road's drawing class: a plain road, the dark shade, the light shade, or a
+ * connector. Stage 3l: on The Coil, lane 34 is dark, lane 24 light, the radials through the gaps
+ * connectors (3k: the two spirals and the roads between them).
+ */
 export const ROAD_PLAIN = 0;
-export const ROAD_SPIRAL_A = 1;
-export const ROAD_SPIRAL_B = 2;
+export const ROAD_DARK = 1;
+export const ROAD_LIGHT = 2;
 export const ROAD_CONNECTOR = 3;
 
 export interface PathNetwork {
@@ -270,16 +274,56 @@ export function chooseRoad(
 }
 
 /**
- * Rejoining (stage 3j, JCCJ answer 5; stage 3k: inward roads only): the nearest road on the whole
- * network that leads nearer the citadel, as a road index; −1 when the network has none.
+ * Stage 3l (found in the Three gates Citadel sim: a 30-minute gate jam): true when a unit at
+ * (x, z), heading for `node` from `prev`, is already on the stretch after it: nearer that stretch
+ * than its own and past the point along it. A brute pushed past a bend without coming within
+ * `advanceDist` of it turned back into the crowd behind it, for good. Only where the way on is
+ * forced (one road on, or a road's end); a real choice is made at the point itself.
  */
-export function nearestRoad(net: PathNetwork, x: number, z: number): number {
+export function pastNode(net: PathNetwork, prev: number, node: number, x: number, z: number): boolean {
+  if (prev < 0 || node < 0 || choiceCount(net, prev, node) !== 1) return false;
+  const out = net.roadsOut[node]!;
+  let nx = -1;
+  for (let i = 0; i < out.length; i++)
+    if (net.to[out[i]!] !== prev || out.length === 1) nx = net.to[out[i]!]!;
+  if (nx < 0) return false;
+  const ax = net.x[node]!;
+  const az = net.z[node]!;
+  const dx = net.x[nx]! - ax;
+  const dz = net.z[nx]! - az;
+  // Past the point along the next stretch, and nearer it than the stretch it came along.
+  if ((x - ax) * dx + (z - az) * dz <= 0) return false;
+  return (
+    segDist2(ax, az, net.x[nx]!, net.z[nx]!, x, z) < segDist2(net.x[prev]!, net.z[prev]!, ax, az, x, z) - 1e-9
+  );
+}
+
+/** The squared distance from (px, pz) to the segment (ax, az)–(bx, bz). */
+function segDist2(ax: number, az: number, bx: number, bz: number, px: number, pz: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  const u = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+  const ex = ax + dx * u - px;
+  const ez = az + dz * u - pz;
+  return ex * ex + ez * ez;
+}
+
+/**
+ * Rejoining (stage 3j, JCCJ answer 5; stage 3k: inward roads only): the nearest road on the whole
+ * network that leads nearer the citadel, as a road index; −1 when the network has none. Stage
+ * 3l: with `rows` (The Coil's row radii), only a road that starts in the same band as (x, z), so
+ * an enemy never heads for a road across a rock row.
+ */
+export function nearestRoad(net: PathNetwork, x: number, z: number, rows: readonly number[] = []): number {
   let best = -1;
   let bd = Infinity;
+  const band = rows.length > 0 ? bandOf(Math.sqrt(x * x + z * z), rows) : 0;
   for (let r = 0; r < net.from.length; r++) {
     const a = net.from[r]!;
     const b = net.to[r]!;
     if (!(net.d[b]! < net.d[a]!)) continue;
+    if (rows.length > 0 && bandOf(Math.hypot(net.x[a]!, net.z[a]!), rows) !== band) continue;
     const ax = net.x[a]!;
     const az = net.z[a]!;
     const dx = net.x[b]! - ax;
@@ -295,6 +339,13 @@ export function nearestRoad(net: PathNetwork, x: number, z: number): number {
     }
   }
   return best;
+}
+
+/** Stage 3l: a radius's band among row radii: how many of them lie inside it. */
+export function bandOf(r: number, rows: readonly number[]): number {
+  let n = 0;
+  for (let i = 0; i < rows.length; i++) if (r > rows[i]!) n++;
+  return n;
 }
 
 /**

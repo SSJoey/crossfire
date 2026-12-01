@@ -50,6 +50,12 @@ export class SettingsPanel {
     'Damage numbers',
     'Your hits, damage taken and heals float over the target.',
   );
+  /** Stage 3l: the minimap in the bottom right. */
+  private readonly minimap = check(
+    'set-minimap',
+    'Minimap',
+    'A map of the field in the bottom right: the walls, roads, heroes, enemies and flares.',
+  );
   /** Stage 1g.2: sound volume (0–100 %) and mute (M in game). */
   private readonly volume = el('input', {
     id: 'set-volume',
@@ -85,6 +91,7 @@ export class SettingsPanel {
       this.autoFire.row,
       this.shake.row,
       this.numbers.row,
+      this.minimap.row,
       el(
         'label',
         { className: 'volume' },
@@ -116,6 +123,7 @@ export class SettingsPanel {
       [this.autoFire, 'autoFire'],
       [this.shake, 'shake'],
       [this.numbers, 'damageNumbers'],
+      [this.minimap, 'minimap'],
       [this.mute, 'muted'],
     ] as const) {
       c.box.addEventListener('change', () => {
@@ -171,6 +179,7 @@ export class SettingsPanel {
     this.autoFire.box.checked = this.settings.autoFire;
     this.shake.box.checked = this.settings.shake;
     this.numbers.box.checked = this.settings.damageNumbers;
+    this.minimap.box.checked = this.settings.minimap;
     this.mute.box.checked = this.settings.muted;
     const pct = Math.round(this.settings.volume * 100);
     this.volume.value = String(pct);

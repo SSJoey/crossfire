@@ -67,6 +67,12 @@ export interface SimEnemy {
   aggroId: string | null;
   aggroT: number;
   /**
+   * Stage 3l (NOTES.md 2026-12-01): how long (s) it has been outside the threat zone of the hero
+   * holding its aggro; past `aggroOutSec` it goes back to the citadel. Zeroed by the zone and by a
+   * hit that takes aggro (none held, or another hero).
+   */
+  outT: number;
+  /**
    * Stage 3j (Citadel mode): the road point it heads for while it attacks the citadel; −1 for
    * none (it walks straight in). Set at spawn to its side's road; reset after aggro to the
    * nearest road (`nearestOnNetwork`; stage 3k: `nearestRoad`, inward roads only).
@@ -170,6 +176,7 @@ function blank(): SimEnemy {
     tauntT: 0,
     aggroId: null,
     aggroT: 0,
+    outT: 0,
     node: -1,
     prev: -1,
     loopback: false,
@@ -263,6 +270,7 @@ export class EnemyPool {
     e.tauntT = 0;
     e.aggroId = null;
     e.aggroT = 0;
+    e.outT = 0;
     e.node = -1;
     e.prev = -1;
     e.loopback = false;

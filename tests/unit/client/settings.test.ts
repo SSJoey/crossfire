@@ -34,6 +34,8 @@ describe('player settings (1f.2)', () => {
       helpOpen: true,
       damageNumbers: true,
       camera: 'close',
+      // Stage 3l: the minimap, on by default.
+      minimap: true,
     });
     expect(loadSettings('', memStore())).toEqual(DEFAULT_SETTINGS);
   });
@@ -50,6 +52,7 @@ describe('player settings (1f.2)', () => {
       helpOpen: false,
       damageNumbers: false,
       camera: 'overview',
+      minimap: false,
     } as const;
     saveSettings(s, { ...v });
     expect(loadSettings('', s)).toEqual(v);

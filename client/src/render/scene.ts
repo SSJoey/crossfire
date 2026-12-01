@@ -11,6 +11,9 @@ import { CameraRig, hudReserve, type CameraMode } from './camera';
 import { Shake } from './shake';
 import { pixelRatioFor, TIERS, type Tier } from './tiers';
 
+/** The camera's far plane in Close (m); Overview adds how much farther back it sits (stage 3l). */
+const FAR_BASE = 200;
+
 const SKY = 0x1c2622;
 
 /**
@@ -64,7 +67,7 @@ export class Stage {
 
     this.scene.background = new THREE.Color(SKY);
     this.scene.fog = this.fog;
-    this.camera = new THREE.PerspectiveCamera(TUNING.client.camera.close.fov, 1, 0.1, 200);
+    this.camera = new THREE.PerspectiveCamera(TUNING.client.camera.close.fov, 1, 0.1, FAR_BASE);
     this.rig.snap(0, 0, this.camera);
 
     this.composer = new EffectComposer(this.renderer);
@@ -328,6 +331,13 @@ export class Stage {
     const extra = Math.max(0, this.rig.extraDist);
     this.fog.near = this.fogNear + extra;
     this.fog.far = this.fogFar + extra;
+    // Stage 3l: the far plane moves back too. On The Coil, Overview sits about 207 m back, past
+    // the 200 m far plane, and the far half of the map wasn't drawn.
+    const far = FAR_BASE + extra;
+    if (Math.abs(this.camera.far - far) > 1) {
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
     const base = TUNING.client.camera.shadowHalf;
     const wide = this.rig.fitRadius + TUNING.client.camera.overview.shadowMargin;
     const half = base + (Math.max(base, wide) - base) * this.rig.blend;
@@ -394,7 +404,7 @@ export class Stage {
   }
 }
 
-/** Stage 3k: The Coil's dirt disc covers its inner ring, a metre past the spirals' inner end. */
+/** Stage 3k: The Coil's dirt disc covers its inner ring; stage 3l: a metre past the innermost rock row. */
 export function coilDirtRadius(): number {
-  return TUNING.maps.coil.spiral.innerR + 1;
+  return TUNING.maps.coil.rows.radii.at(-1)! + 1;
 }

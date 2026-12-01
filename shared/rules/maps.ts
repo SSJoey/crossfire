@@ -10,12 +10,13 @@ import type { MapId } from '../types';
 import type { Pos } from './movement';
 import type { Obstacle, Solid } from './obstacles';
 import {
+  bandOf,
   buildNetwork,
   chainNetwork,
   ROAD_CONNECTOR,
+  ROAD_DARK,
+  ROAD_LIGHT,
   ROAD_PLAIN,
-  ROAD_SPIRAL_A,
-  ROAD_SPIRAL_B,
   type PathNetwork,
   type RoadSpec,
 } from './paths';
@@ -72,11 +73,17 @@ export interface MapLayout {
   walls: readonly Solid[];
   /** The columns and rocks drawn with their art. */
   props: readonly Obstacle[];
+  /**
+   * Stage 3l: The Coil's rock rows (kind 'barrier'), part of `obstacles`; empty elsewhere. They
+   * block movement only: shots use `shotSolids`.
+   */
+  barriers: readonly Solid[];
   wall: WallShape | null;
   gates: readonly Gate[];
 }
 
 const RAD = Math.PI / 180;
+const NONE: readonly Solid[] = Object.freeze([]);
 
 interface Cached {
   field?: MapLayout;
@@ -138,6 +145,7 @@ function buildField(t: Tuning, s: number): MapLayout {
     obstacles: props,
     walls: [],
     props,
+    barriers: NONE,
     wall: null,
     gates: [],
   };
@@ -270,6 +278,7 @@ function buildGates(t: Tuning, s: number): MapLayout {
     obstacles: Object.freeze([...walls, ...props]),
     walls: Object.freeze(walls),
     props,
+    barriers: NONE,
     wall: shape,
     gates: Object.freeze(gates),
   };
@@ -277,13 +286,14 @@ function buildGates(t: Tuning, s: number): MapLayout {
 
 /**
  * Stage 3k (NOTES.md 2026-11-30, "Stage 3k map design, The Coil" and "Stage 3k planning"): The
- * Coil. Outer ring: 3c's wall at `coil.apothem` and a loop road; middle ring: two interleaved
- * spirals with connectors; inner ring: open ground, two short paths in (one splitting once).
+ * Coil, its wall and gates. Stage 3l (NOTES.md 2026-12-01, "Stage 3l planning"): three lanes
+ * between rock rows, each row with a gap every 60°, offset 30° from the next row's.
  */
 function buildCoil(t: Tuning): MapLayout {
   const K = t.maps.coil;
   const { shape, gates, walls } = buildWall(t, K.apothem, K.sides, K.firstEdgeDeg, K.gateAngles);
   const props = Object.freeze((K.obstacles as readonly Obstacle[]).map((o) => ({ ...o })));
+  const barriers = Object.freeze(coilRows(t));
   return {
     id: 'coil',
     citadel: true,
@@ -292,22 +302,57 @@ function buildCoil(t: Tuning): MapLayout {
     spawnMax: K.spawnRadiusMax,
     sides: [],
     network: coilNetwork(t, gates),
-    obstacles: Object.freeze([...walls, ...props]),
+    obstacles: Object.freeze([...walls, ...barriers, ...props]),
     walls: Object.freeze(walls),
     props,
+    barriers,
     wall: shape,
     gates: Object.freeze(gates),
   };
 }
 
+/** Stage 3l: a row's gap angles (degrees). */
+function rowGaps(t: Tuning, row: number): number[] {
+  const R = t.maps.coil.rows;
+  const n = Math.round(360 / R.gapStepDeg);
+  return Array.from({ length: n }, (_, i) => R.gapStartDeg[row]! + i * R.gapStepDeg);
+}
+
 /**
- * The Coil's roads. Entries: each gate's inner mouth (in gate order). The loop road (two-way, a
- * point every `loopStepDeg`), a spoke in from each gate and out to each spiral's start; the
- * spirals (one-way, inward); the connectors (two-way, radial, between the arms); the inner paths.
+ * Stage 3l: the rock rows. Between two gaps, the rocks nearest each gap sit `gapWidth / 2 +
+ * circleR` from the gap's centre (a chord), and the rest fill the arc between them evenly, at
+ * most `spacing` apart (touching or overlapping), so nothing slips through but at a gap.
+ */
+function coilRows(t: Tuning): Solid[] {
+  const R = t.maps.coil.rows;
+  const out: Solid[] = [];
+  R.radii.forEach((radius, row) => {
+    const half = Math.asin((R.gapWidth / 2 + R.circleR) / radius);
+    const step = R.gapStepDeg * RAD;
+    // The chord between neighbours is at most `spacing`.
+    const maxStep = 2 * Math.asin(R.spacing / (2 * radius));
+    for (const g of rowGaps(t, row)) {
+      const a0 = g * RAD + half;
+      const span = step - 2 * half;
+      const n = Math.ceil(span / maxStep - 1e-9);
+      for (let i = 0; i <= n; i++) {
+        const a = a0 + (span * i) / n;
+        out.push({ x: Math.cos(a) * radius, z: Math.sin(a) * radius, r: R.circleR, kind: 'barrier' });
+      }
+    }
+  });
+  return out;
+}
+
+/**
+ * The Coil's roads (stage 3l). Entries: each gate's inner mouth (in gate order), with a spoke to
+ * lane 44's point at the gate's angle. Each lane is a two-way ring (a point every `laneStepDeg`;
+ * lane 44 plain, lane 34 dark, lane 24 light). A one-way radial (class connector) runs through
+ * each gap of each row, from its lane's point to the next lane's point at the same angle; row
+ * 19's radials end at the citadel's surface.
  */
 function coilNetwork(t: Tuning, gates: readonly Gate[]): PathNetwork {
   const K = t.maps.coil;
-  const S = K.spiral;
   const hold = t.ring.holdRadius;
   const pts: Pos[] = [];
   const roads: RoadSpec[] = [];
@@ -315,55 +360,159 @@ function coilNetwork(t: Tuning, gates: readonly Gate[]): PathNetwork {
     pts.push({ x: Math.cos(deg * RAD) * r, z: Math.sin(deg * RAD) * r });
     return pts.length - 1;
   };
-  const both = (a: number, b: number, cls: number) => roads.push([a, b, cls], [b, a, cls]);
   const norm = (deg: number) => ((deg % 360) + 360) % 360;
-  const index = (deg: number, step: number): number => {
-    const k = norm(deg) / step;
-    if (Math.abs(k - Math.round(k)) > 1e-9) throw new Error(`The Coil: ${deg}° is not on a ${step}° grid`);
-    return Math.round(k) % Math.round(360 / step);
+  const n = Math.round(360 / K.laneStepDeg);
+  const index = (deg: number): number => {
+    const k = norm(deg) / K.laneStepDeg;
+    if (Math.abs(k - Math.round(k)) > 1e-9)
+      throw new Error(`The Coil: ${deg}° is not on a ${K.laneStepDeg}° grid`);
+    return Math.round(k) % n;
   };
   const entries = gates.map((g) => {
     pts.push({ x: g.inX, z: g.inZ });
     return pts.length - 1;
   });
-  // The loop road.
-  const nLoop = Math.round(360 / K.loopStepDeg);
-  const loop: number[] = [];
-  for (let k = 0; k < nLoop; k++) loop.push(at(K.loopR, k * K.loopStepDeg));
-  for (let k = 0; k < nLoop; k++) both(loop[k]!, loop[(k + 1) % nLoop]!, ROAD_PLAIN);
-  gates.forEach((g, i) => roads.push([entries[i]!, loop[index(g.angle / RAD, K.loopStepDeg)]!]));
-  // The spirals: one turn each, outerR → innerR.
-  const nSp = Math.round(360 / S.stepDeg);
-  const spirals = S.startsDeg.map((start, s) => {
-    const nodes: number[] = [];
-    for (let j = 0; j <= nSp; j++)
-      nodes.push(at(S.outerR - ((S.outerR - S.innerR) * j) / nSp, start + j * S.stepDeg));
-    for (let j = 0; j < nSp; j++)
-      roads.push([nodes[j]!, nodes[j + 1]!, s === 0 ? ROAD_SPIRAL_A : ROAD_SPIRAL_B]);
-    roads.push([loop[index(start, K.loopStepDeg)]!, nodes[0]!]);
-    return { start, nodes };
+  const classes = [ROAD_PLAIN, ROAD_DARK, ROAD_LIGHT];
+  const lanes = K.lanesR.map((r, li) => {
+    const ring: number[] = [];
+    for (let k = 0; k < n; k++) ring.push(at(r, k * K.laneStepDeg));
+    for (let k = 0; k < n; k++) {
+      const cls = classes[li] ?? ROAD_PLAIN;
+      roads.push([ring[k]!, ring[(k + 1) % n]!, cls], [ring[(k + 1) % n]!, ring[k]!, cls]);
+    }
+    return ring;
   });
-  // The connectors: at each angle, the two arms' points (never a start or an end).
-  for (const deg of K.connectorsDeg) {
-    const [a, b] = spirals.map((sp) => {
-      const j = index(deg - sp.start, S.stepDeg);
-      if (j === 0) throw new Error(`The Coil: a connector at ${deg}° meets a spiral's start`);
-      return sp.nodes[j]!;
-    });
-    both(a!, b!, ROAD_CONNECTOR);
-  }
-  // The inner ring: A's end → a bend → the citadel; B's end → a split → two forks → the citadel.
-  const I = K.inner;
-  const [A, B] = spirals;
-  const aBend = at(I.bendR, A!.start + I.bendDeg);
-  roads.push([A!.nodes[nSp]!, aBend], [aBend, at(hold, A!.start + I.bendDeg)]);
-  const split = at(I.splitR, B!.start);
-  roads.push([B!.nodes[nSp]!, split]);
-  for (const sgn of [-1, 1]) {
-    const fork = at(I.forkR, B!.start + sgn * I.splitDeg);
-    roads.push([split, fork], [fork, at(hold, B!.start + sgn * I.splitDeg)]);
-  }
+  gates.forEach((g, i) => roads.push([entries[i]!, lanes[0]![index(g.angle / RAD)]!]));
+  K.rows.radii.forEach((_, row) => {
+    for (const g of rowGaps(t, row)) {
+      const from = lanes[row]![index(g)]!;
+      const to = row + 1 < lanes.length ? lanes[row + 1]![index(g)]! : at(hold, g);
+      roads.push([from, to, ROAD_CONNECTOR]);
+    }
+  });
   return buildNetwork(pts, roads, entries, K.inwardFrac);
+}
+
+/**
+ * Stage 3l: which band of The Coil's rows (x, z) lies in: 0 inside the innermost row, up to the
+ * number of rows beyond the outermost. Always 0 on a map with no rows.
+ */
+export function rowBandOf(m: MapLayout, x: number, z: number): number {
+  return bandOf(Math.hypot(x, z), rowRadiiOf(m));
+}
+
+const NO_ROWS: readonly number[] = Object.freeze([]);
+const rowRadii = new WeakMap<MapLayout, readonly number[]>();
+
+/** Stage 3l: a layout's row radii, read off its barriers (built once; empty with no rows). */
+export function rowRadiiOf(m: MapLayout): readonly number[] {
+  if (m.barriers.length === 0) return NO_ROWS;
+  let r = rowRadii.get(m);
+  if (!r) {
+    const set: number[] = [];
+    for (const o of m.barriers) {
+      const d = Math.hypot(o.x, o.z);
+      if (!set.some((q) => Math.abs(q - d) < 1e-6)) set.push(d);
+    }
+    r = Object.freeze(set);
+    rowRadii.set(m, r);
+  }
+  return r;
+}
+
+/**
+ * Stage 3l (found in the sim: an assassin pressed against row 39 for 30 minutes): a unit at (x, z)
+ * going for (tx, tz) in another band of The Coil's rows heads for a gap in the next row between
+ * them, the one that makes the walk via its centre shortest. In the gap (within half its width of
+ * the centre) it heads for a point `GAP_PAST` m beyond it, toward the target. Writes the point
+ * into `out` and returns true; false in the same band, or on a map with no rows. Allocates nothing.
+ */
+export function rowGapRoute(
+  m: MapLayout,
+  x: number,
+  z: number,
+  tx: number,
+  tz: number,
+  out: Pos,
+  t: Tuning = TUNING,
+): boolean {
+  const radii = rowRadiiOf(m);
+  if (radii.length === 0) return false;
+  const re = Math.hypot(x, z);
+  const rt = Math.hypot(tx, tz);
+  const be = bandOf(re, radii);
+  const bt = bandOf(rt, radii);
+  if (be === bt) return false;
+  // The next row toward the target: the largest radius inside the unit, or the smallest outside.
+  const R = t.maps.coil.rows;
+  let row = -1;
+  for (let i = 0; i < R.radii.length; i++) {
+    const r = R.radii[i]!;
+    if (bt < be ? r < re && (row < 0 || r > R.radii[row]!) : r > re && (row < 0 || r < R.radii[row]!))
+      row = i;
+  }
+  if (row < 0) return false;
+  const rr = R.radii[row]!;
+  let best = Infinity;
+  let gx = 0;
+  let gz = 0;
+  const n = Math.round(360 / R.gapStepDeg);
+  for (let k = 0; k < n; k++) {
+    const a = (R.gapStartDeg[row]! + k * R.gapStepDeg) * RAD;
+    const cx = Math.cos(a) * rr;
+    const cz = Math.sin(a) * rr;
+    const d = Math.hypot(cx - x, cz - z) + Math.hypot(tx - cx, tz - cz);
+    if (d < best) {
+      best = d;
+      gx = cx;
+      gz = cz;
+    }
+  }
+  if (Math.hypot(gx - x, gz - z) <= R.gapWidth / 2) {
+    // In the gap: on to just past it, on the target's side of the row.
+    const k = (rr + (bt < be ? -GAP_PAST : GAP_PAST)) / rr;
+    out.x = gx * k;
+    out.z = gz * k;
+  } else {
+    out.x = gx;
+    out.z = gz;
+  }
+  return true;
+}
+
+/** Stage 3l: how far past a gap a unit crossing a row heads (m). */
+const GAP_PAST = 2;
+
+const knocks = new WeakMap<MapLayout, readonly Solid[]>();
+/** Stage 3l: what stops a knockback: the wall's circles and towers, and The Coil's rows. */
+export function knockList(m: MapLayout): readonly Solid[] {
+  if (m.barriers.length === 0) return m.walls;
+  let k = knocks.get(m);
+  if (!k) {
+    k = Object.freeze([...m.walls, ...m.barriers]);
+    knocks.set(m, k);
+  }
+  return k;
+}
+
+const shots = new WeakMap<readonly Solid[], readonly Solid[]>();
+/**
+ * Stage 3l (JCCJ answer 4): the solids that block shots, aim and sight: a list without The
+ * Coil's rock rows (the list itself when it has none). Built once per list.
+ */
+export function shotSolids(m: MapLayout): readonly Solid[] {
+  return shotList(m.obstacles);
+}
+
+/** `shotSolids` for any list of solids (a run's list includes the citadel). */
+export function shotList(list: readonly Solid[]): readonly Solid[] {
+  let s = shots.get(list);
+  if (!s) {
+    const f = list.filter((o) => o.kind !== 'barrier');
+    s = f.length === list.length ? list : Object.freeze(f);
+    shots.set(list, s);
+  }
+  return s;
 }
 
 /** True when (x, z) is beyond the wall's line (the polygon); always false on a map with no wall. */

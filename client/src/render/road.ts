@@ -2,12 +2,13 @@
  * Stage 3j: the enemy roads drawn on the ground in Citadel mode (NOTES.md 2026-11-30, "Citadel
  * fixes planned"): a dusty ribbon, one quad per road, each running half a width past its ends so
  * the bends join up. One mesh per layout, built only when the layout changes; none in normal mode.
- * Stage 3k: The Coil's two spirals each get their own shade ("the dark road", "the light road"),
- * so its layout has three meshes: the plain roads (connectors included), spiral A, spiral B.
+ * Stage 3k: The Coil's roads in shades ("the dark road", "the light road"), so its layout has
+ * three meshes: the plain roads (connectors included), the dark ones, the light ones. Stage 3l:
+ * lane 34 is dark, lane 24 light, and The Coil's roads are drawn 1.6 m wide.
  */
 import * as THREE from 'three';
 import type { MapLayout } from '@crossfire/shared/rules/maps';
-import { ROAD_SPIRAL_A, ROAD_SPIRAL_B, type PathNetwork } from '@crossfire/shared/rules/paths';
+import { ROAD_DARK, ROAD_LIGHT, type PathNetwork } from '@crossfire/shared/rules/paths';
 import { TUNING } from '@crossfire/shared/tuning';
 
 /**
@@ -58,9 +59,11 @@ export class RoadView {
   readonly group = new THREE.Group();
   /** How many times the meshes were built (read by tests). */
   builds = 0;
+  /** Stage 3l: the width the shown roads were drawn at (m). */
+  width: number = TUNING.client.citadel.road.width;
   private shown: PathNetwork | null = null;
   private readonly meshes: THREE.Mesh[] = [];
-  /** Stage 3k: the plain roads' material, then spiral A's and spiral B's. */
+  /** Stage 3k: the plain roads' material, then the dark and the light shade's. */
   private readonly mats: THREE.MeshBasicMaterial[];
 
   constructor() {
@@ -91,13 +94,15 @@ export class RoadView {
     const net = m.network;
     if (!net) return;
     const R = TUNING.client.citadel.road;
-    // The plain roads and connectors in one mesh; each spiral in its own shade (The Coil only).
+    // Stage 3l: The Coil's lanes are thinner (the look only; enemies walk the centre line).
+    this.width = m.id === 'coil' ? TUNING.client.coil.road.width : R.width;
+    // The plain roads and connectors in one mesh; each shade in its own (The Coil only).
     const parts: [Float32Array, THREE.MeshBasicMaterial][] = [];
-    const spirals = [ROAD_SPIRAL_A, ROAD_SPIRAL_B];
-    const plain = roadQuadsExcept(net, R.width, spirals);
+    const shades = [ROAD_DARK, ROAD_LIGHT];
+    const plain = roadQuadsExcept(net, this.width, shades);
     if (plain.length > 0) parts.push([plain, this.mats[0]!]);
-    spirals.forEach((c, i) => {
-      const q = roadQuads(net, R.width, c);
+    shades.forEach((c, i) => {
+      const q = roadQuads(net, this.width, c);
       if (q.length > 0) parts.push([q, this.mats[i + 1]!]);
     });
     for (const [q, mat] of parts) {

@@ -23,6 +23,8 @@ export interface Settings {
   damageNumbers: boolean;
   /** Stage 3f: Close (today's camera) or Overview (the whole ring); V switches it in game. */
   camera: CameraMode;
+  /** Stage 3l: the minimap in the bottom right (on by default). */
+  minimap: boolean;
 }
 
 export const SETTINGS_KEY = 'crossfire.settings';
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   helpOpen: true,
   damageNumbers: true,
   camera: 'close',
+  minimap: true,
 });
 
 function flag(v: unknown, fallback: boolean): boolean {
@@ -56,6 +59,7 @@ export function loadSettings(search: string, store: Store | undefined): Settings
       s.muted = flag(o.muted, s.muted);
       s.helpOpen = flag(o.helpOpen, s.helpOpen);
       s.damageNumbers = flag(o.damageNumbers, s.damageNumbers);
+      s.minimap = flag(o.minimap, s.minimap);
       if (isCameraMode(o.camera)) s.camera = o.camera;
       if (typeof o.volume === 'number' && Number.isFinite(o.volume))
         s.volume = Math.max(0, Math.min(1, o.volume));
@@ -80,6 +84,7 @@ export function saveSettings(store: Store | undefined, s: Settings): void {
         helpOpen: s.helpOpen,
         damageNumbers: s.damageNumbers,
         camera: s.camera,
+        minimap: s.minimap,
       }),
     );
   } catch {

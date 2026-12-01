@@ -26,9 +26,10 @@ export function crateDistance(u: number, t: Tuning = TUNING, ring: { radius: num
 
 /**
  * Stage 3k (NOTES.md 2026-11-30, "Stage 3k map design, The Coil" decision 9): a crate spot on
- * The Coil, written into `out`. `u1` picks a ring at equal odds (inner, middle, outer), `u2` the
- * radius uniform by area within it, `u3` the angle. The inner ring starts `crate.citadelGap` m
- * off the citadel's surface; the outer ring ends `crate.wallGap` m inside the wall. Roads allowed.
+ * The Coil, written into `out`. `u1` picks a zone at equal odds (stage 3l: four, split at the
+ * rock rows), `u2` the radius uniform by area within it, `u3` the angle. The innermost zone starts
+ * `crate.citadelGap` m off the citadel's surface; the outermost ends `crate.wallGap` m inside the
+ * wall. Roads allowed.
  */
 export function coilCrateSpot(
   u1: number,
@@ -38,10 +39,19 @@ export function coilCrateSpot(
   t: Tuning = TUNING,
 ): void {
   const K = t.maps.coil;
-  const ring = Math.min(2, Math.floor(u1 * 3));
-  const a =
-    ring === 0 ? t.ring.holdRadius + K.crate.citadelGap : ring === 1 ? K.spiral.innerR : K.spiral.outerR;
-  const b = ring === 0 ? K.spiral.innerR : ring === 1 ? K.spiral.outerR : K.apothem - K.crate.wallGap;
+  // Stage 3l: four zones split at the rows (inner ground, lane 24, lane 34, lane 44).
+  const rows = K.rows.radii;
+  const n = rows.length + 1;
+  const zone = Math.min(n - 1, Math.floor(u1 * n));
+  // Zone 0 is innermost: its inner edge the citadel's gap, its outer edge the innermost row.
+  const edge = (k: number) =>
+    k === 0
+      ? t.ring.holdRadius + K.crate.citadelGap
+      : k === n
+        ? K.apothem - K.crate.wallGap
+        : rows[n - 1 - k]!;
+  const a = edge(zone);
+  const b = edge(zone + 1);
   const r = Math.sqrt(a * a + u2 * (b * b - a * a));
   const ang = u3 * Math.PI * 2;
   out.x = Math.cos(ang) * r;

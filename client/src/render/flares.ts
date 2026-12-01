@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { TUNING } from '@crossfire/shared/tuning';
 import { playerColor } from '../hud/colors';
 import type { RoomState } from '../net/state';
-import type { NameTags } from './tags';
 import { ViewRegistry } from './views';
+
+/** The one name-tag call the flares make (`NameTags.place`, tags.ts). */
+export interface TagSink {
+  place(x: number, y: number, z: number, name: string, color: number, dim: boolean): void;
+}
 
 const K = TUNING.client.flare;
 const beamGeo = new THREE.CylinderGeometry(K.beamWidth / 2, K.beamWidth, K.beamHeight, 16, 1, true);
@@ -66,6 +70,8 @@ class FlareMarker {
 /** The flares in the synced state, pooled (one per player is the server's cap). */
 export class Flares {
   private readonly views: ViewRegistry<FlareMarker>;
+  /** Stage 3l: the markers' size (×3 in Overview, NOTES.md 2026-12-01). */
+  private scale = 1;
 
   constructor(scene: THREE.Scene) {
     this.views = new ViewRegistry<FlareMarker>(
@@ -80,6 +86,24 @@ export class Flares {
 
   get count(): number {
     return this.views.activeCount;
+  }
+
+  /** Stage 3l: the live flares into `out` (its objects reused), for the minimap; returns the count. */
+  fill(out: { x: number; z: number; color: number }[]): number {
+    let n = 0;
+    this.views.forEachActive((m) => {
+      const o = (out[n] ??= { x: 0, z: 0, color: 0 });
+      o.x = m.x;
+      o.z = m.z;
+      o.color = m.color;
+      n++;
+    });
+    return n;
+  }
+
+  /** Stage 3l: in Overview the markers are drawn `overview.flareScale` times as big. */
+  setOverview(on: boolean): void {
+    this.scale = on ? TUNING.client.overview.flareScale : 1;
   }
 
   onPatch(s: RoomState, now: number): void {
@@ -103,11 +127,12 @@ export class Flares {
   }
 
   /** Draws the markers and puts their name tags into `tags` (between its begin and end). */
-  update(now: number, paused: boolean, clock: number, tags: NameTags): void {
+  update(now: number, paused: boolean, clock: number, tags: TagSink): void {
     this.views.forEachActive((m) => {
       if (paused) m.at = now;
       m.update(m.remaining - (now - m.at) / 1000, clock);
-      tags.place(m.x, K.tagHeight, m.z, m.name, m.color, false);
+      m.group.scale.setScalar(this.scale);
+      tags.place(m.x, K.tagHeight * this.scale, m.z, m.name, m.color, false);
     });
   }
 

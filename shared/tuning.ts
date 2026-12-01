@@ -841,14 +841,14 @@ export const TUNING = {
     },
     /**
      * Stage 3k (NOTES.md 2026-11-30, "Stage 3k map design, The Coil" and "Stage 3k planning"):
-     * The Coil, Citadel mode only. Outer ring: a wall (3c's pieces, towers and gate rules, at
-     * `apothem` with `sides` edges) and a two-way loop road at `loopR` (a point every `loopStepDeg`),
-     * a spoke in from each gate's inner mouth and out to each spiral's start. Middle ring: two
-     * spirals, `outerR` → `innerR` over one turn each (a point every `stepDeg`), starting at
-     * `startsDeg`, so the arms interleave 10 m apart; two-way connectors join them at
-     * `connectorsDeg`. Inner ring: spiral A's end → `inner.bendR` (turned `bendDeg`) → the citadel;
-     * spiral B's end → `inner.splitR`, splitting ±`splitDeg` to `inner.forkR` → the citadel.
-     * Starting values (JCCJ answer 1).
+     * The Coil, Citadel mode only: a wall (3c's pieces, towers and gate rules, at `apothem` with
+     * `sides` edges). Stage 3l (NOTES.md 2026-12-01, "Stage 3l planning") replaced its spirals:
+     * three concentric lanes at `lanesR` (two-way rings, a point every `laneStepDeg`), rock rows at
+     * `rows.radii` between them (circles of `circleR`, at most `spacing` apart), each row with a gap
+     * every `gapStepDeg` from its `gapStartDeg` (`gapWidth` between rock surfaces), so each row's
+     * gaps sit 30° from the next row's. A one-way radial runs through each gap; a spoke runs in
+     * from each gate's inner mouth to lane 44; row 19's gaps lead to the citadel. The rows block
+     * movement only (JCCJ answer 4). Starting values.
      */
     coil: {
       apothem: 55,
@@ -860,11 +860,16 @@ export const TUNING = {
       /** The drain edge (the middle of the outer ring) and the map edge. */
       ringRadius: 47.5,
       mapRadius: 68,
-      loopR: 44,
-      loopStepDeg: 10,
-      spiral: { outerR: 40, innerR: 20, startsDeg: [0, 180], stepDeg: 15 },
-      connectorsDeg: [45, 135, 225, 315],
-      inner: { bendR: 11, bendDeg: 12, splitR: 13, splitDeg: 20, forkR: 7 },
+      lanesR: [44, 34, 24],
+      laneStepDeg: 10,
+      rows: {
+        radii: [39, 29, 19],
+        gapStartDeg: [0, 30, 0],
+        gapStepDeg: 60,
+        gapWidth: 4,
+        circleR: 0.9,
+        spacing: 1.8,
+      },
       /** Junctions lean toward the emptier link: weight 1 / (1 + leanK × enemies on it). */
       leanK: 0.5,
       /**
@@ -875,19 +880,16 @@ export const TUNING = {
       /** Every enemy kind, the boss and summons too, is this much faster on The Coil (JCCJ decision 7). */
       enemySpeedMul: 1.3,
       /**
-       * Crates anywhere (JCCJ decision 9): a ring at equal odds, then uniform by area; at least
-       * `citadelGap` m off the citadel's surface and `wallGap` m inside the wall.
+       * Crates anywhere (JCCJ decision 9). Stage 3l: one of four zones at equal odds (split at the
+       * rows), then uniform by area; at least `citadelGap` m off the citadel's surface and `wallGap`
+       * m inside the wall.
        */
       crate: { citadelGap: 5, wallGap: 1.5 },
-      /** Cover (JCCJ answer 2): between the spiral arms and in the inner ring, off every road. */
+      /** Stage 3l: cover in the inner ground, between the inner radials, off every road. */
       obstacles: [
-        { x: 0, z: 30, r: 1.4, kind: 'rock' },
-        { x: 0, z: -30, r: 1.4, kind: 'rock' },
-        { x: 25, z: 0, r: 1.4, kind: 'rock' },
-        { x: -25, z: 0, r: 1.4, kind: 'rock' },
-        { x: 0, z: 13, r: 0.6, kind: 'column' },
-        { x: 0, z: -13, r: 0.6, kind: 'column' },
-        { x: 9.19, z: -9.19, r: 0.6, kind: 'column' },
+        { x: 0, z: 12, r: 0.6, kind: 'column' },
+        { x: -10.39, z: -6, r: 0.6, kind: 'column' },
+        { x: 10.39, z: -6, r: 0.6, kind: 'column' },
       ] as { x: number; z: number; r: number; kind: 'column' | 'rock' }[],
     },
   },
@@ -905,14 +907,22 @@ export const TUNING = {
     hpPerPlayer: 400,
     /** A counted hero hit (not an aura or damage over time) holds an enemy on that hero this long (s). */
     aggroSec: 6,
-    /** ... unless the hero is further than this from the enemy (m). 10 → 14 (stage 3j). */
-    aggroLeash: 14,
+    /** ... unless the hero is further than this from the enemy (m). 10 → 14 (stage 3j) → 10 (3l). */
+    aggroLeash: 10,
+    /**
+     * Stage 3l (NOTES.md 2026-12-01, "JCCJ's decisions for 3l" 4): more than this long (s) outside
+     * the `threatGap` zone of the hero holding its aggro, an enemy goes back to the citadel, even
+     * while that hero keeps hitting it. A hit that takes aggro (none held, or another hero) starts
+     * the clock afresh; the zone resets it. `aggroSec` no longer binds.
+     */
+    aggroOutSec: 3,
     /**
      * Stage 3j (NOTES.md 2026-11-30, "Citadel fixes planned"): a skeleton within this edge gap (m)
      * of a standing hero, in any direction, takes aggro on the nearest one (renewed while in
      * range). Replaces 3a's "in the way" (2 m ahead, within 60°). The bone priest is exempt.
+     * 5 → 3 (stage 3l). It stops at The Coil's rock rows.
      */
-    threatGap: 5,
+    threatGap: 3,
     /** Stage 3j: at each wave's end the citadel gets back this share of its max health (capped). */
     repairFrac: 0.1,
     /** Stage 3j: the break between waves with the citadel on (s); `waves.breakSec` with it off. */
@@ -1250,10 +1260,48 @@ export const TUNING = {
       repairToastSec: 2.5,
     },
     /**
-     * Stage 3k: The Coil's two spirals in two road shades, so a team can call "the dark road"
-     * (A) and "the light road" (B). The other roads keep `citadel.road`'s colour. Art values.
+     * Stage 3k: The Coil's roads in shades, so a team can call "the dark road". Stage 3l: lane 34
+     * dark (A), lane 24 light (B); lane 44 and the radials keep `citadel.road`'s colour; drawn
+     * `width` m wide (the other maps keep 2.6). The rows' rocks: `rock` (height, colour). Art values.
      */
-    coil: { road: { colorA: 0x6e5a3e, colorB: 0xc4ad84 } },
+    coil: {
+      road: { colorA: 0x6e5a3e, colorB: 0xc4ad84, width: 1.6 },
+      rock: { height: 0.7, color: 0x77706a },
+    },
+    /**
+     * Stage 3l (NOTES.md 2026-12-01, "JCCJ's decisions for 3l" 5): in Overview only, the flare
+     * ×`flareScale`, hero colour rings ×`ringScale` and glowing (additive, `ringOpacity`), and a
+     * red dot under each enemy (`enemyDot`: radius m, height m). Art values.
+     */
+    overview: {
+      flareScale: 3,
+      ringScale: 2,
+      ringOpacity: 1,
+      enemyDot: { radius: 0.75, y: 0.05, color: 0xff3b30, opacity: 0.85 },
+    },
+    /**
+     * Stage 3l: the minimap in the bottom right, above the controls list, in both camera modes:
+     * `sizePx` CSS px, redrawn `hz` times a second, the map's wall (or ring) + `marginM` m across.
+     * Dots in CSS px. Art values.
+     */
+    minimap: {
+      sizePx: 180,
+      hz: 10,
+      marginM: 2,
+      heroDotPx: 3.5,
+      meDotPx: 5,
+      enemyDotPx: 1.6,
+      flarePx: 6,
+      enemyColor: '#ff3b30',
+      meEdge: '#f2c14e',
+      heroEdge: '#ffffff',
+      background: 'rgba(14, 16, 20, 0.72)',
+      ground: '#3b4a2f',
+      wall: '#a89a86',
+      rock: '#8b847c',
+      road: '#9a8058',
+      citadel: '#4f9d5a',
+    },
     /** Stage 2f.2: the pick screen's hero preview (CSS px, seconds, metres). */
     preview: {
       width: 240,

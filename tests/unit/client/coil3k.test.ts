@@ -1,6 +1,6 @@
 /**
  * Stage 3k on the client (NOTES.md 2026-11-30, "Stage 3k planning"): The Coil's name, the host
- * page's map pick with the citadel rule, the two spirals in two road shades, and the props.
+ * page's map pick with the citadel rule, the roads in shades (3l: lanes 34 and 24), and the props.
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
@@ -38,22 +38,23 @@ describe('the host page’s map pick (JCCJ answer 4)', () => {
 describe('the roads on The Coil', () => {
   const net = coil.network!;
 
-  it('roadQuads can draw one class: the spirals A and B apart from the rest; a two-way road once', () => {
+  it('roadQuads can draw one class: the dark and light roads apart from the rest; a two-way road once', () => {
     const count = (c: number) => {
       let n = 0;
       for (let r = 0; r < net.cls.length; r++) if (net.cls[r] === c) n++;
       return n;
     };
-    expect(roadQuads(net, 2, 1).length).toBe(count(1) * 18);
-    expect(roadQuads(net, 2, 2).length).toBe(count(2) * 18);
-    // The loop road and the connectors run both ways: one quad per pair.
+    // Stage 3l: the dark and light roads are lanes 34 and 24, two-way: one quad per pair.
+    expect(roadQuads(net, 2, 1).length).toBe((count(1) / 2) * 18);
+    expect(roadQuads(net, 2, 2).length).toBe((count(2) / 2) * 18);
+    // The two-way roads: one quad per pair.
     let pairs = 0;
     for (let r = 0; r < net.from.length; r++) if (net.next[net.to[r]!]!.includes(net.from[r]!)) pairs++;
     expect(pairs).toBeGreaterThan(0);
     expect(roadQuads(net, 2).length).toBe((net.cls.length - pairs / 2) * 18);
   });
 
-  it('the view builds one mesh per shade: the plain roads, spiral A, spiral B', () => {
+  it('the view builds one mesh per shade: the plain roads, the dark, the light', () => {
     const v = new RoadView();
     v.setLayout(coil);
     expect(v.builds).toBe(1);

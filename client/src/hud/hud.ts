@@ -181,6 +181,13 @@ export class Hud {
 
   /** Stage 2a.2: the controls list was hidden or shown (the caller saves it). */
   onHelpToggle: ((open: boolean) => void) | null = null;
+  /**
+   * Stage 3l: the minimap, above the controls list (or its tab) in the bottom right: a static
+   * layer and a units layer, stacked (the game draws them).
+   */
+  readonly minimap = el('div', { id: 'minimap', className: 'minimap' });
+  readonly minimapStatic = el('canvas', { className: 'mm-static' });
+  readonly minimapUnits = el('canvas', { className: 'mm-units' });
   private readonly help: HTMLElement;
   private readonly helpShow = el('button', {
     id: 'hud-help-show',
@@ -279,9 +286,10 @@ export class Hud {
       this.status,
       this.pause,
       this.pauseHintEl,
-      help,
-      this.helpShow,
+      // Stage 3l: the bottom-right corner stacks the minimap above the controls list or its tab.
+      el('div', { className: 'corner-br' }, this.minimap, help, this.helpShow),
     );
+    this.minimap.append(this.minimapStatic, this.minimapUnits);
     this.help = help;
     this.kitBar = this.root.querySelector<HTMLElement>('.hud.panel.bar');
     this.helpShow.hidden = true;
@@ -294,6 +302,11 @@ export class Hud {
     this.pauseHintEl.hidden = true;
     this.pop.hidden = true;
     this.flak.hidden = true;
+  }
+
+  /** Stage 3l: shows or hides the minimap (the Settings switch, and only in a run). */
+  setMinimapShown(shown: boolean): void {
+    this.minimap.hidden = !shown;
   }
 
   /** Stage 2a.2: shows the controls list or its "? Controls" tab. */

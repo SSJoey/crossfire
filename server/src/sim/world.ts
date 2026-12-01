@@ -2,6 +2,7 @@ import {
   dashKit,
   elementIndex,
   HERO_IDS,
+  HERO_RADIUS,
   HEROES,
   heroKit,
   zoneKit,
@@ -74,6 +75,7 @@ import {
   segmentsCross,
   solidsNear,
   steerAround,
+  type BandedSolids,
   type Solid,
 } from '@crossfire/shared/rules/obstacles';
 import {
@@ -103,13 +105,24 @@ import { ringHealth } from '@crossfire/shared/rules/ring';
 import {
   gateRoute,
   inGateSpan,
+  knockList,
   mapLayout,
   nearestGate,
   outsideWall,
+  rowGapRoute,
+  rowRadiiOf,
+  shotList,
   spawnSpot,
   type MapLayout,
 } from '@crossfire/shared/rules/maps';
-import { choiceCount, chooseRoad, isEnd, nearestRoad, type PathNetwork } from '@crossfire/shared/rules/paths';
+import {
+  choiceCount,
+  chooseRoad,
+  isEnd,
+  nearestRoad,
+  pastNode,
+  type PathNetwork,
+} from '@crossfire/shared/rules/paths';
 import { NumberLedger } from './numbers';
 import {
   flankAngle,
@@ -321,6 +334,16 @@ export class World {
    * (the hold platform clamp keeps them off the citadel).
    */
   obstacles: readonly Solid[];
+  /**
+   * Stage 3l (JCCJ answer 4): what blocks shots, aim assist and a turret's sight: `obstacles`
+   * without The Coil's rock rows (the same list on the other maps).
+   */
+  private shotObstacles: readonly Solid[];
+  /** Stage 3l: The Coil's rows, banded (the threat check), and their radii (rejoining a lane). */
+  private rowBands: BandedSolids;
+  private rowRadii: readonly number[];
+  /** Stage 3l: what stops a slam's knockback: the wall, and The Coil's rows. */
+  private knockStops: readonly Solid[];
   private readonly citadelObs: Solid;
   private readonly citadelOnly: readonly Solid[];
   /** The largest enemy radius at the level cap (grid query reach). */
@@ -413,6 +436,10 @@ export class World {
     this.numbers = new NumberLedger(this.t);
     this.layout = mapLayout('field', this.t);
     this.obstacles = this.layout.obstacles;
+    this.shotObstacles = this.obstacles;
+    this.rowBands = bandSolids(this.layout.barriers);
+    this.rowRadii = rowRadiiOf(this.layout);
+    this.knockStops = this.layout.walls;
     this.citadelObs = citadelObstacle(this.t);
     this.citadelOnly = [this.citadelObs];
   }
@@ -560,6 +587,10 @@ export class World {
     // Stage 3a: the citadel's health is set once from the team size (stage 3j: repaired at wave ends).
     this.citadelOn = citadel;
     this.obstacles = obstaclesFor(citadel, this.t, this.layout);
+    this.shotObstacles = shotList(this.obstacles);
+    this.rowBands = bandSolids(this.layout.barriers);
+    this.rowRadii = rowRadiiOf(this.layout);
+    this.knockStops = knockList(this.layout);
     this.citadelMaxHp = citadel ? citadelMaxHp(this.heroes.size, this.t) : 0;
     this.citadelHp = this.citadelMaxHp;
     this.citadelHitAngle = 0;
@@ -823,7 +854,7 @@ export class World {
         this.t.aim.assistCone,
         this.enemies.items,
         this.enemies.count,
-        this.obstacles,
+        this.shotObstacles,
       );
       if (i >= 0) {
         tx = this.enemies.items[i]!.x;
@@ -903,7 +934,7 @@ export class World {
         this.t.aim.assistCone,
         this.enemies.items,
         this.enemies.count,
-        this.obstacles,
+        this.shotObstacles,
       );
       if (i >= 0) {
         tx = this.enemies.items[i]!.x;
@@ -1104,7 +1135,7 @@ export class World {
         continue;
       }
       while (tu.cd <= 1e-9) {
-        const k = turretTarget(tu.x, tu.z, items, this.enemies.count, this.obstacles, this.t);
+        const k = turretTarget(tu.x, tu.z, items, this.enemies.count, this.shotObstacles, this.t);
         if (k < 0) {
           tu.cd = 0;
           break;
@@ -1226,6 +1257,7 @@ export class World {
     e.tauntT = 0;
     e.aggroId = null;
     e.aggroT = 0;
+    e.outT = 0;
     e.kvx = 0;
     e.kvz = 0;
     e.dashLeft = 0;
@@ -1242,12 +1274,17 @@ export class World {
     e.swingCd = 0;
   }
 
-  /** Stage 3a: `by` (or a combo partner, if nearer) holds this enemy for `aggroSec`. */
+  /**
+   * Stage 3a: `by` (or a combo partner, if nearer) holds this enemy for `aggroSec`. Stage 3l: a
+   * hit that takes aggro (none held, or from another hero) starts the out-of-zone clock afresh; a
+   * hit from the holder doesn't (JCCJ answer 3).
+   */
   private takeAggro(e: SimEnemy, by: string, partner: string): void {
     let h = by !== '' ? this.heroes.get(by) : undefined;
     const p = partner !== '' && partner !== by ? this.heroes.get(partner) : undefined;
     if (p && (!h || (p.x - e.x) ** 2 + (p.z - e.z) ** 2 < (h.x - e.x) ** 2 + (h.z - e.z) ** 2)) h = p;
     if (!h) return;
+    if (e.aggroId !== h.id) e.outT = 0;
     e.aggroId = h.id;
     e.aggroT = this.t.citadel.aggroSec;
   }
@@ -1866,7 +1903,7 @@ export class World {
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
-          this.obstacles,
+          this.shotObstacles,
         );
         if (i >= 0) {
           const e = this.enemies.items[i]!;
@@ -1907,7 +1944,7 @@ export class World {
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
-          this.obstacles,
+          this.shotObstacles,
         );
         if (i >= 0) {
           const e = this.enemies.items[i]!;
@@ -2174,6 +2211,8 @@ export class World {
    * Stage 3j: "in the way" became the threat radius: with no aggro, the nearest standing hero
    * within `threatGap` (any direction) takes it; the holder's aggro is renewed while it is within
    * it. The bone priest is exempt (it still takes aggro from hits).
+   * Stage 3l (NOTES.md 2026-12-01): a 3 m zone and a 10 m leash; more than `aggroOutSec` outside
+   * the holder's zone ends the aggro, hits or not. The zone stops at The Coil's rock rows.
    */
   private targetFor(e: SimEnemy): SimHero | null {
     if (e.tauntT > 0 && e.tauntId !== null) {
@@ -2192,6 +2231,7 @@ export class World {
     if (!this.citadelOn) return this.nearestStanding(e.x, e.z);
     const C = this.t.citadel;
     const threatened = e.kind !== 'priest';
+    const rows = solidsNear(this.rowBands, e.x, e.z, C.threatGap + e.radius + HERO_RADIUS + 0.5);
     if (e.aggroId !== null) {
       const h = this.heroes.get(e.aggroId);
       if (
@@ -2200,17 +2240,23 @@ export class World {
         e.aggroT > 1e-9 &&
         (h.x - e.x) ** 2 + (h.z - e.z) ** 2 <= C.aggroLeash * C.aggroLeash
       ) {
-        if (threatened && inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t)) e.aggroT = C.aggroSec;
-        return h;
+        // The zone renews the aggro and stops the clock (the priest's too: only taking is exempt).
+        if (inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows)) {
+          if (threatened) e.aggroT = C.aggroSec;
+          e.outT = 0;
+        }
+        if (e.outT <= C.aggroOutSec + 1e-9) return h;
       }
       e.aggroId = null;
       e.aggroT = 0;
+      e.outT = 0;
     }
     if (!threatened) return null;
     let best: SimHero | null = null;
     let bd = Infinity;
     for (const h of this.heroList) {
-      if (h.status !== 'standing' || !inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t)) continue;
+      if (h.status !== 'standing' || !inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows))
+        continue;
       const d = (h.x - e.x) ** 2 + (h.z - e.z) ** 2;
       if (d < bd) {
         bd = d;
@@ -2220,6 +2266,7 @@ export class World {
     if (best) {
       e.aggroId = best.id;
       e.aggroT = C.aggroSec;
+      e.outT = 0;
     }
     return best;
   }
@@ -2418,7 +2465,7 @@ export class World {
     if (this.map !== 'coil') return;
     m.speed *= this.speedMul;
     const net = this.layout.network!;
-    const r = nearestRoad(net, m.x, m.z);
+    const r = nearestRoad(net, m.x, m.z, this.rowRadii);
     m.prev = r < 0 ? -1 : net.from[r]!;
     m.node = r < 0 || isEnd(net, net.to[r]!) ? -1 : net.to[r]!;
   }
@@ -2543,6 +2590,8 @@ export class World {
       e.tauntT = Math.max(0, e.tauntT - dt);
       if (e.tauntT <= 0) e.tauntId = null;
       e.aggroT = Math.max(0, e.aggroT - dt);
+      // Stage 3l: the out-of-zone clock runs while it holds aggro (the zone zeroes it).
+      if (e.aggroId !== null) e.outT += dt;
       // Blind (Steam burst) works like a stun: no walking, no swings, a wind-up is cancelled.
       const stunned = e.stunT > 1e-9 || e.blindT > 1e-9;
       const rooted = e.rootT > 1e-9;
@@ -2558,8 +2607,9 @@ export class World {
       e.targetId = target ? target.id : onCitadel ? CITADEL_ID : null;
       // Stage 3j: back from a hero to the citadel, it rejoins the nearest road (JCCJ answer 5);
       // stage 3k: the nearest inward road, coming from its start (no U-turn back along it).
+      // Stage 3l: on The Coil, a road in its own lane (never across a rock row).
       if (onCitadel && wasOnHero && net) {
-        const r = nearestRoad(net, e.x, e.z);
+        const r = nearestRoad(net, e.x, e.z, this.rowRadii);
         e.prev = r < 0 ? -1 : net.from[r]!;
         e.node = r < 0 || isEnd(net, net.to[r]!) ? -1 : net.to[r]!;
       }
@@ -2593,7 +2643,11 @@ export class World {
         if (net && e.node >= 0 && dist > this.roadEnd(e)) {
           let wx = net.x[e.node]! - e.x;
           let wz = net.z[e.node]! - e.z;
-          if (wx * wx + wz * wz <= Pth.advanceDist * Pth.advanceDist) {
+          // Stage 3l: or already on the stretch after it (pushed past the bend in a crowd).
+          if (
+            wx * wx + wz * wz <= Pth.advanceDist * Pth.advanceDist ||
+            pastNode(net, e.prev, e.node, e.x, e.z)
+          ) {
             e.node = this.nextRoadNode(net, e);
             wx = e.node >= 0 ? net.x[e.node]! - e.x : -e.x;
             wz = e.node >= 0 ? net.z[e.node]! - e.z : -e.z;
@@ -2608,10 +2662,12 @@ export class World {
       }
       // Stage 3c: on the other side of the wall from its target, an enemy walks the gate route and
       // never attacks (nothing reaches through the wall).
+      let gated = false;
       if (walled && (target || onCitadel)) {
         const tx = target ? target.x : 0;
         const tz = target ? target.z : 0;
         if (gateRoute(this.layout, e.x, e.z, e.radius, tx, tz, this.way, this.t)) {
+          gated = true;
           const wx = this.way.x - e.x;
           const wz = this.way.z - e.z;
           const wd = Math.hypot(wx, wz);
@@ -2621,6 +2677,25 @@ export class World {
             if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
           }
           dist = Infinity;
+        }
+      }
+      // Stage 3l: on The Coil, a hero across a rock row and out of its reach: through a gap. It
+      // keeps `dist`, so a ranged kind still shoots over the row (and attacks the citadel when in
+      // reach of it).
+      // Walking straight at the citadel (no road: a rejoin onto a road's last stretch, a summon, a
+      // hand-placed enemy) goes through the gaps too.
+      if (
+        !gated &&
+        (target ? dist > this.roadEnd(e) : onCitadel && e.node < 0) &&
+        rowGapRoute(this.layout, e.x, e.z, target ? target.x : 0, target ? target.z : 0, this.way, this.t)
+      ) {
+        const wx = this.way.x - e.x;
+        const wz = this.way.z - e.z;
+        const wd = Math.hypot(wx, wz);
+        if (wd > 1e-6) {
+          dirX = wx / wd;
+          dirZ = wz / wd;
+          if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
         }
       }
       // Stage 3h: the shieldbearer turns at `turnDegPerSec`; every other kind at once.
@@ -3024,8 +3099,9 @@ export class World {
       const uz = d > 1e-6 ? dz / d : Math.cos(e.facing);
       let k = s.knockback;
       if (this.layout.wall) {
-        // Stage 3c: the knockback stops at the wall (a 4 m jump would carry a hero through it).
-        const f = segmentBlocked(h.x, h.z, h.x + ux * k, h.z + uz * k, h.radius, this.layout.walls);
+        // Stage 3c: the knockback stops at the wall (a 4 m jump would carry a hero through it);
+        // stage 3l: and at The Coil's rock rows.
+        const f = segmentBlocked(h.x, h.z, h.x + ux * k, h.z + uz * k, h.radius, this.knockStops);
         if (f >= 0) k *= f;
       }
       h.x += ux * k;
@@ -3083,7 +3159,7 @@ export class World {
       b.z += b.dirZ * step;
       b.travelled += step;
       // Blocked by an obstacle (stage 2b): it stops at the hit point and can still hit there.
-      let tb = segmentBlocked(ox, oz, b.x, b.z, 0, this.obstacles);
+      let tb = segmentBlocked(ox, oz, b.x, b.z, 0, this.shotObstacles);
       // Or by a Wind wall (stage 2c), whichever comes first. A wall stops it dead: it hits nobody,
       // even a hero standing just behind the wall.
       let walled = false;
@@ -3257,7 +3333,7 @@ export class World {
       p.z += p.dirZ * step;
       p.travelled += step;
       // Hero bolts and gun shots are blocked (stage 2b): stopped at the hit point, which may still hit.
-      const tb = segmentBlocked(ox, oz, p.x, p.z, 0, this.obstacles);
+      const tb = segmentBlocked(ox, oz, p.x, p.z, 0, this.shotObstacles);
       if (tb >= 0) {
         p.x = ox + (p.x - ox) * tb;
         p.z = oz + (p.z - oz) * tb;

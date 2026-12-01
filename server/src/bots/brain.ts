@@ -2,7 +2,7 @@ import { dashKit, elementIndex, HERO_RADIUS, HEROES, type HeroId } from '@crossf
 import { clampCast } from '@crossfire/shared/rules/abilities';
 import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { canOvercharge } from '@crossfire/shared/rules/citadel';
-import { gateRoute, mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
+import { gateRoute, mapLayout, rowGapRoute, type MapLayout } from '@crossfire/shared/rules/maps';
 import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
 import { isShooter, shieldBlocks } from '@crossfire/shared/rules/enemies3h';
@@ -88,6 +88,8 @@ function pathBlocked(v: BotView, x0: number, z0: number, x1: number, z1: number,
 
 /** Bot behaviour constants. They shape test traffic, not the game, so they live here. */
 const BOT = {
+  /** Stage 3l: a move is checked against The Coil's rock rows this far ahead (m). */
+  rowLookAhead: 10,
   /** Stay within this share of the ring radius. */
   homeShare: 0.7,
   /** Drift circle around the hold point (m) and its angular speed (rad/s). */
@@ -567,8 +569,23 @@ export function decide(v: BotView, t: Tuning): BotControls {
     mx /= len;
     mz /= len;
   }
-  // Walk around an obstacle on the way, like the enemies (stage 2b).
+  // Stage 3l (found in the sim: bots stood against a row for minutes): on The Coil, a move toward
+  // a point across a rock row goes through a gap, like the enemies.
   const pace = Math.min(1, len);
+  if (pace > 1e-6) {
+    const gx = me.x + (mx / pace) * BOT.rowLookAhead;
+    const gz = me.z + (mz / pace) * BOT.rowLookAhead;
+    if (rowGapRoute(layoutOf(v, t), me.x, me.z, gx, gz, tmp, t)) {
+      const wx = tmp.x - me.x;
+      const wz = tmp.z - me.z;
+      const wd = Math.hypot(wx, wz);
+      if (wd > 1e-6) {
+        mx = (wx / wd) * pace;
+        mz = (wz / wd) * pace;
+      }
+    }
+  }
+  // Walk around an obstacle on the way, like the enemies (stage 2b).
   if (pace > 1e-6) {
     steerAround(
       me.x,

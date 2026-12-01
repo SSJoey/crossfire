@@ -1,10 +1,11 @@
 /**
  * Stage 3k (NOTES.md 2026-11-30, "Stage 3k map design, The Coil" and "Stage 3k planning"): The
- * Coil, a Citadel-only map of three rings. Outer: a wall with 3 gates and a loop road. Middle: two
- * interleaved spirals with connectors. Inner: open ground, short paths to the citadel (one splits).
+ * Coil, a Citadel-only map of three rings. Outer: a wall with 3 gates and a loop road. Stage 3l
+ * replaced the spirals, connectors and inner paths with lanes and rock rows (maps3l.test.ts); the
+ * tests of those were removed here.
  */
 import { describe, expect, it } from 'vitest';
-import { mapLayout, outsideWall } from '@crossfire/shared/rules/maps';
+import { mapLayout } from '@crossfire/shared/rules/maps';
 import { forEachRoad } from '@crossfire/shared/rules/paths';
 import { TUNING } from '@crossfire/shared/tuning';
 import { mapNeedsCitadel, resolveMapChoice } from '@crossfire/shared/rules/validation';
@@ -52,7 +53,7 @@ describe('The Coil: the layout (JCCJ answer 1)', () => {
     expect(m.ring.holdRadius).toBe(HOLD);
     expect(m.ring.heroStartRadius).toBe(TUNING.ring.heroStartRadius);
     // The drain covers at most the outer half of the outer ring (JCCJ decision 8).
-    expect(m.ring.radius).toBeGreaterThanOrEqual((K.spiral.outerR + K.apothem) / 2);
+    expect(m.ring.radius).toBeGreaterThanOrEqual((K.rows.radii[0]! + K.apothem) / 2);
   });
 
   it('spawns 59–64 m, outside the wall and inside the map edge', () => {
@@ -60,18 +61,6 @@ describe('The Coil: the layout (JCCJ answer 1)', () => {
     expect(m.spawnMax).toBe(64);
     expect(m.spawnMin).toBeGreaterThan(m.wall!.circumradius + 1);
     expect(m.spawnMax).toBeLessThan(m.ring.mapRadius - 1);
-  });
-
-  it('6–8 props (cover), all inside the wall, between the arms or in the inner ring', () => {
-    expect(m.props.length).toBeGreaterThanOrEqual(6);
-    expect(m.props.length).toBeLessThanOrEqual(8);
-    for (const o of m.props) {
-      const r = Math.hypot(o.x, o.z);
-      expect(r).toBeLessThan(K.spiral.outerR);
-      expect(r).toBeGreaterThan(HOLD + 5);
-      expect(outsideWall(m, o.x, o.z)).toBe(false);
-    }
-    expect(m.obstacles).toHaveLength(m.walls.length + m.props.length);
   });
 
   it(`every road keeps ${TUNING.citadel.paths.clearance} m clear of every solid`, () => {
@@ -88,95 +77,16 @@ describe('The Coil: the layout (JCCJ answer 1)', () => {
     expect(n).toBeGreaterThan(50);
   });
 
-  it('the loop road sits at 44 m, inside the drain (safe)', () => {
+  it('the loop road (3l: lane 44) sits at 44 m, inside the drain (safe)', () => {
     const net = m.network!;
     let loop = 0;
     for (let i = 0; i < net.x.length; i++) {
       const r = Math.hypot(net.x[i]!, net.z[i]!);
-      if (Math.abs(r - K.loopR) < 1e-6) loop++;
+      if (Math.abs(r - K.lanesR[0]!) < 1e-6) loop++;
     }
-    expect(K.loopR).toBe(44);
-    expect(loop).toBeGreaterThanOrEqual(360 / K.loopStepDeg);
-    expect(K.loopR).toBeLessThan(m.ring.radius);
-  });
-
-  it('two spirals, 40 → 20 m over one turn each, starting at 0° and 180°', () => {
-    const net = m.network!;
-    expect(K.spiral.startsDeg).toEqual([0, 180]);
-    for (const [cls, start] of [
-      [1, 0],
-      [2, 180],
-    ] as const) {
-      const ends = new Set<number>();
-      for (let r = 0; r < net.cls.length; r++) {
-        if (net.cls[r] !== cls) continue;
-        ends.add(net.from[r]!);
-        ends.add(net.to[r]!);
-      }
-      expect(ends.size).toBe(360 / K.spiral.stepDeg + 1);
-      let sawStart = false;
-      let sawEnd = false;
-      for (const i of ends) {
-        const r = Math.hypot(net.x[i]!, net.z[i]!);
-        const f = norm(degOf(net.x[i]!, net.z[i]!) - start) / 360;
-        if (Math.abs(r - 40) < 1e-6 && f < 1e-6) sawStart = true;
-        else if (Math.abs(r - 20) < 1e-6 && (f < 1e-6 || f > 1 - 1e-6)) sawEnd = true;
-        else expect(r).toBeCloseTo(40 - 20 * f, 6);
-      }
-      expect(sawStart && sawEnd).toBe(true);
-    }
-  });
-
-  it('the arms interleave: one spiral runs about 10 m from the other', () => {
-    const net = m.network!;
-    for (let r = 0; r < net.cls.length; r++) {
-      if (net.cls[r] !== 1) continue;
-      const i = net.from[r]!;
-      const ri = Math.hypot(net.x[i]!, net.z[i]!);
-      if (ri > 39 || ri < 21) continue;
-      let best = Infinity;
-      for (let q = 0; q < net.cls.length; q++) {
-        if (net.cls[q] !== 2) continue;
-        const a = net.from[q]!;
-        const b = net.to[q]!;
-        best = Math.min(best, segDist(net.x[a]!, net.z[a]!, net.x[b]!, net.z[b]!, net.x[i]!, net.z[i]!));
-      }
-      expect(best).toBeGreaterThan(9.3);
-      expect(best).toBeLessThan(10.5);
-    }
-  });
-
-  it('connectors every 90° join the two spirals (short radial roads, two-way)', () => {
-    const net = m.network!;
-    let n = 0;
-    for (let r = 0; r < net.from.length; r++) {
-      if (net.cls[r] !== 3) continue;
-      n++;
-      const a = net.from[r]!;
-      const b = net.to[r]!;
-      expect(degOf(net.x[a]!, net.z[a]!)).toBeCloseTo(degOf(net.x[b]!, net.z[b]!), 6);
-      expect(Math.abs(Math.hypot(net.x[a]!, net.z[a]!) - Math.hypot(net.x[b]!, net.z[b]!))).toBeCloseTo(
-        10,
-        6,
-      );
-      // Two-way: the reverse road exists.
-      expect(net.next[b]).toContain(a);
-    }
-    expect(n).toBe(2 * K.connectorsDeg.length);
-  });
-
-  it('the inner ring: two short paths in from the spiral ends, one splitting once', () => {
-    const net = m.network!;
-    const ends: number[] = [];
-    for (let i = 0; i < net.next.length; i++) if (net.next[i]!.length === 0) ends.push(i);
-    expect(ends).toHaveLength(3);
-    for (const e of ends) expect(Math.hypot(net.x[e]!, net.z[e]!)).toBeCloseTo(HOLD, 6);
-    let splits = 0;
-    for (let i = 0; i < net.next.length; i++) {
-      const r = Math.hypot(net.x[i]!, net.z[i]!);
-      if (r < K.spiral.innerR - 1e-6 && net.next[i]!.length === 2) splits++;
-    }
-    expect(splits).toBe(1);
+    expect(K.lanesR[0]).toBe(44);
+    expect(loop).toBeGreaterThanOrEqual(360 / K.laneStepDeg);
+    expect(K.lanesR[0]).toBeLessThan(m.ring.radius);
   });
 
   it('one entry per gate, at its inner mouth', () => {

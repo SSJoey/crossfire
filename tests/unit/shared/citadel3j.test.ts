@@ -9,19 +9,19 @@ import { TUNING } from '@crossfire/shared/tuning';
 
 const C = TUNING.citadel;
 
-describe('the threat radius (5 m)', () => {
+describe('the threat radius (5 m; 3 m since 3l)', () => {
   // An enemy at (10, 0); hero radius h, enemy radius e.
   const e = 0.45;
   const h = HERO_RADIUS;
   const gap = C.threatGap;
 
-  it('is 5 m, with a 6 s aggro and a 14 m leash', () => {
-    expect(gap).toBe(5);
+  it('3 m (5 m in 3j), with a 6 s aggro and a 10 m leash (14 m in 3j); 3l changed the numbers', () => {
+    expect(gap).toBe(3);
     expect(C.aggroSec).toBe(6);
-    expect(C.aggroLeash).toBe(14);
+    expect(C.aggroLeash).toBe(10);
   });
 
-  it('a 5 m edge gap: in; 5.01 m: out', () => {
+  it('the gap: in; 0.01 m more: out', () => {
     expect(inThreat(10, 0, e, 10 - (e + h + gap), 0, h)).toBe(true);
     expect(inThreat(10, 0, e, 10 - (e + h + gap + 0.01), 0, h)).toBe(false);
   });

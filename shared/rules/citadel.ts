@@ -7,7 +7,7 @@ import { HERO_RADIUS, HEROES, elementIndex, type Element, type HeroId } from '..
 import { TUNING, type Tuning } from '../tuning';
 import type { HeroStatus, RunResult } from '../types';
 import { mapLayout } from './maps';
-import type { Solid } from './obstacles';
+import { segmentBlocked, type Solid } from './obstacles';
 
 /** The citadel as a solid circle (stage 3a): the hold platform, never drawn as an arena obstacle. */
 export interface CitadelSolid extends Solid {
@@ -71,6 +71,9 @@ export function citadelReachDist(d: number, t: Tuning = TUNING): number {
 /**
  * Stage 3j (NOTES.md 2026-11-30, answer 8): a standing hero threatens an enemy when the gap
  * between their edges is at most `threatGap`, in any direction. It replaces 3a's "in the way".
+ * Stage 3l (NOTES.md 2026-12-01, "Stage 3l planning"): the zone stops at a rock row: with `rows`
+ * (The Coil's barrier circles near the enemy), no threat when the line between the two centres
+ * touches one of them (grown by `ROW_PAD`, so it can't slip between two touching rocks).
  */
 export function inThreat(
   ex: number,
@@ -80,10 +83,16 @@ export function inThreat(
   hz: number,
   hRadius: number,
   t: Tuning = TUNING,
+  rows: readonly Solid[] = NO_SOLIDS,
 ): boolean {
   const reach = t.citadel.threatGap + eRadius + hRadius;
-  return (hx - ex) ** 2 + (hz - ez) ** 2 <= reach * reach + 1e-9;
+  if ((hx - ex) ** 2 + (hz - ez) ** 2 > reach * reach + 1e-9) return false;
+  return rows.length === 0 || segmentBlocked(ex, ez, hx, hz, ROW_PAD, rows) < 0;
 }
+
+const NO_SOLIDS: readonly Solid[] = Object.freeze([]);
+/** Stage 3l: the line between an enemy and a hero is this wide against the rows (m). */
+const ROW_PAD = 0.1;
 
 /**
  * Stage 3j (answer 7): the health a wave's end gives back: `repairFrac` of max, capped at what is

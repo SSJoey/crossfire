@@ -181,40 +181,82 @@ export function segmentsCross(
  * Stage 3k (NOTES.md 2026-11-30, "Stage 3k planning", JCCJ answer 3): a list of solids with its
  * wall circles and gate towers split off by the band of radii they cover. A unit whose reach
  * can't touch that band gets the same list without them (`solidsNear`), in the same order, so
- * every rule above gives the same answer for less work. Built once per list.
+ * every rule above gives the same answer for less work. Built once per list. Stage 3l: The Coil's
+ * rock rows (kind 'barrier') are bands too; overlapping bands merge, so there is one band per wall
+ * or row, and a unit gets the list without every band its reach can't touch.
  */
 export interface BandedSolids {
   readonly all: readonly Solid[];
-  /** `all` without the wall circles and towers (the list itself when it has none). */
+  /** `all` without any banded solid (the list itself when it has none). */
   readonly inner: readonly Solid[];
-  /** The nearest and farthest any wall circle or tower reaches from the centre (m). */
-  readonly bandMin: number;
-  readonly bandMax: number;
+  /** Each band's nearest and farthest reach from the centre (m), nearest first. */
+  readonly bands: readonly { readonly min: number; readonly max: number }[];
+  /** Each solid's band (−1: not banded), parallel to `all`. */
+  readonly bandOf: Int8Array;
+  /** The lists by band mask, built when first asked for (mask 0 is `inner`, all bands `all`). */
+  readonly lists: (readonly Solid[] | undefined)[];
 }
 
 const bands = new WeakMap<readonly Solid[], BandedSolids>();
 
+const BANDED = new Set(['wall', 'tower', 'barrier']);
+
 export function bandSolids(all: readonly Solid[]): BandedSolids {
   let b = bands.get(all);
   if (b) return b;
-  let bandMin = Infinity;
-  let bandMax = -Infinity;
-  const inner: Solid[] = [];
+  // Each banded solid's interval of radii, merged where they overlap.
+  const spans: { min: number; max: number }[] = [];
   for (const o of all) {
-    if (o.kind === 'wall' || o.kind === 'tower') {
-      const d = Math.hypot(o.x, o.z);
-      bandMin = Math.min(bandMin, d - o.r);
-      bandMax = Math.max(bandMax, d + o.r);
-    } else inner.push(o);
+    if (!o.kind || !BANDED.has(o.kind)) continue;
+    const d = Math.hypot(o.x, o.z);
+    spans.push({ min: d - o.r, max: d + o.r });
   }
-  b = { all, inner: inner.length === all.length ? all : Object.freeze(inner), bandMin, bandMax };
+  spans.sort((p, q) => p.min - q.min);
+  const merged: { min: number; max: number }[] = [];
+  for (const s of spans) {
+    const last = merged.at(-1);
+    if (last && s.min <= last.max) last.max = Math.max(last.max, s.max);
+    else merged.push({ ...s });
+  }
+  if (merged.length > 7) throw new Error(`bandSolids: ${merged.length} bands (at most 7)`);
+  const bandOf = new Int8Array(all.length).fill(-1);
+  const inner: Solid[] = [];
+  all.forEach((o, i) => {
+    if (o.kind && BANDED.has(o.kind)) {
+      const d = Math.hypot(o.x, o.z);
+      bandOf[i] = merged.findIndex((m) => d - o.r >= m.min - 1e-9 && d + o.r <= m.max + 1e-9);
+    } else inner.push(o);
+  });
+  const lists: (readonly Solid[] | undefined)[] = new Array(1 << merged.length).fill(undefined);
+  const innerList = inner.length === all.length ? all : Object.freeze(inner);
+  lists[0] = innerList;
+  lists[(1 << merged.length) - 1] = all;
+  b = { all, inner: innerList, bands: Object.freeze(merged), bandOf, lists };
   bands.set(all, b);
   return b;
 }
 
-/** The solids a unit at (x, z) can touch within `reach` m: all of them, or none of the wall's. */
+/**
+ * The solids a unit at (x, z) can touch within `reach` m: the list without every band out of
+ * reach, in the original order (the same object each time for the same bands).
+ */
 export function solidsNear(b: BandedSolids, x: number, z: number, reach: number): readonly Solid[] {
   if (b.inner === b.all) return b.all;
   const d = Math.sqrt(x * x + z * z);
-  return d + reach < b.bandMin || d - reach > b.bandMax ? b.inner : b.all;
+  let mask = 0;
+  for (let i = 0; i < b.bands.length; i++) {
+    const s = b.bands[i]!;
+    if (!(d + reach < s.min || d - reach > s.max)) mask |= 1 << i;
+  }
+  let l = b.lists[mask];
+  if (!l) {
+    const f: Solid[] = [];
+    for (let i = 0; i < b.all.length; i++) {
+      const k = b.bandOf[i]!;
+      if (k < 0 || mask & (1 << k)) f.push(b.all[i]!);
+    }
+    l = Object.freeze(f);
+    b.lists[mask] = l;
+  }
+  return l;
 }
