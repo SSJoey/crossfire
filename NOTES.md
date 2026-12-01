@@ -138,6 +138,16 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 ### Other open items
 
+- **A reconnect that ends in a kick** (found 2026-12-02, reading the logs of the last 7 days):
+  - In the 27 Nov game night (Three gates, normal, `logs/2026-11-27T12-07-14.623Z_DTDS.jsonl`), Ashwini dropped at 11:41 into the run and reconnected after 7.1 s. 0.1 s later the server cut her off with reason `protocol` (close 4002, `forceClose`).
+  - `gateFrame` in `server/src/rooms/HoldRoom.ts` does that for a burst over `net.maxFramesPerSec` (240), a frame type not allowed in the client's state, or a frame with no net state for the client. A client resending its queued inputs at once on reconnect would fit; not confirmed.
+  - This is the deferred 1f hand check "a reload mid-run with real players". To fix in its own session, in plan mode, with a regression test (guard rule).
+- **New players struggle** (same game night):
+  - Ashwini (first time) was downed 5 times and fully died 4 times in the first game (Tide; 41 kills against 708 and 495), and was downed 4 times and died 3 times in the second (Brand, 90 kills). She left with "Leave game" at 6.7 min.
+  - The game was before 3g. Whether to make the game easier for a newcomer (a gentler start, a hint, a handicap) is JCCJ's call.
+- **One 124 ms tick** (27 Nov, Joey + 3 bots, Three gates, Citadel, `logs/2026-11-27T10-24-24.294Z_WCCC.jsonl`): at 40 s, with 30 enemies; the p95 was 6.8 ms and it didn't recur. Likely a garbage-collection pause; watch for it in the 15-minute load test.
+- **Runs with no end line** (30 Nov and 1 Dec, four logs): each was paused, then its connection dropped, and nothing more was written. That fits the dev server being stopped mid-run, so no result was logged. Harmless.
+
 - **Paused sim targets** (2026-11-19; re-measured 2026-11-29 after enemy HP ×1.3 replaced the waves ×1.3): 1 bot median wave 6, 0/5 wins (target 6–8, at most 1 in 5: inside); 4 bots median wave 8, 1/5 wins (target 9+, 1–3 in 5: the median is one wave short); 8 bots 5/5, 12.3 min (inside). Still paused; turning them back on is JCCJ's call.
 - **The bandwidth ceiling was never set** (BRIEF.md, "a ceiling set after the first measurement", 2026-11-02). Measured: 38.2 kB/s per client on average in Phase 2's 15-minute load test (2026-11-19); in Phase 3's (2026-11-26), 37.5 kB/s on the plain Open field and 40 kB/s (peak 42.8) on the worst case (Three gates, Citadel mode, 8 turrets).
 - **Version upgrades not taken:** TypeScript 7, waiting for typescript-eslint support (2026-11-02); newer patch releases of `@colyseus/core`, `@colyseus/schema`, `@colyseus/sdk`, Playwright and Vite (2026-11-12).
