@@ -62,32 +62,32 @@ function walk(n: PathNetwork, entry: number, rnd: () => number, loopback: boolea
 }
 
 describe('The Coil 3l: routes', () => {
-  it('the shortest road from each gate is about 103 m (JCCJ answer 1)', () => {
+  it('round 2: the shortest road from each gate is about 56 m (was 103 m)', () => {
     for (const e of net.entries) {
-      expect(net.d[e]).toBeGreaterThan(100);
-      expect(net.d[e]).toBeLessThan(106);
+      expect(net.d[e]).toBeGreaterThan(54);
+      expect(net.d[e]).toBeLessThan(58);
     }
   });
 
-  it('every walk without a loopback is about 103 m, to the citadel', () => {
+  it('every walk without a loopback is about 56–72 m, to the citadel (round 2)', () => {
     for (let s = 1; s <= 40; s++)
       for (const e of net.entries) {
         const w = walk(net, e, gen(s), false);
         expect(isEnd(net, w.end)).toBe(true);
         expect(w.outward).toBe(0);
-        expect(w.len).toBeGreaterThan(100);
-        expect(w.len).toBeLessThan(106);
+        expect(w.len).toBeGreaterThan(54);
+        expect(w.len).toBeLessThan(74);
       }
   });
 
-  it('a walk takes at most one loopback, and is then at most about 150 m', () => {
+  it('a walk takes at most one loopback, and is then at most about 106 m (round 2: the inner lane the long way)', () => {
     let loopbacks = 0;
     for (let s = 1; s <= 80; s++)
       for (const e of net.entries) {
         const w = walk(net, e, gen(s), null);
         expect(isEnd(net, w.end)).toBe(true);
         expect(w.outward).toBeLessThanOrEqual(1);
-        expect(w.len).toBeLessThan(151);
+        expect(w.len).toBeLessThan(110);
         if (w.outward) loopbacks++;
       }
     expect(loopbacks).toBeGreaterThan(0);
@@ -96,24 +96,34 @@ describe('The Coil 3l: routes', () => {
   it('a lane point between two gaps, reached from outside, is a junction with two inward roads', () => {
     let tested = 0;
     for (let i = 0; i < net.x.length; i++) {
-      // The arrival points of lanes 34 and 24: a radial road comes in from outside.
-      const rIn = net.from.findIndex((a, r) => net.to[r] === i && radius(a) > radius(i) + 5);
+      // The arrival points of the middle and inner lanes: a radial road comes in from outside.
+      const rIn = net.from.findIndex((a, r) => net.to[r] === i && radius(a) > radius(i) + 4);
       if (rIn < 0 || isEnd(net, i) || radius(i) > K.lanesR[0]! + 1) continue;
       const from = net.from[rIn]!;
       expect(choiceCount(net, from, i)).toBe(2);
-      for (const r of net.roadsOut[i]!) if (net.to[r] !== from) expect(net.linkOut[r]).toBe(0);
+      // Round 2: at least one way on is inward. Where one way leads to a gap whose road on is much
+      // longer (the inner lane's 2 exits), it counts as the loopback.
+      const inward = net.roadsOut[i]!.filter((r) => net.to[r] !== from && !net.linkOut[r]).length;
+      expect(inward).toBeGreaterThanOrEqual(1);
       tested++;
     }
-    // 6 arrivals on lane 34, 6 on lane 24, 3 gate spokes onto lane 44.
-    expect(tested).toBe(15);
+    // 6 arrivals on the middle lane and 6 on the inner one (round 2: the gates have no spokes).
+    expect(tested).toBe(12);
+    // Each gate's entry is a lane point with two inward ways on.
+    for (const e of net.entries) {
+      expect(choiceCount(net, -1, e)).toBe(2);
+      for (const r of net.roadsOut[e]!) expect(net.linkOut[r]).toBe(0);
+    }
   });
 
-  it('at a gap: through it is inward; carrying on along the lane is the loopback', () => {
+  it('at a gap: through it is inward; carrying on along the lane is the loopback (but for 4 roads)', () => {
     let tested = 0;
+    const inwardAlong: string[] = [];
     K.rows.radii.forEach((R, row) => {
       const lane = K.lanesR[row]!;
-      for (let k = 0; k < 6; k++) {
-        const g = norm(K.rows.gapStartDeg[row]! + k * K.rows.gapStepDeg);
+      const step = K.rows.gapStepDeg[row]!;
+      for (let k = 0; k < 360 / step; k++) {
+        const g = norm(K.rows.gapStartDeg[row]! + k * step);
         let p = -1;
         for (let i = 0; i < net.x.length; i++)
           if (Math.abs(radius(i) - lane) < 1e-6 && Math.abs(degOf(net.x[i]!, net.z[i]!) - g) < 1e-6) p = i;
@@ -124,17 +134,25 @@ describe('The Coil 3l: routes', () => {
         expect(net.linkOut[through]).toBe(0);
         const along = out.filter((r) => r !== through);
         expect(along).toHaveLength(2);
-        for (const r of along) expect(net.linkOut[r]).toBe(1);
+        for (const r of along) if (!net.linkOut[r]) inwardAlong.push(`${lane}@${g}`);
         tested++;
       }
     });
-    expect(tested).toBe(18);
+    expect(tested).toBe(6 + 6 + 2);
+    // Round 2: only where going through leads to the long inner walk (the middle lane at 90° and
+    // 270°, 90° from an inner gap) does carrying on gain at least half its length: inward there.
+    expect(inwardAlong.sort()).toEqual([
+      `${K.lanesR[1]}@270`,
+      `${K.lanesR[1]}@270`,
+      `${K.lanesR[1]}@90`,
+      `${K.lanesR[1]}@90`,
+    ]);
   });
 
-  it('6 roads end at the citadel, one through each of row 19’s gaps', () => {
+  it('round 2: 2 roads end at the citadel, one through each of the inner row’s gaps', () => {
     const ends: number[] = [];
     for (let i = 0; i < net.next.length; i++) if (isEnd(net, i)) ends.push(i);
-    expect(ends).toHaveLength(6);
+    expect(ends).toHaveLength(2);
     for (const e of ends) expect(radius(e)).toBeCloseTo(TUNING.ring.holdRadius, 6);
   });
 });
@@ -164,13 +182,13 @@ describe('The Coil 3l: rejoining stays in the lane', () => {
   });
 
   it('beside a row, it never picks the road on the other side', () => {
-    // 1 m inside row 39 at 30° (no gap): lane 34 is 4 m away, lane 44's road 6 m; lane 34 wins.
+    // Just inside the outer row at 30° (no gap): the middle lane; just outside it: the outer lane.
     const a = 30 * RAD;
-    const r = nearestRoad(net, Math.cos(a) * 38, Math.sin(a) * 38, K.rows.radii);
-    expect(Math.round(radius(net.from[r]!))).toBe(34);
-    // 1 m outside it: lane 44.
-    const q = nearestRoad(net, Math.cos(a) * 40, Math.sin(a) * 40, K.rows.radii);
-    expect(Math.round(radius(net.from[q]!))).toBe(44);
+    const R0 = K.rows.radii[0]!;
+    const r = nearestRoad(net, Math.cos(a) * (R0 - 1.1), Math.sin(a) * (R0 - 1.1), K.rows.radii);
+    expect(radius(net.from[r]!)).toBeCloseTo(K.lanesR[1]!, 6);
+    const q = nearestRoad(net, Math.cos(a) * (R0 + 1.1), Math.sin(a) * (R0 + 1.1), K.rows.radii);
+    expect(radius(net.from[q]!)).toBeCloseTo(K.lanesR[0]!, 6);
   });
 
   it('without bands, rejoining is as before', () => {

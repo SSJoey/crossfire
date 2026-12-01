@@ -570,12 +570,20 @@ export function decide(v: BotView, t: Tuning): BotControls {
     mz /= len;
   }
   // Stage 3l (found in the sim: bots stood against a row for minutes): on The Coil, a move toward
-  // a point across a rock row goes through a gap, like the enemies.
+  // a point across a rock row goes through a gap, like the enemies. Round 2 (found in the sim: a
+  // bot flip-flopped in a gap for 30 minutes, its look-ahead landing past the row while its
+  // target stood 2.6 m away): only as far ahead as its goal, and only when the rocks block it.
   const pace = Math.min(1, len);
   if (pace > 1e-6) {
-    const gx = me.x + (mx / pace) * BOT.rowLookAhead;
-    const gz = me.z + (mz / pace) * BOT.rowLookAhead;
-    if (rowGapRoute(layoutOf(v, t), me.x, me.z, gx, gz, tmp, t)) {
+    const m = layoutOf(v, t);
+    const ahead = Math.min(BOT.rowLookAhead, chase ? chase.tgtD : body ? bodyD : BOT.rowLookAhead);
+    const gx = me.x + (mx / pace) * ahead;
+    const gz = me.z + (mz / pace) * ahead;
+    if (
+      m.barriers.length > 0 &&
+      segmentBlocked(me.x, me.z, gx, gz, HERO_RADIUS, m.barriers) >= 0 &&
+      rowGapRoute(m, me.x, me.z, gx, gz, tmp, t)
+    ) {
       const wx = tmp.x - me.x;
       const wz = tmp.z - me.z;
       const wd = Math.hypot(wx, wz);

@@ -1,6 +1,7 @@
 /**
  * Stage 3l (NOTES.md 2026-12-01, "JCCJ's decisions for 3l" and "Stage 3l planning"): The Coil's
- * spirals give way to three concentric lanes (44, 34, 24 m) between rock rows (39, 29, 19 m).
+ * spirals give way to three concentric lanes between rock rows. Round 2 (NOTES.md 2026-12-01, "The Coil
+ * made smaller"): lanes 25.8/20.8/15.8 m, rows 23.3/18.3/13.3 m, half a lane clear either side.
  * Each row has 6 gaps, every 60°, offset 30° from the next row's; the rows block movement only.
  */
 import { describe, expect, it } from 'vitest';
@@ -26,17 +27,36 @@ function segDist(ax: number, az: number, bx: number, bz: number, px: number, pz:
 const m = mapLayout('coil', TUNING, true);
 const barriers = m.obstacles.filter((o) => o.kind === 'barrier');
 const gapsOf = (row: number) =>
-  Array.from({ length: 360 / K.rows.gapStepDeg }, (_, i) =>
-    norm(K.rows.gapStartDeg[row]! + i * K.rows.gapStepDeg),
+  Array.from({ length: 360 / K.rows.gapStepDeg[row]! }, (_, i) =>
+    norm(K.rows.gapStartDeg[row]! + i * K.rows.gapStepDeg[row]!),
   );
+const [L0, L1, L2] = K.lanesR as [number, number, number];
+const [R0, R1, R2] = K.rows.radii as [number, number, number];
+/** Stage 3l round 2: the drawn lane's half width (0.8 m): also the clear space either side of it. */
+const HALF = TUNING.client.coil.road.width / 2;
 
 describe('The Coil 3l: lanes and rock rows', () => {
-  it('three lanes at 44, 34 and 24 m; rows at 39, 29 and 19 m', () => {
-    expect(K.lanesR).toEqual([44, 34, 24]);
-    expect(K.rows.radii).toEqual([39, 29, 19]);
-    // Each row sits halfway between its lanes (the last one between lane 24 and the inner ground).
-    expect(K.rows.radii[0]).toBe((K.lanesR[0]! + K.lanesR[1]!) / 2);
-    expect(K.rows.radii[1]).toBe((K.lanesR[1]! + K.lanesR[2]!) / 2);
+  it('round 2: lanes at 25.8, 20.8 and 15.8 m; rows at 23.3, 18.3 and 13.3 m (the inner ground 19 → 13.3 m, −30%)', () => {
+    expect(K.lanesR).toEqual([25.8, 20.8, 15.8]);
+    expect(K.rows.radii).toEqual([23.3, 18.3, 13.3]);
+    expect(R2).toBeCloseTo(19 * 0.7, 6);
+    // Each row sits halfway between its lanes.
+    expect(R0).toBeCloseTo((L0 + L1) / 2, 6);
+    expect(R1).toBeCloseTo((L1 + L2) / 2, 6);
+  });
+
+  it('round 2: half a lane clear either side of every lane (a 3.2 m corridor), the wall’s inner face included', () => {
+    const face = (r: number) => r - K.rows.circleR;
+    const out = (r: number) => r + K.rows.circleR;
+    // Lane edge to the rock (or wall) surface on each side: half a lane.
+    expect(m.wall!.apothem - K.rows.circleR - (L0 + HALF)).toBeCloseTo(HALF, 6);
+    expect(L0 - HALF - out(R0)).toBeCloseTo(HALF, 6);
+    expect(face(R0) - (L1 + HALF)).toBeCloseTo(HALF, 6);
+    expect(L1 - HALF - out(R1)).toBeCloseTo(HALF, 6);
+    expect(face(R1) - (L2 + HALF)).toBeCloseTo(HALF, 6);
+    expect(L2 - HALF - out(R2)).toBeCloseTo(HALF, 6);
+    // The boss fits a corridor.
+    expect(4 * HALF).toBeGreaterThan(2 * TUNING.enemies.boss.radius);
   });
 
   it('the spirals are gone (no spiral, connectorsDeg or inner in the tuning)', () => {
@@ -46,8 +66,8 @@ describe('The Coil 3l: lanes and rock rows', () => {
   });
 
   it('every row circle sits on its row, kind "barrier", part of the solids', () => {
-    expect(barriers.length).toBeGreaterThan(200);
-    expect(barriers.length).toBeLessThan(400);
+    expect(barriers.length).toBeGreaterThan(100);
+    expect(barriers.length).toBeLessThan(300);
     for (const o of barriers) {
       const r = Math.hypot(o.x, o.z);
       expect(K.rows.radii.some((R) => Math.abs(r - R) < 1e-6)).toBe(true);
@@ -57,10 +77,10 @@ describe('The Coil 3l: lanes and rock rows', () => {
     expect(m.obstacles).toHaveLength(m.walls.length + m.barriers.length + m.props.length);
   });
 
-  it('6 gaps per row, at 0/60/…, 30/90/… and 0/60/…: the gates are midpoints of row 39’s gaps', () => {
+  it('6, 6 and 2 gaps (round 2: at most 2 roads into the citadel); the gates are midpoints of the outer row’s gaps', () => {
     expect(gapsOf(0)).toEqual([0, 60, 120, 180, 240, 300]);
     expect(gapsOf(1)).toEqual([30, 90, 150, 210, 270, 330]);
-    expect(gapsOf(2)).toEqual([0, 60, 120, 180, 240, 300]);
+    expect(gapsOf(2)).toEqual([0, 180]);
     for (const g of K.gateAngles) expect(Math.min(...gapsOf(0).map((a) => angDiff(a, g)))).toBe(30);
   });
 
@@ -82,7 +102,7 @@ describe('The Coil 3l: lanes and rock rows', () => {
         }
         expect(chord(a, b)).toBeLessThanOrEqual(2 * K.rows.circleR + 1e-6);
       }
-      expect(gapPairs).toBe(6);
+      expect(gapPairs).toBe(gapsOf(row).length);
     });
 
     it(`row ${R} m: each gap is ${K.rows.gapWidth} m between rock surfaces, wider than the boss + 1 m`, () => {
@@ -114,10 +134,10 @@ describe('The Coil 3l: lanes and rock rows', () => {
     }
   });
 
-  it('the band of a point: 3 beyond row 39, then 2, 1, and 0 inside row 19', () => {
-    expect(rowBandOf(m, 50, 0)).toBe(3);
-    expect(rowBandOf(m, 0, 34)).toBe(2);
-    expect(rowBandOf(m, -24, 0)).toBe(1);
+  it('the band of a point: 3 beyond the outer row, then 2, 1, and 0 inside the inner row', () => {
+    expect(rowBandOf(m, L0, 0)).toBe(3);
+    expect(rowBandOf(m, 0, L1)).toBe(2);
+    expect(rowBandOf(m, -L2, 0)).toBe(1);
     expect(rowBandOf(m, 5, 5)).toBe(0);
     expect(rowBandOf(mapLayout('gates', TUNING, true), 30, 0)).toBe(0);
   });
@@ -131,12 +151,13 @@ describe('The Coil 3l: lanes and rock rows', () => {
     expect(shotSolids(m)).toBe(s);
   });
 
-  it('cover: three columns in the inner ground, about 12 m out, off the inner radials', () => {
+  it('cover: three columns in the inner ground, 8.4 m out (round 2), off the inner radials', () => {
     expect(m.props).toHaveLength(3);
     for (const o of m.props) {
       expect(o.kind).toBe('column');
       expect(Math.hypot(o.x, o.z)).toBeGreaterThan(HOLD + 5);
-      expect(Math.hypot(o.x, o.z)).toBeLessThan(K.rows.radii[2]! - 2);
+      expect(Math.hypot(o.x, o.z)).toBeCloseTo(8.4, 1);
+      expect(Math.hypot(o.x, o.z)).toBeLessThan(R2 - 2);
     }
   });
 
@@ -181,13 +202,21 @@ describe('The Coil 3l: lanes and rock rows', () => {
     }
   });
 
-  it('the wall, gates, drain and spawns are unchanged from 3k; the drain is outside lane 44', () => {
-    expect(m.wall!.apothem).toBe(55);
+  it('round 2: the wall on the outer lane (28.3 m, 27 sides), the drain at its outer edge, spawns 32–37, map edge 41', () => {
+    expect(m.wall!.apothem).toBe(28.3);
+    expect(m.wall!.sides).toBe(27);
     expect(m.gates.map((g) => Math.round(degOf(g.nx, g.nz)))).toEqual([90, 210, 330]);
-    expect(m.ring.radius).toBe(47.5);
-    expect(m.ring.radius).toBeGreaterThan(K.lanesR[0]! + 1);
-    expect(m.spawnMin).toBe(59);
-    expect(m.spawnMax).toBe(64);
+    expect(m.ring.radius).toBeCloseTo(L0 + HALF, 6);
+    expect(m.spawnMin).toBe(32);
+    expect(m.spawnMax).toBe(37);
+    expect(m.spawnMin).toBeGreaterThan(m.wall!.circumradius + 1);
+    expect(m.ring.mapRadius).toBe(41);
+    expect(m.spawnMax).toBeLessThan(m.ring.mapRadius - 1);
+    // Each gate opens straight onto the outer lane: its entry is that lane's point.
+    m.network!.entries.forEach((e, i) => {
+      expect(Math.hypot(m.network!.x[e]!, m.network!.z[e]!)).toBeCloseTo(L0, 6);
+      expect(m.network!.x[e]).toBeCloseTo(m.gates[i]!.inX, 6);
+    });
   });
 
   it('the other maps have no barriers', () => {
@@ -201,37 +230,37 @@ describe('The Coil 3l: through a gap to a target across a row (found in the sim)
   const at = (deg: number, r: number) => ({ x: Math.cos(deg * RAD) * r, z: Math.sin(deg * RAD) * r });
 
   it('in the same band, or on a map with no rows: no route', () => {
-    const a = at(91, 41);
-    const b = at(100, 44);
+    const a = at(91, L0 - 0.5);
+    const b = at(100, L0);
     expect(rowGapRoute(m, a.x, a.z, b.x, b.z, out)).toBe(false);
     expect(rowGapRoute(mapLayout('gates', TUNING, true), a.x, a.z, 0, 0, out)).toBe(false);
   });
 
-  it('across row 39 at 91°: the gap whose way round is shortest (120°, then 60° for a target at 80°)', () => {
-    const e = at(91, 40.6);
-    let h = at(100, 34);
+  it('across the outer row at 91°: the gap whose way round is shortest (120°, then 60° for a target at 80°)', () => {
+    const e = at(91, R0 + 1.6);
+    let h = at(100, L1);
     expect(rowGapRoute(m, e.x, e.z, h.x, h.z, out)).toBe(true);
     expect(Math.round(degOf(out.x, out.z))).toBe(120);
-    expect(Math.hypot(out.x, out.z)).toBeCloseTo(39, 6);
-    h = at(80, 34);
+    expect(Math.hypot(out.x, out.z)).toBeCloseTo(R0, 6);
+    h = at(80, L1);
     rowGapRoute(m, e.x, e.z, h.x, h.z, out);
     expect(Math.round(degOf(out.x, out.z))).toBe(60);
   });
 
   it('two rows away: the next row first (inward and outward)', () => {
-    const e = at(90, 44);
-    const h = at(90, 24);
+    const e = at(90, L0);
+    const h = at(90, L2);
     rowGapRoute(m, e.x, e.z, h.x, h.z, out);
-    expect(Math.hypot(out.x, out.z)).toBeCloseTo(39, 6);
+    expect(Math.hypot(out.x, out.z)).toBeCloseTo(R0, 6);
     rowGapRoute(m, h.x, h.z, e.x, e.z, out);
-    expect(Math.hypot(out.x, out.z)).toBeCloseTo(19 + 10, 6);
+    expect(Math.hypot(out.x, out.z)).toBeCloseTo(R1, 6);
   });
 
   it('in the gap: on to 2 m past it, on the target’s side', () => {
-    const e = at(120, 39.4);
-    const h = at(100, 34);
+    const e = at(120, R0 + 0.4);
+    const h = at(100, L1);
     rowGapRoute(m, e.x, e.z, h.x, h.z, out);
-    expect(Math.hypot(out.x, out.z)).toBeCloseTo(37, 6);
+    expect(Math.hypot(out.x, out.z)).toBeCloseTo(R0 - 2, 6);
     expect(Math.round(degOf(out.x, out.z))).toBe(120);
   });
 });

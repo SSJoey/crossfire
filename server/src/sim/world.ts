@@ -2683,11 +2683,14 @@ export class World {
       // keeps `dist`, so a ranged kind still shoots over the row (and attacks the citadel when in
       // reach of it).
       // Walking straight at the citadel (no road: a rejoin onto a road's last stretch, a summon, a
-      // hand-placed enemy) goes through the gaps too.
+      // hand-placed enemy) goes through the gaps too. Round 2 (found in the sim): so does one
+      // whose next road point is across a row (knocked or pushed back out through a gap).
+      const gx = target ? target.x : onCitadel && net && e.node >= 0 ? net.x[e.node]! : 0;
+      const gz = target ? target.z : onCitadel && net && e.node >= 0 ? net.z[e.node]! : 0;
       if (
         !gated &&
-        (target ? dist > this.roadEnd(e) : onCitadel && e.node < 0) &&
-        rowGapRoute(this.layout, e.x, e.z, target ? target.x : 0, target ? target.z : 0, this.way, this.t)
+        (target ? dist > this.roadEnd(e) : onCitadel) &&
+        rowGapRoute(this.layout, e.x, e.z, gx, gz, this.way, this.t)
       ) {
         const wx = this.way.x - e.x;
         const wz = this.way.z - e.z;

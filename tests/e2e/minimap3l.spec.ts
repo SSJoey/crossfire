@@ -51,7 +51,7 @@ test('the minimap: bottom right above the controls, The Coil’s rows drawn, a S
   expect(1366 - (box.x + box.width)).toBeLessThan(24);
   const help = (await player.locator('#hud-help').boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(help.y + 1);
-  await expect.poll(async () => (await debugState(player)).minimap.rocks).toBeGreaterThan(200);
+  await expect.poll(async () => (await debugState(player)).minimap.rocks).toBeGreaterThan(100);
   expect((await debugState(player)).minimap.shown).toBe(true);
 
   // With the list hidden, it sits above the "? Controls" tab, still in the corner.

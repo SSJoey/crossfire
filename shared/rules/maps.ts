@@ -314,8 +314,9 @@ function buildCoil(t: Tuning): MapLayout {
 /** Stage 3l: a row's gap angles (degrees). */
 function rowGaps(t: Tuning, row: number): number[] {
   const R = t.maps.coil.rows;
-  const n = Math.round(360 / R.gapStepDeg);
-  return Array.from({ length: n }, (_, i) => R.gapStartDeg[row]! + i * R.gapStepDeg);
+  const step = R.gapStepDeg[row]!;
+  const n = Math.round(360 / step);
+  return Array.from({ length: n }, (_, i) => R.gapStartDeg[row]! + i * step);
 }
 
 /**
@@ -328,7 +329,7 @@ function coilRows(t: Tuning): Solid[] {
   const out: Solid[] = [];
   R.radii.forEach((radius, row) => {
     const half = Math.asin((R.gapWidth / 2 + R.circleR) / radius);
-    const step = R.gapStepDeg * RAD;
+    const step = R.gapStepDeg[row]! * RAD;
     // The chord between neighbours is at most `spacing`.
     const maxStep = 2 * Math.asin(R.spacing / (2 * radius));
     for (const g of rowGaps(t, row)) {
@@ -346,7 +347,8 @@ function coilRows(t: Tuning): Solid[] {
 
 /**
  * The Coil's roads (stage 3l). Entries: each gate's inner mouth (in gate order), with a spoke to
- * lane 44's point at the gate's angle. Each lane is a two-way ring (a point every `laneStepDeg`;
+ * the outer lane's point at the gate's angle (round 2: the lane point itself when the mouth is on
+ * it). Each lane is a two-way ring (a point every `laneStepDeg`;
  * lane 44 plain, lane 34 dark, lane 24 light). A one-way radial (class connector) runs through
  * each gap of each row, from its lane's point to the next lane's point at the same angle; row
  * 19's radials end at the citadel's surface.
@@ -368,10 +370,6 @@ function coilNetwork(t: Tuning, gates: readonly Gate[]): PathNetwork {
       throw new Error(`The Coil: ${deg}° is not on a ${K.laneStepDeg}° grid`);
     return Math.round(k) % n;
   };
-  const entries = gates.map((g) => {
-    pts.push({ x: g.inX, z: g.inZ });
-    return pts.length - 1;
-  });
   const classes = [ROAD_PLAIN, ROAD_DARK, ROAD_LIGHT];
   const lanes = K.lanesR.map((r, li) => {
     const ring: number[] = [];
@@ -382,7 +380,15 @@ function coilNetwork(t: Tuning, gates: readonly Gate[]): PathNetwork {
     }
     return ring;
   });
-  gates.forEach((g, i) => roads.push([entries[i]!, lanes[0]![index(g.angle / RAD)]!]));
+  // Each gate's entry: its inner mouth, with a spoke to the outer lane; round 2: when the mouth
+  // falls on the outer lane, that lane point itself (no spoke).
+  const entries = gates.map((g) => {
+    const lp = lanes[0]![index(g.angle / RAD)]!;
+    if (Math.hypot(pts[lp]!.x - g.inX, pts[lp]!.z - g.inZ) < 1e-6) return lp;
+    pts.push({ x: g.inX, z: g.inZ });
+    roads.push([pts.length - 1, lp]);
+    return pts.length - 1;
+  });
   K.rows.radii.forEach((_, row) => {
     for (const g of rowGaps(t, row)) {
       const from = lanes[row]![index(g)]!;
@@ -456,9 +462,10 @@ export function rowGapRoute(
   let best = Infinity;
   let gx = 0;
   let gz = 0;
-  const n = Math.round(360 / R.gapStepDeg);
+  const gs = R.gapStepDeg[row]!;
+  const n = Math.round(360 / gs);
   for (let k = 0; k < n; k++) {
-    const a = (R.gapStartDeg[row]! + k * R.gapStepDeg) * RAD;
+    const a = (R.gapStartDeg[row]! + k * gs) * RAD;
     const cx = Math.cos(a) * rr;
     const cz = Math.sin(a) * rr;
     const d = Math.hypot(cx - x, cz - z) + Math.hypot(tx - cx, tz - cz);

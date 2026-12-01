@@ -38,27 +38,27 @@ describe('The Coil: the layout (JCCJ answer 1)', () => {
     expect(m.network).not.toBeNull();
   });
 
-  it('the wall at 55 m with 51 sides, gates at 90/210/330°, each piece as long as 3c’s', () => {
-    expect(m.wall!.apothem).toBe(55);
-    expect(m.wall!.sides).toBe(51);
+  it('the wall (3l round 2: 28.3 m, 27 sides), gates at 90/210/330°, each piece about as long as 3c’s', () => {
+    expect(m.wall!.apothem).toBe(K.apothem);
+    expect(m.wall!.sides).toBe(K.sides);
     expect(m.gates.map((g) => Math.round(degOf(g.nx, g.nz)))).toEqual([90, 210, 330]);
     const piece = (ap: number, n: number) => 2 * ap * Math.tan(Math.PI / n);
-    expect(Math.abs(piece(55, 51) - piece(G.apothem, G.sides))).toBeLessThan(0.15);
+    expect(Math.abs(piece(K.apothem, K.sides) - piece(G.apothem, G.sides))).toBeLessThan(0.3);
     expect(m.walls.filter((o) => o.kind === 'tower')).toHaveLength(6);
   });
 
-  it('the drain ring at 47.5 m, the map edge at 68 m; the platform and starts unchanged', () => {
-    expect(m.ring.radius).toBe(47.5);
-    expect(m.ring.mapRadius).toBe(68);
+  it('the drain ring and the map edge (3l round 2: 26.6 and 41 m); the platform and starts unchanged', () => {
+    expect(m.ring.radius).toBe(K.ringRadius);
+    expect(m.ring.mapRadius).toBe(K.mapRadius);
     expect(m.ring.holdRadius).toBe(HOLD);
     expect(m.ring.heroStartRadius).toBe(TUNING.ring.heroStartRadius);
     // The drain covers at most the outer half of the outer ring (JCCJ decision 8).
     expect(m.ring.radius).toBeGreaterThanOrEqual((K.rows.radii[0]! + K.apothem) / 2);
   });
 
-  it('spawns 59–64 m, outside the wall and inside the map edge', () => {
-    expect(m.spawnMin).toBe(59);
-    expect(m.spawnMax).toBe(64);
+  it('spawns outside the wall and inside the map edge', () => {
+    expect(m.spawnMin).toBe(K.spawnRadiusMin);
+    expect(m.spawnMax).toBe(K.spawnRadiusMax);
     expect(m.spawnMin).toBeGreaterThan(m.wall!.circumradius + 1);
     expect(m.spawnMax).toBeLessThan(m.ring.mapRadius - 1);
   });
@@ -77,14 +77,13 @@ describe('The Coil: the layout (JCCJ answer 1)', () => {
     expect(n).toBeGreaterThan(50);
   });
 
-  it('the loop road (3l: lane 44) sits at 44 m, inside the drain (safe)', () => {
+  it('the loop road (3l: the outer lane) sits inside the drain (safe)', () => {
     const net = m.network!;
     let loop = 0;
     for (let i = 0; i < net.x.length; i++) {
       const r = Math.hypot(net.x[i]!, net.z[i]!);
       if (Math.abs(r - K.lanesR[0]!) < 1e-6) loop++;
     }
-    expect(K.lanesR[0]).toBe(44);
     expect(loop).toBeGreaterThanOrEqual(360 / K.laneStepDeg);
     expect(K.lanesR[0]).toBeLessThan(m.ring.radius);
   });
@@ -98,11 +97,11 @@ describe('The Coil: the layout (JCCJ answer 1)', () => {
     });
   });
 
-  it('the walk is long but bounded: the shortest road from each gate is 100–250 m', () => {
+  it('the walk is bounded: the shortest road from each gate is 50–80 m (3k: 100–250; 3l round 2)', () => {
     const net = m.network!;
     for (const e of net.entries) {
-      expect(net.d[e]).toBeGreaterThan(100);
-      expect(net.d[e]).toBeLessThan(250);
+      expect(net.d[e]).toBeGreaterThan(50);
+      expect(net.d[e]).toBeLessThan(80);
     }
   });
 

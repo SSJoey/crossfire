@@ -42,20 +42,22 @@ describe('The Coil 3l: one band per wall or row', () => {
 
   it('a unit in the middle of a lane gets the list without any band; built once', () => {
     expect(bandSolids(list)).toBe(b);
-    expect(solidsNear(b, 34, 0, 3)).toBe(b.inner);
+    // Round 2: the middle lane, 1.6 m from the rocks either side.
+    expect(solidsNear(b, TUNING.maps.coil.lanesR[1]!, 0, 1)).toBe(b.inner);
     expect(solidsNear(b, 0, 0, 3)).toBe(b.inner);
   });
 
   it('beside a row: the short list plus that row only, in the original order; the same object each time', () => {
-    const near = solidsNear(b, 39 - 1, 0, 2);
+    const R0 = TUNING.maps.coil.rows.radii[0]!;
+    const near = solidsNear(b, R0 - 1.1, 0, 0.5);
     expect(near).toEqual(
       list.filter(
         (o) =>
           (o.kind !== 'wall' && o.kind !== 'tower' && o.kind !== 'barrier') ||
-          (o.kind === 'barrier' && Math.abs(Math.hypot(o.x, o.z) - 39) < 1e-6),
+          (o.kind === 'barrier' && Math.abs(Math.hypot(o.x, o.z) - R0) < 1e-6),
       ),
     );
-    expect(solidsNear(b, 0, 39 - 1, 2)).toBe(near);
+    expect(solidsNear(b, 0, R0 - 1.1, 0.5)).toBe(near);
   });
 
   it('a reach over every band gives the whole list itself', () => {

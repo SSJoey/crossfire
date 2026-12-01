@@ -31,25 +31,28 @@ describe('the 3l aggro numbers', () => {
 describe('the zone stops at a rock row', () => {
   const m = mapLayout('coil', TUNING, true);
   const rows = bandSolids(m.barriers);
+  // Round 2: the outer row at 23.3 m; 1.6 m either side of it (the lanes' near edges).
+  const R0 = TUNING.maps.coil.rows.radii[0]!;
   const at = (deg: number, r: number) => ({
     x: Math.cos((deg * Math.PI) / 180) * r,
     z: Math.sin((deg * Math.PI) / 180) * r,
   });
 
-  it('across row 39 (no gap at 30°): no threat; the same distance on one side: threat', () => {
-    const en = at(30, 40.6);
-    const hero = at(30, 37.4);
+  it('across the outer row (no gap at 30°): no threat; the same distance on one side: threat', () => {
+    const en = at(30, R0 + 1.6);
+    const hero = at(30, R0 - 1.6);
     const near = solidsNear(rows, en.x, en.z, 5);
     expect(near.length).toBeGreaterThan(0);
     expect(inThreat(en.x, en.z, e, hero.x, hero.z, h, TUNING)).toBe(true);
     expect(inThreat(en.x, en.z, e, hero.x, hero.z, h, TUNING, near)).toBe(false);
-    const side = at(30, 43.8);
+    // 3.2 m along the outer lane instead.
+    const side = at(30 + (3.2 / (R0 + 1.6)) * (180 / Math.PI), R0 + 1.6);
     expect(inThreat(en.x, en.z, e, side.x, side.z, h, TUNING, near)).toBe(true);
   });
 
-  it('through a gap (row 39 at 0°): threat', () => {
-    const en = at(0, 40.6);
-    const hero = at(0, 37.4);
+  it('through a gap (the outer row at 0°): threat', () => {
+    const en = at(0, R0 + 1.6);
+    const hero = at(0, R0 - 1.6);
     expect(inThreat(en.x, en.z, e, hero.x, hero.z, h, TUNING, solidsNear(rows, en.x, en.z, 5))).toBe(true);
   });
 

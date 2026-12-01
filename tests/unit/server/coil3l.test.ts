@@ -22,7 +22,11 @@ const norm = (a: number) => ((a % 360) + 360) % 360;
 const degOf = (x: number, z: number) => norm(Math.atan2(z, x) / RAD);
 const angDiff = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 const gapsOf = (row: number) =>
-  Array.from({ length: 6 }, (_, i) => norm(K.rows.gapStartDeg[row]! + i * K.rows.gapStepDeg));
+  Array.from({ length: 360 / K.rows.gapStepDeg[row]! }, (_, i) =>
+    norm(K.rows.gapStartDeg[row]! + i * K.rows.gapStepDeg[row]!),
+  );
+/** Round 2 (the smaller Coil): the outer row, and 1.6 m either side of it (the lanes' near edges). */
+const R0 = K.rows.radii[0]!;
 
 class SimCoil {
   readonly w: World;
@@ -113,6 +117,9 @@ describe('The Coil 3l: walking the lanes', () => {
 
   it('a whole crowd from all three gates reaches the citadel: no enemy stalls', () => {
     const s = new SimCoil([FAR]);
+    // Round 2: the walk is short, so 30 enemies would bring the citadel down before the last ones
+    // arrive (then they stop): it holds for this test.
+    s.w.citadelMaxHp = s.w.citadelHp = 1e7;
     const net = s.m.network!;
     const foes: SimEnemy[] = [];
     const kinds: EnemyKind[] = ['rusher', 'brute', 'shield'];
@@ -120,7 +127,8 @@ describe('The Coil 3l: walking the lanes', () => {
       const gate = i % 3;
       const g = s.m.gates[gate]!;
       const k = kinds[i % kinds.length]!;
-      foes.push(s.foe(g.inX - g.nx * (i / 3), g.inZ - g.nz * (i / 3), k, 4, net.entries[gate]!));
+      // From the gate's inner mouth outward, through its passage (round 2: inward is the rows).
+      foes.push(s.foe(g.inX + g.nx * (i / 3), g.inZ + g.nz * (i / 3), k, 4, net.entries[gate]!));
     }
     s.run(90);
     for (const e of foes) expect(Math.hypot(e.x, e.z) - HOLD).toBeLessThan(2.5);
@@ -136,8 +144,8 @@ describe('The Coil 3l: walking the lanes', () => {
     expect(Math.hypot(e.x, e.z) - HOLD).toBeLessThan(3);
   });
 
-  it('×1.3 speed at spawn stays on The Coil', () => {
-    expect(K.enemySpeedMul).toBe(1.3);
+  it('round 2: normal speed on The Coil (×1.0; the walk is about as long as the other maps’)', () => {
+    expect(K.enemySpeedMul).toBe(1);
   });
 });
 
@@ -146,17 +154,18 @@ describe('The Coil 3l: the rows block movement, not shots', () => {
   const at = (r: number) => ({ x: Math.cos(a) * r, z: Math.sin(a) * r });
 
   it('a hero can’t walk through a row', () => {
-    const p = at(36.5);
+    const p = at(R0 - 1.6);
     const s = new SimCoil([['h', 'bastion', p.x, p.z], FAR]);
     s.patch.h = { moveX: Math.cos(a), moveZ: Math.sin(a) };
     s.run(3);
     const h = s.hero('h');
-    expect(Math.hypot(h.x, h.z)).toBeLessThan(39 - K.rows.circleR - h.radius + 0.05);
+    // Round 2: it may sink into the notch between two touching rocks, but stays well short of the row.
+    expect(Math.hypot(h.x, h.z)).toBeLessThan(R0 - 1);
   });
 
   it('a hero’s bolt flies over a row and hits an enemy on the other side', () => {
-    const p = at(35.5);
-    const q = at(42);
+    const p = at(R0 - 1.6);
+    const q = at(R0 + 2.5);
     const s = new SimCoil([['h', 'ember', p.x, p.z], FAR]);
     const e = s.foe(q.x, q.z, 'rusher', 0, -1, -1, 5000);
     s.patch.h = { aimX: q.x, aimZ: q.z, attack: true };
@@ -165,12 +174,12 @@ describe('The Coil 3l: the rows block movement, not shots', () => {
   });
 
   it('an enemy bolt flies over a row too', () => {
-    const p = at(35.5);
-    const q = at(43);
+    const p = at(R0 - 1.6);
+    const q = at(R0 + 2.5);
     const s = new SimCoil([['h', 'bastion', p.x, p.z], FAR]);
     s.foe(q.x, q.z, 'ranged', 0);
     const hp0 = s.hero('h').hp;
-    // The hero pulls it with a hit so it shoots at the hero (it stands still, 7.5 m off).
+    // The hero pulls it with a hit so it shoots at the hero (it stands still, 4.1 m off).
     (
       s.w as unknown as { damageEnemy(e: SimEnemy, a: number, by: string, o: boolean, p: string): void }
     ).damageEnemy(s.w.enemies.items[0]!, 1, 'h', false, '');
@@ -180,11 +189,11 @@ describe('The Coil 3l: the rows block movement, not shots', () => {
 });
 
 describe('The Coil 3l: a chaser across a row goes through a gap (found in the sim)', () => {
-  it('an assassin across row 39 reaches its hero (it pressed against the row for 30 minutes)', () => {
+  it('an assassin across the outer row reaches its hero (it pressed against the row for 30 minutes)', () => {
     const a = 91 * RAD;
-    const h = { x: Math.cos(a) * 36, z: Math.sin(a) * 36 };
+    const h = { x: Math.cos(a) * K.lanesR[1]!, z: Math.sin(a) * K.lanesR[1]! };
     const s = new SimCoil([['h', 'bastion', h.x, h.z]]);
-    const e = s.foe(Math.cos(a) * 40.6, Math.sin(a) * 40.6, 'assassin', 4);
+    const e = s.foe(Math.cos(a) * (R0 + 1.6), Math.sin(a) * (R0 + 1.6), 'assassin', 4);
     let closest = Infinity;
     s.run(15, () => {
       closest = Math.min(closest, Math.hypot(e.x - s.hero('h').x, e.z - s.hero('h').z));
@@ -194,19 +203,49 @@ describe('The Coil 3l: a chaser across a row goes through a gap (found in the si
 });
 
 describe('The Coil 3l: no road, beside a row: in through a gap (found in the sim)', () => {
-  it('a revenant with no road just outside row 19 (at −169°, no gap) reaches the citadel', () => {
-    const a = -169 * RAD;
+  it('a revenant with no road just outside the inner row (at −150°, no gap) reaches the citadel', () => {
+    const a = -150 * RAD;
+    const r = K.rows.radii[2]! + 1.1;
     const s = new SimCoil([FAR]);
-    const e = s.foe(Math.cos(a) * 20.3, Math.sin(a) * 20.3, 'revenant', 4);
+    const e = s.foe(Math.cos(a) * r, Math.sin(a) * r, 'revenant', 4);
     s.run(20);
     expect(Math.hypot(e.x, e.z) - HOLD).toBeLessThan(2.5);
   });
 });
 
+describe('round 2: a road point across a row (found in the sim: an 8-bot run stalled 30 minutes)', () => {
+  it('a brute knocked back into the outer lane, still heading for its middle-lane point, goes round through a gap', () => {
+    const s = new SimCoil([FAR]);
+    s.w.citadelMaxHp = s.w.citadelHp = 1e7;
+    const net = s.m.network!;
+    const at = (r: number, deg: number) => {
+      for (let i = 0; i < net.x.length; i++)
+        if (
+          Math.abs(Math.hypot(net.x[i]!, net.z[i]!) - r) < 1e-6 &&
+          Math.abs(degOf(net.x[i]!, net.z[i]!) - deg) < 1e-6
+        )
+          return i;
+      throw new Error(`no point at ${r} m, ${deg}°`);
+    };
+    // As in the stalled run: at 24.6 m, 13°, heading for the middle lane's 20° point from its 10°.
+    const a = 13 * RAD;
+    const e = s.foe(
+      Math.cos(a) * 24.6,
+      Math.sin(a) * 24.6,
+      'brute',
+      2,
+      at(K.lanesR[1]!, 20),
+      at(K.lanesR[1]!, 10),
+    );
+    s.run(60);
+    expect(Math.hypot(e.x, e.z) - HOLD).toBeLessThan(2.5);
+  });
+});
+
 describe('The Coil 3l: rejoining stays in the lane', () => {
-  it('pulled against row 39 from across it, it rejoins its own lane (44), not the lane across the row', () => {
-    const p = { x: Math.cos(30 * RAD) * 40.4, z: Math.sin(30 * RAD) * 40.4 };
-    const h = { x: Math.cos(30 * RAD) * 37.4, z: Math.sin(30 * RAD) * 37.4 };
+  it('pulled against the outer row from across it, it rejoins its own lane, not the lane across the row', () => {
+    const p = { x: Math.cos(30 * RAD) * (R0 + 1.4), z: Math.sin(30 * RAD) * (R0 + 1.4) };
+    const h = { x: Math.cos(30 * RAD) * (R0 - 1.6), z: Math.sin(30 * RAD) * (R0 - 1.6) };
     const s = new SimCoil([['h', 'bastion', h.x, h.z], FAR]);
     const e = s.foe(p.x, p.z, 'rusher', 0);
     (

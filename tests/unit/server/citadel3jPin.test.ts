@@ -46,7 +46,8 @@ describe('Citadel mode on the 3j maps (pinned at 3l)', () => {
 /**
  * Stage 3k: The Coil's own fingerprint, the same with and without the wall-band short lists of
  * solids (`solidsNear`, taken both ways on 2026-11-30): the speed-up changes nothing. Stage 3l:
- * the lanes and rows give a new one, again taken both ways (2026-12-01, one band per wall or row).
+ * the lanes and rows give a new one, again taken both ways (2026-12-01, one band per wall or row);
+ * re-taken both ways for 3l round 2 (the smaller Coil).
  */
 describe('The Coil is unchanged by the wall-band speed-up', () => {
   it('coil: the same enemy positions, tick by tick, with and without the short lists', () => {
@@ -65,6 +66,6 @@ describe('The Coil is unchanged by the wall-band speed-up', () => {
         }
       },
     });
-    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 108287831, wave: 3, kills: 54 });
+    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 920110057, wave: 3, kills: 85 });
   });
 });

@@ -44,19 +44,37 @@ function view(
 }
 
 describe('bots and The Coil’s rock rows', () => {
-  it('a bot at 24 m chasing a rusher across row 19 (at −80°, no gap) heads for a gap, not straight at it', () => {
-    // The bot at −80° in lane 24; the rusher straight inward at 15 m, across row 19.
+  it('a bot in the inner lane chasing a rusher across the inner row (at −80°, no gap) heads for a gap, not straight at it', () => {
+    // Round 2: the bot at −80° just outside the inner row; the rusher straight inward, across it.
     const a = -80 * RAD;
-    const bx = Math.cos(a) * 21;
-    const bz = Math.sin(a) * 21;
-    const rx = Math.cos(a) * 15;
-    const rz = Math.sin(a) * 15;
+    const R2 = TUNING.maps.coil.rows.radii[2]!;
+    const B = R2 + 1.6;
+    const bx = Math.cos(a) * B;
+    const bz = Math.sin(a) * B;
+    const rx = Math.cos(a) * (R2 - 4);
+    const rz = Math.sin(a) * (R2 - 4);
     const out = decide(view(bx, bz, 'coil', [['rusher', rx, rz]]), TUNING);
     const len = Math.hypot(out.moveX, out.moveZ);
     expect(len).toBeGreaterThan(0.5);
-    // Straight in would be along −(bx, bz); a gap at −60° or −120° is mostly sideways.
-    const inward = (-(bx * out.moveX) - bz * out.moveZ) / (21 * len);
+    // Straight in would be along −(bx, bz); the gaps are at 0° and 180°, mostly sideways.
+    const inward = (-(bx * out.moveX) - bz * out.moveZ) / (B * len);
     expect(inward).toBeLessThan(0.7);
+  });
+
+  it('round 2: in a gap, it heads steadily for a priest 2.6 m inside (its look-ahead flip-flopped it there for 30 minutes)', () => {
+    // As in the stalled run: Gale in the inner row's 180° gap, a priest 3 m away inside the row.
+    for (const chasing of [false, true]) {
+      const v = view(-12.32, 1.67, 'coil', [['priest', -11.18, 4.07]]);
+      v.heroes[0]!.hero = 'gale';
+      v.chasing = chasing;
+      const a = decide(v, TUNING);
+      v.heroes[0]!.x = -12.62;
+      v.heroes[0]!.z = 1.5;
+      const b = decide(v, TUNING);
+      // Both spots head the same way (no flip-flop), and not out of the gap (−x).
+      expect(a.moveX * b.moveX + a.moveZ * b.moveZ, `chasing ${chasing}`).toBeGreaterThan(0);
+      expect(a.moveX, `chasing ${chasing}`).toBeGreaterThan(-0.5);
+    }
   });
 
   it('on Three gates in Citadel mode nothing changes: straight at it', () => {

@@ -72,23 +72,35 @@ class SimAggro {
   }
 }
 
-/** Where the tests stand on each map: an open spot in Citadel mode, and a far hero for the run. */
-const SPOT: Record<MapId, { x: number; z: number; far: [string, HeroId, number, number] }> = {
-  field: { x: 10, z: 0, far: ['far', 'bastion', 0, -12] },
-  gates: { x: 10, z: 0, far: ['far', 'bastion', 0, -12] },
-  coil: { x: 0, z: -34, far: ['far', 'bastion', 0, 10] },
+/**
+ * Where the tests stand on each map: an open spot in Citadel mode, the axis the heroes line up
+ * along, and a far hero for the run. Round 2 (the smaller Coil): The Coil's corridors are 3.2 m
+ * wide, so its spot is in the inner open ground, with the heroes lined up along z.
+ */
+const SPOT: Record<
+  MapId,
+  { x: number; z: number; ax: number; az: number; far: [string, HeroId, number, number] }
+> = {
+  field: { x: 10, z: 0, ax: 1, az: 0, far: ['far', 'bastion', 0, -12] },
+  gates: { x: 10, z: 0, ax: 1, az: 0, far: ['far', 'bastion', 0, -12] },
+  coil: { x: -6, z: 0, ax: 0, az: 1, far: ['far', 'bastion', 6, 6] },
 };
 
 for (const map of ['field', 'gates', 'coil'] as MapId[]) {
   const P = SPOT[map];
+  /** The point `d` m from the spot along its axis. */
+  const off = (d: number): [number, number] => [P.x + P.ax * d, P.z + P.az * d];
+  const place = (s: SimAggro, d: number) => {
+    [s.hero('h').x, s.hero('h').z] = off(d);
+  };
 
   describe(`3l aggro on ${map} (Citadel)`, () => {
     it('within a 3 m edge gap the hero pulls it; at 3.2 m, no', () => {
-      const s = new SimAggro([['h', 'bastion', P.x + EDGE + 2.9, P.z], P.far], map);
+      const s = new SimAggro([['h', 'bastion', ...off(EDGE + 2.9)], P.far], map);
       const e = s.foe(P.x, P.z);
       s.tick();
       expect(e.targetId).toBe('h');
-      const s2 = new SimAggro([['h', 'bastion', P.x + EDGE + 3.2, P.z], P.far], map);
+      const s2 = new SimAggro([['h', 'bastion', ...off(EDGE + 3.2)], P.far], map);
       const e2 = s2.foe(P.x, P.z);
       s2.tick();
       expect(e2.targetId).toBe(CITADEL_ID);
@@ -96,7 +108,7 @@ for (const map of ['field', 'gates', 'coil'] as MapId[]) {
 
     it('more than 3 s outside the zone: back to the citadel, though its holder keeps hitting it', () => {
       // 6 m off: inside the 10 m leash, outside the 3 m zone; the enemy stands still.
-      const s = new SimAggro([['h', 'bastion', P.x + EDGE + 6, P.z], P.far], map);
+      const s = new SimAggro([['h', 'bastion', ...off(EDGE + 6)], P.far], map);
       const e = s.foe(P.x, P.z);
       s.hit(e, 'h');
       s.tick();
@@ -114,7 +126,7 @@ for (const map of ['field', 'gates', 'coil'] as MapId[]) {
     });
 
     it('after it went back, a hit pulls it again with a fresh 3 s', () => {
-      const s = new SimAggro([['h', 'bastion', P.x + EDGE + 6, P.z], P.far], map);
+      const s = new SimAggro([['h', 'bastion', ...off(EDGE + 6)], P.far], map);
       const e = s.foe(P.x, P.z);
       s.hit(e, 'h');
       s.run(C.aggroOutSec + 0.3);
@@ -130,7 +142,7 @@ for (const map of ['field', 'gates', 'coil'] as MapId[]) {
 
     it('a hit from another hero takes it with a fresh 3 s', () => {
       const s = new SimAggro(
-        [['h', 'bastion', P.x + EDGE + 6, P.z], ['g', 'bastion', P.x - EDGE - 6, P.z], P.far],
+        [['h', 'bastion', ...off(EDGE + 6)], ['g', 'bastion', ...off(-EDGE - 6)], P.far],
         map,
       );
       const e = s.foe(P.x, P.z);
@@ -144,34 +156,34 @@ for (const map of ['field', 'gates', 'coil'] as MapId[]) {
     });
 
     it('inside the zone the clock resets: it holds for good while the hero stays close', () => {
-      const s = new SimAggro([['h', 'bastion', P.x + EDGE + 6, P.z], P.far], map);
+      const s = new SimAggro([['h', 'bastion', ...off(EDGE + 6)], P.far], map);
       const e = s.foe(P.x, P.z);
       s.hit(e, 'h');
       s.run(2.5);
       // The hero steps into the zone for a moment, then out again.
-      s.hero('h').x = P.x + EDGE + 2;
+      place(s, EDGE + 2);
       s.tick();
-      s.hero('h').x = P.x + EDGE + 6;
+      place(s, EDGE + 6);
       s.run(2.5);
       expect(e.targetId).toBe('h');
-      s.hero('h').x = P.x + EDGE + 2;
+      place(s, EDGE + 2);
       s.run(10);
       expect(e.targetId).toBe('h');
     });
 
-    it('past the 10 m leash: back to the citadel at once', () => {
-      const s = new SimAggro([['h', 'bastion', P.x + 9.5, P.z], P.far], map);
+    it('past the 10 m leash (11 m off): back to the citadel at once', () => {
+      const s = new SimAggro([['h', 'bastion', ...off(9.5)], P.far], map);
       const e = s.foe(P.x, P.z);
       s.hit(e, 'h');
       s.tick();
       expect(e.targetId).toBe('h');
-      s.hero('h').x = P.x + 10.5;
+      place(s, 11);
       s.tick();
       expect(e.targetId).toBe(CITADEL_ID);
     });
 
     it('the bone priest still takes no aggro from the zone', () => {
-      const s = new SimAggro([['h', 'bastion', P.x + EDGE + 1, P.z], P.far], map);
+      const s = new SimAggro([['h', 'bastion', ...off(EDGE + 1)], P.far], map);
       const e = s.foe(P.x, P.z, 'priest');
       s.tick();
       expect(e.targetId).toBe(CITADEL_ID);
@@ -180,16 +192,18 @@ for (const map of ['field', 'gates', 'coil'] as MapId[]) {
 }
 
 describe('3l aggro: the zone stops at a rock row (The Coil)', () => {
-  it('a hero just across row 39 (no gap at 30°) doesn’t pull an enemy', () => {
+  const R0 = TUNING.maps.coil.rows.radii[0]!;
+
+  it('a hero just across the outer row (no gap at 30°) doesn’t pull an enemy', () => {
     const a = (30 * Math.PI) / 180;
     const s = new SimAggro(
       [
-        ['h', 'bastion', Math.cos(a) * 37.4, Math.sin(a) * 37.4],
-        ['far', 'bastion', 0, 10],
+        ['h', 'bastion', Math.cos(a) * (R0 - 1.6), Math.sin(a) * (R0 - 1.6)],
+        ['far', 'bastion', 6, 6],
       ],
       'coil',
     );
-    const e = s.foe(Math.cos(a) * 40.6, Math.sin(a) * 40.6);
+    const e = s.foe(Math.cos(a) * (R0 + 1.6), Math.sin(a) * (R0 + 1.6));
     s.tick();
     expect(e.targetId).toBe(CITADEL_ID);
   });
@@ -197,12 +211,12 @@ describe('3l aggro: the zone stops at a rock row (The Coil)', () => {
   it('through a gap it does', () => {
     const s = new SimAggro(
       [
-        ['h', 'bastion', 37.4, 0],
-        ['far', 'bastion', 0, 10],
+        ['h', 'bastion', R0 - 1.6, 0],
+        ['far', 'bastion', 6, 6],
       ],
       'coil',
     );
-    const e = s.foe(40.6, 0);
+    const e = s.foe(R0 + 1.6, 0);
     s.tick();
     expect(e.targetId).toBe('h');
   });

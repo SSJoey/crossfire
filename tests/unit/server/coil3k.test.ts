@@ -84,7 +84,7 @@ class SimCoil {
 const FAR: [string, HeroId, number, number] = ['far', 'bastion', -8.66, 5];
 
 describe('The Coil: spawns and speed', () => {
-  it('spawns outside the wave’s gates (59–64 m), on their roads, at +30% speed', () => {
+  it('spawns outside the wave’s gates, on their roads, at The Coil’s speed (×1.3 in 3k; ×1.0 since 3l round 2)', () => {
     const t = quietTuning();
     t.waves.table = [{ rusher: 9, ranged: 3 }];
     const s = new SimCoil([FAR], t);
@@ -106,7 +106,7 @@ describe('The Coil: spawns and speed', () => {
     expect(seen.size).toBe(12);
   });
 
-  it('the boss is +30% too', () => {
+  it('the boss gets The Coil’s speed too', () => {
     const t = quietTuning();
     t.waves.table = [{ boss: 1 }];
     const s = new SimCoil([FAR], t);
@@ -139,7 +139,7 @@ describe('The Coil: walking the network', () => {
       const s = new SimCoil([FAR]);
       const net = s.m.network!;
       const g = s.m.gates[gate]!;
-      const e = s.foe(g.nx * 60, g.nz * 60, 'rusher', 6, net.entries[gate]!);
+      const e = s.foe(g.nx * (s.m.spawnMin + 1), g.nz * (s.m.spawnMin + 1), 'rusher', 6, net.entries[gate]!);
       let outward = 0;
       let wasUsed = false;
       s.run(120, () => {
@@ -198,8 +198,10 @@ describe('The Coil: walking the network', () => {
     const px = Math.cos(a) * K.lanesR[0]!;
     const pz = Math.sin(a) * K.lanesR[0]!;
     s.w.addHero('h', 'h', 'bastion');
-    s.hero('h').x = Math.cos(a) * (K.lanesR[0]! - 2.5);
-    s.hero('h').z = Math.sin(a) * (K.lanesR[0]! - 2.5);
+    // Round 2: the lane is a 3.2 m corridor, so the hero stands 2.5 m along it instead.
+    const b = a - 2.5 / K.lanesR[0]!;
+    s.hero('h').x = Math.cos(b) * K.lanesR[0]!;
+    s.hero('h').z = Math.sin(b) * K.lanesR[0]!;
     const e = s.foe(px, pz, 'rusher', 6, -1);
     s.run(1);
     expect(e.targetId).toBe('h');
@@ -250,11 +252,13 @@ describe('The Coil: no formation while a ranged walks its road (found in the sim
     const g = s.m.gates[0]!;
     const entry = net.entries[0]!;
     const next = net.next[entry]![0]!;
-    // Just inside gate 90°, past the gate's passage: the ranged 1 m ahead of a brute.
-    const r = s.foe(g.nx * 51.2, g.nz * 51.2, 'ranged', 2, next, entry);
-    s.foe(g.nx * 52.4, g.nz * 52.4, 'brute', 1.5, next, entry);
+    // Round 2: the gate opens onto the outer lane. The ranged on the lane at gate 90°, a brute
+    // 1.2 m behind it in the gate's passage: the ranged walks on along the lane.
+    const L0 = K.lanesR[0]!;
+    const r = s.foe(g.nx * L0, g.nz * L0, 'ranged', 2, next, entry);
+    s.foe(g.nx * (L0 + 1.2), g.nz * (L0 + 1.2), 'brute', 1.5, next, entry);
     s.run(4);
-    expect(Math.hypot(r.x, r.z)).toBeLessThan(47);
+    expect(Math.hypot(r.x - g.nx * L0, r.z - g.nz * L0)).toBeGreaterThan(2.5);
   });
 });
 
@@ -265,7 +269,11 @@ describe('The Coil: traffic', () => {
     // Three foes walking the same loop road toward the same point, standing still.
     let road = -1;
     for (let r = 0; r < net.from.length && road < 0; r++)
-      if (net.cls[r] === 0 && Math.hypot(net.x[net.from[r]!]!, net.z[net.from[r]!]!) > 43) road = r;
+      if (
+        net.cls[r] === 0 &&
+        Math.abs(Math.hypot(net.x[net.from[r]!]!, net.z[net.from[r]!]!) - K.lanesR[0]!) < 0.1
+      )
+        road = r;
     const a = net.from[road]!;
     const b = net.to[road]!;
     for (let i = 0; i < 3; i++) s.foe(net.x[a]!, net.z[a]!, 'rusher', 0, b, a);

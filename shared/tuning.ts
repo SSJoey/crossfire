@@ -849,23 +849,30 @@ export const TUNING = {
      * gaps sit 30° from the next row's. A one-way radial runs through each gap; a spoke runs in
      * from each gate's inner mouth to lane 44; row 19's gaps lead to the citadel. The rows block
      * movement only (JCCJ answer 4). Starting values.
+     *
+     * Round 2 (NOTES.md 2026-12-01, "The Coil made smaller"): half a lane (0.8 m) clear either side
+     * of each lane, so lanes 5 m apart; the inner ground 19 → 13.3 m; 2 gaps in the inner row;
+     * the wall on the outer lane (each gate's inner mouth is the outer lane's point: no spoke);
+     * the drain at the outer lane's outer edge; normal enemy speed.
      */
     coil: {
-      apothem: 55,
-      sides: 51,
+      apothem: 28.3,
+      /** Divisible by 3, so the gates at 90/210/330° stay edge normals (pieces 6.6 m). */
+      sides: 27,
       firstEdgeDeg: 90,
       gateAngles: [90, 210, 330],
-      spawnRadiusMin: 59,
-      spawnRadiusMax: 64,
-      /** The drain edge (the middle of the outer ring) and the map edge. */
-      ringRadius: 47.5,
-      mapRadius: 68,
-      lanesR: [44, 34, 24],
+      spawnRadiusMin: 32,
+      spawnRadiusMax: 37,
+      /** The drain edge (the outer lane's outer edge) and the map edge. */
+      ringRadius: 26.6,
+      mapRadius: 41,
+      lanesR: [25.8, 20.8, 15.8],
       laneStepDeg: 10,
       rows: {
-        radii: [39, 29, 19],
+        radii: [23.3, 18.3, 13.3],
         gapStartDeg: [0, 30, 0],
-        gapStepDeg: 60,
+        /** Per row: 6, 6 and 2 gaps (at most 2 roads into the citadel). */
+        gapStepDeg: [60, 60, 180],
         gapWidth: 4,
         circleR: 0.9,
         spacing: 1.8,
@@ -877,8 +884,11 @@ export const TUNING = {
        * at least this share of the walk's length; otherwise it is the one allowed loopback.
        */
       inwardFrac: 0.5,
-      /** Every enemy kind, the boss and summons too, is this much faster on The Coil (JCCJ decision 7). */
-      enemySpeedMul: 1.3,
+      /**
+       * Every enemy kind, the boss and summons too, is this much faster on The Coil (JCCJ decision
+       * 7: 1.3; 1 since 3l round 2, the walk being about as long as the other maps').
+       */
+      enemySpeedMul: 1,
       /**
        * Crates anywhere (JCCJ decision 9). Stage 3l: one of four zones at equal odds (split at the
        * rows), then uniform by area; at least `citadelGap` m off the citadel's surface and `wallGap`
@@ -887,9 +897,9 @@ export const TUNING = {
       crate: { citadelGap: 5, wallGap: 1.5 },
       /** Stage 3l: cover in the inner ground, between the inner radials, off every road. */
       obstacles: [
-        { x: 0, z: 12, r: 0.6, kind: 'column' },
-        { x: -10.39, z: -6, r: 0.6, kind: 'column' },
-        { x: 10.39, z: -6, r: 0.6, kind: 'column' },
+        { x: 0, z: 8.4, r: 0.6, kind: 'column' },
+        { x: -7.27, z: -4.2, r: 0.6, kind: 'column' },
+        { x: 7.27, z: -4.2, r: 0.6, kind: 'column' },
       ] as { x: number; z: number; r: number; kind: 'column' | 'rock' }[],
     },
   },

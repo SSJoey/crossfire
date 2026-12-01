@@ -15,7 +15,8 @@ describe('The Coil 3l: crate zones', () => {
   const out = { x: 0, z: 0 };
 
   it('four zones at equal odds, split at the rows', () => {
-    expect(edges).toEqual([HOLD + 5, 19, 29, 39, 53.5]);
+    // Round 2: the smaller Coil.
+    [HOLD + 5, 13.3, 18.3, 23.3, 26.8].forEach((v, i) => expect(edges[i]).toBeCloseTo(v, 6));
     const counts = [0, 0, 0, 0];
     const n = 4000;
     for (let i = 0; i < n; i++) {
@@ -28,9 +29,10 @@ describe('The Coil 3l: crate zones', () => {
   });
 
   it('within a zone, uniform by area', () => {
-    // Zone 2 (lane 34: 29–39 m), u2 = 0.5.
+    // Zone 2 (the middle lane, between its rows), u2 = 0.5.
     coilCrateSpot(0.6, 0.5, 0, out);
-    expect(Math.hypot(out.x, out.z)).toBeCloseTo(Math.sqrt((29 * 29 + 39 * 39) / 2), 6);
+    const [a, b] = [edges[2]!, edges[3]!];
+    expect(Math.hypot(out.x, out.z)).toBeCloseTo(Math.sqrt((a * a + b * b) / 2), 6);
   });
 
   it('never closer than 5 m to the citadel’s surface, nor past 1.5 m inside the wall', () => {

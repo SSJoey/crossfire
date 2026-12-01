@@ -53,7 +53,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 - **Citadel mode (3a):** a host-page toggle beside "10 waves / Endless", sent in `setMode` as `{ mode, citadel }` (lobby only; `{ mode }` alone keeps it). The hold platform (2.6 m) is the citadel: 2,000 HP at 1 player, +400 per extra player, fixed for the run (3j: +10% of max at each wave's end). With it on, it blocks shots, aim assist, dashes and blinks like a column; with it off, nothing changes. Enemies: taunt > aggro (a counted hit, never per-tick damage; 6 s, renewed; leash 14 m in 3j, 10 m since 3l; since 3l it also ends after 3 s outside the 3 m zone, see below) > the threat radius (3j; it replaced "in the way") > the citadel. Reach to it is measured to its surface. Bolts and the boss slam hit it. The run ends `fell` when it falls; a boss kill in the same tick wins. The look: KayKit Medieval Hexagon castle (green), the ruin after a fall. _(2026-11-21 · Phase 3 planning session; Stage 3a build notes)_
 - **Citadel fixes (3j):** in Citadel mode only, both maps are ×1.5 (ring 30 m, map 60 m, spawns, props, the Three gates wall at 39 m with 36 sides; the platform, the hero starts, the gates and bodies keep their size). Enemies walk a winding road per side (3 on Open field at 90/210/330°, one inside each gate), stored as a network for 3k, and leave it for a hero; when aggro ends they rejoin the nearest road. **Threat radius:** a skeleton within a 5 m (3l: 3 m) edge gap of a standing hero, in any direction, takes aggro on the nearest (6 s, renewed while in range); the bone priest is exempt. **3l, every Citadel map:** the leash is 10 m; more than 3 s outside the 3 m zone of the hero holding its aggro sends a skeleton back to the citadel, even while that hero keeps hitting it; a hit that takes aggro (none held, or another hero) starts the 3 s afresh, so each hit after it went back pulls it again; the zone stops at The Coil's rock rows. **Repair:** +10% of max health at each wave's end (capped). **Break:** 6 s (normal mode 2 s). Normal mode is unchanged, except the gate-jam fix (no ranged formation in a gate's passage or across the wall), which JCCJ chose for both modes. _(2026-11-30 · Citadel fixes planned; Stage 3j build notes)_
-- **The Coil (3k, lanes since 3l):** a third map, Citadel only (the host page greys it out with Citadel off; Citadel off on The Coil moves to Three gates; the server refuses The Coil without the citadel). A 55 m wall with 3 gates (the drain at 47.5 m, the map edge 68 m). **Since 3l:** three two-way lanes at 44, 34 and 24 m between rock rows at 39, 29 and 19 m (r 0.9 circles, touching; 6 gaps of 4 m each, every 60°, each row's 30° from the next row's; they block movement, not shots); a radial through each gap; open ground inside row 19 with three columns; every route ≈103 m, ≈149 m with the loopback. Enemies choose at junctions: inward always, outward (a walk that gains less than half its length; on a lane, carrying on past a gap) once, no U-turns, leaning to the emptier link (1 / (1 + 0.5 × enemies)); they rejoin a road in their own lane; ×1.3 speed; no formation while a ranged walks its road. Crates in four zones at equal odds (split at the rows). Drawn: lanes 1.6 m wide (lane 34 dark, lane 24 light), the rows as low rocks. _(2026-11-30 · Stage 3k map design, The Coil; Stage 3k planning; Stage 3k build notes; 2026-12-01 · Stage 3l planning; Stage 3l build notes)_
+- **The Coil (3k, lanes since 3l):** a third map, Citadel only (the host page greys it out with Citadel off; Citadel off on The Coil moves to Three gates; the server refuses The Coil without the citadel). **Since 3l round 2 (the smaller Coil):** three two-way lanes at 25.8, 20.8 and 15.8 m between rock rows at 23.3, 18.3 and 13.3 m (r 0.9 circles, touching; 4 m gaps: 6, 6 and 2, every 60°, 60° and 180°, each row's 30° from the next row's; they block movement, not shots), half a lane (0.8 m) clear either side of each 1.6 m lane; a radial through each gap; open ground inside the inner row with three columns at 8.4 m; the wall (27 sides) on the outer lane, each gate opening onto it; the drain at its outer edge (26.6 m), spawns 32–37 m, the map edge 41 m; routes ≈56–72 m, ≈105 m at most with the loopback. (3l first had the wall at 55 m, lanes at 44/34/24 m, 6 inner gaps and routes of 103 m.) Enemies choose at junctions: inward always, outward (a walk that gains less than half its length; on a lane, carrying on past a gap) once, no U-turns, leaning to the emptier link (1 / (1 + 0.5 × enemies)); they rejoin a road in their own lane; ×1.3 speed in 3k and 3l, ×1.0 since 3l round 2; no formation while a ranged walks its road; chasers and bots go round a row through a gap. Crates in four zones at equal odds (split at the rows). Drawn: lanes 1.6 m wide (lane 34 dark, lane 24 light), the rows as low rocks. _(2026-11-30 · Stage 3k map design, The Coil; Stage 3k planning; Stage 3k build notes; 2026-12-01 · Stage 3l planning; Stage 3l build notes; The Coil made smaller)_
 - **Enemy behaviour (3g):** each wave comes from 2 or 3 sides at least 90° apart (Three gates: 2 or 3 gates), spawns taking turns. A ranged with a brute within 8 m holds beyond it from their target, at least 9 m out. Enemies within 8 m of a downed hero go for a reviver first (not the boss), else rushers and brutes stand over the body without swinging; this ranks right after the taunt. **No fleeing** (built, then undone by JCCJ the same day). _(2026-11-29 · Stage 3g planning; Stage 3g build notes; Fleeing undone)_
 
 ### Look, sound and settings
@@ -133,7 +133,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3h** (2026-11-29): the three models (the Minion's large shield, the archer's 1H aim with this crossbow, the assassin's tint); the archer's aim line and the assassin's tell, readable in time; the block spark; strafing round a shieldbearer at 45°/s; is the assassin fair (40% HP, 7 m dash, 22 damage); fps on Low with the new kinds; the 3.1 MB model download on join.
 - **3i** (2026-11-30): the two models and tints; does the revenant's collapse read as "finish me", and is 4 s enough; the rise clip's timing; the priest's ring, and do players spot priests as the priority target; is a lone priest at the end of a wave a chore; fps on Low with the new kinds.
 - **3j** (2026-11-30): does the road read (on Low, and in Overview); do enemies peel off at 5 m, and does it feel fair; the ×1.5 field's size on the Overview camera; the "Citadel repaired +10%" toast; the 6 s break; fps on Low on Three gates in Citadel mode.
-- **3l** (2026-12-01): The Coil's lanes and rock rows (do enemies stay on a lane for a segment; do the gaps read; is the low-rock look right on Low and in Overview; is 1.6 m wide enough to read); the 3 m pull and the 3 s return in a real run (does the back-and-forth from steady fire from range feel right); the walk's length (≈103 m, the sim's run lengths below); in Overview, the red dots, the ×2 glowing rings and the ×3 flare; the minimap's place above the controls list on your screen, its colours, and whether 10 updates a second is smooth enough; fps on Low on The Coil.
+- **3l** (2026-12-01; round 2 the same day): The Coil's lanes and rock rows (round 2: are the 3.2 m corridors wide enough to fight in; the wall on the outer lane; the 2 inner roads; do enemies stay on a lane for a segment; do the gaps read; is the low-rock look right on Low and in Overview; is 1.6 m wide enough to read); the 3 m pull and the 3 s return in a real run (does the back-and-forth from steady fire from range feel right); the walk's length (≈103 m, the sim's run lengths below); in Overview, the red dots, the ×2 glowing rings and the ×3 flare; the minimap's place above the controls list on your screen, its colours, and whether 10 updates a second is smooth enough; fps on Low on The Coil.
 - **3k** (2026-11-30): The Coil's look (the two road shades, can a team call "the dark road"; the forks and connectors on Low and in Overview; the 21 m dirt disc; loose rocks on roads); the walk's length in a real run (is +30% enough?); do the junctions and the loopback read; crates across all three rings (is stepping onto a road for one good bait?); the cover rocks; fps on Low on The Coil; the host page's greyed-out button.
 
 ### Other open items
@@ -142,6 +142,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **The bandwidth ceiling was never set** (BRIEF.md, "a ceiling set after the first measurement", 2026-11-02). Measured: 38.2 kB/s per client on average in Phase 2's 15-minute load test (2026-11-19); in Phase 3's (2026-11-26), 37.5 kB/s on the plain Open field and 40 kB/s (peak 42.8) on the worst case (Three gates, Citadel mode, 8 turrets).
 - **Version upgrades not taken:** TypeScript 7, waiting for typescript-eslint support (2026-11-02); newer patch releases of `@colyseus/core`, `@colyseus/schema`, `@colyseus/sdk`, Playwright and Vite (2026-11-12).
 - **Occasional Vitest flakes:** `integration/run1e` waits on the wall clock and failed now and then under load (2026-11-14). Seen again on 2026-11-21, during the notes clean-up: once in a full run and once in 3 runs alone; the next full run passed (1621 passed, 3 skipped). Two single failures in full runs had no name captured (2026-11-18). **Cause found (2026-11-21, stage 3a):** in the test-only `BossHoldRoom` the boss has 1 HP and speed 6, and Ember's Heat (3 dps within 4 m) kills it when it reaches her; the test only shoots after it has seen an enemy bolt, so when the boss outruns the ranged skeleton's first cast the run ends with no bolt seen (`sawEnemyBolt` false). Rates measured alone: 1 in 5 on the code before 3a, 3 in 8 with 3a (no 3a code is involved). The likely fix is one line (Heat off in that room); **JCCJ chose to leave it for now** (2026-11-21).
+- **Playwright flakes seen on 2026-12-01 (3l round 2), Open field normal mode, not touched by 3l:** `map2b`'s column walk (1 in 7 runs alone; also seen in 3j) and its outside-the-ring banner (once in a full run, 3 of 3 alone). Both are frame-timed. Not fixed: they are outside 3l, and the rule is to fix causes, not retry.
 - **Known edges, no change asked:** at phone width the kit bar overflows (the game is laptop-only); at 960 × 540 the level and ultimate toasts overlap the Paused panel (2026-11-18).
 - **Parked** (tidied 2026-11-30; built since being parked: Citadel mode and its powers, new maps and the map pick, the magnet, sound files, the Overview camera, the Phase 2 heroes, in-run levels, the rocket launcher and adrenaline as amphetamines): hero-specific combo flavours; a distinct Tide model (paid KayKit tier); the bombing run and element orb crates; a citadel zone that fuses with heroes' zones; citadel upgrades between waves; anything that carries over between runs; music; the enemies not picked on 2026-11-29 (element-warded skeleton, bomber, sapper, zone-dodging, bone thrower, warcaller); mobile and touch, internet play, PvP, more than 8 players. BRIEF.md's parked list still holds for anything not built.
 
@@ -1413,3 +1414,70 @@ Built in the same session as the planning, after JCCJ approved the plan.
 - **The Coil's pacing** (above), for JCCJ. The knobs: `maps.coil.enemySpeedMul` (1.3), `lanesR` / `rows`, `citadel.threatGap` / `aggroOutSec`, and the shared `waves.enemyCap` and `citadel.breakSec`.
 - **`pastNode` changed Citadel road walking on every map** (a sim-found fix, recorded here). JCCJ may want to confirm it.
 - **Hand check (3l):** listed under "Deferred hand checks".
+
+## 2026-12-01: The Coil made smaller (stage 3l, round 2; JCCJ)
+
+JCCJ looked at the 3l build and found The Coil too large. He asked for:
+
+- narrower gaps between the lanes (half a lane's width on each side);
+- at most 2 roads into the citadel from the inner ring;
+- the inner ring 30% smaller;
+- the drain at the outer lane's outer edge;
+- the gated wall brought in towards the lanes.
+
+Planned in plan mode the same day; JCCJ approved the plan with the defaults below. Open field and Three gates are untouched.
+
+### JCCJ's answers (2026-12-01)
+
+1. **Corridors:** 0.8 m (half the 1.6 m lane) clear either side of each lane: 3.2 m between rock surfaces, lanes 5 m apart. The inner open ground goes 19 → 13.3 m (−30%). Rows at **23.3, 18.3, 13.3 m**; lanes at **25.8, 20.8, 15.8 m**; the drain ring at **26.6 m**.
+2. **The wall sits right on the outer lane** (apothem 28.3 m): the outer lane is a corridor like the others, and each gate opens straight onto it.
+3. **Enemy speed back to ×1.0** on The Coil (the walk is now about as long as the other maps').
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Gaps:** rows 23.3 and 18.3 keep 6 gaps each (0/60/… and 30/90/…). Row 13.3 has **2 gaps, at 0° and 180°**. The step is per row: [60, 60, 180].
+- **The wall:** 27 sides (divisible by 3, so the gates stay at 90/210/330°; pieces 6.6 m against 3c's 6.85 m). Each gate's entry is the outer lane's point at its angle, with no spoke.
+- **Spawns** 32–37 m, **map edge** 41 m.
+- **Routes:** about 56–72 m from a gate (was 103 m), about 99 m at most with the loopback.
+- **Columns:** the three inner columns move to 8.4 m (×0.7), off the inner radials.
+- **Crate zones:** 7.6–13.3, 13.3–18.3, 18.3–23.3 and 23.3–26.8 m.
+
+### Build notes (round 2)
+
+- **The layout** follows the answers. 27 wall sides: the gate towers reach about 0.6 m into the outer corridor beside each gate (roads stay 1 m clear, tested).
+  - `rows.gapStepDeg` is per row ([60, 60, 180]).
+  - `coilNetwork` makes a gate's entry the outer lane's point when its inner mouth falls on it.
+  - Shortest route 55.9 m from every gate.
+- **The loopback now reaches about 105 m at most** (planned: about 99). With the inner row's 2 gaps 180° apart, carrying on past one inner gap walks half the inner lane (about 50 m) to the other. That is within the 120 m limit (JCCJ 2026-12-01).
+- **3k's inward rule, round 2's consequences** (no code change, tested):
+  - From an inner-lane arrival 30° from a gap, the far way round is the loopback.
+  - From the middle lane's arrivals at 60°/120°/240°/300°, the way toward the 90°/270° gap counts as outward, because that gap leads to the long inner walk.
+  - At the middle lane's 90°/270° gaps, carrying on 60° to the next gap counts as inward.
+- **Found in the sim, fixed (each test seen failing first):**
+  1. **A brute knocked back into the outer lane**, still heading for its middle-lane road point, walked straight into the row (8 bots, seed 3, a 30-minute stall). Fix: an enemy whose next road point is across a row goes through a gap too (`rowGapRoute` with the road point as the goal). For an enemy on its own lane nothing changes.
+  2. **A bot flip-flopped in the inner row's 180° gap for 30 minutes** beside a bone priest. The priest parks at its stand-off (about 11.6 m), just inside the 13.3 m row (1 bot, seed 4).
+     - The cause: the bot's 10 m look-ahead landed past the row while the priest was 2.6 m away, so the gap route sent it back out every other tick.
+     - Fix: a bot looks ahead no further than its goal (its chase target or the body it revives), and detours only when the rocks block that way.
+- **Tried and taken back:** I first read a test's stalled crowd as units squeezed through two touching rocks, and added a rule that undid any step changing band outside a gap. The test had placed them inside the rows itself; with the placement fixed, nothing needed the rule, so it was removed.
+- **Tests changed:** the 3l and 3k Coil tests now read the radii from `TUNING.maps.coil`. Positions moved onto the new rows and lanes. The aggro tests stand in the inner ground on The Coil, with heroes along z, because the corridors are 3.2 m. The crowd test lines its enemies up through the gate's passage. The speed tests expect ×1.0. The Coil's fingerprint was re-pinned, taken both ways (with and without the short lists); Open field and Three gates are unchanged.
+
+### Results (round 2)
+
+- `npm test`: 2321 passed, 3 skipped. Lint and typecheck clean.
+- **Playwright** (on mains power): full run 62 passed, 1 failed (`map2b`'s outside-the-ring banner; passed 3 of 3 alone).
+  - After the last sim fixes, the Citadel, camera and `map2b` specs: 7 passed, 1 failed (`map2b`'s column walk, then 1 failure in 7 runs alone).
+  - Both are Open field normal-mode tests this round doesn't touch; the column walk's flake is the one 3j's notes describe. Listed under "Other open items".
+- **Load** (3 minutes, 8 bots, Citadel, 8 turrets): The Coil **8.1 ms** (tick p95 7.25 + patch 0.85), 42.9 kB/s per client, 100% of samples at least 114 enemies (`logs/load/2026-12-01T13-53-08.684Z_AKHF.jsonl`).
+- **Coil sim** (`npm run sim -- --citadel --map coil --players 1,4,8 --seeds 5`, report only, after every fix; no stalls):
+
+  | Bots | The Coil, round 2                      | 3l (first build)   | Band                        |
+  | ---- | -------------------------------------- | ------------------ | --------------------------- |
+  | 1    | fell 4/5 (1 wiped), median wave 7      | fell 5/5, wave 6   | median wave 6–8, ≤ 1/5 wins |
+  | 4    | **2/5 wins**, median wave 10, 16.3 min | fell 5/5, wave 8   | 1–3/5 wins                  |
+  | 8    | 5/5 wins, **18.4 min**                 | 5/5 wins, 27.2 min | 3+/5 wins, 11–14 min        |
+  - 1 and 4 bots sit inside their bands. 8 bots win as on Three gates in Citadel mode (18.2 min), above the 11–14 min band like every Citadel map.
+
+### Still open (round 2)
+
+- **The 8-bot run length** on every Citadel map (16–18 min against 11–14), for JCCJ.
+- **Hand check:** The Coil's 3l line under "Deferred hand checks" now covers round 2's layout too (the 3.2 m corridors, the wall on the outer lane, the 2 inner roads).
