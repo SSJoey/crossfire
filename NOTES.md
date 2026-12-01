@@ -1302,5 +1302,5 @@ Nothing here is decided yet; the questions that follow and JCCJ's answers are re
    - a **red dot** under each enemy;
    - hero rings about **×2**, glowing in the player colour;
    - a **minimap of about 180 px in the bottom-right corner**, on by default, with a switch in Settings.
-   - **Point for planning:** the controls list also sits in the bottom right.
+   - The minimap sits **above the controls list** (JCCJ 2026-12-01; the controls list stays in the bottom right).
 6. **The other open items** (paused sim targets, the `run1e` flake, the bandwidth ceiling, version upgrades, the deferred hand checks) stay **paused** as listed under "Open items".
