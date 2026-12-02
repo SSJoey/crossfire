@@ -1769,12 +1769,11 @@ JCCJ answered the planning questions: the rework is **Phase 4, stages H1–H4** 
 - **Playwright** (mains power): the full run was 62 passed, 1 failed (`cards2f`, the HP text above); after the fix `cards2f` and `statBars` pass. The full suite was not run again after the fix.
 - **Sim** (`npm run sim -- --players 1,4,8 --seeds 5`, Open field normal mode, report only, targets paused): 1 bot median wave 6, 0/5 wins; 4 bots median wave 10, 2/5 wins, median win 9.5 min; 8 bots median wave 10, 5/5 wins, median win 11.3 min.
 - **Load test smoke** (3 min, Open field): tick p95 2.75 + patch 0.85 = **3.6 ms**; 8/8 bots; 43.8 kB/s per client on average, peak 49.1. Numbers only changed, so no tick cost was expected.
-- **Docker check:** not run (it needs sudo): `bash tools/docker-check.sh` is JCCJ's to run.
+- **Docker check (JCCJ, 2026-12-02):** `bash tools/docker-check.sh` passed. Stage H1 is closed.
 - Screenshot of the pick screen (Bastion): Health 500, Damage 36.3/s, Range 2.5 m, Area 65.2 per zone, Speed 4.8 m/s; level 2 and 3 HP 575 and 650.
 
 ### Still open
 
-- **Docker check** for H1 (JCCJ).
 - **Hand check:** do the 8 heroes still feel different with the new stats (Bastion's damage fell from 47.5 to 36/s; Gale's speed from 6.8 to 6.4)?
 - The deferred hand checks (Open items) wait as before.
 - Next in Phase 4: **H2** (passives and auras, with rules 3 and 5), planned in its own session in plan mode. Phase 3's next item is still security audit 5.
