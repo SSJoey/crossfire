@@ -12,7 +12,8 @@ import {
   meleeHits,
   shieldAbsorb,
   strongestSlow,
-  tailwindHit,
+  shredHit,
+  type ShredState,
 } from '@crossfire/shared/rules/abilities';
 import { segmentsCross } from '@crossfire/shared/rules/obstacles';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -40,19 +41,19 @@ describe('hero kits match the 1b definition (NOTES.md 2026-11-09)', () => {
       basicAttack: 'Sword chop',
       zone: 'Quake slam',
       utility: 'Stone skin',
-      passive: 'Steadfast',
+      passive: 'Retribution',
     });
     expect(HEROES.tide).toMatchObject({
       basicAttack: 'Water bolt',
       zone: 'Tidal pool',
       utility: 'Mending wave',
-      passive: 'Undertow',
+      passive: 'Sapping bolts',
     });
     expect(HEROES.gale).toMatchObject({
       basicAttack: 'Twin daggers',
       zone: 'Cyclone',
       utility: 'Gust dash',
-      passive: 'Tailwind',
+      passive: 'Shred',
     });
   });
 
@@ -91,11 +92,11 @@ describe('hero kits match the 1b definition (NOTES.md 2026-11-09)', () => {
       tauntRadius: 6,
       tauntSec: 4,
     });
-    expect(H.bastion.passive).toMatchObject({ damageTakenMul: 0.85 });
+    expect(H.bastion.passive).toMatchObject({ reflectFrac: 0.4 });
     expect(H.tide.utility).toMatchObject({ cooldownSec: 16, radius: 6, healFrac: 0.3 });
-    expect(H.tide.passive).toMatchObject({ slowFrac: 0.3, slowSec: 1.5 });
+    expect(H.tide.passive).toMatchObject({ damageDealtMul: 0.8, sec: 2 });
     expect(H.gale.utility).toMatchObject({ cooldownSec: 7, distance: 7, durationSec: 0.25, knockback: 3 });
-    expect(H.gale.passive).toMatchObject({ every: 4, mult: 2 });
+    expect(H.gale.passive).toMatchObject({ perStack: 0.1, maxStacks: 3, windowSec: 3 });
   });
 
   it('heroKit reads the numbers through a level (always 1 for now)', () => {
@@ -206,14 +207,14 @@ describe('Gust dash (dashStep)', () => {
   });
 });
 
-describe('damageTaken (Steadfast, Stone skin)', () => {
+describe('damageTaken (Stone skin; Steadfast is gone, stage H2)', () => {
   it('other heroes take full damage', () => {
     expect(damageTaken(10, 'ember', false)).toBe(10);
     expect(damageTaken(10, 'gale', true)).toBe(10);
   });
-  it('Bastion takes 15% less always, ×0.34 with Stone skin', () => {
-    expect(damageTaken(10, 'bastion', false)).toBeCloseTo(8.5);
-    expect(damageTaken(10, 'bastion', true)).toBeCloseTo(3.4);
+  it('Bastion takes the whole hit, ×0.4 with Stone skin', () => {
+    expect(damageTaken(10, 'bastion', false)).toBe(10);
+    expect(damageTaken(10, 'bastion', true)).toBeCloseTo(4);
   });
 });
 
@@ -227,22 +228,39 @@ describe('Mending wave (healed)', () => {
 
 describe('strongestSlow', () => {
   it('takes the strongest active slow, ignoring expired ones', () => {
-    expect(strongestSlow(0.5, 0.2, 0.3, 1.5)).toBe(0.5);
-    expect(strongestSlow(0.5, 0, 0.3, 1.5)).toBe(0.3);
-    expect(strongestSlow(0, 0, 0, 0)).toBe(0);
-    expect(strongestSlow(0.5, 1, 0.3, 0)).toBe(0.5);
+    expect(strongestSlow(0.5, 0.2)).toBe(0.5);
+    expect(strongestSlow(0.5, 0)).toBe(0);
+    expect(strongestSlow(0.5, 0, 0.3)).toBe(0.3);
+    expect(strongestSlow(0, 0)).toBe(0);
   });
 });
 
-describe('Tailwind (tailwindHit)', () => {
-  it('every 4th hitting swing doubles, then the count restarts', () => {
-    const r = { count: 0, mult: 1 };
-    const mults: number[] = [];
-    for (let i = 0; i < 9; i++) {
-      tailwindHit(r.count, 4, 2, r);
-      mults.push(r.mult);
-    }
-    expect(mults).toEqual([1, 1, 1, 2, 1, 1, 1, 2, 1]);
+describe('Shred (shredHit, stage H2)', () => {
+  const fresh = (): ShredState => ({ uid: 0, stacks: 0, t: 0 });
+
+  it('the bonus is the stacks so far: 0, 10%, 20%, 30%, then it stays at 30%', () => {
+    const st = fresh();
+    const seq: number[] = [];
+    for (let i = 0; i < 6; i++) seq.push(shredHit(st, 7, 0.1, 3, 3));
+    expect(seq.map((x) => Math.round(x * 100))).toEqual([0, 10, 20, 30, 30, 30]);
+  });
+
+  it('a different enemy, or a window that ran out, starts over', () => {
+    const st = fresh();
+    shredHit(st, 7, 0.1, 3, 3);
+    shredHit(st, 7, 0.1, 3, 3);
+    expect(shredHit(st, 8, 0.1, 3, 3)).toBe(0);
+    st.t = 0;
+    expect(shredHit(st, 8, 0.1, 3, 3)).toBe(0);
+  });
+
+  it('each hit renews the window', () => {
+    const st = fresh();
+    shredHit(st, 7, 0.1, 3, 3);
+    expect(st.t).toBe(3);
+    st.t = 0.5;
+    shredHit(st, 7, 0.1, 3, 3);
+    expect(st.t).toBe(3);
   });
 });
 
@@ -313,22 +331,10 @@ describe('stage 2c shared rules (NOTES.md 2026-11-15)', () => {
     });
   });
 
-  describe('strongestSlow with Quicksand (a third slot)', () => {
-    it('the strongest of zone, bolt and aura wins', () => {
-      expect(strongestSlow(0, 0, 0, 0, 0.15)).toBe(0.15);
-      expect(strongestSlow(0.5, 1, 0, 0, 0.15)).toBe(0.5);
-      expect(strongestSlow(0, 0, 0.3, 1, 0.15)).toBe(0.3);
-      expect(strongestSlow(0.1, 1, 0, 0, 0.15)).toBe(0.15);
-    });
-    it('leaving the third slot out keeps the old answer', () => {
-      expect(strongestSlow(0.5, 0.2, 0.3, 1.5)).toBe(0.5);
-    });
-  });
-
-  describe('assistRange with Farsight', () => {
-    it('bolt range × the multiplier, and melee reach × the multiplier plus assistExtra', () => {
-      expect(assistRange('zephyr', TUNING, 1.15)).toBeCloseTo(13.5 * 1.15, 9);
-      expect(assistRange('brand', TUNING, 1.15)).toBeCloseTo(2.4 * 1.15 + TUNING.melee.assistExtra, 9);
+  describe('assistRange', () => {
+    it('bolt range, or melee reach plus assistExtra', () => {
+      expect(assistRange('zephyr')).toBe(13.5);
+      expect(assistRange('brand')).toBeCloseTo(2.4 + TUNING.melee.assistExtra, 9);
       expect(assistRange('quarry')).toBe(14.5);
     });
   });

@@ -44,16 +44,17 @@ test('my aura: its line under the HP, its ring, and its chip; a hero switch chan
   await expect.poll(async () => (await debugState(player)).me?.status).toBe('standing');
 
   await expect(player.locator('#hud-aura')).toHaveText(
-    'Aura: Bulwark · allies within 5 m take 15% less damage',
+    'Aura: Bulwark · allies within 5 m take 20% less damage',
   );
-  await expect(player.locator('#hud-aura-chips')).toHaveText('Bulwark', { timeout: 3000 });
+  // Stage H2: Bulwark is for allies only, so a lone Bastion stands in no aura (no chip).
+  await expect(player.locator('#hud-aura-chips')).toHaveText('', { timeout: 3000 });
   await expect.poll(async () => (await debugState(player)).auraRings).toEqual(['bulwark']);
 
   await player.locator('#game-canvas').focus();
   await player.keyboard.press('Digit3');
   await expect.poll(async () => (await debugState(player)).me?.hero, { timeout: 3000 }).toBe('tide');
   await expect(player.locator('#hud-aura')).toHaveText(
-    'Aura: Wellspring · allies within 5 m regenerate 3 HP/s',
+    'Aura: Wellspring · allies within 5 m regenerate 5 HP/s',
   );
   await expect(player.locator('#hud-aura-chips')).toHaveText('Wellspring', { timeout: 3000 });
   await expect.poll(async () => (await debugState(player)).auraRings).toEqual(['wellspring']);

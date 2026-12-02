@@ -110,9 +110,10 @@ describe('Brand (fire, melee)', () => {
     expect(boss.stunT).toBe(0);
   });
 
-  it('Fury: allies within 5 m (Brand too) deal ×1.1 with basic attacks: swings and bolts', () => {
+  it('Kindled fury: allies within 5 m (not Brand) deal +5% with basic attacks to an unburnt enemy: swings and bolts', () => {
     const t = quietTuning();
-    t.heroes.brand.aura.basicDamageMul = 1.1;
+    t.heroes.brand.aura.burningBonus = 0.2;
+    t.heroes.brand.aura.otherBonus = 0.05;
     t.heroes.ember.passive.burnDps = 0;
     const s = new Sim(
       [
@@ -136,9 +137,9 @@ describe('Brand (fire, melee)', () => {
       e: { attack: true, aimX: 15, aimZ: 2 },
     });
     s.hold(10);
-    expect(lost(nearB)).toBeCloseTo(H.brand.melee.damage * 1.1, 6);
-    expect(lost(nearK)).toBeCloseTo(H.bastion.melee.damage * 1.1, 6);
-    expect(lost(target)).toBeCloseTo(H.ember.bolt.damage * 1.1, 6);
+    expect(lost(nearB)).toBeCloseTo(H.brand.melee.damage, 6);
+    expect(lost(nearK)).toBeCloseTo(H.bastion.melee.damage * 1.05, 6);
+    expect(lost(target)).toBeCloseTo(H.ember.bolt.damage * 1.05, 6);
   });
 });
 
@@ -246,46 +247,6 @@ describe('Quarry (earth, ranged)', () => {
     s.tick();
     expect(lost(boss)).toBeCloseTo(H.quarry.utility.damage, 6);
     expect(boss.stunT).toBe(0);
-  });
-
-  /** Fires until `e` has taken `hits` bolts (18 each), then stops. */
-  function boltUntil(s: Sim, e: SimEnemy, hits: number): void {
-    for (let i = 0; i < 400 && Math.round(lost(e) / H.quarry.bolt.damage) < hits; i++)
-      s.tick({ q: { attack: true, aimX: 10, aimZ: 4 } });
-  }
-
-  it('Heavy bolts: the 3rd bolt that hits knocks the enemy back 2 m; the first two do not', () => {
-    const s = new Sim([['q', 'quarry']]);
-    s.w.setAssist('q', false);
-    const e = s.foe(10, 4);
-    boltUntil(s, e, 2);
-    s.run(1);
-    expect(e.z).toBeCloseTo(4, 6);
-    boltUntil(s, e, 3);
-    s.run(2);
-    expect(e.z).toBeCloseTo(4 + H.quarry.passive.knockback, 1);
-  });
-
-  it('Heavy bolts never move the boss', () => {
-    const s = new Sim([['q', 'quarry']]);
-    s.w.setAssist('q', false);
-    const boss = s.foe(10, 4, 100_000, 'boss');
-    boltUntil(s, boss, 3);
-    s.run(2);
-    expect(boss.z).toBeCloseTo(4, 6);
-  });
-
-  it('Quicksand: risen enemies within 4 m of a standing Quarry are 15% slower', () => {
-    const t = quietTuning();
-    t.heroes.quarry.aura.slowFrac = 0.15;
-    const s = new Sim([['q', 'quarry']], t);
-    const near = s.foe(13, 0);
-    const far = s.foe(10, 9);
-    s.tick();
-    expect(near.quicksand).toBe(true);
-    expect(far.quicksand).toBe(false);
-    expect(enemyFx(near) & ENEMY_FX.slowed).toBe(ENEMY_FX.slowed);
-    expect(enemyFx(far) & ENEMY_FX.slowed).toBe(0);
   });
 });
 
@@ -474,48 +435,6 @@ describe('Zephyr (air, ranged)', () => {
     s.run(1.5);
     expect(lost(a)).toBeCloseTo(H.zephyr.bolt.damage, 6);
     expect(b.hp).toBe(b.maxHp);
-  });
-
-  it('Farsight: allies within 5 m get ×1.15 bolt range (Ember reaches a skeleton 13 m off)', () => {
-    function hits(rangeMul: number): boolean {
-      const t = quietTuning();
-      t.heroes.zephyr.aura.rangeMul = rangeMul;
-      t.heroes.ember.passive.burnDps = 0;
-      const s = new Sim(
-        [
-          ['z', 'zephyr'],
-          ['e', 'ember'],
-        ],
-        t,
-      );
-      s.w.setAssist('e', false);
-      const far = s.pin(s.foe(10, 16));
-      s.tick({ e: { attack: true, aimX: 10, aimZ: 16 } });
-      s.run(1.5);
-      return far.hp < far.maxHp;
-    }
-    expect(hits(1)).toBe(false);
-    expect(hits(1.15)).toBe(true);
-  });
-
-  it('Farsight: swing reach ×1.15 for melee allies', () => {
-    function hits(rangeMul: number): boolean {
-      const t = quietTuning();
-      t.heroes.zephyr.aura.rangeMul = rangeMul;
-      const s = new Sim(
-        [
-          ['z', 'zephyr'],
-          ['k', 'bastion'],
-        ],
-        t,
-      );
-      // Bastion at (10, 3): reach 2.4 + 0.4 = 2.8 m; ×1.15 reaches 3.16 m + 0.4.
-      const e = s.pin(s.foe(10, 6.1));
-      s.tick({ k: { attack: true, aimX: 10, aimZ: 6.1 } });
-      return e.hp < e.maxHp;
-    }
-    expect(hits(1)).toBe(false);
-    expect(hits(1.15)).toBe(true);
   });
 });
 

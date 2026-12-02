@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
 import { AURA_BITS } from '@crossfire/shared/types';
-import { auraCooldownRate, auraMask, auraRangeMul } from '@crossfire/shared/rules/auras';
+import { auraCooldownRate, auraMask, auraPierceFrac } from '@crossfire/shared/rules/auras';
 import { heroKit } from '@crossfire/shared/heroes';
 import { levelToast, levelUpTo, pipText, xpFrac } from '../../../client/src/hud/levels';
 import { Predictor } from '../../../client/src/net/prediction';
@@ -90,10 +90,10 @@ describe('prediction and aim assist follow the aura level (2d.2)', () => {
     expect(auraCooldownRate(packed)).toBeGreaterThan(auraCooldownRate(at('surge', 1)));
   });
 
-  it('Farsight at level 2 gives the level-2 range', () => {
+  it('Piercing winds at level 2 passes the level-2 share', () => {
     const packed = at('zephyr', 2);
-    expect(auraRangeMul(packed)).toBeCloseTo(heroKit('zephyr', 2).aura.rangeMul, 9);
-    expect(auraRangeMul(packed)).toBeGreaterThan(auraRangeMul(at('zephyr', 1)));
+    expect(auraPierceFrac(packed)).toBeCloseTo(heroKit('zephyr', 2).aura.pierceFrac, 9);
+    expect(auraPierceFrac(packed)).toBeGreaterThan(auraPierceFrac(at('zephyr', 1)));
   });
 
   it('the predictor takes the packed word as it comes from the server', () => {

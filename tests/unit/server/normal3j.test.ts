@@ -9,14 +9,20 @@
  * Re-pinned on purpose in Phase 4 stage H1 (2026-12-02): the hero rework moved Ember's and
  * Bastion's stats (Health, basic attack, Range), so these runs differ. Before: field 26919362 / 6 /
  * 263, gates 943416426 / 6 / 233.
+ *
+ * Re-pinned again in Phase 4 stage H2 (2026-12-02): Heat, Steadfast and the new auras and passives
+ * change what Ember and Bastion do (Ember's Heat damage is gone, Bastion reflects). Before: field
+ * 550191797 / 5 / 233, gates 6875635 / 5 / 225.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 550191797, wave: 5, kills: 233 },
-  gates: { hash: 6875635, wave: 5, kills: 225 },
+  field: { hash: 284936322, wave: 5, kills: 220 },
+  gates: { hash: 163995080, wave: 5, kills: 231 },
 };
+/** H2: the two bots now fall on the Open field inside the 3 minutes (they used to time out). */
+const RESULT: Record<'field' | 'gates', string> = { field: 'wiped', gates: 'timeout' };
 
 describe('normal mode is unchanged by 3j', () => {
   for (const map of ['field', 'gates'] as const) {
@@ -36,7 +42,7 @@ describe('normal mode is unchanged by 3j', () => {
         },
       });
       expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual(BEFORE_3J[map]);
-      expect(r.result).toBe('timeout');
+      expect(r.result).toBe(RESULT[map]);
     });
   }
 });

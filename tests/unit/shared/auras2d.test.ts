@@ -8,19 +8,18 @@ import { describe, expect, it } from 'vitest';
 import { heroKit, type HeroId } from '@crossfire/shared/heroes';
 import {
   auraAttackInterval,
-  auraBasicDamageMul,
+  auraBurn,
   auraCooldownRate,
   auraDamageMul,
+  auraFuryBonus,
   auraLevel,
   auraMask,
-  auraRangeMul,
+  auraPierceFrac,
   auraRegen,
-  heatLevel,
-  quicksandLevel,
+  auraXpMul,
   type AuraSource,
 } from '@crossfire/shared/rules/auras';
 import { damageTaken } from '@crossfire/shared/rules/abilities';
-import { heroDamageTaken } from '@crossfire/shared/rules/pickups';
 import { TUNING } from '@crossfire/shared/tuning';
 import { AURA_BITS } from '@crossfire/shared/types';
 
@@ -45,9 +44,9 @@ describe('packed aura levels', () => {
     expect(auraLevel(lv, AURA_BITS.bulwark)).toBe(2);
     expect(auraLevel(lv, AURA_BITS.gust)).toBe(3);
     expect(auraLevel(lv, AURA_BITS.mist)).toBe(1);
-    expect(auraLevel(lv, AURA_BITS.fury)).toBe(0);
+    expect(auraLevel(lv, AURA_BITS.kindledFury)).toBe(0);
     // A plain old mask is level 1.
-    expect(auraLevel(AURA_BITS.farsight, AURA_BITS.farsight)).toBe(1);
+    expect(auraLevel(AURA_BITS.piercing, AURA_BITS.piercing)).toBe(1);
   });
 
   it('the strongest source in range wins; one out of range or not standing never counts', () => {
@@ -88,58 +87,47 @@ describe('the aura factors at levels 1 to 3', () => {
       0.5 / heroKit('gale', level).aura.attackRateMul,
       10,
     );
-    expect(auraBasicDamageMul(at('brand', level))).toBeCloseTo(
-      heroKit('brand', level).aura.basicDamageMul,
+    expect(auraFuryBonus(at('brand', level), true)).toBeCloseTo(
+      heroKit('brand', level).aura.burningBonus,
       10,
     );
+    expect(auraFuryBonus(at('brand', level), false)).toBeCloseTo(heroKit('brand', level).aura.otherBonus, 10);
+    expect(auraXpMul(at('quarry', level))).toBeCloseTo(1 + heroKit('quarry', level).aura.xpBonus, 10);
+    expect(auraBurn(at('ember', level))!.burnDps).toBeCloseTo(heroKit('ember', level).passive.burnDps, 10);
     expect(auraCooldownRate(at('surge', level))).toBeCloseTo(
       heroKit('surge', level).aura.cooldownRateMul,
       10,
     );
-    expect(auraRangeMul(at('zephyr', level))).toBeCloseTo(heroKit('zephyr', level).aura.rangeMul, 10);
+    expect(auraPierceFrac(at('zephyr', level))).toBeCloseTo(heroKit('zephyr', level).aura.pierceFrac, 10);
   });
 
-  it('level 3 numbers: Bulwark ×0.805, Wellspring 3.9 HP/s, Fury ×1.13, Mist ×1.13, Farsight ×1.195', () => {
-    expect(auraDamageMul(at('bastion', 3))).toBeCloseTo(0.805, 10);
-    expect(auraRegen(at('tide', 3))).toBeCloseTo(3.9, 10);
-    expect(auraBasicDamageMul(at('brand', 3))).toBeCloseTo(1.13, 10);
-    expect(auraCooldownRate(at('surge', 3))).toBeCloseTo(1.13, 10);
-    expect(auraRangeMul(at('zephyr', 3))).toBeCloseTo(1.195, 10);
+  it('level 3 numbers: Bulwark ×0.74, Wellspring 6.5 HP/s, Kindled fury +26%, Mist ×1.26, Piercing 65%', () => {
+    expect(auraDamageMul(at('bastion', 3))).toBeCloseTo(0.74, 10);
+    expect(auraRegen(at('tide', 3))).toBeCloseTo(6.5, 10);
+    expect(auraFuryBonus(at('brand', 3), true)).toBeCloseTo(0.26, 10);
+    expect(auraCooldownRate(at('surge', 3))).toBeCloseTo(1.26, 10);
+    expect(auraPierceFrac(at('zephyr', 3))).toBeCloseTo(0.65, 10);
   });
 
   it('none outside an aura', () => {
     expect(auraDamageMul(0)).toBe(1);
     expect(auraRegen(0)).toBe(0);
     expect(auraAttackInterval(0.5, 0)).toBe(0.5);
-    expect(auraBasicDamageMul(0)).toBe(1);
+    expect(auraFuryBonus(0, true)).toBe(0);
     expect(auraCooldownRate(0)).toBe(1);
-    expect(auraRangeMul(0)).toBe(1);
+    expect(auraPierceFrac(0)).toBe(0);
+    expect(auraXpMul(0)).toBe(1);
+    expect(auraBurn(0)).toBeNull();
   });
 });
 
-describe('Heat and Quicksand by level (enemy-side)', () => {
-  it('the highest level among standing sources in range; 0 = none', () => {
-    expect(heatLevel(1, 0, [src('ember', 0, 0, 1), src('ember', 2, 0, 3)])).toBe(3);
-    expect(heatLevel(1, 0, [src('ember', 0, 0, 2), src('ember', 9, 0, 3)])).toBe(2);
-    expect(heatLevel(1, 0, [src('ember', 0, 0, 3, 'downed')])).toBe(0);
-    expect(heatLevel(1, 0, [src('bastion', 0, 0, 3)])).toBe(0);
-    expect(quicksandLevel(1, 0, [src('quarry', 0, 0, 2)])).toBe(2);
-    expect(quicksandLevel(H.quarry.aura.radius + 0.01, 0, [src('quarry', 0, 0, 2)])).toBe(0);
-  });
-});
-
-describe('Steadfast by level', () => {
-  it('Bastion takes × the level-3 Steadfast; Stone skin stays at level 1', () => {
-    const s3 = heroKit('bastion', 3).passive.damageTakenMul;
-    expect(s3).toBeCloseTo(1 - 0.15 * 1.3, 10);
-    expect(damageTaken(100, 'bastion', false, TUNING, 3)).toBeCloseTo(100 * s3, 10);
-    expect(damageTaken(100, 'bastion', true, TUNING, 3)).toBeCloseTo(
-      100 * s3 * H.bastion.utility.damageTakenMul,
-      10,
-    );
-    expect(heroDamageTaken(100, 'bastion', false, 0, 0, TUNING, 3)).toBeCloseTo(100 * s3, 10);
-    // Level 1 is unchanged, and another hero takes the full hit at any level.
-    expect(damageTaken(100, 'bastion', false)).toBeCloseTo(100 * H.bastion.passive.damageTakenMul, 10);
-    expect(damageTaken(100, 'gale', false, TUNING, 3)).toBe(100);
+describe('Retribution by level', () => {
+  it('Bastion reflects 40%, 46%, 52%; Stone skin stays at level 1 and is the only reduction', () => {
+    expect(heroKit('bastion', 1).passive.reflectFrac).toBeCloseTo(0.4, 10);
+    expect(heroKit('bastion', 2).passive.reflectFrac).toBeCloseTo(0.46, 10);
+    expect(heroKit('bastion', 3).passive.reflectFrac).toBeCloseTo(0.52, 10);
+    expect(damageTaken(100, 'bastion', false)).toBe(100);
+    expect(damageTaken(100, 'bastion', true)).toBeCloseTo(100 * H.bastion.utility.damageTakenMul, 10);
+    expect(damageTaken(100, 'gale', false)).toBe(100);
   });
 });

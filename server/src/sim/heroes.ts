@@ -1,4 +1,5 @@
 import { heroKit, type HeroId } from '@crossfire/shared/heroes';
+import type { ShredState } from '@crossfire/shared/rules/abilities';
 import type { ReviveHero } from '@crossfire/shared/rules/revive';
 import type { Tuning } from '@crossfire/shared/tuning';
 import {
@@ -42,8 +43,8 @@ export interface SimHero extends ReviveHero {
   dashDirX: number;
   dashDirZ: number;
   dashId: number;
-  /** Gale: swings that hit since the last Tailwind. */
-  tailwindCount: number;
+  /** Gale (stage H2): Shred's target, stacks and the time left to keep them. */
+  shred: ShredState;
   /** Quarry (stage 2c): bolts that hit since the last Heavy bolt. */
   heavyCount: number;
   /** Surge (stage 2c): Tidal guard's shield points left and its time left (s). */
@@ -168,7 +169,9 @@ export function clearPickups(h: SimHero): void {
 export function clearKitEffects(h: SimHero): void {
   h.stoneSkinT = 0;
   h.dashT = 0;
-  h.tailwindCount = 0;
+  h.shred.uid = 0;
+  h.shred.stacks = 0;
+  h.shred.t = 0;
   h.heavyCount = 0;
   h.shield = 0;
   h.shieldT = 0;
@@ -205,7 +208,7 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     dashDirX: 0,
     dashDirZ: 1,
     dashId: 0,
-    tailwindCount: 0,
+    shred: { uid: 0, stacks: 0, t: 0 },
     heavyCount: 0,
     shield: 0,
     shieldT: 0,

@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   auraAttackInterval,
-  auraBasicDamageMul,
   auraCooldownRate,
   auraDamageMul,
+  auraFuryBonus,
   auraMask,
   auraRegen,
   inAura,
-  inHeat,
-  inQuicksand,
-  auraRangeMul,
   type AuraSource,
 } from '@crossfire/shared/rules/auras';
 import { heroDamageTaken } from '@crossfire/shared/rules/pickups';
@@ -25,29 +22,39 @@ function src(heroId: AuraSource['heroId'], x: number, z: number, status: AuraSou
   return { heroId, x, z, status };
 }
 
-describe('aura starting values (NOTES.md 2026-11-10)', () => {
-  it('Heat 4 m 3 dmg/s, Bulwark 5 m ×0.85, Wellspring 5 m 3 HP/s, Gust 5 m ×1.1 attack rate', () => {
-    expect(H.ember.aura).toEqual({ radius: 4, dps: 3 });
-    expect(H.bastion.aura).toEqual({ radius: 5, damageTakenMul: 0.85 });
-    expect(H.tide.aura).toEqual({ radius: 5, regenPerSec: 3 });
-    expect(H.gale.aura).toEqual({ radius: 5, attackRateMul: 1.1 });
+// Stage H2 (NOTES.md 2026-12-02): the starting values live in auras4.test.ts; this file keeps the
+// rules that did not change (distance, once per target, downed heroes, Wellspring, Gust).
+describe('aura starting values', () => {
+  it('Bulwark 5 m ×0.8, Wellspring 5 m 5 HP/s, Gust 5 m ×1.15', () => {
+    expect(H.bastion.aura).toEqual({ radius: 5, damageTakenMul: 0.8 });
+    expect(H.tide.aura).toEqual({ radius: 5, regenPerSec: 5 });
+    expect(H.gale.aura).toEqual({ radius: 5, attackRateMul: 1.15 });
   });
 
   it('every hero has an aura name', () => {
     expect(HERO_IDS.map((id) => HEROES[id].aura)).toEqual([
-      'Heat',
+      'Kindling',
       'Bulwark',
       'Wellspring',
       'Gust',
-      'Fury',
-      'Quicksand',
+      'Kindled fury',
+      'Prospector',
       'Mist',
-      'Farsight',
+      'Piercing winds',
     ]);
   });
 
-  it('the six hero-side auras have distinct bits (Fury, Mist and Farsight: stage 2c)', () => {
-    expect(AURA_BITS).toEqual({ bulwark: 1, wellspring: 2, gust: 4, fury: 8, mist: 16, farsight: 32 });
+  it('the eight auras have distinct bits', () => {
+    expect(AURA_BITS).toEqual({
+      bulwark: 1,
+      wellspring: 2,
+      gust: 4,
+      kindledFury: 8,
+      mist: 16,
+      piercing: 32,
+      kindling: 64,
+      prospector: 128,
+    });
   });
 });
 
@@ -66,11 +73,11 @@ describe('auraMask (what a hero is under)', () => {
     expect(auraMask(me, [src('bastion', 20, 0)])).toBe(0);
   });
 
-  it('each ally aura within 5 m sets its bit; Ember gives heroes nothing', () => {
+  it('each ally aura within 5 m sets its bit (Ember gives Kindling now)', () => {
     expect(auraMask(me, [src('bastion', 5, 0)])).toBe(AURA_BITS.bulwark);
     expect(auraMask(me, [src('tide', 0, 4)])).toBe(AURA_BITS.wellspring);
     expect(auraMask(me, [src('gale', -3, -3)])).toBe(AURA_BITS.gust);
-    expect(auraMask(me, [src('ember', 1, 0)])).toBe(0);
+    expect(auraMask(me, [src('ember', 1, 0)])).toBe(AURA_BITS.kindling);
   });
 
   it('different auras combine', () => {
@@ -80,12 +87,14 @@ describe('auraMask (what a hero is under)', () => {
       src('gale', 1, 1),
       src('ember', 0, 0),
     ]);
-    expect(all).toBe(AURA_BITS.bulwark | AURA_BITS.wellspring | AURA_BITS.gust);
+    expect(all).toBe(AURA_BITS.bulwark | AURA_BITS.wellspring | AURA_BITS.gust | AURA_BITS.kindling);
   });
 
-  it('the owner counts: a lone Bastion is under its own Bulwark', () => {
+  it('the owner counts for Wellspring but not for Bulwark (stage H2: allies only)', () => {
     const b = src('bastion', 7, 7);
-    expect(auraMask(b, [b])).toBe(AURA_BITS.bulwark);
+    expect(auraMask(b, [b])).toBe(0);
+    const t = src('tide', 7, 7);
+    expect(auraMask(t, [t])).toBe(AURA_BITS.wellspring);
   });
 
   it('downed or dead heroes give off no aura', () => {
@@ -101,31 +110,32 @@ describe('auraMask (what a hero is under)', () => {
 });
 
 describe('once per target', () => {
-  it('two Bastions still give one ×0.85', () => {
+  it('two Bastions still give one ×0.8', () => {
     const mask = auraMask({ x: 0, z: 0, status: 'standing' }, [src('bastion', 1, 0), src('bastion', -1, 0)]);
-    expect(auraDamageMul(mask)).toBeCloseTo(0.85, 9);
+    expect(auraDamageMul(mask)).toBeCloseTo(0.8, 9);
   });
 
-  it('two Tides still give 3 HP/s', () => {
+  it('two Tides still give 5 HP/s', () => {
     const mask = auraMask({ x: 0, z: 0, status: 'standing' }, [src('tide', 1, 0), src('tide', -1, 0)]);
-    expect(auraRegen(mask)).toBe(3);
+    expect(auraRegen(mask)).toBe(5);
   });
 });
 
-describe('Bulwark multiplies with Steadfast, Stone skin and flak', () => {
+describe('Bulwark multiplies with Stone skin and flak', () => {
   const B = AURA_BITS.bulwark;
 
-  it('any hero: ×0.85', () => {
-    expect(heroDamageTaken(100, 'ember', false, 0, B)).toBeCloseTo(85, 9);
+  it('any hero: ×0.8', () => {
+    expect(heroDamageTaken(100, 'ember', false, 0, B)).toBeCloseTo(80, 9);
     expect(heroDamageTaken(100, 'ember', false, 0, 0)).toBeCloseTo(100, 9);
   });
 
-  it('Bastion: Steadfast × Bulwark = 0.85 × 0.85', () => {
-    expect(heroDamageTaken(100, 'bastion', false, 0, B)).toBeCloseTo(100 * 0.85 * 0.85, 9);
+  it('Bastion has no Steadfast now: only the aura (when an ally gives it)', () => {
+    expect(heroDamageTaken(100, 'bastion', false, 0, 0)).toBeCloseTo(100, 9);
+    expect(heroDamageTaken(100, 'bastion', false, 0, B)).toBeCloseTo(80, 9);
   });
 
-  it('Bastion in Stone skin with flak: 0.85 × 0.4 × 0.4 × 0.85, never 0', () => {
-    expect(heroDamageTaken(100, 'bastion', true, 3, B)).toBeCloseTo(100 * 0.85 * 0.4 * 0.4 * 0.85, 9);
+  it('Bastion in Stone skin with flak: 0.4 × 0.4 × 0.8, never 0', () => {
+    expect(heroDamageTaken(100, 'bastion', true, 3, B)).toBeCloseTo(100 * 0.4 * 0.4 * 0.8, 9);
   });
 
   it('other bits do not reduce damage', () => {
@@ -136,13 +146,13 @@ describe('Bulwark multiplies with Steadfast, Stone skin and flak', () => {
 describe('Wellspring works everywhere', () => {
   const W = auraRegen(AURA_BITS.wellspring);
 
-  it('inside the ring: 7 + 3 HP/s, capped at max', () => {
-    expect(ringHealth(100, 400, 3, 3, 1, 'standing', TUNING.ring, W)).toBeCloseTo(110, 9);
+  it('inside the ring: 7 + 5 HP/s, capped at max', () => {
+    expect(ringHealth(100, 400, 3, 3, 1, 'standing', TUNING.ring, W)).toBeCloseTo(112, 9);
     expect(ringHealth(395, 400, 3, 3, 1, 'standing', TUNING.ring, W)).toBe(400);
   });
 
-  it('outside the ring: the 26 HP/s drain becomes a net 23', () => {
-    expect(ringHealth(400, 400, R + 2, 0, 1, 'standing', TUNING.ring, W)).toBeCloseTo(377, 9);
+  it('outside the ring: the 26 HP/s drain becomes a net 21', () => {
+    expect(ringHealth(400, 400, R + 2, 0, 1, 'standing', TUNING.ring, W)).toBeCloseTo(379, 9);
   });
 
   it('a downed hero gains nothing', () => {
@@ -154,75 +164,43 @@ describe('Wellspring works everywhere', () => {
   });
 });
 
-describe('Gust: basic attacks 10% faster', () => {
-  it('divides the interval by 1.1 with the bit, unchanged without', () => {
-    expect(auraAttackInterval(0.45, AURA_BITS.gust)).toBeCloseTo(0.45 / 1.1, 9);
+describe('Gust: basic attacks 15% faster', () => {
+  it('divides the interval by 1.15 with the bit, unchanged without', () => {
+    expect(auraAttackInterval(0.45, AURA_BITS.gust)).toBeCloseTo(0.45 / 1.15, 9);
     expect(auraAttackInterval(0.55, 0)).toBe(0.55);
     expect(auraAttackInterval(0.8, AURA_BITS.bulwark)).toBe(0.8);
   });
 });
 
-describe('Heat (enemies near a standing Ember)', () => {
-  it('within 4 m of a standing Ember, edge included', () => {
-    expect(inHeat(4, 0, [src('ember', 0, 0)])).toBe(true);
-    expect(inHeat(4.01, 0, [src('ember', 0, 0)])).toBe(false);
-  });
-
-  it('a downed Ember or another hero gives no Heat', () => {
-    expect(inHeat(1, 0, [src('ember', 0, 0, 'downed')])).toBe(false);
-    expect(inHeat(1, 0, [src('bastion', 0, 0)])).toBe(false);
-  });
-});
-
-describe('stage 2c auras (NOTES.md 2026-11-15)', () => {
+describe('stage 2c and H2 auras', () => {
   const me = { x: 0, z: 0, status: 'standing' as const };
 
-  it('starting values: Fury ×1.10, Quicksand 4 m 15%, Mist ×1.1, Farsight ×1.15', () => {
-    expect(H.brand.aura).toEqual({ radius: 5, basicDamageMul: 1.1 });
-    expect(H.quarry.aura).toEqual({ radius: 4, slowFrac: 0.15 });
-    expect(H.surge.aura).toEqual({ radius: 5, cooldownRateMul: 1.1 });
-    expect(H.zephyr.aura).toEqual({ radius: 5, rangeMul: 1.15 });
-  });
-
-  it('Brand, Surge and Zephyr set their bits; Quarry (enemy-side, like Heat) sets none', () => {
-    expect(auraMask(me, [src('brand', 5, 0)])).toBe(AURA_BITS.fury);
+  it('Brand, Surge, Zephyr and Quarry set their bits', () => {
+    expect(auraMask(me, [src('brand', 5, 0)])).toBe(AURA_BITS.kindledFury);
     expect(auraMask(me, [src('surge', 0, 5)])).toBe(AURA_BITS.mist);
-    expect(auraMask(me, [src('zephyr', -4, 0)])).toBe(AURA_BITS.farsight);
-    expect(auraMask(me, [src('quarry', 1, 0)])).toBe(0);
+    expect(auraMask(me, [src('zephyr', -4, 0)])).toBe(AURA_BITS.piercing);
+    expect(auraMask(me, [src('quarry', 6.5, 0)])).toBe(AURA_BITS.prospector);
   });
 
   it('each kind counts once, and a downed source gives nothing', () => {
-    expect(auraMask(me, [src('brand', 1, 0), src('brand', 0, 1)])).toBe(AURA_BITS.fury);
+    expect(auraMask(me, [src('brand', 1, 0), src('brand', 0, 1)])).toBe(AURA_BITS.kindledFury);
     expect(auraMask(me, [src('surge', 1, 0, 'downed')])).toBe(0);
-    expect(auraBasicDamageMul(AURA_BITS.fury | AURA_BITS.fury)).toBeCloseTo(1.1, 9);
+    expect(auraFuryBonus(AURA_BITS.kindledFury | AURA_BITS.kindledFury, true)).toBeCloseTo(0.2, 9);
   });
 
-  it('Fury: ×1.1 on basic attack damage, 1 without it', () => {
-    expect(auraBasicDamageMul(AURA_BITS.fury)).toBeCloseTo(1.1, 9);
-    expect(auraBasicDamageMul(0)).toBe(1);
-    expect(auraBasicDamageMul(AURA_BITS.gust)).toBe(1);
+  it('Kindled fury is a bonus (0 without it), not a multiplier', () => {
+    expect(auraFuryBonus(0, false)).toBe(0);
+    expect(auraFuryBonus(AURA_BITS.gust, true)).toBe(0);
   });
 
-  it('Fury and Gust stack by multiplying: 10% more damage and 10% faster attacks', () => {
-    const mask = AURA_BITS.fury | AURA_BITS.gust;
-    const dps = (20 * auraBasicDamageMul(mask)) / auraAttackInterval(0.5, mask);
-    expect(dps).toBeCloseTo((20 / 0.5) * 1.1 * 1.1, 9);
+  it('Kindled fury and Gust stack: +5% damage and 15% faster attacks', () => {
+    const mask = AURA_BITS.kindledFury | AURA_BITS.gust;
+    const dps = (20 * (1 + auraFuryBonus(mask, false))) / auraAttackInterval(0.5, mask);
+    expect(dps).toBeCloseTo((20 / 0.5) * 1.05 * 1.15, 9);
   });
 
-  it('Mist: Q and E cooldowns run ×1.1; 1 without it', () => {
-    expect(auraCooldownRate(AURA_BITS.mist)).toBeCloseTo(1.1, 9);
+  it('Mist: Q and E cooldowns run ×1.2; 1 without it', () => {
+    expect(auraCooldownRate(AURA_BITS.mist)).toBeCloseTo(1.2, 9);
     expect(auraCooldownRate(AURA_BITS.bulwark)).toBe(1);
-  });
-
-  it('Farsight: range and reach ×1.15; 1 without it', () => {
-    expect(auraRangeMul(AURA_BITS.farsight)).toBeCloseTo(1.15, 9);
-    expect(auraRangeMul(0)).toBe(1);
-  });
-
-  it('Quicksand: within 4 m of a standing Quarry, not past it, not from a downed one', () => {
-    expect(inQuicksand(4, 0, [src('quarry', 0, 0)])).toBe(true);
-    expect(inQuicksand(4.01, 0, [src('quarry', 0, 0)])).toBe(false);
-    expect(inQuicksand(1, 0, [src('quarry', 0, 0, 'downed')])).toBe(false);
-    expect(inQuicksand(1, 0, [src('ember', 0, 0)])).toBe(false);
   });
 });

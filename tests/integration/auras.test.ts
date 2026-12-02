@@ -49,13 +49,18 @@ describe('auras sync (1d.3)', () => {
     const [ann, bo] = players as [ClientRoom, ClientRoom];
     const hs = (p: ClientRoom) => room.state.heroes.get(p.sessionId)!;
     const both = AURA_BITS.bulwark | AURA_BITS.wellspring;
-    // Start slots are spread over 8 seats around the hold point: neighbours are 2.8 m apart.
-    await until(() => hs(ann).auras === both && hs(bo).auras === both, 3000, 'both under both');
+    // Start slots are spread over 8 seats around the hold point: neighbours are 2.8 m apart. Stage H2:
+    // Bulwark is for allies only, so Ann (Bastion) is under Bo's Wellspring but not her own Bulwark.
+    await until(
+      () => hs(ann).auras === AURA_BITS.wellspring && hs(bo).auras === both,
+      3000,
+      'both under both',
+    );
 
-    // Bo walks straight out, away from the hold point, until each is only under their own aura.
+    // Bo walks straight out, away from the hold point, until Bo is under only their own aura.
     const seq = { n: 0 };
     const t0 = Date.now();
-    while (hs(bo).auras !== AURA_BITS.wellspring || hs(ann).auras !== AURA_BITS.bulwark) {
+    while (hs(bo).auras !== AURA_BITS.wellspring || hs(ann).auras !== 0) {
       if (Date.now() - t0 > 8000) throw new Error('Bo never left Ann');
       const b = hs(bo);
       const l = Math.hypot(b.x, b.z) || 1;

@@ -13,7 +13,6 @@ import {
   type ZoneId,
 } from '@crossfire/shared/heroes';
 import { assistRange, clampCast } from '@crossfire/shared/rules/abilities';
-import { auraRangeMul } from '@crossfire/shared/rules/auras';
 import { assistTarget, type AimTarget } from '@crossfire/shared/rules/aim';
 import { pauseCooldownLeft } from '@crossfire/shared/rules/pause';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -1959,13 +1958,12 @@ export class Game {
     this.reticle.setVisible(standing);
     this.reticle.setMortar(standing && this.myArmed === 'mortar');
     if (standing) {
-      // Stage 2c.3: Farsight stretches the assist range, as on the server (not the gun).
       const range =
         this.myArmed === 'gun'
           ? TUNING.pickups.gun.range
           : this.myArmed === 'rockets'
             ? TUNING.pickups.rockets.range
-            : assistRange(this.myHero, TUNING, auraRangeMul(this.hudView.auras));
+            : assistRange(this.myHero, TUNING);
       this.reticle.update(meX, meZ, this.aim.x, this.aim.z, range);
       const i =
         TUNING.aim.assistOn && this.settings.assist

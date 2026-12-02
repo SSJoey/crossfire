@@ -217,11 +217,9 @@ describe('who an enemy targets', () => {
     }
   });
 
-  it('damage over time never aggroes: a burn, Heat; a direct hit does; a combo hit goes to the nearer caster', () => {
+  it('damage over time never aggroes: a burn; a direct hit does; a combo hit goes to the nearer caster', () => {
     const t = quietTuning();
-    t.heroes.ember.aura.dps = TUNING.heroes.ember.aura.dps;
-    // Stage 3j: Heat (4 m) always sits inside the 5 m threat radius, which aggroes by itself, so
-    // Ember now stands out of both; the burn and the direct hits below are what this checks.
+    // Stage 3j: Ember stands out of the threat radius; the burn and the direct hits below are what this checks.
     const s = new CitadelSim([['e', 'ember', 17, 0], ['b', 'bastion', 10, 9], FAR], t);
     const e = s.foe(10, 0, 'rusher', 0);
     e.burnT = 2;

@@ -158,14 +158,18 @@ describe('the HUD passive and aura lines follow my level (2f.1)', () => {
   it('passive line per level', () => {
     expect(passiveLine('ember')).toBe('Passive: Kindle · bolt hits burn 4/s for 2 s');
     expect(passiveLine('ember', 3)).toBe('Passive: Kindle · bolt hits burn 5.2/s for 2 s');
-    expect(passiveLine('gale', 2)).toBe('Passive: Tailwind · every 4th swing that hits deals 2.15× damage');
+    expect(passiveLine('gale', 2)).toBe(
+      'Passive: Shred · each swing on the same enemy within 3 s adds 11.5% damage, up to 3 stacks',
+    );
     for (const id of HERO_IDS) expect(passiveLine(id, 1)).toContain(`Passive: ${HEROES[id].passive} · `);
   });
 
   it('aura line per level, level 1 by default', () => {
-    expect(auraLine('bastion', TUNING, 2)).toBe('Aura: Bulwark · allies within 5 m take 17.3% less damage');
-    expect(auraLine('bastion', TUNING, 3)).toBe('Aura: Bulwark · allies within 5 m take 19.5% less damage');
-    expect(auraLine('ember', TUNING, 2)).toBe('Aura: Heat · enemies within 4 m burn 3.5/s');
+    expect(auraLine('bastion', TUNING, 2)).toBe('Aura: Bulwark · allies within 5 m take 23% less damage');
+    expect(auraLine('bastion', TUNING, 3)).toBe('Aura: Bulwark · allies within 5 m take 26% less damage');
+    expect(auraLine('ember', TUNING, 2)).toBe(
+      'Aura: Kindling · allies within 5 m set enemies burning with their hits (4.6/s for 2 s)',
+    );
     for (const id of HERO_IDS) expect(auraLine(id)).toBe(auraLine(id, TUNING, 1));
   });
 

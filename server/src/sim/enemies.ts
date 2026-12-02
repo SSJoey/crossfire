@@ -44,16 +44,15 @@ export interface SimEnemy {
   /** Burn (Kindle): time left and damage per second. */
   burnT: number;
   burnDps: number;
-  /** Inside a standing Ember's Heat this tick (stage 1d.3; shown as burning). */
-  heated: boolean;
   /** Stage 1f: the hero (id) whose damage last touched it (gets the kill), and Kindle's owner. */
   lastHitBy: string;
   burnBy: string;
-  /** Slow from a zone (refreshed while inside) and from a bolt (Undertow); the strongest wins. */
+  /** Slow from a zone (refreshed while inside); stage H2: no bolt or aura slows are left. */
   zoneSlowFrac: number;
   zoneSlowT: number;
-  boltSlowFrac: number;
-  boltSlowT: number;
+  /** Stage H2: Sapping bolts: damage dealt × `sapMul` while `sapT` (s) > 0 (no `ENEMY_FX` bit: all are used). */
+  sapT: number;
+  sapMul: number;
   /** Stage 3b: Stone ward's slow on an enemy whose hit landed on the citadel (a fourth slot). */
   wardSlowFrac: number;
   wardSlowT: number;
@@ -91,8 +90,6 @@ export interface SimEnemy {
   vulnT: number;
   /** Stage 2d: Rockfall's factor at its caster's level (the strongest while the hold runs). */
   vulnMul: number;
-  /** Stage 2c: inside a standing Quarry's Quicksand this tick (a third slow slot). */
-  quicksand: boolean;
   /** Stage 3h, assassin: the hero it picked, and the time until it picks again (s). */
   pickId: string | null;
   pickT: number;
@@ -115,18 +112,11 @@ export interface SimEnemy {
 /** The `ENEMY_FX` bits the client shows for an enemy (stage 2c: moved here from the room). */
 export function enemyFx(e: SimEnemy): number {
   return (
-    (strongestSlow(
-      e.zoneSlowFrac,
-      e.zoneSlowT,
-      e.boltSlowFrac,
-      e.boltSlowT,
-      0,
-      e.wardSlowT > 0 ? e.wardSlowFrac : 0,
-    ) > 0 || e.quicksand
+    (strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.wardSlowT > 0 ? e.wardSlowFrac : 0) > 0
       ? ENEMY_FX.slowed
       : 0) |
     (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
-    (e.burnT > 0 || e.heated ? ENEMY_FX.burning : 0) |
+    (e.burnT > 0 ? ENEMY_FX.burning : 0) |
     (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
     (e.rootT > 0 ? ENEMY_FX.rooted : 0) |
     (e.vulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
@@ -163,13 +153,12 @@ function blank(): SimEnemy {
     rootT: 0,
     burnT: 0,
     burnDps: 0,
-    heated: false,
     lastHitBy: '',
     burnBy: '',
     zoneSlowFrac: 0,
     zoneSlowT: 0,
-    boltSlowFrac: 0,
-    boltSlowT: 0,
+    sapT: 0,
+    sapMul: 1,
     wardSlowFrac: 0,
     wardSlowT: 0,
     tauntId: null,
@@ -185,7 +174,6 @@ function blank(): SimEnemy {
     dashHitId: 0,
     vulnT: 0,
     vulnMul: 1,
-    quicksand: false,
     pickId: null,
     pickT: 0,
     dashCd: 0,
@@ -257,13 +245,12 @@ export class EnemyPool {
     e.rootT = 0;
     e.burnT = 0;
     e.burnDps = 0;
-    e.heated = false;
     e.lastHitBy = '';
     e.burnBy = '';
     e.zoneSlowFrac = 0;
     e.zoneSlowT = 0;
-    e.boltSlowFrac = 0;
-    e.boltSlowT = 0;
+    e.sapT = 0;
+    e.sapMul = 1;
     e.wardSlowFrac = 0;
     e.wardSlowT = 0;
     e.tauntId = null;
@@ -279,7 +266,6 @@ export class EnemyPool {
     e.dashHitId = 0;
     e.vulnT = 0;
     e.vulnMul = 1;
-    e.quicksand = false;
     e.pickId = null;
     e.pickT = 0;
     e.dashCd = 0;

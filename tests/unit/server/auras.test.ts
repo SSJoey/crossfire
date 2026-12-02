@@ -33,7 +33,7 @@ function gunShotsAfter(k: number): number {
 describe('the quiet test tuning switches auras off', () => {
   it('so older tests keep their exact numbers', () => {
     const t = quietTuning();
-    expect(t.heroes.ember.aura.dps).toBe(0);
+    expect(t.heroes.ember.aura.radius).toBe(0);
     expect(t.heroes.bastion.aura.damageTakenMul).toBe(1);
     expect(t.heroes.tide.aura.regenPerSec).toBe(0);
     expect(t.heroes.gale.aura.attackRateMul).toBe(1);
@@ -41,7 +41,7 @@ describe('the quiet test tuning switches auras off', () => {
 });
 
 describe('which auras a hero is under (World)', () => {
-  it('heroes within 5 m get the bits; the owner too; Ember gives heroes none', () => {
+  it('heroes within 5 m get the bits; the owner too, except Bulwark and Kindling (H2: allies only)', () => {
     // Placed at (10, 0), (10, 3), (10, 6), (10, 9).
     const s = new Sim(
       [
@@ -56,9 +56,10 @@ describe('which auras a hero is under (World)', () => {
     const B = AURA_BITS.bulwark;
     const W = AURA_BITS.wellspring;
     const G = AURA_BITS.gust;
+    const K = AURA_BITS.kindling;
     expect(s.hero('e').auras).toBe(B); // Tide is 6 m away, Gale 9 m
-    expect(s.hero('b').auras).toBe(B | W); // Gale is 6 m away
-    expect(s.hero('t').auras).toBe(B | W | G);
+    expect(s.hero('b').auras).toBe(W | K); // Ember 3 m, Tide 3 m; not his own Bulwark; Gale is 6 m away
+    expect(s.hero('t').auras).toBe(B | W | G); // Ember is 6 m away
     expect(s.hero('g').auras).toBe(W | G); // Bastion is 6 m away
   });
 
@@ -97,7 +98,7 @@ describe('which auras a hero is under (World)', () => {
 });
 
 describe('Bulwark in the World', () => {
-  it('an Ember next to a Bastion takes 15% less from a minion swing', () => {
+  it('an Ember next to a Bastion takes 20% less from a minion swing', () => {
     const t = auraTuning();
     t.enemies.rusher.damage = 10;
     const s = new Sim(
@@ -110,30 +111,39 @@ describe('Bulwark in the World', () => {
     const foe = s.pin(s.foe(10, -1));
     foe.damage = 10;
     s.run(1); // one swing lands after the 0.42 s wind-up
-    expect(s.hero('e').hp).toBeCloseTo(380 - 8.5, 6);
+    expect(s.hero('e').hp).toBeCloseTo(380 - 8, 6);
   });
 
   it('the ring drain is not reduced by Bulwark', () => {
     const t = auraTuning();
     t.ring.drainPerSec = 26;
-    const s = new Sim([['b', 'bastion']], t);
+    const s = new Sim(
+      [
+        ['b', 'bastion'],
+        ['e', 'ember'],
+      ],
+      t,
+    );
     const b = s.hero('b');
-    b.x = TUNING.ring.radius + 2;
+    const e = s.hero('e');
+    b.x = e.x = TUNING.ring.radius + 2;
     s.run(1);
-    expect(b.auras).toBe(AURA_BITS.bulwark);
+    expect(e.auras & AURA_BITS.bulwark).toBe(AURA_BITS.bulwark);
+    expect(e.hp).toBeCloseTo(380 - 26, 6);
+    // Bastion himself has no Bulwark and takes the whole drain too.
     expect(b.hp).toBeCloseTo(500 - 26, 6);
   });
 });
 
 describe('Wellspring in the World', () => {
-  it('outside the ring the drain is softened to 23 HP/s', () => {
+  it('outside the ring the drain is softened to 21 HP/s', () => {
     const t = auraTuning();
     t.ring.drainPerSec = 26;
     const s = new Sim([['t', 'tide']], t);
     const h = s.hero('t');
     h.x = TUNING.ring.radius + 2;
     s.run(1);
-    expect(h.hp).toBeCloseTo(390 - 23, 6);
+    expect(h.hp).toBeCloseTo(390 - 21, 6);
   });
 
   it('inside the ring it adds to the regen', () => {
@@ -148,94 +158,19 @@ describe('Wellspring in the World', () => {
     );
     s.hero('e').hp = 100;
     s.run(1);
-    expect(s.hero('e').hp).toBeCloseTo(110, 6);
-  });
-});
-
-describe('Heat in the World', () => {
-  it('an enemy within 4 m of Ember takes 3 dmg/s', () => {
-    const s = new Sim([['e', 'ember']], auraTuning());
-    const foe = s.pin(s.foe(10, -3));
-    s.run(1);
-    expect(foe.hp).toBeCloseTo(10_000 - 3, 6);
-  });
-
-  it('an enemy just outside 4 m takes nothing', () => {
-    const s = new Sim([['e', 'ember']], auraTuning());
-    const foe = s.pin(s.foe(10, -4.2));
-    s.run(1);
-    expect(foe.hp).toBe(10_000);
-  });
-
-  it('adds to a Kindle burn: 3 + 4 = 7 dmg/s', () => {
-    const s = new Sim([['e', 'ember']], auraTuning());
-    const foe = s.pin(s.foe(10, -3));
-    foe.burnT = 1;
-    foe.burnDps = TUNING.heroes.ember.passive.burnDps;
-    s.run(1);
-    expect(foe.hp).toBeCloseTo(10_000 - 7, 6);
-  });
-
-  it('two Embers still give 3 dmg/s (once per target)', () => {
-    const s = new Sim(
-      [
-        ['a', 'ember'],
-        ['b', 'ember'],
-      ],
-      auraTuning(),
-    );
-    const foe = s.pin(s.foe(11, 1.5)); // within 4 m of both (10, 0) and (10, 3)
-    s.run(1);
-    expect(foe.hp).toBeCloseTo(10_000 - 3, 6);
-  });
-
-  it('skips rising enemies', () => {
-    const s = new Sim([['e', 'ember']], auraTuning());
-    const foe = s.w.enemies.spawn(10, -3, 1, s.w.t)!;
-    const hp = foe.hp;
-    s.tick();
-    expect(foe.targetable).toBe(false);
-    expect(foe.hp).toBe(hp);
-  });
-
-  it('a downed Ember gives no Heat', () => {
-    const s = new Sim(
-      [
-        ['e', 'ember'],
-        ['t', 'tide'],
-      ],
-      auraTuning(),
-    );
-    s.hero('e').hp = 0;
-    const foe = s.pin(s.foe(10, -3));
-    s.run(1);
-    expect(foe.hp).toBe(10_000);
-  });
-
-  it('Heat kills count, and enemies inside are marked as heated (the burning glow)', () => {
-    const s = new Sim([['e', 'ember']], auraTuning());
-    const foe = s.pin(s.foe(10, -3, 0.1));
-    const far = s.pin(s.foe(10, -8));
-    s.tick();
-    expect(far.heated).toBe(false);
-    expect(foe.hp).toBeLessThanOrEqual(0);
-    expect(s.w.kills).toBe(1);
-    // A pooled enemy may be reused from here on, so `foe` is not read again.
-    const near = s.pin(s.foe(10, -2));
-    s.tick();
-    expect(near.heated).toBe(true);
+    expect(s.hero('e').hp).toBeCloseTo(112, 6);
   });
 });
 
 describe('Gust in the World', () => {
   const TICKS = 180;
 
-  it('Gale alone is under her own Gust: swings average 0.45 s ÷ 1.1', () => {
+  it('Gale alone is under her own Gust: swings average 0.45 s ÷ 1.15', () => {
     const s = new Sim([['g', 'gale']], auraTuning());
     const before = s.hero('g').actSeq;
     s.hold(TICKS, { g: { attack: true } });
     const swings = (s.hero('g').actSeq - before + 256) % 256;
-    expect(swings).toBe(attacksAfter(TICKS, 0.45 / 1.1));
+    expect(swings).toBe(attacksAfter(TICKS, 0.45 / 1.15));
     expect(swings).toBeGreaterThan(attacksAfter(TICKS, 0.45));
   });
 
@@ -246,7 +181,7 @@ describe('Gust in the World', () => {
     expect((s.hero('g').actSeq - before + 256) % 256).toBe(attacksAfter(TICKS, 0.45));
   });
 
-  it('an Ember next to Gale shoots every 0.55 s ÷ 1.1', () => {
+  it('an Ember next to Gale shoots every 0.55 s ÷ 1.15', () => {
     const s = new Sim(
       [
         ['e', 'ember'],
@@ -256,7 +191,7 @@ describe('Gust in the World', () => {
     );
     const before = s.hero('e').actSeq;
     s.hold(TICKS, { e: { attack: true } });
-    expect((s.hero('e').actSeq - before + 256) % 256).toBe(attacksAfter(TICKS, 0.55 / 1.1));
+    expect((s.hero('e').actSeq - before + 256) % 256).toBe(attacksAfter(TICKS, 0.55 / 1.15));
   });
 
   it('does not speed up the gun', () => {

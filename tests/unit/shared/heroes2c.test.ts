@@ -46,14 +46,14 @@ describe('eight heroes', () => {
       const d = HEROES[id];
       return [d.name, d.basicAttack, d.zone, d.utility, d.passive, d.aura];
     };
-    expect(names('brand')).toEqual(['Brand', 'Axe chop', 'Scorch', 'Charge', 'Bloodfire', 'Fury']);
+    expect(names('brand')).toEqual(['Brand', 'Axe chop', 'Scorch', 'Charge', 'Bloodfire', 'Kindled fury']);
     expect(names('quarry')).toEqual([
       'Quarry',
       'Stone bolt',
       'Rockfall',
       'Spike line',
-      'Heavy bolts',
-      'Quicksand',
+      'Shrapnel',
+      'Prospector',
     ]);
     expect(names('surge')).toEqual([
       'Surge',
@@ -63,7 +63,14 @@ describe('eight heroes', () => {
       'Lifetide',
       'Mist',
     ]);
-    expect(names('zephyr')).toEqual(['Zephyr', 'Wind bolt', 'Updraft', 'Wind wall', 'Ricochet', 'Farsight']);
+    expect(names('zephyr')).toEqual([
+      'Zephyr',
+      'Wind bolt',
+      'Updraft',
+      'Wind wall',
+      'Ricochet',
+      'Piercing winds',
+    ]);
   });
 
   it('every hero shares HERO_RADIUS', () => {
@@ -127,7 +134,7 @@ describe('eight heroes', () => {
     });
     expect(H.surge.utility).toMatchObject({ cooldownSec: 14, shield: 120, durationSec: 5 });
     expect(H.zephyr.utility).toMatchObject({ cooldownSec: 12, length: 5, ahead: 2.5, durationSec: 4 });
-    expect(H.quarry.aura.radius).toBe(4);
+    expect(H.quarry.aura.radius).toBe(7); // Prospector (H2); Quicksand was 4
   });
 });
 

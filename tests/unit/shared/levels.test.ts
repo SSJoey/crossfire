@@ -61,10 +61,13 @@ describe('levelMul, clampLevel, scaleBonus', () => {
     // Bulwark 0.85 → 0.8275 → 0.805
     expect(scaleBonus(0.85, 1.15)).toBeCloseTo(0.8275, 10);
     expect(scaleBonus(0.85, 1.3)).toBeCloseTo(0.805, 10);
-    // Fury 1.10 → 1.115 → 1.13
+    // Mist 1.2 → 1.23 → 1.26 (H2)
+    expect(scaleBonus(1.2, 1.15)).toBeCloseTo(1.23, 10);
+    expect(scaleBonus(1.2, 1.3)).toBeCloseTo(1.26, 10);
+    // The old Fury 1.10 → 1.115 → 1.13
     expect(scaleBonus(1.1, 1.15)).toBeCloseTo(1.115, 10);
     expect(scaleBonus(1.1, 1.3)).toBeCloseTo(1.13, 10);
-    // Tailwind 2 → 2.15 → 2.3
+    // The old Tailwind 2 → 2.15 → 2.3
     expect(scaleBonus(2, 1.15)).toBeCloseTo(2.15, 10);
     expect(scaleBonus(1, 1.3)).toBe(1);
   });
@@ -84,41 +87,37 @@ describe('heroKit by level', () => {
   it('pins the scaled fields per hero (health, basic, passive, aura)', () => {
     const f = (id: keyof typeof HERO_LEVEL_FIELDS) =>
       HERO_LEVEL_FIELDS[id].map((x) => `${x.block}.${x.key}:${x.kind}`);
-    expect(f('ember')).toEqual([
-      'root.maxHp:amount',
-      'bolt.damage:amount',
-      'passive.burnDps:amount',
-      'aura.dps:amount',
-    ]);
+    expect(f('ember')).toEqual(['root.maxHp:amount', 'bolt.damage:amount', 'passive.burnDps:amount']);
     expect(f('bastion')).toEqual([
       'root.maxHp:amount',
       'melee.damage:amount',
-      'passive.damageTakenMul:bonus',
+      'passive.reflectFrac:amount',
       'aura.damageTakenMul:bonus',
     ]);
     expect(f('tide')).toEqual([
       'root.maxHp:amount',
       'bolt.damage:amount',
-      'passive.slowFrac:amount',
+      'passive.damageDealtMul:bonus',
       'aura.regenPerSec:amount',
     ]);
     expect(f('gale')).toEqual([
       'root.maxHp:amount',
       'melee.damage:amount',
-      'passive.mult:bonus',
+      'passive.perStack:amount',
       'aura.attackRateMul:bonus',
     ]);
     expect(f('brand')).toEqual([
       'root.maxHp:amount',
       'melee.damage:amount',
       'passive.healPerHit:amount',
-      'aura.basicDamageMul:bonus',
+      'aura.burningBonus:amount',
+      'aura.otherBonus:amount',
     ]);
     expect(f('quarry')).toEqual([
       'root.maxHp:amount',
       'bolt.damage:amount',
-      'passive.knockback:amount',
-      'aura.slowFrac:amount',
+      'passive.splashFrac:amount',
+      'aura.xpBonus:amount',
     ]);
     expect(f('surge')).toEqual([
       'root.maxHp:amount',
@@ -130,7 +129,7 @@ describe('heroKit by level', () => {
       'root.maxHp:amount',
       'bolt.damage:amount',
       'passive.damageFrac:amount',
-      'aura.rangeMul:bonus',
+      'aura.pierceFrac:amount',
     ]);
   });
 
@@ -162,11 +161,11 @@ describe('heroKit by level', () => {
     }
   });
 
-  it('the examples: Ember 380 → 437 → 494 HP; Bulwark ×0.8275 at level 2; Quicksand 19.5% at level 3', () => {
+  it('the examples: Ember 380 → 437 → 494 HP; Bulwark ×0.77 at level 2; Prospector 32.5% at level 3', () => {
     expect(heroKit('ember', 2).maxHp).toBeCloseTo(437, 10);
     expect(heroKit('ember', 3).maxHp).toBeCloseTo(494, 10);
-    expect(heroKit('bastion', 2).aura.damageTakenMul).toBeCloseTo(0.8275, 10);
-    expect(heroKit('quarry', 3).aura.slowFrac).toBeCloseTo(0.195, 10);
+    expect(heroKit('bastion', 2).aura.damageTakenMul).toBeCloseTo(0.77, 10);
+    expect(heroKit('quarry', 3).aura.xpBonus).toBeCloseTo(0.325, 10);
   });
 
   it('precomputed: the same object every call (no per-tick allocation); junk levels clamp', () => {

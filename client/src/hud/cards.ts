@@ -191,21 +191,24 @@ function passiveRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
       };
     case 'bastion':
       return {
-        what: 'always',
-        values: each((l) => `takes ${pct(heroKit('bastion', l, t).passive.damageTakenMul)}% less damage`),
+        what: 'when an enemy hits him',
+        values: each((l) => `deals ${frac(heroKit('bastion', l, t).passive.reflectFrac)}% of it back`),
       };
     case 'tide':
       return {
         what: 'bolt hits',
         values: each((l) => {
           const p = heroKit('tide', l, t).passive;
-          return `slow enemies ${frac(p.slowFrac)}% for ${num(p.slowSec)} s`;
+          return `enemies deal ${pct(p.damageDealtMul)}% less for ${num(p.sec)} s`;
         }),
       };
     case 'gale':
       return {
-        what: `every ${ordinal(t.heroes.gale.passive.every)} swing that hits`,
-        values: each((l) => `deals ${num(heroKit('gale', l, t).passive.mult, 2)}× damage`),
+        what: `each swing on the same enemy within ${num(t.heroes.gale.passive.windowSec)} s`,
+        values: each((l) => {
+          const p = heroKit('gale', l, t).passive;
+          return `adds ${frac(p.perStack)}% damage, up to ${num(p.maxStacks)} stacks`;
+        }),
       };
     case 'brand':
       return {
@@ -215,7 +218,10 @@ function passiveRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
     case 'quarry':
       return {
         what: `every ${ordinal(t.heroes.quarry.passive.every)} bolt that hits`,
-        values: each((l) => `knocks the enemy back ${num(heroKit('quarry', l, t).passive.knockback)} m`),
+        values: each((l) => {
+          const p = heroKit('quarry', l, t).passive;
+          return `splashes ${frac(p.splashFrac)}% to enemies within ${num(p.splashRadius)} m`;
+        }),
       };
     case 'surge':
       return {
@@ -234,10 +240,15 @@ function passiveRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
 function auraRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
   const r = num(t.heroes[id].aura.radius);
   const allies = `allies within ${r} m`;
-  const enemies = `enemies within ${r} m`;
   switch (id) {
     case 'ember':
-      return { what: enemies, values: each((l) => `burn ${num(heroKit('ember', l, t).aura.dps)}/s`) };
+      return {
+        what: allies,
+        values: each((l) => {
+          const p = heroKit('ember', l, t).passive;
+          return `set enemies burning with their hits (${num(p.burnDps)}/s for ${num(p.burnSec)} s)`;
+        }),
+      };
     case 'bastion':
       return {
         what: allies,
@@ -256,12 +267,15 @@ function auraRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
     case 'brand':
       return {
         what: allies,
-        values: each((l) => `deal ${pct(heroKit('brand', l, t).aura.basicDamageMul)}% more basic damage`),
+        values: each((l) => {
+          const a = heroKit('brand', l, t).aura;
+          return `deal ${frac(a.burningBonus)}% more to burning enemies, ${frac(a.otherBonus)}% to others`;
+        }),
       };
     case 'quarry':
       return {
-        what: enemies,
-        values: each((l) => `move ${frac(heroKit('quarry', l, t).aura.slowFrac)}% slower`),
+        what: `allies within ${r} m, and Quarry`,
+        values: each((l) => `earn ${frac(heroKit('quarry', l, t).aura.xpBonus)}% more XP from kills`),
       };
     case 'surge':
       return {
@@ -271,7 +285,10 @@ function auraRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
     case 'zephyr':
       return {
         what: allies,
-        values: each((l) => `get ${pct(heroKit('zephyr', l, t).aura.rangeMul)}% more range and reach`),
+        values: each(
+          (l) =>
+            `have bolts go on through the first enemy for ${frac(heroKit('zephyr', l, t).aura.pierceFrac)}%`,
+        ),
       };
   }
 }
@@ -342,7 +359,7 @@ export function passiveLine(id: HeroId, level = 1, t: Tuning = TUNING): string {
   return `Passive: ${rowLine(id, 'passive', level, t)}`;
 }
 
-/** The HUD's aura line at my level: "Aura: Heat · enemies within 4 m burn 3/s". */
+/** The HUD's aura line at my level: "Aura: Bulwark · allies within 5 m take 20% less damage". */
 export function cardAuraLine(id: HeroId, level = 1, t: Tuning = TUNING): string {
   return `Aura: ${rowLine(id, 'aura', level, t)}`;
 }

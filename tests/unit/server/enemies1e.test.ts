@@ -113,7 +113,6 @@ describe('the 2 s spawn telegraph', () => {
     t.waves.table = [{ rusher: 1 }];
     t.waves.spawnRadiusMin = 6;
     t.waves.spawnRadiusMax = 6;
-    t.heroes.ember.aura = { radius: 30, dps: 50 }; // Heat over the whole field
     const s = new Sim([['a', 'ember']], t);
     s.hero('a').x = 0;
     s.hero('a').z = 0;

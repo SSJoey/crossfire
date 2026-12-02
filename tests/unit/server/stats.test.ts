@@ -56,9 +56,8 @@ describe('kill credit, by damage source', () => {
     expect(s.hero('a').stats.kills).toBe(1);
   });
 
-  it('a Heat kill goes to the Ember', () => {
+  it('a burn kill goes to the hero whose hit lit it', () => {
     const t = quietTuning();
-    t.heroes.ember.aura.dps = 3;
     const s = new Sim(
       [
         ['a', 'tide'],
@@ -66,8 +65,10 @@ describe('kill credit, by damage source', () => {
       ],
       t,
     );
-    // b stands at (10, 3); the foe is 1 m from it.
-    s.pin(s.foe(11, 3, 0.1));
+    const f = s.pin(s.foe(11, 3, 0.1));
+    f.burnT = 2;
+    f.burnDps = 4;
+    f.burnBy = 'b';
     s.hold(2);
     expect(s.hero('b').stats.kills).toBe(1);
     expect(s.hero('a').stats.kills).toBe(0);

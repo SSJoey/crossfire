@@ -137,9 +137,9 @@ describe('steroids and flak vest', () => {
     expect(heroDamageTaken(10, 'ember', false, 0)).toBeCloseTo(10, 9);
   });
 
-  it('flak multiplies with Bastion (×0.85 × 0.4 × 0.4)', () => {
-    expect(heroDamageTaken(100, 'bastion', true, 3)).toBeCloseTo(100 * 0.85 * 0.4 * 0.4, 9);
-    expect(heroDamageTaken(100, 'bastion', false, 3)).toBeCloseTo(100 * 0.85 * 0.4, 9);
+  it('flak multiplies with Bastion (Stone skin ×0.4 × flak ×0.4; no Steadfast since H2)', () => {
+    expect(heroDamageTaken(100, 'bastion', true, 3)).toBeCloseTo(100 * 0.4 * 0.4, 9);
+    expect(heroDamageTaken(100, 'bastion', false, 3)).toBeCloseTo(100 * 0.4, 9);
   });
 });
 

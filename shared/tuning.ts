@@ -64,8 +64,11 @@ export const TUNING = {
       utility: { cooldownSec: 8, range: 6 },
       /** Kindle: bolt hits burn (a new hit refreshes the timer; no stacking). */
       passive: { burnDps: 4, burnSec: 2 },
-      /** Heat: risen enemies within `radius` take `dps` (on top of a Kindle burn; once per enemy). */
-      aura: { radius: 4, dps: 3 },
+      /**
+       * Kindling (H2, replaces Heat): standing allies within `radius` (not Ember) set the enemies
+       * their basic hits land on burning, with Kindle's burn at Ember's level.
+       */
+      aura: { radius: 5 },
     },
     bastion: {
       /** 400 → 480 (rebalance, NOTES.md 2026-11-10). */
@@ -76,10 +79,13 @@ export const TUNING = {
       melee: { damage: 29, intervalSec: 0.8, reach: 2.5 },
       /** Stone skin: damage reduction and a taunt around him. */
       utility: { cooldownSec: 14, durationSec: 4, damageTakenMul: 0.4, tauntRadius: 6, tauntSec: 4 },
-      /** Steadfast: always takes less damage. */
-      passive: { damageTakenMul: 0.85 },
-      /** Bulwark: standing allies within `radius` (Bastion too) take enemy hits × this. */
-      aura: { radius: 5, damageTakenMul: 0.85 },
+      /**
+       * Retribution (H2, replaces Steadfast): this share of what an enemy hit deals to him (before
+       * any reduction) is dealt back to the attacker. Reflected damage never reflects.
+       */
+      passive: { reflectFrac: 0.4 },
+      /** Bulwark: standing allies within `radius` (not Bastion) take enemy hits × this (H2: 0.8). */
+      aura: { radius: 5, damageTakenMul: 0.8 },
     },
     tide: {
       maxHp: 390,
@@ -90,10 +96,13 @@ export const TUNING = {
       bolt: { damage: 20, intervalSec: 0.6, range: 12.5, speed: 22, hitRadius: 0.15 },
       /** Mending wave: heals self and standing allies around. */
       utility: { cooldownSec: 16, radius: 6, healFrac: 0.3 },
-      /** Undertow: bolt hits slow. */
-      passive: { slowFrac: 0.3, slowSec: 1.5 },
+      /**
+       * Sapping bolts (H2, replaces Undertow): an enemy a bolt hits deals × `damageDealtMul` for
+       * `sec` seconds (a new hit refreshes it; the boss too).
+       */
+      passive: { damageDealtMul: 0.8, sec: 2 },
       /** Wellspring: standing allies within `radius` (Tide too) gain HP/s, inside the ring or out. */
-      aura: { radius: 5, regenPerSec: 3 },
+      aura: { radius: 5, regenPerSec: 5 },
     },
     gale: {
       /** 400 → 380 (rebalance, NOTES.md 2026-11-10). */
@@ -108,10 +117,13 @@ export const TUNING = {
        * within `pathWidth` of the hero during the dash are knocked `knockback` metres aside.
        */
       utility: { cooldownSec: 7, distance: 7, durationSec: 0.25, knockback: 3, pathWidth: 1 },
-      /** Tailwind: every `every`-th swing that hits deals `mult` × damage. */
-      passive: { every: 4, mult: 2 },
+      /**
+       * Shred (H2, replaces Tailwind): each swing that hits the same enemy within `windowSec` of
+       * the last adds `perStack` damage to the next, up to `maxStacks` (one target at a time).
+       */
+      passive: { perStack: 0.1, maxStacks: 3, windowSec: 3 },
       /** Gust: standing allies within `radius` (Gale too) make basic attacks this much faster. */
-      aura: { radius: 5, attackRateMul: 1.1 },
+      aura: { radius: 5, attackRateMul: 1.15 },
     },
     // ---- Stage 2c: the four new heroes (NOTES.md 2026-11-15, "Stage 2c planning"). ----
     brand: {
@@ -127,8 +139,12 @@ export const TUNING = {
       utility: { cooldownSec: 9, distance: 6, durationSec: 0.3, pathWidth: 1, damage: 25, stunSec: 0.5 },
       /** Bloodfire: a swing that hits a burning enemy (its burn slot running) heals Brand this much. */
       passive: { healPerHit: 6 },
-      /** Fury: standing allies within `radius` (Brand too) deal × this with basic attacks (not the gun). */
-      aura: { radius: 5, basicDamageMul: 1.1 },
+      /**
+       * Kindled fury (H2, replaces Fury): standing allies within `radius` (not Brand) deal this much
+       * more with basic attacks (not the gun): `burningBonus` to a burning enemy, `otherBonus` to
+       * any other. A bonus, so it adds to Rockfall's (rule 3).
+       */
+      aura: { radius: 5, burningBonus: 0.2, otherBonus: 0.05 },
     },
     quarry: {
       maxHp: 410,
@@ -140,10 +156,16 @@ export const TUNING = {
        * risen enemy in it takes `damage` and a `stunSec` stun.
        */
       utility: { cooldownSec: 10, length: 9, width: 1.2, damage: 30, stunSec: 1 },
-      /** Heavy bolts: every `every`-th bolt that hits knocks the enemy `knockback` metres back. */
-      passive: { every: 3, knockback: 2 },
-      /** Quicksand: risen enemies within `radius` of a standing Quarry move `slowFrac` slower. */
-      aura: { radius: 4, slowFrac: 0.15 },
+      /**
+       * Shrapnel (H2, replaces Heavy bolts): every `every`-th bolt that hits splashes `splashFrac` of
+       * its damage on the other enemies within `splashRadius` of the one it hit.
+       */
+      passive: { every: 3, splashFrac: 0.5, splashRadius: 1.5 },
+      /**
+       * Prospector (H2, replaces Quicksand): a kill by a standing hero within `radius` of a standing
+       * Quarry (Quarry too) gives `xpBonus` more XP.
+       */
+      aura: { radius: 7, xpBonus: 0.25 },
     },
     surge: {
       maxHp: 460,
@@ -154,8 +176,11 @@ export const TUNING = {
       utility: { cooldownSec: 14, shield: 120, durationSec: 5 },
       /** Lifetide: each swing that hits heals Surge this much. */
       passive: { healPerHit: 4 },
-      /** Mist: standing allies within `radius` (Surge too) run Q and E cooldowns × this fast. */
-      aura: { radius: 5, cooldownRateMul: 1.1 },
+      /**
+       * Mist: standing allies within `radius` (Surge too) run Q and E cooldowns × this fast (H2: 1.2).
+       * A Q never goes below its zone's duration (rule 5).
+       */
+      aura: { radius: 5, cooldownRateMul: 1.2 },
     },
     zephyr: {
       maxHp: 375,
@@ -172,8 +197,11 @@ export const TUNING = {
        * nearest other risen enemy within `radius` of the one it hit.
        */
       passive: { damageFrac: 0.6, radius: 5 },
-      /** Farsight: standing allies within `radius` (Zephyr too) get × this bolt range and swing reach. */
-      aura: { radius: 5, rangeMul: 1.15 },
+      /**
+       * Piercing winds (H2, replaces Farsight): the basic bolts of standing allies within `radius`
+       * (Zephyr too) go on through the first enemy and hit one more for `pierceFrac` of the damage.
+       */
+      aura: { radius: 5, pierceFrac: 0.5 },
     },
   },
 

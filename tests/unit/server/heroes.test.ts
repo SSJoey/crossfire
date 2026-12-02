@@ -149,8 +149,8 @@ describe('cooldowns cannot be bypassed', () => {
     const e = s.pin(s.foe(10, 1.5));
     const hp0 = e.hp;
     s.run(1, 'a', { attack: true, aimX: 10, aimZ: 1.5 });
-    // 1 s at a 0.45 s interval → 3 swings (t = 0, 0.45, 0.9), below Tailwind's 4th.
-    expect(hp0 - e.hp).toBe(3 * H.gale.melee.damage);
+    // 1 s at a 0.45 s interval → 3 swings (t = 0, 0.45, 0.9), each one Shred stack stronger.
+    expect(hp0 - e.hp).toBeCloseTo(H.gale.melee.damage * (1 + 1.1 + 1.2), 6);
   });
 });
 
@@ -308,17 +308,17 @@ describe('E utilities do what their definition says', () => {
     expect(near.tauntT).toBe(0);
   });
 
-  it('Stone skin and Steadfast reduce a real minion hit', () => {
+  it('Stone skin reduces a real minion hit (Bastion has no Steadfast since H2)', () => {
     const t = quietTuning();
     t.enemies.rusher.damage = 10;
     const s = new Sim([['b', 'bastion']], t);
     const e = s.foe(10, 1.2);
     e.damage = 10;
     s.run(1); // one swing lands (wind-up 0.42 s)
-    expect(s.hero('b').maxHp - s.hero('b').hp).toBeCloseTo(8.5, 5);
+    expect(s.hero('b').maxHp - s.hero('b').hp).toBeCloseTo(10, 5);
     s.tick('b', { cast: 'e' });
     s.run(2); // the next swing lands under Stone skin
-    expect(s.hero('b').maxHp - s.hero('b').hp).toBeCloseTo(8.5 + 3.4, 5);
+    expect(s.hero('b').maxHp - s.hero('b').hp).toBeCloseTo(10 + 4, 5);
   });
 
   it('Mending wave: +30% max HP to self and standing allies within 6 m, capped; the downed are not healed', () => {
@@ -411,23 +411,23 @@ describe('passives do what their definition says', () => {
 
   it('Tide bolts do not burn; Ember bolts do not slow', () => {
     expect(boltHit('tide').e.burnT).toBe(0);
-    expect(boltHit('ember').e.boltSlowT).toBe(0);
+    expect(boltHit('ember').e.sapT).toBe(0);
   });
 
-  it('Undertow: a Tide bolt slows 30% for 1.5 s', () => {
+  it('Sapping bolts: a Tide bolt makes the enemy deal 20% less for 2 s (no slow)', () => {
     const { s, e } = boltHit('tide');
     expect(10_000 - e.hp).toBe(20);
-    expect(e.boltSlowFrac).toBe(0.3);
-    expect(e.boltSlowT).toBeGreaterThan(1.4);
+    expect(e.sapMul).toBeCloseTo(0.8, 9);
+    expect(e.sapT).toBeGreaterThan(1.9);
     s.hero('a').z = -6;
     const z0 = e.z;
     s.run(0.5);
-    expect(z0 - e.z).toBeCloseTo(2 * 0.7 * 0.5, 1);
-    s.run(1.2);
-    expect(e.boltSlowT).toBe(0);
+    expect(z0 - e.z).toBeCloseTo(2 * 0.5, 1);
+    s.run(1.7);
+    expect(e.sapT).toBe(0);
   });
 
-  it('Undertow inside a tidal pool: the strongest slow wins (50%, not 80%)', () => {
+  it('a Tide bolt inside a tidal pool: the pool is the only slow (50%)', () => {
     const s = new Sim([
       ['a', 'tide'],
       ['b', 'tide'],
@@ -437,17 +437,17 @@ describe('passives do what their definition says', () => {
     e.speed = 2;
     s.tick('b', { cast: 'q', aimX: 10, aimZ: 6 });
     s.tick('a', { attack: true, aimX: 10, aimZ: 6 });
-    for (let i = 0; i < 10 && e.boltSlowT === 0; i++) s.tick();
+    for (let i = 0; i < 10 && e.sapT === 0; i++) s.tick();
     const z0 = e.z;
     s.run(0.5);
     expect(z0 - e.z).toBeCloseTo(2 * 0.5 * 0.5, 1);
   });
 
-  it('Steadfast: Bastion takes 15% less from a minion, an Ember does not', () => {
+  it('Bastion takes the whole minion hit, like an Ember (Steadfast is gone, H2)', () => {
     const t = quietTuning();
     t.enemies.rusher.damage = 10;
     for (const [id, taken] of [
-      ['bastion', 8.5],
+      ['bastion', 10],
       ['ember', 10],
     ] as const) {
       const s = new Sim([['a', id]], t);
@@ -456,25 +456,6 @@ describe('passives do what their definition says', () => {
       s.run(1);
       expect(s.hero('a').maxHp - s.hero('a').hp, id).toBeCloseTo(taken, 5);
     }
-  });
-
-  it('Tailwind: the 4th hitting swing deals double to everything it hits; misses do not count', () => {
-    const s = new Sim([['g', 'gale']]);
-    const g = s.hero('g');
-    // Two misses first (nothing in reach).
-    s.run(0.9, 'g', { attack: true, aimX: 10, aimZ: 5 });
-    expect(g.tailwindCount).toBe(0);
-    const a = s.pin(s.foe(10, 1.5));
-    const b = s.pin(s.foe(10.6, 1.5));
-    const log: number[] = [];
-    let prev = a.hp;
-    for (let i = 0; i < Math.round(2.25 / DT); i++) {
-      s.tick('g', { attack: true, aimX: 10, aimZ: 1.5 });
-      if (a.hp !== prev) log.push(prev - a.hp);
-      prev = a.hp;
-    }
-    expect(log.slice(0, 5)).toEqual([19, 19, 19, 38, 19]);
-    expect(10_000 - b.hp).toBe(10_000 - a.hp);
   });
 });
 

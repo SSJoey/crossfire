@@ -28,39 +28,40 @@ const f = (block: LevelField['block'], key: string, kind: LevelScale = 'amount')
 
 /** The fields each hero's level scales: health, the basic attack, the passive and the aura. */
 export const HERO_LEVEL_FIELDS: Readonly<Record<HeroId, readonly LevelField[]>> = {
-  ember: [f('root', 'maxHp'), f('bolt', 'damage'), f('passive', 'burnDps'), f('aura', 'dps')],
+  ember: [f('root', 'maxHp'), f('bolt', 'damage'), f('passive', 'burnDps')],
   bastion: [
     f('root', 'maxHp'),
     f('melee', 'damage'),
-    f('passive', 'damageTakenMul', 'bonus'),
+    f('passive', 'reflectFrac'),
     f('aura', 'damageTakenMul', 'bonus'),
   ],
-  tide: [f('root', 'maxHp'), f('bolt', 'damage'), f('passive', 'slowFrac'), f('aura', 'regenPerSec')],
+  tide: [
+    f('root', 'maxHp'),
+    f('bolt', 'damage'),
+    f('passive', 'damageDealtMul', 'bonus'),
+    f('aura', 'regenPerSec'),
+  ],
   gale: [
     f('root', 'maxHp'),
     f('melee', 'damage'),
-    f('passive', 'mult', 'bonus'),
+    f('passive', 'perStack'),
     f('aura', 'attackRateMul', 'bonus'),
   ],
   brand: [
     f('root', 'maxHp'),
     f('melee', 'damage'),
     f('passive', 'healPerHit'),
-    f('aura', 'basicDamageMul', 'bonus'),
+    f('aura', 'burningBonus'),
+    f('aura', 'otherBonus'),
   ],
-  quarry: [f('root', 'maxHp'), f('bolt', 'damage'), f('passive', 'knockback'), f('aura', 'slowFrac')],
+  quarry: [f('root', 'maxHp'), f('bolt', 'damage'), f('passive', 'splashFrac'), f('aura', 'xpBonus')],
   surge: [
     f('root', 'maxHp'),
     f('melee', 'damage'),
     f('passive', 'healPerHit'),
     f('aura', 'cooldownRateMul', 'bonus'),
   ],
-  zephyr: [
-    f('root', 'maxHp'),
-    f('bolt', 'damage'),
-    f('passive', 'damageFrac'),
-    f('aura', 'rangeMul', 'bonus'),
-  ],
+  zephyr: [f('root', 'maxHp'), f('bolt', 'damage'), f('passive', 'damageFrac'), f('aura', 'pierceFrac')],
 };
 
 /** The fields a Q zone's caster level scales (its level when it was cast). */

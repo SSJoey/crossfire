@@ -13,13 +13,17 @@
  *
  * Re-pinned again in Phase 4 stage H1 (2026-12-02): the hero rework moved Ember's and Bastion's stats.
  * Before: field 634899685 / 4 / 145, gates 424215981 / 4 / 134, coil 920110057 / 3 / 85.
+ *
+ * Re-pinned again in Phase 4 stage H2 (2026-12-02): the passives and auras changed (Heat and
+ * Steadfast are gone; Retribution, Bulwark for allies only). Before: field -541139030 / 4 / 144,
+ * gates 513258237 / 4 / 122, coil 941014957 / 3 / 78.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const AT_3L: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: -541139030, wave: 4, kills: 144 },
-  gates: { hash: 513258237, wave: 4, kills: 122 },
+  field: { hash: 878886070, wave: 4, kills: 145 },
+  gates: { hash: 90686348, wave: 4, kills: 129 },
 };
 
 describe('Citadel mode on the 3j maps (pinned at 3l)', () => {
@@ -69,6 +73,6 @@ describe('The Coil is unchanged by the wall-band speed-up', () => {
         }
       },
     });
-    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 941014957, wave: 3, kills: 78 });
+    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 54651596, wave: 3, kills: 85 });
   });
 });

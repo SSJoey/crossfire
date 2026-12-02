@@ -78,27 +78,19 @@ export function dashStep(
 /**
  * How far a hero's basic attack looks for an aim-assist target: bolt range for ranged
  * heroes, reach + `melee.assistExtra` for melee heroes. Used by the server and the reticle.
- * `rangeMul` is Farsight's factor (stage 2c) on the range or the reach.
  */
-export function assistRange(hero: HeroId, t: Tuning = TUNING, rangeMul = 1): number {
+export function assistRange(hero: HeroId, t: Tuning = TUNING): number {
   const kit = heroKit(hero, 1, t);
-  return 'bolt' in kit ? kit.bolt.range * rangeMul : kit.melee.reach * rangeMul + t.melee.assistExtra;
+  return 'bolt' in kit ? kit.bolt.range : kit.melee.reach + t.melee.assistExtra;
 }
 
 /**
- * Damage a hero actually takes: Bastion's Steadfast always (at his level, stage 2d), Stone skin
- * while it lasts (an E: level 1 always).
+ * Damage a hero actually takes from an enemy hit: Stone skin while it lasts (an E: level 1 always).
+ * Stage H2: Steadfast's flat 15% is gone (Retribution reflects instead of reducing).
  */
-export function damageTaken(
-  amount: number,
-  hero: HeroId,
-  stoneSkin: boolean,
-  t: Tuning = TUNING,
-  level = 1,
-): number {
-  if (hero !== 'bastion') return amount;
-  const b = heroKit('bastion', level, t);
-  return amount * b.passive.damageTakenMul * (stoneSkin ? b.utility.damageTakenMul : 1);
+export function damageTaken(amount: number, hero: HeroId, stoneSkin: boolean, t: Tuning = TUNING): number {
+  if (hero !== 'bastion' || !stoneSkin) return amount;
+  return amount * heroKit('bastion', 1, t).utility.damageTakenMul;
 }
 
 /** HP after a Mending wave: +`frac` of max HP, never above max. */
@@ -108,18 +100,11 @@ export function healed(hp: number, maxHp: number, frac: number): number {
 
 /**
  * The slow an enemy moves with: the strongest of its active slows (a timer ≤ 0 is inactive).
- * `auraFrac` is Quicksand's slow this tick (stage 2c; 0 outside it).
+ * Stage H2: no bolt or aura slows are left; the zone slow and Stone ward (stage 3b, passed in
+ * only while it holds) remain.
  */
-export function strongestSlow(
-  zoneFrac: number,
-  zoneT: number,
-  boltFrac: number,
-  boltT: number,
-  auraFrac = 0,
-  /** Stage 3b: Stone ward's slow, passed in only while it holds. */
-  wardFrac = 0,
-): number {
-  return Math.max(zoneT > 0 ? zoneFrac : 0, boltT > 0 ? boltFrac : 0, auraFrac, wardFrac);
+export function strongestSlow(zoneFrac: number, zoneT: number, wardFrac = 0): number {
+  return Math.max(zoneT > 0 ? zoneFrac : 0, wardFrac);
 }
 
 /**
@@ -146,24 +131,32 @@ export function shieldAbsorb(damage: number, shield: number): number {
   return shield > 0 ? Math.min(damage, shield) : 0;
 }
 
+/** Shred's running count on one target: the enemy's uid, its stacks and the time left to keep them. */
+export interface ShredState {
+  uid: number;
+  stacks: number;
+  t: number;
+}
+
 /**
- * Tailwind bookkeeping for one swing that hit something. `count` is the hits before it.
- * Writes the new count and this swing's damage multiplier into `out`.
+ * Shred (stage H2) for one swing that hit `uid`: returns the damage bonus this swing gets (the
+ * stacks so far × `perStack`), then adds a stack (up to `maxStacks`) and renews the window. A
+ * different enemy, or a window that ran out, starts over from 0. `state.t` is ticked down by the
+ * caller; ≤ 0 means no stacks.
  */
-export function tailwindHit(
-  count: number,
-  every: number,
-  mult: number,
-  out: { count: number; mult: number },
-): void {
-  const n = count + 1;
-  if (n >= every) {
-    out.count = 0;
-    out.mult = mult;
-  } else {
-    out.count = n;
-    out.mult = 1;
-  }
+export function shredHit(
+  state: ShredState,
+  uid: number,
+  perStack: number,
+  maxStacks: number,
+  windowSec: number,
+): number {
+  const keep = state.t > 0 && state.uid === uid;
+  const stacks = keep ? state.stacks : 0;
+  state.uid = uid;
+  state.stacks = Math.min(maxStacks, stacks + 1);
+  state.t = windowSec;
+  return stacks * perStack;
 }
 
 export interface MeleeTarget {

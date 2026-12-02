@@ -126,16 +126,19 @@ export const BOLT_LOOKS = { bolt: 0, rocket: 1, turret: 2 } as const;
 
 /**
  * Bits of `HeroState.auras` (stage 1d.3): the ally auras a hero stands in. Each kind counts once.
- * Ember's Heat and Quarry's Quicksand work on enemies, so they have no bit here.
  */
 export const AURA_BITS = {
   bulwark: 1,
   wellspring: 2,
   gust: 4,
-  /** Stage 2c: Brand, Surge and Zephyr. Quarry's Quicksand works on enemies (no bit). */
-  fury: 8,
+  /** Kindled fury (Brand; stage 2c's Fury until H2). */
+  kindledFury: 8,
   mist: 16,
-  farsight: 32,
+  /** Piercing winds (Zephyr; stage 2c's Farsight until H2). */
+  piercing: 32,
+  /** Stage H2: Kindling (Ember) and Prospector (Quarry) work on allies now (Heat and Quicksand didn't). */
+  kindling: 64,
+  prospector: 128,
 } as const;
 
 /** The only gameplay message a client sends: its current controls. */

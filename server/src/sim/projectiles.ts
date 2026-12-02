@@ -12,9 +12,9 @@ export interface SimProjectile {
   damage: number;
   hitRadius: number;
   ownerId: string;
-  /** The owner's hero when it fired (decides Kindle or Undertow, even if the owner switches). */
+  /** The owner's hero when it fired (decides Kindle or Sapping bolts, even if the owner switches). */
   kit: HeroId;
-  /** A gun shot (stage 1d): no Kindle or Undertow. */
+  /** A gun shot (stage 1d): no passive. */
   gun: boolean;
   /** A Ricochet bolt (stage 2c): it never bounces again, and never hits `ignoreUid`. */
   bounced: boolean;
@@ -27,6 +27,17 @@ export interface SimProjectile {
   /** Stage 3d: a rocket (it bursts) or a sentry turret's bolt (a plain hit); the caller sets them. */
   rocket: boolean;
   turret: boolean;
+  /**
+   * Stage H2, set by the caller for a hero's basic bolt: Kindled fury's bonus to a burning enemy
+   * and to any other; Kindling's burn (0 seconds = none); Piercing winds' share for the second
+   * hit (0 = no pierce). `pierced`: this bolt has passed through its first enemy.
+   */
+  furyBurn: number;
+  furyOther: number;
+  kindleDps: number;
+  kindleSec: number;
+  pierce: number;
+  pierced: boolean;
 }
 
 function blank(): SimProjectile {
@@ -50,6 +61,12 @@ function blank(): SimProjectile {
     citadel: false,
     rocket: false,
     turret: false,
+    furyBurn: 0,
+    furyOther: 0,
+    kindleDps: 0,
+    kindleSec: 0,
+    pierce: 0,
+    pierced: false,
   };
 }
 
@@ -97,6 +114,12 @@ export class ProjectilePool {
     p.citadel = false;
     p.rocket = false;
     p.turret = false;
+    p.furyBurn = 0;
+    p.furyOther = 0;
+    p.kindleDps = 0;
+    p.kindleSec = 0;
+    p.pierce = 0;
+    p.pierced = false;
     return p;
   }
 

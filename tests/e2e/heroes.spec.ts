@@ -69,7 +69,7 @@ test('pick Gale in the lobby; the HUD shows her kit and E dashes', async ({ brow
   await expect(player.locator('#hud-slot-basic')).toContainText('Twin daggers');
   await expect(player.locator('#hud-slot-q')).toContainText('Cyclone');
   await expect(player.locator('#hud-slot-e')).toContainText('Gust dash');
-  await expect(player.locator('#hud-passive')).toContainText('Tailwind');
+  await expect(player.locator('#hud-passive')).toContainText('Shred');
   await expect.poll(async () => (await debugState(player)).me?.hero).toBe('gale');
 
   await aimOutward(player);

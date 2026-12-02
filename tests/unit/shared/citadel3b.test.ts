@@ -131,10 +131,10 @@ describe('Stone ward', () => {
     expect(wardMul(2)).toBe(0.65);
   });
 
-  it('its slow is a fourth slot: the strongest slow wins', () => {
-    expect(strongestSlow(0.2, 1, 0, 0, 0, 0.3)).toBe(0.3);
-    expect(strongestSlow(0.5, 1, 0, 0, 0, 0.3)).toBe(0.5);
-    expect(strongestSlow(0, 0, 0, 0)).toBe(0);
+  it('its slow is a second slot (stage H2: the zone slow and this): the strongest wins', () => {
+    expect(strongestSlow(0.2, 1, 0.3)).toBe(0.3);
+    expect(strongestSlow(0.5, 1, 0.3)).toBe(0.5);
+    expect(strongestSlow(0, 0)).toBe(0);
   });
 });
 

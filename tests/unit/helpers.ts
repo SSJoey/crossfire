@@ -28,15 +28,17 @@ export function runRevive(heroes: ReviveHero[], seconds: number): void {
  * auras keep their exact numbers. The aura tests turn them back on.
  */
 export function auraOff(t: Tuning): Tuning {
-  t.heroes.ember.aura.dps = 0;
+  // Kindling's burn comes from a hit by an ally in range: a zero radius keeps it to a shared spot.
+  t.heroes.ember.aura.radius = 0;
   t.heroes.bastion.aura.damageTakenMul = 1;
   t.heroes.tide.aura.regenPerSec = 0;
   t.heroes.gale.aura.attackRateMul = 1;
-  // Stage 2c: the four new auras.
-  t.heroes.brand.aura.basicDamageMul = 1;
-  t.heroes.quarry.aura.slowFrac = 0;
+  // Stage 2c: the four new auras (stage H2: their new numbers).
+  t.heroes.brand.aura.burningBonus = 0;
+  t.heroes.brand.aura.otherBonus = 0;
+  t.heroes.quarry.aura.xpBonus = 0;
   t.heroes.surge.aura.cooldownRateMul = 1;
-  t.heroes.zephyr.aura.rangeMul = 1;
+  t.heroes.zephyr.aura.pierceFrac = 0;
   return t;
 }
 

@@ -72,7 +72,7 @@ describe('the full run through a room (1e.1)', () => {
       await sleep(50);
     }
     expect(states.has('telegraph')).toBe(true);
-    // Heat chips the 1 HP boss below 66% before the kill, so summoned rushers may show up too.
+    // Ember's burn chips the 1 HP boss below 66% before the kill, so summoned rushers may show up too.
     expect(kinds.has(ENEMY_KINDS.indexOf('boss'))).toBe(true);
     expect(kinds.has(ENEMY_KINDS.indexOf('ranged'))).toBe(true);
     expect([...kinds].every((k) => k < ENEMY_KINDS.length)).toBe(true);

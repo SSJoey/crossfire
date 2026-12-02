@@ -20,7 +20,7 @@ import {
   meleeHits,
   shieldAbsorb,
   strongestSlow,
-  tailwindHit,
+  shredHit,
 } from '@crossfire/shared/rules/abilities';
 import { assistTarget } from '@crossfire/shared/rules/aim';
 import {
@@ -35,15 +35,16 @@ import {
 } from '@crossfire/shared/rules/combos';
 import {
   auraAttackInterval,
-  auraBasicDamageMul,
+  auraBurn,
+  auraFuryBonus,
+  auraPierceFrac,
+  auraXpMul,
+  qCooldownRate,
   auraCooldownRate,
   auraMask,
-  auraRangeMul,
   auraLevel,
   auraRegen,
-  heatLevel,
   inAura,
-  quicksandLevel,
 } from '@crossfire/shared/rules/auras';
 import { catchUp, levelForXp, xpCap } from '@crossfire/shared/rules/levels';
 import { applyDamage } from '@crossfire/shared/rules/health';
@@ -392,15 +393,13 @@ export class World {
   private readonly spot: Pos = { x: 0, z: 0 };
   private readonly rngNext = (): number => this.rng.next();
   private readonly hitBuf: Int32Array;
-  private readonly tw = { count: 0, mult: 1 };
   /** Per-tick knockback decay factor. */
   private readonly kvDecay: number;
   /** Bolt-vs-enemy search radius for the grid (largest bolt hit radius + largest enemy). */
   private readonly boltReach: number;
   private dashCounter = 0;
-  /** Stage 2d scratch: the heroes' levels for the catch-up rule, and Heat's source index. */
+  /** Stage 2d scratch: the heroes' levels for the catch-up rule. */
   private readonly levelBuf: number[] = [];
-  private readonly heatOut = { index: -1 };
 
   constructor(opts: WorldOptions = {}) {
     this.t = opts.tuning ?? TUNING;
@@ -1222,12 +1221,14 @@ export class World {
 
   /**
    * Damages an enemy; a kill makes it untargetable and counts. `by` is the hero whose damage
-   * this is: the last one gets the kill (stage 1f).
+   * this is: the last one gets the kill (stage 1f). `bonus` is a team bonus on this hit (Kindled
+   * fury, stage H2); it adds to Rockfall's (rule 3: bonuses add, they do not multiply).
    */
-  private damageEnemy(e: SimEnemy, amount: number, by: string, over = false, partner = ''): void {
+  private damageEnemy(e: SimEnemy, amount: number, by: string, over = false, partner = '', bonus = 0): void {
     if (e.hp <= 0) return;
     // Rockfall (stage 2c): more from every hero source while it holds (at its caster's level, 2d).
-    if (by !== '' && e.vulnT > 1e-9) amount *= e.vulnMul;
+    if (by !== '' && e.vulnT > 1e-9) bonus += e.vulnMul - 1;
+    if (bonus !== 0) amount *= 1 + bonus;
     // Stage 2h: the full hit (overkill too) to the hero who dealt it, and a combo's partner.
     if (by !== '' && this.heroes.has(by)) this.numbers.dealt(by, e.uid, amount, !over);
     if (partner !== '' && partner !== by && this.heroes.has(partner))
@@ -1246,7 +1247,8 @@ export class World {
       const killer = this.heroes.get(e.lastHitBy);
       if (killer) {
         killer.stats.kills++;
-        this.grantXp(killer, this.t.xp.kill[e.kind]);
+        // Prospector (stage H2): the killer's aura mask this tick (Quarry's 7 m; Quarry too).
+        this.grantXp(killer, this.t.xp.kill[e.kind] * auraXpMul(killer.auras, this.t));
       }
     }
   }
@@ -1388,11 +1390,14 @@ export class World {
       // A cooldown that runs out this tick may go below 0: the remainder carries into the next
       // attack while the click is held (stage 1d.3). An idle cooldown stays at 0.
       h.attackCd = h.attackCd > 0 ? h.attackCd - dt : 0;
-      // Mist (stage 2c) runs the Q and E cooldowns faster; nothing else.
-      const cdStep = dt * auraCooldownRate(h.auras, this.t);
-      h.qCd = Math.max(0, h.qCd - cdStep);
+      // Mist (stage 2c) runs the Q and E cooldowns faster; nothing else. Stage H2 (rule 5): a Q
+      // never runs below its zone's duration.
+      const mist = auraCooldownRate(h.auras, this.t);
+      const qStep = dt * qCooldownRate(mist, this.t.zones.cooldownSec, this.t.zones.durationSec);
+      h.qCd = Math.max(0, h.qCd - qStep);
       h.flareCd = Math.max(0, h.flareCd - dt);
-      h.eCd = Math.max(0, h.eCd - cdStep);
+      h.eCd = Math.max(0, h.eCd - dt * mist);
+      if (h.shred.t > 0) h.shred.t -= dt;
       h.switchCd = Math.max(0, h.switchCd - dt);
       // The ultimate's cooldown runs in plain sim time in any status (stage 2e; not Mist).
       h.uCd = Math.max(0, h.uCd - dt);
@@ -1893,9 +1898,9 @@ export class World {
   private basicAttack(h: SimHero): void {
     const kit = heroKit(h.heroId, h.level, this.t);
     const inp = h.input;
-    // Fury and Farsight (stage 2c): basic attacks only, never the gun or mortar.
-    const dmgMul = auraBasicDamageMul(h.auras, this.t);
-    const rangeMul = auraRangeMul(h.auras, this.t);
+    // Stage H2: Kindled fury, Kindling and Piercing winds apply to basic attacks only, never the
+    // gun or mortar (their numbers ride the bolt; a swing reads them per enemy hit).
+    const kindle = auraBurn(h.auras, this.t);
     if ('bolt' in kit) {
       const bolt = kit.bolt;
       let tx = inp.aimX;
@@ -1906,7 +1911,7 @@ export class World {
           h.z,
           inp.aimX,
           inp.aimZ,
-          assistRange(h.heroId, this.t, rangeMul),
+          assistRange(h.heroId, this.t),
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
@@ -1932,11 +1937,20 @@ export class World {
         dirX,
         dirZ,
         bolt.speed,
-        bolt.range * rangeMul,
-        bolt.damage * dmgMul,
+        bolt.range,
+        bolt.damage,
         bolt.hitRadius,
       );
-      if (shot) shot.level = h.level;
+      if (shot) {
+        shot.level = h.level;
+        shot.furyBurn = auraFuryBonus(h.auras, true, this.t);
+        shot.furyOther = auraFuryBonus(h.auras, false, this.t);
+        if (kindle) {
+          shot.kindleDps = kindle.burnDps;
+          shot.kindleSec = kindle.burnSec;
+        }
+        shot.pierce = auraPierceFrac(h.auras, this.t);
+      }
       h.attackCd += auraAttackInterval(bolt.intervalSec, h.auras, this.t);
     } else {
       const melee = kit.melee;
@@ -1947,7 +1961,7 @@ export class World {
           h.z,
           inp.aimX,
           inp.aimZ,
-          assistRange(h.heroId, this.t, rangeMul),
+          assistRange(h.heroId, this.t),
           this.t.aim.assistCone,
           this.enemies.items,
           this.enemies.count,
@@ -1963,23 +1977,29 @@ export class World {
       const fx = Math.sin(h.facing);
       const fz = Math.cos(h.facing);
       const items = this.enemies.items;
-      const n = meleeHits(
-        h.x,
-        h.z,
-        fx,
-        fz,
-        melee.reach * rangeMul,
-        items,
-        this.enemies.count,
-        this.hitBuf,
-        m,
-      );
-      let mult = dmgMul;
+      const n = meleeHits(h.x, h.z, fx, fz, melee.reach, items, this.enemies.count, this.hitBuf, m);
+      // Shred (stage H2): the swing's nearest enemy is its target; the stacks add to its damage
+      // (the other enemies hit take the plain damage). It multiplies, outside the team bonuses.
+      let shredIdx = -1;
+      let shredBonus = 0;
       if (n > 0 && h.heroId === 'gale') {
-        const p = heroKit('gale', h.level, this.t).passive;
-        tailwindHit(h.tailwindCount, p.every, p.mult, this.tw);
-        h.tailwindCount = this.tw.count;
-        mult *= this.tw.mult;
+        let bd = Infinity;
+        for (let k = 0; k < n; k++) {
+          const o = items[this.hitBuf[k]!]!;
+          const d2 = (o.x - h.x) ** 2 + (o.z - h.z) ** 2;
+          if (d2 < bd) {
+            bd = d2;
+            shredIdx = k;
+          }
+        }
+        const sp = heroKit('gale', h.level, this.t).passive;
+        shredBonus = shredHit(
+          h.shred,
+          items[this.hitBuf[shredIdx]!]!.uid,
+          sp.perStack,
+          sp.maxStacks,
+          sp.windowSec,
+        );
       }
       // Stage 2c: Bloodfire (Brand) needs a burning enemy among the hits, seen before this swing.
       let burning = false;
@@ -1993,11 +2013,18 @@ export class World {
         h.hp = Math.min(h.maxHp, h.hp + heroKit('surge', h.level, this.t).passive.healPerHit);
       // Rampage (Brand, stage 2e): a share of what the swing dealt, on top of Bloodfire.
       const rampage = h.heroId === 'brand' && h.ultT > 1e-9;
-      if (n > 0 && rampage) h.hp = Math.min(h.maxHp, h.hp + rampageHeal(n * melee.damage * mult, this.t));
+      if (n > 0 && rampage) h.hp = Math.min(h.maxHp, h.hp + rampageHeal(n * melee.damage, this.t));
       this.healNumber(h, h, h.hp - hpSwing, true);
       for (let k = 0; k < n; k++) {
         const e = items[this.hitBuf[k]!]!;
-        this.damageEnemy(e, melee.damage * mult, h.id);
+        // Kindled fury is read before this hit's Kindling burn (a burning enemy: the higher bonus).
+        const fury = auraFuryBonus(h.auras, e.burnT > 0, this.t);
+        this.damageEnemy(e, melee.damage * (k === shredIdx ? 1 + shredBonus : 1), h.id, false, '', fury);
+        if (kindle && e.hp > 0) {
+          e.burnT = kindle.burnSec;
+          e.burnDps = kindle.burnDps;
+          e.burnBy = h.id;
+        }
         const dx = e.x - h.x;
         const dz = e.z - h.z;
         const d = Math.hypot(dx, dz);
@@ -2589,7 +2616,7 @@ export class World {
       e.blindT = Math.max(0, e.blindT - dt);
       e.rootT = Math.max(0, e.rootT - dt);
       e.zoneSlowT = Math.max(0, e.zoneSlowT - dt);
-      e.boltSlowT = Math.max(0, e.boltSlowT - dt);
+      e.sapT = Math.max(0, e.sapT - dt);
       e.wardSlowT = Math.max(0, e.wardSlowT - dt);
       e.vulnT = Math.max(0, e.vulnT - dt);
       // Stage 3h: the block spark, the assassin's pick and its dash cooldown.
@@ -2720,22 +2747,8 @@ export class World {
           e.kind === 'shield'
             ? turnToward(e.facing, want, ((E.shield.turnDegPerSec * Math.PI) / 180) * dt)
             : want;
-      // Quicksand (stage 2c): a third slow slot, from tick-start hero positions, at the strongest
-      // Quarry's level (stage 2d).
-      const ql = quicksandLevel(e.x, e.z, this.heroList, this.t);
-      const qs = ql > 0 ? heroKit('quarry', ql, this.t).aura.slowFrac : 0;
-      e.quicksand = qs > 0;
       const speed =
-        e.speed *
-        (1 -
-          strongestSlow(
-            e.zoneSlowFrac,
-            e.zoneSlowT,
-            e.boltSlowFrac,
-            e.boltSlowT,
-            qs,
-            e.wardSlowT > 0 ? e.wardSlowFrac : 0,
-          ));
+        e.speed * (1 - strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.wardSlowT > 0 ? e.wardSlowFrac : 0));
 
       if (stunned) {
         // A stun cancels a swing or a cast in progress (stage 3h: an aim, a tell or a dash too).
@@ -2753,8 +2766,9 @@ export class World {
         e.timer -= dt;
         if (e.timer <= 1e-9) {
           if (target && target.status === 'standing' && dist <= k.hitReach * e.scale)
-            this.hitHero(target, e.damage);
-          else if (onCitadel && dist <= k.hitReach * e.scale) this.hitCitadel(e.damage, e.x, e.z, e);
+            this.hitHero(target, e.damage * this.sapOf(e), e);
+          else if (onCitadel && dist <= k.hitReach * e.scale)
+            this.hitCitadel(e.damage * this.sapOf(e), e.x, e.z, e);
           e.state = 'moving';
         }
       } else if (e.state === 'casting') {
@@ -2769,7 +2783,7 @@ export class World {
               dirZ,
               r.boltSpeed,
               r.boltRange,
-              e.damage,
+              e.damage * this.sapOf(e),
               r.boltHitRadius,
               e.uid,
             );
@@ -2788,7 +2802,7 @@ export class World {
             Math.cos(e.facing),
             a.boltSpeed,
             a.boltRange,
-            e.damage,
+            e.damage * this.sapOf(e),
             a.boltHitRadius,
             e.uid,
             ENEMY_BOLT_LOOKS.arrow,
@@ -2828,7 +2842,7 @@ export class World {
           const s = alongSegment(e.x, e.z, dx, dz, step, target.x, target.z);
           const reach = k.attackReach * e.scale;
           if ((e.x + dx * s - target.x) ** 2 + (e.z + dz * s - target.z) ** 2 <= reach * reach) {
-            this.hitHero(target, dashDamage(e.level, this.t));
+            this.hitHero(target, dashDamage(e.level, this.t) * this.sapOf(e), e);
             e.dashHit = true;
             step = s;
             e.dashLeft = 0;
@@ -3082,11 +3096,26 @@ export class World {
       : formationSpot(0, 0, best.x, best.z, keepDist - citadelReachDist(0, this.t), this.formSpot, this.t);
   }
 
-  /** An enemy hit on a hero (swing, slam or bolt): Steadfast, Stone skin, flak and Bulwark apply. */
-  private hitHero(h: SimHero, amount: number): void {
+  /** An enemy's damage factor under Sapping bolts (stage H2): 1 unless it was hit by a bolt lately. */
+  private sapOf(e: SimEnemy): number {
+    return e.sapT > 0 ? e.sapMul : 1;
+  }
+
+  /**
+   * An enemy hit on a hero (swing, slam or bolt): Stone skin, flak and Bulwark apply. Stage H2:
+   * when `attacker` is known and the hero is Bastion, Retribution deals a share of `amount` (the hit
+   * before every reduction) back to it. Reflected damage goes through `damageEnemy`, which never reflects.
+   */
+  private hitHero(h: SimHero, amount: number, attacker?: SimEnemy): void {
     const dmg =
-      heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t, h.level) *
-      this.fortressMul(h);
+      heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t) * this.fortressMul(h);
+    if (attacker && h.heroId === 'bastion' && attacker.hp > 0)
+      this.damageEnemy(
+        attacker,
+        amount * heroKit('bastion', h.level, this.t).passive.reflectFrac,
+        h.id,
+        true,
+      );
     // Tidal guard (stage 2c) takes the hit after the multipliers, before HP.
     const absorbed = shieldAbsorb(dmg, h.shield);
     h.shield -= absorbed;
@@ -3103,14 +3132,14 @@ export class World {
     const s = this.t.enemies.boss.slam;
     // Stage 3a: the citadel takes the slam when its surface is within the radius.
     if (this.citadelOn && Math.hypot(e.x, e.z) - this.t.ring.holdRadius <= s.radius)
-      this.hitCitadel(s.damage, e.x, e.z, e);
+      this.hitCitadel(s.damage * this.sapOf(e), e.x, e.z, e);
     for (const h of this.heroList) {
       if (h.status !== 'standing') continue;
       const dx = h.x - e.x;
       const dz = h.z - e.z;
       const d = Math.hypot(dx, dz);
       if (d > s.radius) continue;
-      this.hitHero(h, s.damage);
+      this.hitHero(h, s.damage * this.sapOf(e), e);
       const ux = d > 1e-6 ? dx / d : Math.sin(e.facing);
       const uz = d > 1e-6 ? dz / d : Math.cos(e.facing);
       let k = s.knockback;
@@ -3203,7 +3232,7 @@ export class World {
         if (h.status !== 'standing') continue;
         const r = h.radius + b.hitRadius;
         if ((h.x - b.x) ** 2 + (h.z - b.z) ** 2 <= r * r) {
-          this.hitHero(h, b.damage);
+          this.hitHero(h, b.damage, this.shooterOf(b.shooterUid));
           hit = true;
           break;
         }
@@ -3223,24 +3252,13 @@ export class World {
     }
   }
 
-  /**
-   * Kindle burns, and Heat (stage 1d.3): a risen enemy within the aura of any standing Ember takes
-   * its dps once, on top of a burn. At most 8 heroes × 120 enemies, so a plain loop is enough.
-   */
+  /** Burns (Kindle, Kindling, Scorch, Flame step's trail later): the one burn slot ticks down. */
   private stepBurns(dt: number): void {
     const items = this.enemies.items;
-    const out = this.heatOut;
     for (let i = 0; i < this.enemies.count; i++) {
       const e = items[i]!;
-      e.heated = false;
       if (e.hp <= 0 || !e.targetable) continue;
-      // The strongest Ember around (stage 2d) gives the Heat and gets its kills.
-      const lvl = heatLevel(e.x, e.z, this.heroList, this.t, out);
-      if (lvl > 0) {
-        e.heated = true;
-        this.damageEnemy(e, heroKit('ember', lvl, this.t).aura.dps * dt, this.heroList[out.index]!.id, true);
-      }
-      if (e.burnT <= 0 || e.hp <= 0) continue;
+      if (e.burnT <= 0) continue;
       this.damageEnemy(e, e.burnDps * Math.min(dt, e.burnT), e.burnBy, true);
       e.burnT -= dt;
       if (e.burnT <= 1e-9) e.burnT = 0;
@@ -3248,8 +3266,8 @@ export class World {
   }
 
   /**
-   * A hero bolt's passive on the enemy it hit, by the kit that fired it: Kindle, Undertow, and
-   * (stage 2c) Heavy bolts and Ricochet. Never for gun shots.
+   * A hero bolt's passive on the enemy it hit, by the kit that fired it: Kindle, Sapping bolts, and
+   * (stage 2c) Shrapnel and Ricochet. Never for gun shots.
    */
   private boltPassive(p: SimProjectile, e: SimEnemy): void {
     if (p.citadel) {
@@ -3272,9 +3290,10 @@ export class World {
       }
       case 'tide': {
         if (e.hp <= 0) return;
+        // Sapping bolts (stage H2): the enemy deals less for a while (the boss too).
         const u = heroKit('tide', p.level, this.t).passive;
-        e.boltSlowFrac = u.slowFrac;
-        e.boltSlowT = u.slowSec;
+        e.sapMul = u.damageDealtMul;
+        e.sapT = u.sec;
         return;
       }
       case 'quarry': {
@@ -3285,11 +3304,15 @@ export class World {
         h.heavyCount++;
         if (h.heavyCount < hp.every) return;
         h.heavyCount = 0;
-        if (e.hp <= 0) return;
-        // Back along the bolt: a speed that slides exactly `knockback` metres (the boss ignores it).
-        const v0 = (hp.knockback * (1 - this.kvDecay)) / this.dt;
-        e.kvx += p.dirX * v0;
-        e.kvz += p.dirZ * v0;
+        // Shrapnel (stage H2): the other risen enemies near the one hit take a share (credited to Quarry).
+        const items = this.enemies.items;
+        const r2 = hp.splashRadius * hp.splashRadius;
+        for (let i = 0; i < this.enemies.count; i++) {
+          const o = items[i]!;
+          if (o === e || !o.targetable || o.hp <= 0) continue;
+          if ((o.x - e.x) ** 2 + (o.z - e.z) ** 2 <= r2)
+            this.damageEnemy(o, p.damage * hp.splashFrac, p.ownerId, true);
+        }
         return;
       }
       case 'zephyr': {
@@ -3368,9 +3391,26 @@ export class World {
             e.blockT = this.t.enemies.shield.blockFxSec;
             break;
           }
-          // Stage 3d: a rocket's damage is all in its burst.
-          if (!p.rocket) this.damageEnemy(e, p.damage, p.ownerId);
-          if (!p.gun) this.boltPassive(p, e);
+          // Stage 3d: a rocket's damage is all in its burst. Stage H2: Kindled fury's bonus (a
+          // burning enemy, seen before this hit's Kindling) adds to Rockfall's.
+          const fury = e.burnT > 0 ? p.furyBurn : p.furyOther;
+          if (!p.rocket) this.damageEnemy(e, p.damage, p.ownerId, false, '', fury);
+          // The passives run on a bolt's first hit only (stage H2); Kindling burns first.
+          if (!p.gun && !p.pierced) {
+            if (p.kindleSec > 0 && e.hp > 0) {
+              e.burnT = p.kindleSec;
+              e.burnDps = p.kindleDps;
+              e.burnBy = p.ownerId;
+            }
+            this.boltPassive(p, e);
+          }
+          // Piercing winds (stage H2): on through the first enemy, once, at a share of the damage.
+          if (p.pierce > 0 && !p.pierced && tb < 0 && p.travelled < p.range) {
+            p.pierced = true;
+            p.damage *= p.pierce;
+            p.ignoreUid = e.uid;
+            hit = false;
+          }
           break;
         }
       }
