@@ -1777,3 +1777,209 @@ JCCJ answered the planning questions: the rework is **Phase 4, stages H1–H4** 
 - **Hand check:** do the 8 heroes still feel different with the new stats (Bastion's damage fell from 47.5 to 36/s; Gale's speed from 6.8 to 6.4)?
 - The deferred hand checks (Open items) wait as before.
 - Next in Phase 4: **H2** (passives and auras, with rules 3 and 5), planned in its own session in plan mode. Phase 3's next item is still security audit 5.
+
+## 2026-12-02: Visual effects direction for Q abilities and ultimates
+
+Decision by JCCJ: the Effects Lab artifact (https://claude.ai/artifact/8pzj62w9CAtJ9qfycXfyQu, "Crossfire Effects Lab") shows the agreed direction. JCCJ's verdict on 2026-12-02: "the visual effects are very good". Build to match it. This entry covers all 48 hero effects (8 basic attacks, 8 passives, 8 auras, 8 Qs, 8 E abilities and 8 ultimates) and the 8 crates. The lab is at version 7.
+
+Read the "2026-12-02: Hero rework, stats and powers" entry first. This entry sets how those powers look, not what they do. If the two disagree about a number, the hero rework entry wins.
+
+### How to use this entry
+
+- This is a spec for the look and the timing. The lab is the reference: open it, play the ability, then build it.
+- The lab's code is a throwaway prototype, not game code. Do not copy it into the repo. Rebuild each effect in the game's own renderer, with the game's pools and the game's tiers.
+- Gameplay numbers (radius, duration, damage) come from `shared/tuning.ts`, never from the lab. Where the lab and tuning differ, tuning wins and the effect scales to it.
+- Check the three.js version and APIs in the docs before writing code, as the repo rules say. The lab used three.js 0.170.
+- **This entry changes no rule, number or spec, but two parts need server data, so they are decisions for the stage plan, not drawing tasks:** the floating numbers (the client needs the real value of each hit, heal and absorb) and the aura icons (the client needs to know which auras reach each ally). Check what the server already sends, and if a message must change, it goes through the frame gate and validation with a regression test and a bandwidth check. The Numbers setting (Off, Key, All) and the screen-shake option are new player settings: ask JCCJ before adding them.
+
+### Rules every effect follows
+
+1. **Identity:** body = model, element = effect colour, player = ground ring colour and name tag. An effect never recolours a hero's body.
+2. **Four beats:** telegraph, cast, impact, linger. Every zone and ultimate has a visible edge from the telegraph until it ends, and the edge must match the real hit area.
+3. **The edge is the contract.** A player must be able to tell from the edge alone where the effect works. Zones use an outer ring and a tick ring. Ultimates use a ring or a dome edge.
+4. **Each Q reads differently at a glance.** Colour alone is not enough because two Qs share fire and two share water. Each has its own texture and motion: cracks and rising flames (Ember), dark scorch and a red tint (Brand), crack reveal and dust (Bastion), shadows then falling rocks (Quarry), chevrons showing the push direction (Tide), rain and plus signs (Surge), an inward spiral and funnel (Gale), a dark cloud and lightning (Zephyr).
+5. **Zones last 4.2 s** (see the hero rework entry). The effect fades out over the last 0.7 s.
+6. **No allocation in hot paths.** Particles, rings, bolts and debris come from pools, as the repo's architecture rules require.
+7. **Lights:** at most four point lights in the scene, created once. Changing the light count recompiles every shader and causes a hitch. Two are held by long effects, two are used for flashes.
+8. **Effects are visual only.** The server decides hits, damage, pushes, freezes and kills. Clients draw from server events. Nothing in this entry changes the simulation.
+
+### Quality tiers
+
+| Tier   | Particle multiplier        | Lights | Bloom | Shadows | Pixel ratio cap |
+| ------ | -------------------------- | ------ | ----- | ------- | --------------- |
+| High   | 1.0                        | on     | on    | on      | 2               |
+| Medium | 0.6                        | on     | off   | on      | 2               |
+| Low    | 0.25 (minimum 1 per spawn) | off    | off   | off     | 1               |
+
+- This matches the game's three existing tiers (High, Medium, Low).
+- Screen flash and screen shake apply on every tier. Flash opacity peaks are listed per effect below. Give the player an option to turn shake off. This is a new setting, so ask JCCJ before adding it.
+- Bloom only on High. Do not rely on bloom for readability: every effect must still read clearly on Medium and Low.
+
+### Particle budget (measured in the lab)
+
+Peak live particles for one effect on its own, at High. Use these as the ceiling when rebuilding.
+
+| Effect            | Peak |     | Effect            | Peak |
+| ----------------- | ---- | --- | ----------------- | ---- |
+| Ember: Meteor     | 238  |     | Tide: Tidal pool  | 162  |
+| Brand: Inferno    | 167  |     | Quarry: Rampart   | 132  |
+| Brand: Flashpoint | 95   |     | Ember: Fire zone  | 85   |
+| Quarry: Rockfall  | 85   |     | Bastion: Fortress | 66   |
+| Bastion: Quake    | 65   |     |                   |      |
+
+Not measured at High: Tide: High tide, Surge: Healing rain, Surge: Freeze, Gale: Cyclone, Gale: Flurry, Zephyr: Storm cell, Zephyr: Jet stream. Measured on Low (multiplier 0.25) they peaked at 76, 38, 116, 60, 19, 11 and 61, so the High figures will be roughly four times that for the particle-heavy ones. Measure them in the game.
+
+- Worst case to design for: four effects at once, around 1,000 particles. The lab warns above 3,000.
+- Server cost is none, but the tick budget (10 ms p95) must not move. These effects are client-only.
+
+### Colours
+
+Fire `#ff7a2b`, bright fire `#ffc247`, red `#ff3a1a`, water `#49b1ff`, ice `#bfeaff`, earth `#d9a35a`, dust `#b89a6a`, air `#cdf7ff`. Hero UI accents: fire `#ff6a2b`, earth `#d9a35a`, water `#3fa7ff`, air `#c8f6ff`. Put these in one shared palette file, not in each effect.
+
+### Q abilities
+
+All zones: a tick ring telegraph for 0.35 to 0.4 s that shrinks to the real radius, then a white flash ring and a coloured expanding ring on the cast, then the zone body, then a 0.7 s fade.
+
+| Hero    | Name         | Status  | Look                                                                                                                                                                                                     | Key timing                                                                                                 |
+| ------- | ------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Ember   | Fire zone    | same    | Lava cracks, orange glow, flames and sparks rising, scorch under the zone, a flickering orange light. Enemies inside tint orange.                                                                        | Telegraph 0.35 s. Flicker about 9 Hz.                                                                      |
+| Brand   | Flashpoint   | changed | Darker, redder than Ember: dark scorch, slow red cracks, low red embers. A red glow marks each enemy inside. An enemy that dies bursts for 2 m and the burst can chain.                                  | Demonstration bursts at 1.4 s and 3.0 s. Chain delay 0.18 s per link. Show at most 3 links.                |
+| Bastion | Quake        | same    | Slam: the cracks spread out from the middle in 0.25 s, a dust ring, debris, a dust cloud. Stunned enemies get three stars circling the head.                                                             | Stars while the stun lasts (1.2 s in the lab). Screen shake 0.4.                                           |
+| Quarry  | Rockfall     | same    | A shadow grows on the ground, then a rock lands on it. Eight rocks over about 0.9 s. Afterwards each enemy inside gets an orange down-chevron overhead (the +20% damage mark).                           | First rock about 0.5 s. Marks appear at 1.2 s.                                                             |
+| Tide    | Tidal pool   | changed | A white-and-blue wave sweeps straight away from Tide and carries spray. Chevrons on the ground point the push direction. Enemies slide 6 m. Then a calm pool with ripples.                               | Wave 0.35 to 1.0 s. Slide 0.55 s. Ripple pulse every 0.75 s.                                               |
+| Surge   | Healing rain | same    | Falling rain streaks, splashes, soft green-white rings and rising plus signs over the zone. A calm look, not a threat.                                                                                   | Ring pulse every 1.0 s.                                                                                    |
+| Gale    | Cyclone      | same    | A see-through funnel that turns, an inward spiral on the ground, wind streaks spiralling in. Enemies are pulled to the middle and turn slowly.                                                           | Pull 2 m/s in the lab (display only). Funnel turns 4 rad/s.                                                |
+| Zephyr  | Storm cell   | new     | A dark cloud cluster 4.7 m up, a lightning bolt from the cloud to a random enemy every 0.7 s, then arcs to up to 2 neighbours within 2 m. A white flash, a small blast and a short light on each strike. | First strike 0.9 s, then every 0.7 s for 6 strikes in the lab. Never strike the same enemy twice in a row. |
+
+### Ultimates
+
+| Hero    | Name       | Status | Look                                                                                                                                                                                                                                                                      | Key timing                                                                        |
+| ------- | ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Ember   | Meteor     | same   | Red telegraph for 1.5 s: a filling disc, a tick ring, a ring that shrinks to the target, a flashing crosshair. The meteor falls in 0.35 s with a fire trail. Impact: a screen flash, big shake, shockwave rings, a column of light, debris, a crater with cooling cracks. | Telegraph 1.5 s. Fall 0.35 s. Impact at 1.85 s. Screen flash peak 0.85 for 0.5 s. |
+| Brand   | Inferno    | new    | A ring of flame, 5 m, that follows Brand: a flame-curtain wall, tongues of fire along the edge, scorched ground, heat glow. Enemies inside tint and smoulder.                                                                                                             | Rises 0.4 s. Lasts 6 s. The edge must show where the damage applies.              |
+| Bastion | Fortress   | same   | A hex-patterned dome, 5 m, with a soft inner shell and a ring on the ground. Hits on it flash and spark where they land.                                                                                                                                                  | Rises in 0.35 s with a small overshoot. Falls in 0.4 s.                           |
+| Quarry  | Rampart    | new    | Six pillars rise on an arc, each with a ring marker first, dust, debris and a glowing rune. Enemies walk around them.                                                                                                                                                     | Pillars 0.12 s apart, each takes 0.4 s to rise. Lasts 10 s, sinks over 0.8 s.     |
+| Tide    | High tide  | same   | A wide wave from Tide to 8 m, with spray. Downed allies are lifted up in a column of light with plus signs. Warm, rising light.                                                                                                                                           | Wave 0.9 s. Arrival delay per ally by distance.                                   |
+| Surge   | Freeze     | new    | Frost spreads out to 7 m in 0.45 s. Each enemy is encased in an ice block with ice spikes as the frost reaches it. After 5 s the blocks shatter.                                                                                                                          | Freeze at 0.3 s. Shatter at 5.3 s. Screen flash peak 0.4, shatter flash 0.35.     |
+| Gale    | Flurry     | new    | Gale blinks from enemy to enemy: a streak between the points, a slash flash on the target, and a ring at each start. A marker on the ground shows where he returns.                                                                                                       | A strike every 0.3 s for 5 s, return at 5.35 s. Maximum 2 strikes per enemy.      |
+| Zephyr  | Jet stream | same   | A burst ring out to 8 m with a beam of wind. Each ally gets a swirl as the burst reaches them. The HUD cooldown dials for Q and E refill.                                                                                                                                 | Burst 0.7 s. The dials must visibly reset: this is the ultimate's whole effect.   |
+
+### Things for JCCJ to confirm during the build
+
+1. **Meteor's impact flash** is very bright on Medium (a near-white screen for about 0.3 s). Keep it, or lower the peak? Hand check on a real laptop first.
+2. **Screen shake option** in the settings (see tiers).
+3. **Frozen enemy look in the game:** the lab draws an ice block around each skeleton. Confirm it also works for the boss, which is immune to freeze but slowed 50% (the boss needs a different look, such as frost on the ground and a blue tint, with no block).
+4. **Rampart and the real map:** the lab uses an empty field. Check the pillars against solid obstacles on the real map (open point 1 in the hero rework entry).
+5. **Fortress and hits on the dome:** the lab fakes hits. The real effect needs a server event per blocked hit.
+
+### Sync rules (so the look cannot lie)
+
+- Every visual that implies a hit (burst, strike, freeze, shatter, push, mark) is triggered by a server event, not guessed on the client.
+- If the client misses an event, the effect must still end cleanly at its end time.
+- Telegraph timing for Meteor is a gameplay promise: the team gets 1.5 s of warning. The visual and the server's delay must use the same tuning value.
+
+### Order of work
+
+Follows the stages in the hero rework entry:
+
+- **H1, H2:** nearly no new visuals. Can go ahead now.
+- **H3 (Qs and Es):** the Q visuals above. The E visuals are not covered here and need their own pass.
+- **H4 (ultimates):** the ultimate visuals above.
+  Each stage still needs its tests written first, plan mode first, and a stop for review. The visual checks are hand checks on the host's laptop at all three tiers. Add them to the stage's list of hand checks.
+
+### Hand check list (visual)
+
+- Play each effect at High, Medium and Low. Each one still reads on Low.
+- Two effects at once, then four. The frame time stays inside budget on the host laptop.
+- A player can point to the edge of every zone and ultimate and say where it works.
+- The eight Q zones are told apart in one second without reading any text.
+- Meteor: the team can leave the circle in the 1.5 s warning.
+
+### Added 2026-12-02 (lab v5): rules for attacks, passives, auras, Es and numbers
+
+**Quiet by default.** JCCJ asked for less clutter. These are decisions:
+
+- **Auras are quiet.** A faint ring on the ground, a soft glow, and at most one slow ambient motion. No orbiting motes, no cooldown dials on Wellspring.
+- **Prospector:** no XP motes flying back to the player. Only a gold + over the killer when they are inside the ring. Nothing over an ally outside it. Confirm with JCCJ that the bonus goes to the killer.
+- **Bloodfire:** no wisps. A green +6 over Brand on each burning-target hit.
+- **Shrapnel and Shred:** no pips. Shred shows its stacks through the damage numbers (19, 20.9, 22.8, 24.7) and a warmer glow on the enemy.
+- **Wind wall:** edge-on it reads weakly from the lab camera. Check it at several aim angles in the real game.
+
+**Aura icons (new).** Each aura puts a small round icon above the head of every ally inside it. The icon has a dark disc, a ring in the hero's element colour, and a white glyph for that aura.
+
+- Icons line up in a row centred over the head, so the row length shows how many auras affect that player right now.
+- An icon shows only while the ally is inside the ring and the aura is on. It leaves when they step out.
+- Quarry's aura also shows an icon on Quarry (the owner benefits too). The other seven show on allies only.
+- Position: 2.35 m above the ground, 0.5 m apart. Always drawn on top of the scene.
+- Kindled fury's icon is a jagged three-tongued flame, so it reads differently from Ember's single teardrop flame (JCCJ asked for a different fire icon, 2026-12-02).
+- Shift-click layering of several auras is untested in the lab. Check it in the game.
+
+**Floating numbers (new).** Damage and health changes show as a signed number over the unit, on players and enemies alike.
+
+- A real minus sign (U+2212) for loss and + for gain. Whole numbers show as they are, others to one decimal (22.8, 11.1).
+- Colours: damage white-cream, damage taken red, heal green, bonus damage gold, absorbed damage light blue.
+- The number pops in, rises about 0.9 m over 1 s and fades. Numbers on the same spot stack upward so they stay readable.
+- Three levels, a player setting: **Off**, **Key** (the default: hits, heals, big events) and **All** (adds per-second zone ticks and burn ticks).
+- Values come from the hero rework entry, never from the lab. In the game the number shown is the server's real value for that event.
+- Examples at Key: basic hits (Ember 22, Brand 31, Bastion 29, Quarry 21, Tide 20, Surge 30, Gale 19, Zephyr 18.5), Charge 25, Spike line 30, Freeze 40, Flurry 50, Kindled fury 26.4 gold on a burning enemy (23.1 otherwise, 22 outside the ring), Retribution −20 on Bastion and 8 back to the attacker, Bulwark −16 inside the ring and −20 outside, Lifetide +4, Bloodfire +6, Wellspring +5 each second, Mending wave +150, +123, +117 (Bastion 30%, Quarry 30%, Tide 30% of max HP; the ally outside the range gets none), Tidal guard −24 per hit in light blue (120 absorbed in all).
+- At All: Kindle burn −2 every 0.4 s, Inferno −18 per second, zone ticks (Ember 14, Brand 6, Bastion 6, Quarry 6, Tide 3, Surge 4, Gale 9).
+- Kindling, Gust and Mist show no numbers by design (they change speed or range, not HP).
+- Server cost is none. The numbers are client-only, drawn from server events.
+
+**Effect text for the new kinds** (what each looks like, one line each):
+
+- Attacks: a projectile or swing with a hit spark and a damage number. Ranged and melee heroes differ in the shape of the shot, not the colour rule.
+- Passives: the trigger is the show. Kindle: a burn ring on the target. Retribution: a flash on Bastion and a red return strike. Shrapnel: a ring at the third bolt, 1.5 m. Lifetide and Bloodfire: a green number over the hero. Shred: warmer glow per stack. Ricochet: a second bolt to a neighbour. Piercing winds: the bolt passes through, the second hit is half.
+- Auras: a ground ring of the aura's element colour, and the icon row above allies. Nothing else unless the rule needs a cue.
+- Es: each has its own telegraph and a clear end, as the Qs do. See the lab for the shape of each.
+
+**Hand checks to add to the stage list:**
+
+- Turn Numbers to Off, Key and All. Off hides every number. Key stays readable with four heroes fighting. All does not hide the action.
+- Stand in two or three auras at once. The icon row matches the count and the icons come and go as you cross the rings.
+- Numbers stay readable on Low.
+
+### Added 2026-12-02 (lab v7): crates
+
+JCCJ asked for the crates on 2026-12-02. All eight are in the lab under "Crates". Four are in the game now (Gun, Mortar, Steroids, Flak vest). Four are stage 3d (Rocket launcher, Magnet, Sentry turret, Amphetamines), taken from the 3d spec in NOTES.md. If the lab and the spec disagree on a number, the spec and `shared/tuning.ts` win.
+
+**The crate itself.** An olive box with a yellow-and-black hazard stripe and its label on the sides (GUN, MORTAR, STEROIDS, FLAK, ROCKETS, MAGNET, TURRET, AMPS). A faint gold beam, a soft glow at the base and a gold name tag above. It bobs and turns. It appears with a dust ring and a pop-in over 0.4 s, and stays until someone takes it. On pickup: a gold burst and ring, and the box flies into the hero. The 2.4 s pickup banner and the HUD slot are not in the lab.
+
+| Crate           | Status | What the effect shows                                                                                                                                                                                                                                                                                       | Numbers shown                                                             |
+| --------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Gun             | same   | Armed glint, then 30 small yellow tracers, 0.11 s apart, muzzle flash and hit sparks. The empty puff when the ammo ends.                                                                                                                                                                                    | -13 per hit (All); -130 per ten shots (Key)                               |
+| Mortar          | same   | A red 2.9 m aiming ring follows the aim. The click marks a point. Three shells land 1.1, 1.42 and 1.74 s later, each up to 1.6 m off the mark: its own pulsing red ring, a glow falling in the last 0.55 s, then a blast with a 2.9 m ring, shake and a scorch mark. Enemies are knocked back.              | -90 per enemy per shell                                                   |
+| Steroids        | same   | A green pulse on the ground, green sparks and plus signs rising.                                                                                                                                                                                                                                            | +40% of max HP (Tide: +156)                                               |
+| Flak vest       | same   | A grey, translucent plate shell around the hero for 8 s, seen by everyone. Hits flash it. In the last 1.2 s it blinks, then it bursts at 8 s.                                                                                                                                                               | -4 per hit while it holds, -10 after (a 10-damage hit, for the demo only) |
+| Rocket launcher | new    | Armed like the gun. 3 rockets, 0.5 s apart, 20 m/s: a pale core and a grey smoke trail. Each bursts on the first enemy it touches. The fireball is a small shell burst with a light shake, and its ground ring runs out to the full 3 m so the edge matches the damage.                                     | -60 to every enemy within 3 m, knockback 9 m/s                            |
+| Magnet          | new    | R arms it. A click within 1.5 m of a target, up to 15 m away, pulls it at 14 m/s on a pale cyan line. An enemy is pulled to the hero and stunned during the pull and 1 s after (stars). A crate flies into the slot. A downed teammate is dragged along the ground, with faint green pulses for the revive. | none                                                                      |
+| Sentry turret   | new    | The Adventurers crossbow on a 0.8 m post at scale 1.2. It rises with a dust ring, turns to the nearest enemy within 10 m, and fires ice-blue bolts 5 times a second for 15 s. A ring in the owner's colour runs down the 15 s. It ends with a smoke puff.                                                   | -8 per bolt (All); -40 per second (Key); numbers belong to the owner      |
+| Amphetamines    | new    | +30% walking speed for 8 s, self only. A second use resets to 8 s. A lime pulse on use, speed streaks, afterimages, and a lime ring at the feet that counts down.                                                                                                                                           | none                                                                      |
+
+**Rules for the crate effects**
+
+- The Rocket launcher's ring and the Mortar's ring show the real damage radius (3 m and 2.9 m). The edge is the contract.
+- The Magnet pulls only what is under the click, in the spec's order: a downed teammate, then a crate, then an enemy. The boss is immune.
+- The Sentry turret cannot be attacked and is not solid. Its damage is credited to the owner, and each hit makes the enemy turn on the owner. A new turret replaces the player's old one (the old one is removed at once), and it keeps shooting while the owner is down until its 15 s are up.
+- A rocket bursts on the first enemy, an obstacle or the citadel wall, or at 18 m if it touches nothing. A magnet click that catches nothing leaves the magnet armed. Going down ends Amphetamines.
+- Dashes, blinks and Charge are not sped up by Amphetamines. Its slot frees at once, and the HUD shows "Amphetamines N s" on the same line as the Flak vest.
+- All of these are drawn from server events. The pull, the shells, the rockets and the bolts are not guessed by the client.
+
+**For JCCJ to confirm**
+
+1. **Amphetamines look:** the spec sets only the numbers. The lime pulse, streaks, afterimages and ring are a proposal.
+2. **Rocket blast size:** a small fireball with a 3 m ring, or a fireball as large as the damage radius?
+3. **Flak vest numbers:** -4 and -10 assume a 10-damage hit. Use a real skeleton hit.
+4. **Flak vest blink:** the blink in its last 1.2 s is a proposal.
+5. **Gun and Mortar animation:** the lab uses placeholder clips. The game uses the one-handed ranged clip for the Gun and a throw clip for the Mortar.
+6. **Crate names on the tags:** Rocket launcher, Magnet, Sentry turret and Amphetamines come from JCCJ's own words. Confirm the names the HUD should show.
+7. **Turret size:** at the Overview camera it is small and the post is hard to see. Check it at the game's camera.
+
+**Hand checks to add to the stage list**
+
+- All eight crates on the map at once: each is told apart by its label and name tag from across the ring.
+- Take a crate: the burst, the box flying in and the banner all land within a second.
+- Magnet: an enemy, a crate and a downed teammate, each pulled in turn. The line is visible, and the boss is not moved.
+- Rocket: the ring matches the real 3 m. Three rockets at once on a crowd stay readable on Low.
+- Sentry turret: the ring counts down in the owner's colour, and a second turret from another player is told apart by ring colour.
+- Amphetamines: a second use visibly resets the ring.
