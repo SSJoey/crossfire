@@ -342,10 +342,10 @@ describe('E utilities do what their definition says', () => {
     s.hero('down').prevStatus = 'downed';
     s.hero('down').bleedOut = 10;
     s.tick('t', { cast: 'e' });
-    expect(s.hero('t').hp).toBeCloseTo(220);
-    expect(s.hero('near').hp).toBeCloseTo(220);
+    expect(s.hero('t').hp).toBeCloseTo(217); // 100 + 30% of Tide's 390
+    expect(s.hero('near').hp).toBeCloseTo(214); // 100 + 30% of Ember's 380
     expect(s.hero('far').hp).toBeCloseTo(100);
-    expect(s.hero('full').hp).toBe(380); // Gale's max HP
+    expect(s.hero('full').hp).toBe(400); // Gale's max HP
     expect(s.hero('down').hp).toBe(0);
     expect(s.hero('down').status).toBe('downed');
   });
@@ -385,12 +385,12 @@ describe('passives do what their definition says', () => {
 
   it('Kindle: an Ember bolt burns 4/s for 2 s; a new hit refreshes, never stacks', () => {
     const { s, e } = boltHit('ember');
-    expect(10_000 - e.hp).toBe(20);
+    expect(10_000 - e.hp).toBe(22);
     expect(e.burnT).toBeGreaterThan(1.9);
     s.run(1);
-    expect(10_000 - e.hp).toBeCloseTo(20 + 4, 0);
+    expect(10_000 - e.hp).toBeCloseTo(22 + 4, 0);
     s.run(1.5);
-    expect(10_000 - e.hp).toBeCloseTo(20 + 8, 0);
+    expect(10_000 - e.hp).toBeCloseTo(22 + 8, 0);
     expect(e.burnT).toBe(0);
   });
 
@@ -416,7 +416,7 @@ describe('passives do what their definition says', () => {
 
   it('Undertow: a Tide bolt slows 30% for 1.5 s', () => {
     const { s, e } = boltHit('tide');
-    expect(10_000 - e.hp).toBe(16);
+    expect(10_000 - e.hp).toBe(20);
     expect(e.boltSlowFrac).toBe(0.3);
     expect(e.boltSlowT).toBeGreaterThan(1.4);
     s.hero('a').z = -6;
@@ -484,7 +484,7 @@ describe('melee basic attack', () => {
     const front = s.foe(10, 2);
     const behind = s.foe(10, -2);
     s.tick('b', { attack: true, aimX: 10, aimZ: 2 });
-    expect(10_000 - front.hp).toBe(38);
+    expect(10_000 - front.hp).toBe(29);
     expect(behind.hp).toBe(10_000);
   });
 
@@ -500,13 +500,13 @@ describe('melee basic attack', () => {
     const s = new Sim([['b', 'bastion']]);
     const e = s.foe(10.7, 1.8); // 0.37 rad off the aim line, inside the 0.45 rad cone
     s.tick('b', { attack: true, aimX: 10, aimZ: 5 });
-    expect(10_000 - e.hp).toBe(38);
+    expect(10_000 - e.hp).toBe(29);
     expect(s.hero('b').facing).toBeCloseTo(Math.atan2(0.7, 1.8), 5);
   });
 
   it('a melee kill counts as a kill', () => {
     const s = new Sim([['b', 'bastion']]);
-    s.foe(10, 2, 30);
+    s.foe(10, 2, 29);
     s.tick('b', { attack: true, aimX: 10, aimZ: 2 });
     s.tick('b');
     expect(s.w.kills).toBe(1);
@@ -569,8 +569,8 @@ describe('duplicate heroes side by side', () => {
     s.w.setInput('a', input(1, { cast: 'e' }), s.now);
     s.w.setInput('b', input(1, { cast: 'e' }), s.now);
     s.w.step(s.now);
-    expect(s.hero('a').hp).toBeCloseTo(340);
-    expect(s.hero('b').hp).toBe(400);
+    expect(s.hero('a').hp).toBeCloseTo(334); // 100 + 2 × 30% of 390
+    expect(s.hero('b').hp).toBe(390);
   });
 
   it('8 heroes, duplicates of all four, fight for 60 s with no NaN', () => {
@@ -619,8 +619,8 @@ describe('hero pick and the debug switch', () => {
       ['a', 'bastion'],
       ['b', 'gale'],
     ]);
-    expect(s.hero('a')).toMatchObject({ heroId: 'bastion', maxHp: 480, speed: 4.8 });
-    expect(s.hero('b')).toMatchObject({ heroId: 'gale', speed: 6.8 });
+    expect(s.hero('a')).toMatchObject({ heroId: 'bastion', maxHp: 500, speed: 4.8 });
+    expect(s.hero('b')).toMatchObject({ heroId: 'gale', speed: 6.4 });
   });
 
   it('switchHero keeps the HP fraction and the remaining cooldowns', () => {
@@ -633,7 +633,8 @@ describe('hero pick and the debug switch', () => {
     const e = a.eCd;
     s.run(1);
     expect(s.w.switchHero('a', 'gale')).toBe(true);
-    expect(a).toMatchObject({ heroId: 'gale', speed: 6.8, hp: 95 }); // 100/400 of Tide = 95/380 of Gale
+    expect(a).toMatchObject({ heroId: 'gale', speed: 6.4 });
+    expect(a.hp).toBeCloseTo((100 / 390) * 400, 6); // the same fraction of Gale's max HP
     expect(a.qCd).toBeCloseTo(q - 1, 5);
     expect(a.eCd).toBeCloseTo(e - 1, 5);
     s.tick('a', { cast: 'e' });

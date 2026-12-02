@@ -49,18 +49,18 @@ test('five stat bars follow the hero shown', async ({ browser }) => {
   await expect(rows).toHaveCount(5);
   await expect(rows.locator('.sl')).toHaveText(['Health', 'Damage', 'Range', 'Area', 'Speed']);
   // Ember is shown on join.
-  await expect(rows.locator('.sv')).toHaveText(['400', '36.4/s', '12 m', '58.8 per zone', '5.4 m/s']);
-  await expect(rows.first()).toHaveAttribute('aria-label', 'Health 400');
+  await expect(rows.locator('.sv')).toHaveText(['380', '40/s', '11 m', '58.8 per zone', '5.4 m/s']);
+  await expect(rows.first()).toHaveAttribute('aria-label', 'Health 380');
 
   // Gale is the fastest of the 8: a full Speed bar.
   await p.locator('#pick-gale').click();
-  await expect(p.locator('#hero-stats .stat[data-stat="speed"] .sv')).toHaveText('6.8 m/s');
+  await expect(p.locator('#hero-stats .stat[data-stat="speed"] .sv')).toHaveText('6.4 m/s');
   expect(await width(p, 'speed')).toBeGreaterThan(0.97);
   const galeHealth = await width(p, 'health');
 
   // Bastion has the most health and the shortest reach.
   await p.locator('#pick-bastion').click();
-  await expect(p.locator('#hero-stats .stat[data-stat="health"] .sv')).toHaveText('480');
+  await expect(p.locator('#hero-stats .stat[data-stat="health"] .sv')).toHaveText('500');
   const bastionHealth = await width(p, 'health');
   expect(bastionHealth).toBeGreaterThan(0.97);
   expect(bastionHealth).toBeGreaterThan(galeHealth);

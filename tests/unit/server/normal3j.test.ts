@@ -5,13 +5,17 @@
  * exception JCCJ chose (2026-11-30): the gate-jam fix (no formation in a gate's passage or across
  * the wall) applies to both modes, so Three gates' hash was taken again with it (wave and kills
  * unchanged; before: 269608389).
+ *
+ * Re-pinned on purpose in Phase 4 stage H1 (2026-12-02): the hero rework moved Ember's and
+ * Bastion's stats (Health, basic attack, Range), so these runs differ. Before: field 26919362 / 6 /
+ * 263, gates 943416426 / 6 / 233.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 26919362, wave: 6, kills: 263 },
-  gates: { hash: 943416426, wave: 6, kills: 233 },
+  field: { hash: 550191797, wave: 5, kills: 233 },
+  gates: { hash: 6875635, wave: 5, kills: 225 },
 };
 
 describe('normal mode is unchanged by 3j', () => {

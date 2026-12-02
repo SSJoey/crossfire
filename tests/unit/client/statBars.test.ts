@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HERO_IDS, HEROES, heroKit, zoneKit, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_IDS, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
+import { zonePower } from '@crossfire/shared/rules/zonePower';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import { heroStats, STAT_KEYS, statBars } from '../../../client/src/hud/statBars';
 
@@ -11,12 +12,11 @@ import { heroStats, STAT_KEYS, statBars } from '../../../client/src/hud/statBars
 function expected(id: HeroId, t: Tuning = TUNING): Record<string, number> {
   const k = heroKit(id, 1, t) as unknown as Record<string, unknown> & { maxHp: number; speed: number };
   const atk = (k.bolt ?? k.melee) as { damage: number; intervalSec: number; range?: number; reach?: number };
-  const z = zoneKit(HEROES[id].zoneId, 1, t) as unknown as Record<string, number | undefined>;
   return {
     health: k.maxHp,
     damage: atk.damage / atk.intervalSec,
     range: atk.range ?? atk.reach!,
-    area: z.dps! * t.zones.durationSec + (z.impactDamage ?? 0) + (z.burnDps ?? 0) * (z.burnSec ?? 0),
+    area: zonePower(HEROES[id].zoneId, 1, t),
     speed: k.speed,
   };
 }
@@ -67,13 +67,7 @@ describe('hero stat bars', () => {
       expect(spd).toMatch(/^\d+(\.\d)? m\/s$/);
     }
     // Pinned examples from today's tuning.
-    expect(statBars('ember').map((r) => r.text)).toEqual([
-      '400',
-      '36.4/s',
-      '12 m',
-      '58.8 per zone',
-      '5.4 m/s',
-    ]);
+    expect(statBars('ember').map((r) => r.text)).toEqual(['380', '40/s', '11 m', '58.8 per zone', '5.4 m/s']);
   });
 
   it('all equal: every bar full', () => {
@@ -88,6 +82,6 @@ describe('hero stat bars', () => {
     expect(statBars('gale', t).find((r) => r.key === 'speed')!.text).toBe('99 m/s');
     expect(statBars('gale', t).find((r) => r.key === 'speed')!.frac).toBe(1);
     expect(statBars('gale', t)).toBe(statBars('gale', t));
-    expect(statBars('gale').find((r) => r.key === 'speed')!.text).toBe('6.8 m/s');
+    expect(statBars('gale').find((r) => r.key === 'speed')!.text).toBe('6.4 m/s');
   });
 });

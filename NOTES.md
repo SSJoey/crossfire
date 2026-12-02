@@ -1571,11 +1571,11 @@ No game code changed. Mains power (`/sys/class/power_supply/AC/online` = 1 befor
 
 ### 15-minute load tests (8 bots, one per hero, cap 120, server with `--trace-gc`)
 
-| Run | tick p95 + patch | live heap (limit) | ≥ 114 enemies | bots | bandwidth per client | log |
-|---|---|---|---|---|---|---|
-| `npm run load-test` (Open field) | 2.4 + 0.8 = **3.2 ms** | 99.3 → 98.7 MB (114.2) | 100% | 8/8 | avg 42.4 kB/s, peak 51.3 | `logs/load/2026-12-01T21-00-32.671Z_QMAE.jsonl` |
-| `--map gates --citadel --turrets` | 5.7 + 0.8 = **6.5 ms** | 99.8 → 98.6 MB (114.8) | 99% | 8/8 | avg 42.7, peak 46.4 | `logs/load/2026-12-01T21-15-35.284Z_MTPL.jsonl` |
-| `--map coil --citadel --turrets` | 6.05 + 0.8 = **6.9 ms** | 100 → 99.4 MB (114.9) | 100% | 8/8 | avg 42.4, peak 45.1 | `logs/load/2026-12-01T21-30-37.992Z_DGWN.jsonl` |
+| Run                               | tick p95 + patch        | live heap (limit)      | ≥ 114 enemies | bots | bandwidth per client     | log                                             |
+| --------------------------------- | ----------------------- | ---------------------- | ------------- | ---- | ------------------------ | ----------------------------------------------- |
+| `npm run load-test` (Open field)  | 2.4 + 0.8 = **3.2 ms**  | 99.3 → 98.7 MB (114.2) | 100%          | 8/8  | avg 42.4 kB/s, peak 51.3 | `logs/load/2026-12-01T21-00-32.671Z_QMAE.jsonl` |
+| `--map gates --citadel --turrets` | 5.7 + 0.8 = **6.5 ms**  | 99.8 → 98.6 MB (114.8) | 99%           | 8/8  | avg 42.7, peak 46.4      | `logs/load/2026-12-01T21-15-35.284Z_MTPL.jsonl` |
+| `--map coil --citadel --turrets`  | 6.05 + 0.8 = **6.9 ms** | 100 → 99.4 MB (114.9)  | 100%          | 8/8  | avg 42.4, peak 45.1      | `logs/load/2026-12-01T21-30-37.992Z_DGWN.jsonl` |
 
 All three: **PASSED** (budget 10 ms; memory rule held, the live heap did not grow).
 
@@ -1584,3 +1584,197 @@ All three: **PASSED** (budget 10 ms; memory rule held, the live heap did not gro
 - The first-minute peak is not a pass/fail item (the verdict judges the whole run's p95), but it is the number to watch if a later stage adds work per enemy.
 
 **Next:** security audit 5 (BRIEF-3.md), in its own session, starting in plan mode.
+
+## 2026-12-02: Hero rework, stats and powers (worked out by JCCJ with Claude on claude.ai)
+
+Append at the end of NOTES.md. It changes the stats and most powers of all 8 heroes and adds six rules. **It is an addition to the frozen Phase 3 scope**, so under the freeze rule either something of equal size leaves Phase 3 or this becomes Phase 4's first stages. **JCCJ decides which, and when it is built** (he builds only once he says so). Nothing here was checked against the code: every number is a starting value for `shared/tuning.ts`, and the "was" values come from older notes and may be stale.
+
+### How to use this entry (for the planning session in plan mode)
+
+1. Read it and diff the "was" values against `shared/tuning.ts` first. Only these were checked against the stat-bar entry (2026-11-19): Bastion Health 480, Damage 47.5/s, Speed 4.8; Gale Health 380, Range 2.2, Speed 6.8; Zephyr Health 380; Tide Damage 29.4/s, Range 14.4; Surge Area 16.8; Brand Area 67.2.
+2. Critique it: silent failures, tick cost, bad inputs, anything that needs a new message (none is expected: every power rides the existing ability inputs; confirm).
+3. Ask JCCJ about the open points at the end, then split into stages (a suggested split is at the end), tests first.
+
+### New rules (JCCJ, 2026-12-02)
+
+1. **25% bands.** Each pick-screen stat of the 8 heroes lies within a 25% band: the lowest is at least 75% of the highest. Health, Damage, Area and Speed use one band across all 8. **Range uses two bands, melee and ranged,** for the calculation only; the pick-screen bar keeps one scale.
+2. **Area is now "zone power"** (replaces the damage-only definition of 2026-11-19): the Q's damage to one enemy standing in it for the whole cast (`dps × durationSec + impactDamage + burnDps × burnSec`) **plus the value of its effect**, at these rates (starting values):
+
+   | Effect               | Value                                                   |
+   | -------------------- | ------------------------------------------------------- |
+   | Healing              | 1 HP healed = 1 point, counted for one ally             |
+   | Stun, root or freeze | 10 points per second                                    |
+   | Slow                 | slow % × seconds × 10                                   |
+   | Damage-taken bonus   | bonus % × 40 dps (one hero) × duration                  |
+   | Push or pull         | 5 points per metre moved, up to the zone's radius (3 m) |
+
+   `client/src/hud/statBars.ts` and its test follow. The bar scale (weakest 15%, strongest full) is unchanged. Support stays out of the bars.
+
+3. **Team bonuses add, reductions multiply.** Two +20% bonuses on one enemy make +40%, not +44%. Damage reductions keep multiplying.
+4. **Ultimate cap: 140 per enemy at level 1** (Meteor is the reference). Value = damage + 10 per second of stun, root or freeze + bonus % × 40 dps × duration. Levels scale every ultimate alike, so compare at the same level. A test checks it for every ultimate that hits enemies.
+5. **Mist floor.** A cooldown cut can't take a Q below its zone's duration. Checked: Ember's Q is 5 s and its zone lasts 4.2 s; Mist's 20% would give 4.0 s, so the floor holds it at 4.2 s.
+6. **Unchanged:** no friendly fire (allies take nothing from any zone); the boss stays immune to stun, blind, root and knockback (it is not immune to slows or to damage reduction); level scaling (×1.15 and ×1.30 on amounts only, including aura and passive percentages and flat HP/s; radii, durations, cooldowns, speeds and counts stay); ultimates carry no element and never fuse; strongest slow wins.
+
+### The 8 heroes: stats (was → new)
+
+| Hero    | Health        | Damage per s (per hit)             | Range (m)       | Area (zone power) | Speed         |
+| ------- | ------------- | ---------------------------------- | --------------- | ----------------- | ------------- |
+| Ember   | 400 → **380** | 36.4 → **40** (22 per 0.55 s)      | 12 → **11**     | 58.8 → **58.8**   | 5.4 → **5.4** |
+| Brand   | 460 → **475** | 42.9 → **44** (about 31 per 0.7 s) | 2.4 → **2.4**   | 67.2 → **67.2**   | 5.2 → **5.2** |
+| Bastion | 480 → **500** | 47.5 → **36** (about 29 per 0.8 s) | 2.4 → **2.5**   | 55.2 → **65.2**   | 4.8 → **4.8** |
+| Quarry  | 400 → **410** | 30 → **35** (21 per 0.6 s)         | 13 → **14.5**   | 25.2 → **58.8**   | 5.4 → **5.6** |
+| Tide    | 400 → **390** | 29.4 → **33** (about 20 per 0.6 s) | 14.4 → **12.5** | 25.2 → **57.6**   | 5.2 → **5.4** |
+| Surge   | 460 → **460** | 40 → **38** (about 30 per 0.8 s)   | 2.5 → **2.8**   | 16.8 → **50.4**   | 5.0 → **5.0** |
+| Gale    | 380 → **400** | 42.2 → **42** (19 per 0.45 s)      | 2.2 → **2.2**   | 25.2 → **52.8**   | 6.8 → **6.4** |
+| Zephyr  | 380 → **375** | 30 → **37** (18.5 per 0.5 s)       | 13 → **13.5**   | 25.2 → **51.0**   | 5.6 → **5.8** |
+
+Checked by running them: Health 375–500, Damage 33–44, Speed 4.8–6.4 and Area 50.4–67.2 are each exactly 75%; ranged Range 11–14.5 is 76%; melee Range 2.2–2.8 is 79%. Zone power: Ember 14 × 4.2 = 58.8. Brand 24 + 18 + 25.2 = 67.2. Bastion 30 + 25.2 + 10 (1 s stun) = 65.2. Quarry 25.2 + 33.6 (+20% × 40 × 4.2) = 58.8. Tide 30 + 12.6 + 15 = 57.6. Surge 16.8 + 33.6 (8 HP/s × 4.2) = 50.4. Gale 37.8 + 15 = 52.8. Zephyr 6 strikes × 8.5 = 51.0 (one enemy alone).
+
+### The 8 heroes: powers (as agreed)
+
+**Ember** (fire, ranged, Mage)
+
+- **Basic:** fire bolt 22 per 0.55 s, range 11.
+- **Q Fire zone:** unchanged (14 dps, r 3, 4.2 s, cooldown 5 s, cast range 11).
+- **E Flame step:** blink up to 6 m toward the aim. It passes enemies **and columns, rocks and the citadel**, and lands on the nearest clear spot along the line (never inside a solid). It **cannot cross the outer walls** on Three gates and The Coil. **A flame trail** sets enemies along the path burning (Kindle's burn).
+- **Passive Kindle:** unchanged.
+- **Aura Kindling (replaces Heat):** allies within 5 m set enemies burning with their hits (Kindle-sized burn). It feeds Brand's Bloodfire. Burn amounts are summed every 0.4 s, so small numbers such as "-2" appear more often; JCCJ accepts this (the earlier "-1" decision on Heat is moot).
+- **Ultimate Meteor:** unchanged.
+
+**Brand** (fire, melee, Barbarian)
+
+- **Basic:** axe about 31 per 0.7 s, reach 2.4.
+- **Q Flashpoint (replaces Scorch's effect):** Scorch's numbers stay (24 on the cast, burn 6/s for 3 s, zone 6 dps for 4.2 s). **An enemy that dies inside the zone bursts for 15 damage in 2 m.** A burst can kill and chain, at most 3 deep, and at most 6 bursts per second per cast.
+- **E Charge:** unchanged (6 m, 25 damage, 0.5 s stun, cooldown 9 s).
+- **Passive Bloodfire:** unchanged (6 HP per axe hit on a burning enemy), but it only heals from his own axe hits, never from Flashpoint bursts or Inferno damage.
+- **Aura Kindled fury (replaces Fury):** allies within 5 m deal **+20% to burning enemies and +5% to others**. Allies only, not Brand.
+- **Ultimate Inferno (replaces Rampage):** a **5 m ring** on him for **6 s**, **18 dps plus a 4 dps burn** (132 per enemy, under the cap). It sets enemies burning and follows him.
+
+**Bastion** (earth, melee, Knight)
+
+- **Basic:** sword about 29 per 0.8 s, reach 2.5.
+- **Q Quake:** unchanged (30 on the cast and a 1 s stun, then 6 dps).
+- **E Stone skin:** unchanged (60% less damage for 4 s, taunt within 6 m, cooldown 14 s).
+- **Passive Retribution (replaces Steadfast's flat 15%):** **40% of the damage enemies deal to him (before reductions) is dealt back to the attacker.** Reflected damage never reflects again.
+- **Aura Bulwark:** allies within 5 m take **20%** less damage (was 15%). Allies only.
+- **Ultimate Fortress:** unchanged.
+
+**Quarry** (earth, ranged, Rogue)
+
+- **Basic:** stone bolt 21 per 0.6 s, range 14.5.
+- **Q Rockfall:** unchanged (r 3, 4.2 s, 6 dps, enemies inside take +20% from every hero, kept 0.2 s after they leave).
+- **E Spike line:** unchanged (9 m × 1.2 m, 30 damage, 1 s stun, cooldown 10 s).
+- **Passive Shrapnel (replaces Heavy bolts' knockback):** every 3rd bolt **splashes 50% of its damage to enemies within 1.5 m** of the target.
+- **Aura Prospector (replaces Quicksand):** allies within **7 m** of Quarry, and Quarry, earn **+25% XP** from kills. If levels come too fast, try +15%.
+- **Ultimate Rampart (replaces Earthquake):** **6 stone pillars** (r 1.2 m) in an arc at the aim point for **10 s**. They block enemy movement and bolts, can't be damaged, and enemies path around them.
+
+**Tide** (water, ranged, Rogue)
+
+- **Basic:** water bolt about 20 per 0.6 s, range 12.5.
+- **Q Tidal pool (replaces the slow):** on the cast every enemy in the 3 m zone takes **30 damage and is pushed 6 m directly away from Tide** (the push stops at obstacles; the boss takes the damage and is not pushed). The pool then stays 4.2 s at **3 dps**, with no slow. 6 m is the pool's width, so every enemy leaves it.
+- **E Mending wave:** unchanged.
+- **Passive Sapping bolts (replaces Undertow's slow):** enemies hit **deal 20% less damage for 2 s**, refreshing on a new hit.
+- **Aura Wellspring:** allies within 5 m get a **flat +5 HP/s** (was +3).
+- **Ultimate High tide:** unchanged.
+
+**Surge** (water, melee, Knight)
+
+- **Basic:** axe cleave about 30 per 0.8 s, reach 2.8.
+- **Q Healing rain:** unchanged (r 3, 4.2 s, standing heroes inside heal 8 HP/s, enemies take 4 dps; downed heroes are not healed).
+- **E Tidal guard:** unchanged (120-point shield, 5 s, cooldown 14 s).
+- **Passive Lifetide:** unchanged (4 HP per swing that hits, not per enemy).
+- **Aura Mist:** allies' Q and E cooldowns **20% faster** (was 10%), with the Mist floor (rule 5).
+- **Ultimate Freeze (replaces Maelstrom):** every enemy within **7 m** of Surge takes **40 damage** on the cast and is **frozen 5 s** (can't move or attack), taking **+20% from every hero**. The boss takes the 40 and is slowed 50% for 5 s. Value 130 per enemy, under the cap.
+
+**Gale** (air, melee, Rogue)
+
+- **Basic:** daggers 19 per 0.45 s, reach 2.2.
+- **Q Cyclone:** pull 2 m/s unchanged, **9 dps** (was 6).
+- **E Gust dash:** unchanged.
+- **Passive Shred (replaces Tailwind):** each hit on the same enemy within 3 s adds **+10% damage, up to 3 stacks**.
+- **Aura Gust:** allies within 5 m attack **15%** faster (was 10%).
+- **Ultimate Flurry (replaces Hurricane):** for **5 s** Gale blinks from enemy to enemy within 8 m, one strike every **0.3 s** (up to about 16) for **50 damage**, **each enemy struck at most twice** (100 per enemy). He can't be hit while it lasts. If no enemy is left in range he waits, untouchable, and strikes new arrivals. He returns to where he started. The boss can be struck, with the same limit.
+
+**Zephyr** (air, ranged, Mage)
+
+- **Basic:** wind bolt about 18.5 per 0.5 s, range 13.5.
+- **Q Storm cell (replaces Updraft):** r 3, 4.2 s. Every **0.7 s** lightning hits a random enemy inside for **8.5 damage** and **arcs to up to 2 other enemies within 2 m for 50%**. One enemy alone takes 6 strikes (51.0). Updraft's outward push is gone.
+- **E Wind wall:** 5 m long, 2.5 m ahead, 4 s, cooldown 12 s, blocks enemy bolts (as now). **New:** allied bolts passing through deal **+25% damage**, and enemies crossing are **slowed 40% for 1.5 s** (the boss is not immune). Blocking enemy movement was rejected: it would copy Rampart.
+- **Passive Ricochet:** unchanged (jumps once at 60% to the nearest enemy within 5 m).
+- **Aura Piercing winds (replaces Farsight):** allies' bolts within 5 m **continue through the first enemy for 50% damage**.
+- **Ultimate Jet stream:** unchanged (r 8, resets every standing hero's Q and E).
+
+**Removed:** Heat, Fury (+10%), Rampage, Scorch's plain damage, Steadfast, Quicksand, Heavy bolts, Earthquake, Undertow, Maelstrom, Tailwind, Hurricane, Updraft, Farsight. Left unchanged, by choice: Charge, Quake, Stone skin, Fortress, Rockfall, Spike line, Mending wave, High tide, Healing rain, Tidal guard, Lifetide, Gust dash, Ricochet, Jet stream, Meteor, the fire zone, Kindle, Bloodfire.
+
+### Side effects to know
+
+- **The team has far fewer slows.** Tide's pool and passive and Quarry's aura no longer slow. What remains: Zephyr's wall (40% on crossing), Freeze on the boss, and the Citadel's Stone ward.
+- **Pushes:** Tide's wash and Gale's dash now. Pulls: Cyclone only (Maelstrom is gone). Citadel mode still wants more ways to pull enemies onto heroes; only Bastion's taunt and Cyclone do.
+- **Bastion's damage drops from 47.5 to 36/s;** Retribution is his offence.
+- **Freeze and Inferno last longer than most (5 s and 6 s) and overlap** with the team's other buffs; the sim should look at that pair.
+
+### Open points for the planning session (ask JCCJ; nothing here is decided)
+
+1. **The freeze rule:** equal removal from Phase 3, or Phase 4 stages. JCCJ's call, and when.
+2. **Rampart on the road network** (3j, 3k): pillars on a road, the 1 m clearance rule, steering jams, cast range, arc shape.
+3. **Flame step:** the landing spot rule near walls, the trail's cost, client prediction (as Gale's dash).
+4. **Flurry:** targeting order, whether "within 8 m" is measured from the start or the current spot, prediction and the untouchable state, a log line.
+5. **Flashpoint, Storm cell, Retribution, Piercing winds, Shrapnel:** tick cost and server RNG for Storm cell's random targets; measure at the end of each stage against the 10 ms p95 (levers in the 3k entry apply).
+6. **Shred:** stacks stored per target; what resets them (a switch of target, 3 s without a hit).
+7. **Prospector:** how it interacts with the catch-up rule and audit 4's B3 (XP farming).
+8. **Mist:** does it apply to Surge himself? Piercing winds: to Zephyr's own bolts? Sapping bolts: does it work on the boss? (assumed yes).
+9. **Hero cards and the kit text** for all 8; the stat bars and `statBars.ts` for the new Area.
+10. **Bots:** do they use Rampart, Flurry and Freeze? The sim targets stay paused; report only.
+11. **Visual effects of the Qs and ultimates** (JCCJ asked 2026-12-02): to be specced separately, not part of this entry.
+
+### Suggested stages (Claude Code decides in plan mode)
+
+- **H1 Stats and the Area bar:** the five stats, zone power, the bar and its tests, rule 1 to 5 as tests.
+- **H2 Passives and auras:** Kindling, Kindled fury, Retribution, Bulwark, Shrapnel, Prospector, Sapping bolts, Wellspring, Mist and its floor, Shred, Gust, Piercing winds.
+- **H3 Qs and Es:** Flame step, Flashpoint, Tidal pool, Cyclone, Storm cell, Wind wall.
+- **H4 Ultimates:** Inferno, Rampart, Freeze, Flurry, and the ultimate-cap test.
+- Each stage: a server slice and a client slice, tests first, a Docker check at the end, a tick measurement, and a reminder of the deferred hand checks.
+
+### Diff of the "was" values against the code (2026-12-02, before planning H1)
+
+Run with the real `heroStats()` (client/src/hud/statBars.ts) and `shared/tuning.ts`.
+
+- **All stat "was" values match the code,** except **Tide's Speed: the code has 5.72, the entry says 5.2** (the entry's new 5.4 stands; it is a −0.32 change, not +0.2). Everything else (Health, Damage, Range, Area, Speed of the other 7 heroes, and Tide's other four) is exact.
+- **The power "was" values checked match:** Bulwark ×0.85, Wellspring 3 HP/s, Mist ×1.1, Gust ×1.1, Fury ×1.1, Cyclone 6 dps, Scorch 24 + burn 6 × 3 s + 6 dps, Rain 4 dps and 8 HP/s, Quake 30 + 1 s stun + 6 dps, Rockfall ×1.2, Tide's old pool (6 dps, slow 50%).
+- **The new numbers hold:** every new stat satisfies the 75% bands as the entry says (checked again: Health 375/500, Damage 33/44, Speed 4.8/6.4, Area 50.4/67.2, ranged Range 11/14.5, melee Range 2.2/2.8), and each new zone power adds up as written.
+- **Tide's basic changes interval too:** 16 per 0.545 s today, "about 20 per 0.6 s" in the entry.
+
+## 2026-12-02: Stage H1 build notes (Phase 4, hero rework: stats and the Area bar)
+
+JCCJ answered the planning questions: the rework is **Phase 4, stages H1–H4** (Phase 3's freeze stands; security audit 5 is still next for Phase 3), and **the Area band test runs on the entry's target table now and switches to the live kit in H3**. Planned in plan mode, tests first.
+
+### What changed
+
+- **The 8 heroes' stats** (`TUNING.heroes`): the entry's table. Per-hit damage as built: Ember 22 / 0.55 s, Brand 31 / 0.7, Bastion 29 / 0.8 (36.25/s), Quarry 21 / 0.6, Tide 20 / 0.6, Surge 30 / 0.8, Gale 19 / 0.45, Zephyr 18.5 / 0.5. Health 380 / 475 / 500 / 410 / 390 / 460 / 400 / 375 (Ember, Brand, Bastion, Quarry, Tide, Surge, Gale, Zephyr), Range and Speed as listed. **Tide's basic changed too:** 16 per 0.545 s became 20 per 0.6 s, and the old Speed was 5.72 (the entry said 5.2; the new 5.4 stands). **Live game values changed**, not only the bars.
+- **Zone power** (`shared/rules/zonePower.ts`, rates in `TUNING.zones.power`: heal 1 per HP, stun/root/freeze 10 per s, slow fraction × s × 10, damage-taken bonus × 40 dps × s, push or pull 5 per metre up to the zone radius, so 15). The stat bar's Area (`client/src/hud/statBars.ts`) calls it. Replaces the damage-only Area of 2026-11-19.
+- **Area after H1:** Ember 58.8, Brand 67.2, Bastion 65.2, Quarry 58.8 and Surge 50.4 are on the entry's numbers. **Tide 46.2, Gale 40.2 and Zephyr 40.2 are interim** (the old slow, pull and push; they become 57.6, 52.8 and 51.0 when H3 changes their Qs). The live Area band is `it.todo` in `bands4.test.ts` until then.
+- **Ultimate value** (`ultimateValue`, `ULTIMATE_VALUE_CAP` 140 in `shared/rules/ultimates.ts`, rule 4): Meteor 140, Hurricane 140 (35 × 4), Maelstrom 75 (25 + 2.5 s root × 10), Earthquake 25 (2.5 s stun × 10); the other four hit no enemy. All are at or under the cap. H4 extends it.
+- **Card HP is whole** (`client/src/hud/cards.ts`): 390 × 1.15 = 448.5 would have shown as "448.5 HP"; it now rounds like the stat bar (449). Found by the `cards2f` browser test.
+- **Deviation from the entry's suggested split:** rules 3 (bonuses add) and 5 (Mist floor) move to **H2**, where the new auras and their code land. Rule 1 (bands) and rule 4 (the cap) are tests in H1; rule 2 is the Area formula. No new messages or inputs.
+
+### Tests
+
+- New, seen failing first: `shared/zonePower.test.ts` (rates, the 8 zone powers, ultimate values and the cap), `shared/bands4.test.ts` (Health, Damage and Speed within 75% of the highest; melee and ranged Range as two bands; the target Area table; the live Area todo).
+- Moved to the new numbers (nothing silent): `statBars`, `cards` (one added whole-HP test), `abilities`, `heroes2c`, `levels` (Ember 380 → 437 → 494), `levels2d`, `auras` (Tide's 0.545 s carry test now sets 0.545 in its own tuning, since every hero's interval is a whole number of ticks), `heroes` (Mending wave 30% of the target's max HP, Kindle 22, Undertow 20, Bastion 29, the pick and switch pins), and the Playwright specs `statBars` and (the bug above) `cards2f`.
+- **Fingerprints re-pinned on purpose** (Ember and Bastion are in them): `normal3j` field 26919362 / 6 / 263 → 550191797 / 5 / 233 and gates 943416426 / 6 / 233 → 6875635 / 5 / 225; `citadel3jPin` field 634899685 / 4 / 145 → −541139030 / 4 / 144, gates 424215981 / 4 / 134 → 513258237 / 4 / 122, coil 920110057 / 3 / 85 → 941014957 / 3 / 78. The Coil's new hash was taken both ways (the short lists of solids bypassed, then restored): the same. The old fingerprints no longer guard against behaviour drift, only against drift since H1.
+
+### Results
+
+- `npm test`: 2353 passed, 3 skipped, 1 todo. Typecheck and lint clean (`NOTES.md` and `hero-rework.md` got a Prettier pass; NOTES had been failing Prettier since the 2026-12-02 load-test entry).
+- **Playwright** (mains power): the full run was 62 passed, 1 failed (`cards2f`, the HP text above); after the fix `cards2f` and `statBars` pass. The full suite was not run again after the fix.
+- **Sim** (`npm run sim -- --players 1,4,8 --seeds 5`, Open field normal mode, report only, targets paused): 1 bot median wave 6, 0/5 wins; 4 bots median wave 10, 2/5 wins, median win 9.5 min; 8 bots median wave 10, 5/5 wins, median win 11.3 min.
+- **Load test smoke** (3 min, Open field): tick p95 2.75 + patch 0.85 = **3.6 ms**; 8/8 bots; 43.8 kB/s per client on average, peak 49.1. Numbers only changed, so no tick cost was expected.
+- **Docker check:** not run (it needs sudo): `bash tools/docker-check.sh` is JCCJ's to run.
+- Screenshot of the pick screen (Bastion): Health 500, Damage 36.3/s, Range 2.5 m, Area 65.2 per zone, Speed 4.8 m/s; level 2 and 3 HP 575 and 650.
+
+### Still open
+
+- **Docker check** for H1 (JCCJ).
+- **Hand check:** do the 8 heroes still feel different with the new stats (Bastion's damage fell from 47.5 to 36/s; Gale's speed from 6.8 to 6.4)?
+- The deferred hand checks (Open items) wait as before.
+- Next in Phase 4: **H2** (passives and auras, with rules 3 and 5), planned in its own session in plan mode. Phase 3's next item is still security audit 5.

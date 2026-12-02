@@ -110,7 +110,7 @@ describe('Bulwark in the World', () => {
     const foe = s.pin(s.foe(10, -1));
     foe.damage = 10;
     s.run(1); // one swing lands after the 0.42 s wind-up
-    expect(s.hero('e').hp).toBeCloseTo(400 - 8.5, 6);
+    expect(s.hero('e').hp).toBeCloseTo(380 - 8.5, 6);
   });
 
   it('the ring drain is not reduced by Bulwark', () => {
@@ -121,7 +121,7 @@ describe('Bulwark in the World', () => {
     b.x = TUNING.ring.radius + 2;
     s.run(1);
     expect(b.auras).toBe(AURA_BITS.bulwark);
-    expect(b.hp).toBeCloseTo(480 - 26, 6);
+    expect(b.hp).toBeCloseTo(500 - 26, 6);
   });
 });
 
@@ -133,7 +133,7 @@ describe('Wellspring in the World', () => {
     const h = s.hero('t');
     h.x = TUNING.ring.radius + 2;
     s.run(1);
-    expect(h.hp).toBeCloseTo(400 - 23, 6);
+    expect(h.hp).toBeCloseTo(390 - 23, 6);
   });
 
   it('inside the ring it adds to the regen', () => {
@@ -271,8 +271,10 @@ describe('Gust in the World', () => {
 });
 
 describe('basic attacks carry their leftover time (NOTES.md 2026-11-11)', () => {
-  it("Tide's 0.545 s is an exact average, not rounded up to 0.55 s", () => {
-    const s = new Sim([['t', 'tide']]);
+  it("a 0.545 s interval is an exact average, not rounded up to 0.55 s (Tide's old one, set in a test tuning since H1)", () => {
+    const t = quietTuning();
+    t.heroes.tide.bolt.intervalSec = 0.545;
+    const s = new Sim([['t', 'tide']], t);
     const n = 1100;
     let swings = 0;
     let prev = s.hero('t').actSeq;

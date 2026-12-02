@@ -42,18 +42,19 @@ export const TUNING = {
    * The hero kits (stage 1b; NOTES.md 2026-11-09; four more in stage 2c). Base stats and basic attacks are
    * look-test values; E utilities, passives and auras (1d.3, NOTES.md 2026-11-11) were agreed
    * with JCCJ. An aura kind counts once per target, and only between standing heroes. Read them
-   * through `heroKit(id, level)` in shared/heroes.ts.
+   * through `heroKit(id, level)` in shared/heroes.ts. Phase 4, stage H1 (NOTES.md 2026-12-02, "Hero rework"):
+   * Health, basic attack, Range and Speed of all 8 follow the 25% bands.
    */
   heroes: {
     ember: {
-      maxHp: 400,
+      maxHp: 380,
       speed: 5.4,
       /** Collision circle radius. */
       radius: 0.5,
       bolt: {
-        damage: 20,
+        damage: 22,
         intervalSec: 0.55,
-        range: 12,
+        range: 11,
         /** Not in the look test: starting value. */
         speed: 22,
         /** Extra hit radius of the bolt point against an enemy circle. */
@@ -68,11 +69,11 @@ export const TUNING = {
     },
     bastion: {
       /** 400 → 480 (rebalance, NOTES.md 2026-11-10). */
-      maxHp: 480,
+      maxHp: 500,
       speed: 4.8,
       radius: 0.5,
       /** Damage 34 → 38 (rebalance, NOTES.md 2026-11-10). */
-      melee: { damage: 38, intervalSec: 0.8, reach: 2.4 },
+      melee: { damage: 29, intervalSec: 0.8, reach: 2.5 },
       /** Stone skin: damage reduction and a taunt around him. */
       utility: { cooldownSec: 14, durationSec: 4, damageTakenMul: 0.4, tauntRadius: 6, tauntSec: 4 },
       /** Steadfast: always takes less damage. */
@@ -81,12 +82,12 @@ export const TUNING = {
       aura: { radius: 5, damageTakenMul: 0.85 },
     },
     tide: {
-      maxHp: 400,
+      maxHp: 390,
       /** 5.2 → 5.72 (rebalance, NOTES.md 2026-11-10). */
-      speed: 5.72,
+      speed: 5.4,
       radius: 0.5,
       /** Range 12 → 14.4, interval 0.6 → 0.545 s (rebalance, NOTES.md 2026-11-10). */
-      bolt: { damage: 16, intervalSec: 0.545, range: 14.4, speed: 22, hitRadius: 0.15 },
+      bolt: { damage: 20, intervalSec: 0.6, range: 12.5, speed: 22, hitRadius: 0.15 },
       /** Mending wave: heals self and standing allies around. */
       utility: { cooldownSec: 16, radius: 6, healFrac: 0.3 },
       /** Undertow: bolt hits slow. */
@@ -96,9 +97,9 @@ export const TUNING = {
     },
     gale: {
       /** 400 → 380 (rebalance, NOTES.md 2026-11-10). */
-      maxHp: 380,
+      maxHp: 400,
       /** 6.4 → 6.8 (rebalance, NOTES.md 2026-11-10). */
-      speed: 6.8,
+      speed: 6.4,
       radius: 0.5,
       /** Damage 22 → 19 (rebalance, NOTES.md 2026-11-10). */
       melee: { damage: 19, intervalSec: 0.45, reach: 2.2 },
@@ -114,10 +115,10 @@ export const TUNING = {
     },
     // ---- Stage 2c: the four new heroes (NOTES.md 2026-11-15, "Stage 2c planning"). ----
     brand: {
-      maxHp: 460,
+      maxHp: 475,
       speed: 5.2,
       radius: 0.5,
-      melee: { damage: 30, intervalSec: 0.7, reach: 2.4 },
+      melee: { damage: 31, intervalSec: 0.7, reach: 2.4 },
       /**
        * Charge: `distance` toward the aim over `durationSec`, through enemies. Each enemy whose circle
        * comes within `pathWidth` of the path takes `damage` and a `stunSec` stun, once per charge.
@@ -130,10 +131,10 @@ export const TUNING = {
       aura: { radius: 5, basicDamageMul: 1.1 },
     },
     quarry: {
-      maxHp: 400,
-      speed: 5.4,
+      maxHp: 410,
+      speed: 5.6,
       radius: 0.5,
-      bolt: { damage: 18, intervalSec: 0.6, range: 13, speed: 22, hitRadius: 0.15 },
+      bolt: { damage: 21, intervalSec: 0.6, range: 14.5, speed: 22, hitRadius: 0.15 },
       /**
        * Spike line: instant, `length` × `width` from Quarry along the aim, through obstacles. Each
        * risen enemy in it takes `damage` and a `stunSec` stun.
@@ -148,7 +149,7 @@ export const TUNING = {
       maxHp: 460,
       speed: 5.0,
       radius: 0.5,
-      melee: { damage: 32, intervalSec: 0.8, reach: 2.5 },
+      melee: { damage: 30, intervalSec: 0.8, reach: 2.8 },
       /** Tidal guard: a `shield`-point shield on himself for `durationSec`; it takes enemy hits before HP. */
       utility: { cooldownSec: 14, shield: 120, durationSec: 5 },
       /** Lifetide: each swing that hits heals Surge this much. */
@@ -157,10 +158,10 @@ export const TUNING = {
       aura: { radius: 5, cooldownRateMul: 1.1 },
     },
     zephyr: {
-      maxHp: 380,
-      speed: 5.6,
+      maxHp: 375,
+      speed: 5.8,
       radius: 0.5,
-      bolt: { damage: 15, intervalSec: 0.5, range: 13, speed: 22, hitRadius: 0.15 },
+      bolt: { damage: 18.5, intervalSec: 0.5, range: 13.5, speed: 22, hitRadius: 0.15 },
       /**
        * Wind wall: a straight wall `length` long across the aim, centred `ahead` metres in front of
        * Zephyr, fixed for `durationSec`. Blocks enemy bolts only. At most `cap` walls at once.
@@ -199,6 +200,14 @@ export const TUNING = {
     cooldownSec: 5,
     /** Most zones alive at once (8 heroes with a 5 s cooldown keep at most 8). */
     cap: 32,
+    /**
+     * Zone power (Phase 4, stage H1; NOTES.md 2026-12-02, "Hero rework", rule 2): the pick screen's
+     * Area. The Q's damage to one enemy standing in it for the whole cast, plus its effect at
+     * these rates: healing per HP (one ally); stun, root or freeze per second; slow (fraction ×
+     * seconds) per second; damage-taken bonus (fraction × `vulnerableDps` × seconds); push or pull
+     * per metre moved, up to the zone's radius.
+     */
+    power: { healPerHp: 1, disablePerSec: 10, slowPerSec: 10, vulnerableDps: 40, movePerMetre: 5 },
     /** Fire zone. */
     fire: { dps: 14 },
     /** Quake slam: damage and stun when cast, then a weak burn. */

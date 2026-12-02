@@ -10,13 +10,16 @@
  * gates 939636433 / 4 / 93): its other changes (the rows, the shot list, the bands) leave these
  * maps as they were. The pins below also carry 3l's road fix found in the Three gates sim (an
  * enemy already on the stretch after a bend moves on, `pastNode`), which changes Citadel roads.
+ *
+ * Re-pinned again in Phase 4 stage H1 (2026-12-02): the hero rework moved Ember's and Bastion's stats.
+ * Before: field 634899685 / 4 / 145, gates 424215981 / 4 / 134, coil 920110057 / 3 / 85.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const AT_3L: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 634899685, wave: 4, kills: 145 },
-  gates: { hash: 424215981, wave: 4, kills: 134 },
+  field: { hash: -541139030, wave: 4, kills: 144 },
+  gates: { hash: 513258237, wave: 4, kills: 122 },
 };
 
 describe('Citadel mode on the 3j maps (pinned at 3l)', () => {
@@ -66,6 +69,6 @@ describe('The Coil is unchanged by the wall-band speed-up', () => {
         }
       },
     });
-    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 920110057, wave: 3, kills: 85 });
+    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 941014957, wave: 3, kills: 78 });
   });
 });

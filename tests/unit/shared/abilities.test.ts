@@ -63,13 +63,13 @@ describe('hero kits match the 1b definition (NOTES.md 2026-11-09)', () => {
     expect(HEROES.gale.props).toEqual(['Knife', 'Knife_Offhand']);
   });
 
-  it('base stats and basic attacks: look-test values with the 2026-11-10 rebalance', () => {
-    expect([H.ember.maxHp, H.bastion.maxHp, H.tide.maxHp, H.gale.maxHp]).toEqual([400, 480, 400, 380]);
+  it('base stats and basic attacks: look-test values with the 2026-11-10 rebalance, moved by the hero rework (H1, 2026-12-02)', () => {
+    expect([H.ember.maxHp, H.bastion.maxHp, H.tide.maxHp, H.gale.maxHp]).toEqual([380, 500, 390, 400]);
     for (const id of HERO_IDS) expect(H[id].radius).toBe(0.5);
-    expect([H.ember.speed, H.bastion.speed, H.tide.speed, H.gale.speed]).toEqual([5.4, 4.8, 5.72, 6.8]);
-    expect(H.ember.bolt).toMatchObject({ damage: 20, intervalSec: 0.55, range: 12, speed: 22 });
-    expect(H.tide.bolt).toMatchObject({ damage: 16, intervalSec: 0.545, range: 14.4, speed: 22 });
-    expect(H.bastion.melee).toMatchObject({ damage: 38, intervalSec: 0.8, reach: 2.4 });
+    expect([H.ember.speed, H.bastion.speed, H.tide.speed, H.gale.speed]).toEqual([5.4, 4.8, 5.4, 6.4]);
+    expect(H.ember.bolt).toMatchObject({ damage: 22, intervalSec: 0.55, range: 11, speed: 22 });
+    expect(H.tide.bolt).toMatchObject({ damage: 20, intervalSec: 0.6, range: 12.5, speed: 22 });
+    expect(H.bastion.melee).toMatchObject({ damage: 29, intervalSec: 0.8, reach: 2.5 });
     expect(H.gale.melee).toMatchObject({ damage: 19, intervalSec: 0.45, reach: 2.2 });
   });
 
@@ -327,9 +327,9 @@ describe('stage 2c shared rules (NOTES.md 2026-11-15)', () => {
 
   describe('assistRange with Farsight', () => {
     it('bolt range × the multiplier, and melee reach × the multiplier plus assistExtra', () => {
-      expect(assistRange('zephyr', TUNING, 1.15)).toBeCloseTo(13 * 1.15, 9);
+      expect(assistRange('zephyr', TUNING, 1.15)).toBeCloseTo(13.5 * 1.15, 9);
       expect(assistRange('brand', TUNING, 1.15)).toBeCloseTo(2.4 * 1.15 + TUNING.melee.assistExtra, 9);
-      expect(assistRange('quarry')).toBe(13);
+      expect(assistRange('quarry')).toBe(14.5);
     });
   });
 

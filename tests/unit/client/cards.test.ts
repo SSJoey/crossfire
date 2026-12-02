@@ -19,12 +19,12 @@ function row(id: HeroId, slot: CardSlot, t = TUNING) {
 }
 
 /**
- * The ways a number may be written on a card: as is (1 or 2 decimals), a fraction as a % (0.3 →
+ * The ways a number may be written on a card: as is (0, 1 or 2 decimals; HP is whole since H1), a fraction as a % (0.3 →
  * 30) or a multiplier's bonus as a % (0.85 → 15).
  */
 function shown(v: number): string[] {
   const fmt = (x: number, d: number) => String(Math.round(x * 10 ** d + 1e-6) / 10 ** d);
-  return [fmt(v, 1), fmt(v, 2), fmt(v * 100, 1), fmt(Math.abs(v - 1) * 100, 1)];
+  return [fmt(v, 0), fmt(v, 1), fmt(v, 2), fmt(v * 100, 1), fmt(Math.abs(v - 1) * 100, 1)];
 }
 
 function contains(text: string, num: string): boolean {
@@ -119,15 +119,20 @@ describe('hero cards (2f.1)', () => {
     }
   });
 
+  it('HP is shown as a whole number at every level (H1: 390 × 1.15 is 448.5)', () => {
+    for (const id of HERO_IDS) for (const v of row(id, 'hp').values!) expect(v, id).toMatch(/^\d+ HP$/);
+    expect(row('tide', 'hp').values).toEqual(['390 HP', '449 HP', '507 HP']);
+  });
+
   it('pinned examples', () => {
     expect(row('ember', 'basic')).toEqual({
       slot: 'basic',
       key: 'Click',
       name: 'Fire bolt',
-      what: 'every 0.55 s, 12 m range',
-      values: ['20 damage', '23 damage', '26 damage'],
+      what: 'every 0.55 s, 11 m range',
+      values: ['22 damage', '25.3 damage', '28.6 damage'],
     });
-    expect(row('bastion', 'hp').values).toEqual(['480 HP', '552 HP', '624 HP']);
+    expect(row('bastion', 'hp').values).toEqual(['500 HP', '575 HP', '650 HP']);
     expect(row('quarry', 'q').values).toEqual([
       '6 dps, enemies take 20% more damage',
       '6.9 dps, enemies take 23% more damage',

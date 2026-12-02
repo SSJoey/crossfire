@@ -1,9 +1,10 @@
-import { HERO_IDS, HEROES, heroKit, zoneKit, type HeroId } from '@crossfire/shared/heroes';
+import { HERO_IDS, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
+import { zonePower } from '@crossfire/shared/rules/zonePower';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import { num } from './cards';
 
 /**
- * Hero stat bars on the pick screen (JCCJ, NOTES.md 2026-11-19): five stats at level 1, computed
+ * Hero stat bars on the pick screen (JCCJ, NOTES.md 2026-11-19; Area is zone power since 2026-12-02): five stats at level 1, computed
  * from the kit so they can't drift from the game, each scaled from the weakest of the 8 heroes
  * (`TUNING.client.statBars.minFrac` of a bar) to the strongest (a full bar). Pure, cached per tuning.
  */
@@ -45,7 +46,7 @@ interface AttackBlock {
   reach?: number;
 }
 
-/** Health; basic attack damage per second (passives not counted); bolt range or melee reach; one zone cast's damage to an enemy standing in it; move speed. */
+/** Health; basic attack damage per second (passives not counted); bolt range or melee reach; one zone cast's power (damage plus effect, `zonePower`, Phase 4 stage H1); move speed. */
 function compute(id: HeroId, t: Tuning): HeroStats {
   const k = heroKit(id, 1, t) as unknown as {
     maxHp: number;
@@ -54,17 +55,11 @@ function compute(id: HeroId, t: Tuning): HeroStats {
     melee?: AttackBlock;
   };
   const atk = (k.bolt ?? k.melee)!;
-  const z = zoneKit(HEROES[id].zoneId, 1, t) as unknown as {
-    dps: number;
-    impactDamage?: number;
-    burnDps?: number;
-    burnSec?: number;
-  };
   return {
     health: k.maxHp,
     damage: atk.damage / atk.intervalSec,
     range: atk.range ?? atk.reach ?? 0,
-    area: z.dps * t.zones.durationSec + (z.impactDamage ?? 0) + (z.burnDps ?? 0) * (z.burnSec ?? 0),
+    area: zonePower(HEROES[id].zoneId, 1, t),
     speed: k.speed,
   };
 }

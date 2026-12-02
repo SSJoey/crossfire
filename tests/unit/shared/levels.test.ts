@@ -162,9 +162,9 @@ describe('heroKit by level', () => {
     }
   });
 
-  it('the examples: Ember 400 → 460 → 520 HP; Bulwark ×0.8275 at level 2; Quicksand 19.5% at level 3', () => {
-    expect(heroKit('ember', 2).maxHp).toBeCloseTo(460, 10);
-    expect(heroKit('ember', 3).maxHp).toBeCloseTo(520, 10);
+  it('the examples: Ember 380 → 437 → 494 HP; Bulwark ×0.8275 at level 2; Quicksand 19.5% at level 3', () => {
+    expect(heroKit('ember', 2).maxHp).toBeCloseTo(437, 10);
+    expect(heroKit('ember', 3).maxHp).toBeCloseTo(494, 10);
     expect(heroKit('bastion', 2).aura.damageTakenMul).toBeCloseTo(0.8275, 10);
     expect(heroKit('quarry', 3).aura.slowFrac).toBeCloseTo(0.195, 10);
   });

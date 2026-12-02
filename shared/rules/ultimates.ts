@@ -30,3 +30,41 @@ export function pullSpeed(dist: number, stopAt: number, decay: number, dt: numbe
 export function rampageHeal(dealt: number, t: Tuning = TUNING): number {
   return dealt > 0 ? dealt * t.ultimates.rampage.healFrac : 0;
 }
+
+/** The ultimates in `TUNING.ultimates` (the blocks, not the cooldown fields). */
+export const ULTIMATE_IDS = [
+  'meteor',
+  'rampage',
+  'fortress',
+  'earthquake',
+  'highTide',
+  'maelstrom',
+  'hurricane',
+  'jetStream',
+] as const;
+export type UltimateId = (typeof ULTIMATE_IDS)[number];
+
+/** Rule 4 (NOTES.md 2026-12-02, "Hero rework"): no ultimate is worth more than this to one enemy at level 1. Meteor is the reference. */
+export const ULTIMATE_VALUE_CAP = 140;
+
+/**
+ * An ultimate's value to one enemy at level 1: its damage plus 10 per second of stun, root or
+ * freeze (`TUNING.zones.power.disablePerSec`). Ultimates that hit no enemy are worth 0. Levels scale
+ * every ultimate alike, so compare at the same level.
+ */
+export function ultimateValue(id: UltimateId, t: Tuning = TUNING): number {
+  const u = t.ultimates;
+  const disable = t.zones.power.disablePerSec;
+  switch (id) {
+    case 'meteor':
+      return u.meteor.damage;
+    case 'hurricane':
+      return u.hurricane.dps * u.hurricane.durationSec;
+    case 'maelstrom':
+      return u.maelstrom.damage + u.maelstrom.rootSec * disable;
+    case 'earthquake':
+      return u.earthquake.stunSec * disable;
+    default:
+      return 0;
+  }
+}

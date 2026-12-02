@@ -241,8 +241,8 @@ describe('levelling up', () => {
     s.pin(s.foe(10, 6, 5));
     s.hold(20, { a: { attack: true } });
     expect(a.level).toBe(2);
-    expect(a.maxHp).toBeCloseTo(460, 6);
-    expect(a.hp).toBeCloseTo(260, 6);
+    expect(a.maxHp).toBeCloseTo(437, 6);
+    expect(a.hp).toBeCloseTo(257, 6);
   });
 
   it('emits a levelUp event with the cause', () => {
@@ -429,7 +429,7 @@ describe('debugLevel (CROSSFIRE_DEBUG only; the room checks the flag)', () => {
     expect(s.w.debugLevel('a')).toBe(true);
     expect(a.level).toBe(2);
     expect(a.xp).toBe(10);
-    expect(a.hp).toBeCloseTo(160, 6);
+    expect(a.hp).toBeCloseTo(157, 6);
     expect(s.w.events).toEqual([{ type: 'levelUp', id: 'a', level: 2, cause: 'debug' }]);
     // Shares the once-per-second debug limit.
     expect(s.w.debugLevel('a')).toBe(false);

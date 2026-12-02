@@ -89,28 +89,28 @@ describe('eight heroes', () => {
       H.brand.melee.damage,
       H.brand.melee.intervalSec,
       H.brand.melee.reach,
-    ]).toEqual([460, 5.2, 30, 0.7, 2.4]);
+    ]).toEqual([475, 5.2, 31, 0.7, 2.4]);
     expect([
       H.quarry.maxHp,
       H.quarry.speed,
       H.quarry.bolt.damage,
       H.quarry.bolt.intervalSec,
       H.quarry.bolt.range,
-    ]).toEqual([400, 5.4, 18, 0.6, 13]);
+    ]).toEqual([410, 5.6, 21, 0.6, 14.5]);
     expect([
       H.surge.maxHp,
       H.surge.speed,
       H.surge.melee.damage,
       H.surge.melee.intervalSec,
       H.surge.melee.reach,
-    ]).toEqual([460, 5.0, 32, 0.8, 2.5]);
+    ]).toEqual([460, 5.0, 30, 0.8, 2.8]);
     expect([
       H.zephyr.maxHp,
       H.zephyr.speed,
       H.zephyr.bolt.damage,
       H.zephyr.bolt.intervalSec,
       H.zephyr.bolt.range,
-    ]).toEqual([380, 5.6, 15, 0.5, 13]);
+    ]).toEqual([375, 5.8, 18.5, 0.5, 13.5]);
     expect(H.brand.utility).toMatchObject({
       cooldownSec: 9,
       distance: 6,

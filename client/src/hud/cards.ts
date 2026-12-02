@@ -302,7 +302,7 @@ function build(id: HeroId, t: Tuning): HeroCard {
         key: 'Health',
         name: 'Health',
         what: `moves ${num(t.heroes[id].speed)} m/s`,
-        values: each((l) => `${num(heroKit(id, l, t).maxHp)} HP`),
+        values: each((l) => `${num(heroKit(id, l, t).maxHp, 0)} HP`),
       },
       { slot: 'basic', key: 'Click', name: d.basicAttack, ...basicRow(id, t) },
       { slot: 'q', key: 'Q', name: d.zone, ...qRow(id, t) },
