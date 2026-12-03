@@ -385,6 +385,8 @@ export class JoinApp {
     );
 
     room.onStateChange((s) => this.onState(s));
+    // Stage H3: the game view draws these; registered here so a page without one stays quiet.
+    room.onMessage(SERVER_MSG.fx, () => {});
     room.onMessage(SERVER_MSG.ended, (m: RunEndedMessage) => {
       setText(this.endWave, String(m.wave));
       setText(this.endTime, formatTime(m.durationSec));

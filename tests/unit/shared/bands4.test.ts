@@ -55,9 +55,13 @@ describe('the Area band', () => {
   it('holds on the entry’s target numbers (50.4 to 67.2)', () => {
     expect(ratio(TARGET_AREA)).toBeGreaterThanOrEqual(BAND);
   });
-  // H3 turns this on: it needs Tidal pool, Cyclone 9 dps and Storm cell in the kit.
-  it.todo('Area band on the live kit (switch on in H3)');
-  it('today: Quarry, Surge, Bastion, Ember and Brand are already on their target numbers', () => {
+  it('holds on the live kit (stage H3), which is on the target numbers', () => {
+    expect(ratio(live('area'))).toBeGreaterThanOrEqual(BAND);
+    // TARGET_AREA is in the entry's order, not HERO_IDS'.
+    const order: HeroId[] = ['ember', 'brand', 'bastion', 'quarry', 'tide', 'surge', 'gale', 'zephyr'];
+    order.forEach((id, i) => expect(heroStats(id).area, id).toBeCloseTo(TARGET_AREA[i]!, 9));
+  });
+  it('Quarry, Surge, Bastion, Ember and Brand are already on their target numbers', () => {
     const t = (id: HeroId) => heroStats(id).area;
     expect(t('ember')).toBeCloseTo(58.8, 9);
     expect(t('brand')).toBeCloseTo(67.2, 9);

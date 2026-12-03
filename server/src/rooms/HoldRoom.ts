@@ -943,6 +943,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.world.step(t0);
     const ended = this.handleEvents(t0);
     this.sendNumbers();
+    // Stage H3: server to clients only; the room handles no `fx` from a client.
+    if (this.world.fx.length > 0) this.broadcast(SERVER_MSG.fx, this.world.fx);
     this.syncState();
     const ms = now() - t0;
     this.runTicks.add(ms);

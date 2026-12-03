@@ -160,11 +160,11 @@ describe('units get around obstacles', () => {
     expect(a.z).toBeLessThanOrEqual(3 - 1 - a.radius + 1e-6);
   });
 
-  it('a Flame step stops before a rock', () => {
+  it('a Flame step passes a rock (H3) and never lands inside one', () => {
     const s = new Sim([['a', 'ember']], withObstacles([rock(10, 3)]));
     const a = s.hero('a');
     s.tick({ a: { cast: 'e', aimX: 10, aimZ: 5 } });
-    expect(a.z).toBeLessThanOrEqual(3 - 1 - a.radius + 1e-6);
+    expect(a.z).toBeCloseTo(5, 6);
     expect(overlap(s.w, a.x, a.z, a.radius)).toBeLessThanOrEqual(1e-6);
   });
 });

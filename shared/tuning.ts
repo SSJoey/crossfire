@@ -61,7 +61,8 @@ export const TUNING = {
         hitRadius: 0.15,
       },
       /** Flame step: blink toward the aim. */
-      utility: { cooldownSec: 8, range: 6 },
+      /** Flame step: a blink; stage H3: it leaves a burning strip `trailWidth` wide for `trailSec`. */
+      utility: { cooldownSec: 8, range: 6, trailWidth: 1.2, trailSec: 2 },
       /** Kindle: bolt hits burn (a new hit refreshes the timer; no stacking). */
       passive: { burnDps: 4, burnSec: 2 },
       /**
@@ -191,7 +192,17 @@ export const TUNING = {
        * Wind wall: a straight wall `length` long across the aim, centred `ahead` metres in front of
        * Zephyr, fixed for `durationSec`. Blocks enemy bolts only. At most `cap` walls at once.
        */
-      utility: { cooldownSec: 12, length: 5, ahead: 2.5, durationSec: 4, cap: 8 },
+      utility: {
+        cooldownSec: 12,
+        length: 5,
+        ahead: 2.5,
+        durationSec: 4,
+        cap: 8,
+        // Stage H3: allied basic bolts through it deal +`boltBonus`; enemies crossing are slowed.
+        boltBonus: 0.25,
+        slowFrac: 0.4,
+        slowSec: 1.5,
+      },
       /**
        * Ricochet: a bolt that hits jumps once, as a new bolt at `damageFrac` of its damage, to the
        * nearest other risen enemy within `radius` of the one it hit.
@@ -240,13 +251,29 @@ export const TUNING = {
     fire: { dps: 14 },
     /** Quake slam: damage and stun when cast, then a weak burn. */
     earth: { dps: 6, impactDamage: 30, stunSec: 1 },
-    /** Tidal pool: slow while inside (refreshed each tick for `slowHoldSec`). */
-    water: { dps: 6, slowFrac: 0.5, slowHoldSec: 0.2 },
+    /**
+     * Tidal pool (stage H3): on the cast `impactDamage` to every enemy inside, each pushed
+     * `pushDistance` m away from Tide (not the boss); then a weak pool, no slow.
+     */
+    water: { dps: 3, impactDamage: 30, pushDistance: 6 },
     /** Cyclone: pulls enemies to the centre. */
-    air: { dps: 6, pullSpeed: 2 },
+    air: { dps: 9, pullSpeed: 2 },
     // ---- Stage 2c (NOTES.md 2026-11-15): the new heroes' zones, by zone id. ----
-    /** Scorch (Brand): `impactDamage` on cast to enemies inside, which burn `burnDps` for `burnSec`. */
-    scorch: { dps: 6, impactDamage: 24, burnDps: 6, burnSec: 3 },
+    /**
+     * Flashpoint (Brand, stage H3): `impactDamage` on the cast to enemies inside, which burn
+     * `burnDps` for `burnSec`. An enemy that dies inside bursts for `burstDamage` within
+     * `burstRadius`; bursts chain at most `maxDepth` deep, at most `burstsPerSec` per cast.
+     */
+    flashpoint: {
+      dps: 6,
+      impactDamage: 24,
+      burnDps: 6,
+      burnSec: 3,
+      burstDamage: 15,
+      burstRadius: 2,
+      maxDepth: 3,
+      burstsPerSec: 6,
+    },
     /**
      * Rockfall (Quarry): enemies inside take × `damageTakenMul` from every hero source, held
      * `holdSec` after they leave. Two Rockfalls don't stack.
@@ -254,8 +281,11 @@ export const TUNING = {
     rockfall: { dps: 6, damageTakenMul: 1.2, holdSec: 0.2 },
     /** Healing rain (Surge): standing heroes inside gain `healPerSec` (anyone's rain); enemies take `dps`. */
     rain: { dps: 4, healPerSec: 8 },
-    /** Updraft (Zephyr): pushes enemies out from the centre (moved like Cyclone's pull). */
-    updraft: { dps: 6, pushSpeed: 3 },
+    /**
+     * Storm cell (Zephyr, stage H3): every `intervalSec` lightning hits a random enemy inside for
+     * `strikeDamage` and arcs to up to `arcs` others within `arcRadius` of it for `arcFrac`.
+     */
+    storm: { intervalSec: 0.7, strikeDamage: 8.5, arcs: 2, arcRadius: 2, arcFrac: 0.5 },
   },
 
   /**

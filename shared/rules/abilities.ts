@@ -24,8 +24,9 @@ export function clampCast(hx: number, hz: number, ax: number, az: number, range:
 }
 
 /**
- * Flame step: the aim point, at most `range` away, stopping short of the first obstacle on the
- * line (stage 2b), kept inside the arena.
+ * Flame step: the aim point, at most `range` away. Stage H3: it passes enemies, columns, rocks,
+ * rock rows and the citadel, but not an outer wall; it lands on the nearest clear spot back along
+ * the line, never inside a solid, on the hold platform or off the map. Server and prediction.
  */
 export function blinkTarget(
   hx: number,
@@ -39,12 +40,46 @@ export function blinkTarget(
   obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): void {
   clampCast(hx, hz, ax, az, range, out);
-  const t = segmentBlocked(hx, hz, out.x, out.z, radius, obstacles);
-  if (t >= 0) {
-    out.x = hx + (out.x - hx) * t;
-    out.z = hz + (out.z - hz) * t;
+  const t = segmentBlocked(hx, hz, out.x, out.z, radius, outerWalls(obstacles));
+  const reach = t >= 0 ? t : 1;
+  const dx = (out.x - hx) * reach;
+  const dz = (out.z - hz) * reach;
+  const len = Math.hypot(dx, dz);
+  // Back from the far end in small steps to the first spot a hero can stand on.
+  for (let back = 0; back < len; back += BLINK_STEP) {
+    const k = 1 - back / len;
+    out.x = hx + dx * k;
+    out.z = hz + dz * k;
+    if (standable(out, ring, radius, obstacles)) return;
   }
+  out.x = hx;
+  out.z = hz;
   constrainToArena(out, ring, radius, obstacles);
+}
+
+/** How finely Flame step searches back for a clear spot (m). */
+const BLINK_STEP = 0.05;
+
+const walls = new WeakMap<readonly Solid[], readonly Solid[]>();
+/** The solids Flame step cannot cross: an outer wall's circles and towers. Built once per list. */
+function outerWalls(list: readonly Solid[]): readonly Solid[] {
+  let w = walls.get(list);
+  if (!w) {
+    w = list.filter((o) => o.kind === 'wall' || o.kind === 'tower');
+    walls.set(list, w);
+  }
+  return w;
+}
+
+function standable(p: Pos, ring: typeof TUNING.ring, radius: number, obstacles: readonly Solid[]): boolean {
+  const d = Math.hypot(p.x, p.z);
+  if (d > ring.mapRadius + 1e-9 || d < ring.holdRadius - 1e-9) return false;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i]!;
+    const r = o.r + radius - 1e-4;
+    if ((p.x - o.x) ** 2 + (p.z - o.z) ** 2 < r * r) return false;
+  }
+  return true;
 }
 
 /**
@@ -100,11 +135,11 @@ export function healed(hp: number, maxHp: number, frac: number): number {
 
 /**
  * The slow an enemy moves with: the strongest of its active slows (a timer ≤ 0 is inactive).
- * Stage H2: no bolt or aura slows are left; the zone slow and Stone ward (stage 3b, passed in
- * only while it holds) remain.
+ * Stage H3: Wind wall's slow and Stone ward (stage 3b, passed in only while it holds); Tidal
+ * pool no longer slows.
  */
-export function strongestSlow(zoneFrac: number, zoneT: number, wardFrac = 0): number {
-  return Math.max(zoneT > 0 ? zoneFrac : 0, wardFrac);
+export function strongestSlow(wallFrac: number, wallT: number, wardFrac = 0): number {
+  return Math.max(wallT > 0 ? wallFrac : 0, wardFrac);
 }
 
 /**

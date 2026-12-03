@@ -68,12 +68,12 @@ export const HERO_LEVEL_FIELDS: Readonly<Record<HeroId, readonly LevelField[]>> 
 export const ZONE_LEVEL_FIELDS: Readonly<Record<ZoneId, readonly LevelField[]>> = {
   fire: [f('root', 'dps')],
   earth: [f('root', 'dps'), f('root', 'impactDamage')],
-  water: [f('root', 'dps'), f('root', 'slowFrac')],
+  water: [f('root', 'dps'), f('root', 'impactDamage')],
   air: [f('root', 'dps')],
-  scorch: [f('root', 'dps'), f('root', 'impactDamage'), f('root', 'burnDps')],
+  flashpoint: [f('root', 'dps'), f('root', 'impactDamage'), f('root', 'burnDps'), f('root', 'burstDamage')],
   rockfall: [f('root', 'dps'), f('root', 'damageTakenMul', 'bonus')],
   rain: [f('root', 'dps'), f('root', 'healPerSec')],
-  updraft: [f('root', 'dps')],
+  storm: [f('root', 'strikeDamage')],
 };
 
 /** A level as an integer in 1..max (junk is 1). */

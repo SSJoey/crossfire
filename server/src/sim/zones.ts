@@ -24,6 +24,11 @@ export interface SimZone extends FuseZone {
   fused: boolean;
   /** Stage 2d: the caster's level at the cast (the zone keeps it). */
   level: number;
+  /** Stage H3, Storm cell: seconds since the last strike, and whom it hit (0 = nobody). */
+  strikeT: number;
+  lastStruck: number;
+  /** Stage H3, Flashpoint: the sim times of the cast's latest bursts (its per-second limit). */
+  burstAt: number[];
 }
 
 function blank(): SimZone {
@@ -40,6 +45,9 @@ function blank(): SimZone {
     castAtSec: 0,
     fused: false,
     level: 1,
+    strikeT: 0,
+    lastStruck: 0,
+    burstAt: [],
   };
 }
 
@@ -82,6 +90,9 @@ export class ZonePool {
     zn.castAtSec = c.castAtSec;
     zn.fused = false;
     zn.level = c.level ?? 1;
+    zn.strikeT = 0;
+    zn.lastStruck = 0;
+    zn.burstAt.length = 0;
     return zn;
   }
 

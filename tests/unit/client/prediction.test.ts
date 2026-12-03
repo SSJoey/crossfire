@@ -313,7 +313,7 @@ describe('client prediction against obstacles (stage 2b.1)', () => {
     expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeGreaterThanOrEqual(c.r + TUNING.heroes.ember.radius - 1e-9);
   });
 
-  it('a Flame step at a column: the prediction stops where the server does', () => {
+  it('a Flame step through a column (H3): the prediction lands where the server does', () => {
     const { p, s } = pair('ember');
     const ax = c.x + ux * 2;
     const az = c.z + uz * 2;
@@ -323,7 +323,9 @@ describe('client prediction against obstacles (stage 2b.1)', () => {
     expect(p.x).toBeCloseTo(h.x, 6);
     expect(p.z).toBeCloseTo(h.z, 6);
     expect(Math.hypot(h.x - c.x, h.z - c.z)).toBeGreaterThanOrEqual(c.r + h.radius - 1e-9);
-    expect(Math.hypot(h.x - sx, h.z - sz)).toBeLessThan(4);
+    // Past the column, at the aim.
+    expect(h.x).toBeCloseTo(ax, 6);
+    expect(h.z).toBeCloseTo(az, 6);
   });
 });
 

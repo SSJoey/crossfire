@@ -48,8 +48,8 @@ export interface SimEnemy {
   lastHitBy: string;
   burnBy: string;
   /** Slow from a zone (refreshed while inside); stage H2: no bolt or aura slows are left. */
-  zoneSlowFrac: number;
-  zoneSlowT: number;
+  wallSlowFrac: number;
+  wallSlowT: number;
   /** Stage H2: Sapping bolts: damage dealt × `sapMul` while `sapT` (s) > 0 (no `ENEMY_FX` bit: all are used). */
   sapT: number;
   sapMul: number;
@@ -112,7 +112,7 @@ export interface SimEnemy {
 /** The `ENEMY_FX` bits the client shows for an enemy (stage 2c: moved here from the room). */
 export function enemyFx(e: SimEnemy): number {
   return (
-    (strongestSlow(e.zoneSlowFrac, e.zoneSlowT, e.wardSlowT > 0 ? e.wardSlowFrac : 0) > 0
+    (strongestSlow(e.wallSlowFrac, e.wallSlowT, e.wardSlowT > 0 ? e.wardSlowFrac : 0) > 0
       ? ENEMY_FX.slowed
       : 0) |
     (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
@@ -155,8 +155,8 @@ function blank(): SimEnemy {
     burnDps: 0,
     lastHitBy: '',
     burnBy: '',
-    zoneSlowFrac: 0,
-    zoneSlowT: 0,
+    wallSlowFrac: 0,
+    wallSlowT: 0,
     sapT: 0,
     sapMul: 1,
     wardSlowFrac: 0,
@@ -247,8 +247,8 @@ export class EnemyPool {
     e.burnDps = 0;
     e.lastHitBy = '';
     e.burnBy = '';
-    e.zoneSlowFrac = 0;
-    e.zoneSlowT = 0;
+    e.wallSlowFrac = 0;
+    e.wallSlowT = 0;
     e.sapT = 0;
     e.sapMul = 1;
     e.wardSlowFrac = 0;

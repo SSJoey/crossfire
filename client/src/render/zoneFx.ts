@@ -24,8 +24,8 @@ const TAU = Math.PI * 2;
 /**
  * One zone's particles this frame (stage 1g.1, look test `updateZones`): fire embers rise, water
  * drops and earth chips are thrown up and fall back, air swirls round the centre. Stage 2c.3, by
- * zone id: Scorch's embers over a dark char, Rockfall's stones and Healing rain's drops falling
- * from above, Updraft's gusts blowing outward and up. About `perSec` × `scale` a second; a
+ * zone id: Flashpoint's embers over a dark char, Rockfall's stones and Healing rain's drops falling
+ * from above, Storm cell's cloud (H3). About `perSec` × `scale` a second; a
  * fractional count carries over as a chance. dt 0 emits nothing.
  */
 export function emitZone(
@@ -113,7 +113,7 @@ export function emitZone(
         break;
       }
       // ---- stage 2c.3 ----
-      case 'scorch':
+      case 'flashpoint':
         // Two in three are embers, darker and redder than Ember's; the rest a low black char.
         if (rng() < 0.67)
           p.emit(
@@ -163,27 +163,22 @@ export function emitZone(
           0,
         );
         break;
-      case 'updraft': {
-        // Outward along the line from the centre, and rising.
-        const dx = x - cx;
-        const dz = z - cz;
-        const len = Math.hypot(dx, dz) || 1;
-        const sp = rand(2, 3.5);
+      case 'storm':
+        // A dark cloud overhead; the lightning comes from the server's strike events (stage H3).
         p.emit(
           x,
-          rand(0.1, 0.8),
+          rand(4.3, 5),
           z,
-          (dx / len) * sp,
-          rand(1, 2),
-          (dz / len) * sp,
-          0.6,
-          rng() < 0.5 ? 0xd8f6ff : 0x9adfee,
-          rand(0.2, 0.35),
+          rand(-0.4, 0.4),
+          0,
+          rand(-0.4, 0.4),
+          rand(0.7, 1.1),
+          rng() < 0.7 ? 0x4a5566 : 0x8a97ad,
+          rand(0.6, 0.9),
           0,
           0,
         );
         break;
-      }
     }
   }
   return count;

@@ -2298,3 +2298,40 @@ Planned in plan mode, tests first; JCCJ approved the plan. No game code changed.
 - **Skipped (JCCJ may overrule):** the optional ping-flood regression test (RSS growth is flaky; the version test closes the advisory).
 - **Results:** `npm test` 2396 passed, 3 skipped, 1 todo (a first run failed on port 2568 because two test runs overlapped; rerun alone was clean); typecheck and lint clean; Playwright 63/63; load smoke (3 min, Open field): p95 tick 2.85 + patch 0.8 = 3.7 ms, 8/8 bots, 42.9 kB/s average, 46.7 max.
 - **Docker check (JCCJ, 2026-12-03):** `bash tools/docker-check.sh` passed, including the new audit line. **Audit 5 is closed.** Still for JCCJ from the audit: Playwright on the host was run here; `docker ps`/`inspect` and `ufw status` need root (findings item 19). Next: H3 (Qs and Es) on JCCJ's call; a later delta check covers H3, H4, the combos and the Mortar Mage.
+
+## 2026-12-03: Stage H3 build notes (Phase 4, hero rework: Qs and Es)
+
+Planned in plan mode, tests first. JCCJ's answers: **visuals are split** (H3 = rules and simple cues; the full eight Q looks are a new stage, **H3v**); the **flame trail** is a 1.2 m strip that lasts 2 s; **Flame step passes The Coil's rock rows** (outer walls still stop it); **Wind wall's +25% is for hero basic bolts only** (their Ricochet and pierce hits too; not the gun, rockets, turret or Firebolt).
+
+### What changed
+
+- **Tidal pool:** 30 on the cast and a 6 m push straight away from Tide (knockback velocity, stops at solids; the boss takes the damage only), then 3 dps for 4.2 s, no slow. **Cyclone** 9 dps. **Storm cell** (zone id `storm`, was Updraft): a strike of 8.5 every 0.7 s, 6 in all, arcing to up to 2 others within 2 m for half; it avoids the last target only while another enemy is inside, so a lone enemy takes 51; its own random stream. **Flashpoint** (zone id `flashpoint`, was Scorch): a death inside bursts for 15 within 2 m, 3 deep at most, 6 a second per cast; a revenant's collapse is not a death; run at the end of the tick, no recursion.
+- **Flame step:** passes enemies, columns, rocks, rows and the citadel; not an outer wall; lands on the nearest clear spot back along the line (shared by the server and prediction). It leaves the burning strip (Kindle's burn at Ember's level).
+- **Wind wall:** as before, plus the bolt bonus (added to the other team bonuses) and a 40% slow for 1.5 s on enemies that step through (the boss too). The old zone slow fields became the wall slow.
+- **Area** is now on the entry's table for all 8, and the live band test is on.
+- **New server-to-client message `fx`** (`shared/rules/fx.ts`): bursts, strikes, arcs, the push and the trail, broadcast only when there are any, at most 400 numbers a tick. **A deviation:** the hero entry expected no new message; the visual entry requires hits drawn from server events. Clients send nothing new.
+- **Client:** names, card text, ids; Storm cell's particles are a dark cloud; simple particle cues for the events (`render/h3Fx.ts`).
+
+### Deviations from the plan
+
+- **Wind wall does not scale with level** (the plan said the bonus would): the standing rule is that every E stays at level 1.
+- **No separate mark on the wall** for boosted bolts; it waits for the visual work.
+- **Audit regression changed on purpose** (`tests/regression/obstacle-touch.test.ts`): dashes keep audit 4 B1's rule; a Flame step is now checked for "never inside a solid, never through an outer wall".
+
+### Side effect to judge
+
+- **Tidal pool's push runs on the cast, before any combo forms,** so a Tide combo (Mud, for one) can find its enemies already thrown out of the area. The Mud root test sets the push to 0. For JCCJ and the combo rework.
+
+### Tests and results
+
+- New, seen failing first: `shared/qe5`, `server/qe5`, `client/h3Fx`; `regression/fx-from-client`. Updated to the new behaviour: the zone-name and zone-number tests, the Flame step tests (client citadel and prediction, `map2b`), the Mud test, two browser specs' ids.
+- `normal3j` field re-pinned 284936322/5/220 (wiped) → 226119408/6/247 (timeout); gates and `citadel3jPin` unchanged.
+- `npm test` 2431 passed, 3 skipped; typecheck and lint clean. Playwright: 61 of 63 on the full run (the two failures were old zone ids in `heroes2c.spec`), then `heroes2c` 7/7; the full suite was not run again after that fix.
+- Sim (5 seeds, report only). 4 bots: before 4/5 wins, median win 9.4 min; after 4/5, 9.5 min. 8 bots: before 5/5, 11.3 min; after 5/5, 11.0 min. 1 bot after: median wave 5, 0/5 (H2 recorded median wave 5; this session's "before" line for 1 bot was cut off).
+- Load smoke, 3 min: Open field p95 2.85 + 0.8 = 3.7 ms, 40.9 kB/s avg; The Coil with citadel and turrets 7.6 + 0.8 = 8.4 ms, 42.2 kB/s avg (budget 10).
+
+### Still open
+
+- **Docker check:** to run by JCCJ (`bash tools/docker-check.sh`).
+- **Hand checks:** Flame step through rocks and rows; whether the Tidal push helps or scatters; Flashpoint chains and Storm strikes readable on Low; Wind wall at several aim angles; do the 8 heroes still feel different.
+- **Next:** H3v (the eight Q looks, Effects Lab v7), then H4 (ultimates), on JCCJ's call.

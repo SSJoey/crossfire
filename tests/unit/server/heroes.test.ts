@@ -240,15 +240,15 @@ describe('Q zones do what their definition says', () => {
     expect(10_000 - e.hp).toBeCloseTo(30 + 6 * 1.25, 0);
   });
 
-  it('tidal pool: 6 per second and a 50% slow while inside', () => {
+  it('tidal pool (H3): 30 on the cast, then 3 per second and no slow', () => {
     const s = new Sim([['a', 'tide']]);
     const e = s.foe(10, 8);
-    e.speed = 2;
     s.tick('a', { cast: 'q', aimX: 10, aimZ: 8 });
-    const z0 = e.z;
     s.run(0.5);
-    expect(z0 - e.z).toBeCloseTo(2 * 0.5 * 0.5, 1);
-    expect(10_000 - e.hp).toBeCloseTo(6 * 0.55, 1);
+    // Pushed out of the pool, so only the first ticks add to the 30.
+    expect(10_000 - e.hp).toBeGreaterThanOrEqual(30);
+    expect(10_000 - e.hp).toBeLessThan(30 + 3 * 0.55);
+    expect(e.wallSlowT).toBe(0);
   });
 
   it('cyclone: 6 per second and a pull to the centre at 2 m/s', () => {
@@ -425,22 +425,6 @@ describe('passives do what their definition says', () => {
     expect(z0 - e.z).toBeCloseTo(2 * 0.5, 1);
     s.run(1.7);
     expect(e.sapT).toBe(0);
-  });
-
-  it('a Tide bolt inside a tidal pool: the pool is the only slow (50%)', () => {
-    const s = new Sim([
-      ['a', 'tide'],
-      ['b', 'tide'],
-    ]);
-    s.hero('b').x = 4; // within 11 m of the pool
-    const e = s.foe(10, 6);
-    e.speed = 2;
-    s.tick('b', { cast: 'q', aimX: 10, aimZ: 6 });
-    s.tick('a', { attack: true, aimX: 10, aimZ: 6 });
-    for (let i = 0; i < 10 && e.sapT === 0; i++) s.tick();
-    const z0 = e.z;
-    s.run(0.5);
-    expect(z0 - e.z).toBeCloseTo(2 * 0.5 * 0.5, 1);
   });
 
   it('Bastion takes the whole minion hit, like an Ember (Steadfast is gone, H2)', () => {

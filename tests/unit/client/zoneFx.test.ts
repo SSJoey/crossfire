@@ -70,10 +70,10 @@ describe('zone particles (1g.1, look test)', () => {
   it('stage 2c.3: each new zone has its own look, set apart from its element partner', () => {
     const cols = (z: ZoneId) => new Set(run(z, 1, 3).map((s) => s.color));
     for (const [a, b] of [
-      ['scorch', 'fire'],
+      ['flashpoint', 'fire'],
       ['rockfall', 'earth'],
       ['rain', 'water'],
-      ['updraft', 'air'],
+      ['storm', 'air'],
     ] as const) {
       expect(run(a, 1, 1).length, a).toBeGreaterThan(0);
       expect(
@@ -83,8 +83,8 @@ describe('zone particles (1g.1, look test)', () => {
     }
   });
 
-  it('scorch: embers rise and a dark char lingers low', () => {
-    const shots = run('scorch', 1, 3);
+  it('flashpoint: embers rise and a dark char lingers low', () => {
+    const shots = run('flashpoint', 1, 3);
     expect(shots.some((s) => s.vy > 0 && s.grav < 0)).toBe(true);
     expect(shots.some((s) => s.vy <= 0.6 && s.y < 0.3)).toBe(true);
   });
@@ -99,14 +99,9 @@ describe('zone particles (1g.1, look test)', () => {
     }
   });
 
-  it('updraft: particles move outward from the centre and up', () => {
-    expect(run('updraft', 1, 2).length).toBeGreaterThan(30);
-    for (const s of run('updraft', 1, 2)) {
-      const dx = s.x - 4;
-      const dz = s.z + 2;
-      expect(dx * s.vx + dz * s.vz).toBeGreaterThanOrEqual(0);
-      expect(s.vy).toBeGreaterThan(0);
-    }
+  it('storm: a dark cloud hangs above the zone', () => {
+    expect(run('storm', 1, 2).length).toBeGreaterThan(30);
+    for (const s of run('storm', 1, 2)) expect(s.y).toBeGreaterThan(4);
   });
 
   it('nothing while paused (dt 0)', () => {

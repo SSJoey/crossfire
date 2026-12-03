@@ -21,7 +21,7 @@ export type HeroId = (typeof HERO_IDS)[number];
  * Q zone ids (stage 2c): one per hero. Each has its effect numbers in `TUNING.zones[id]`. The
  * first four are the element zones of Phase 1; combos still read only the element and style.
  */
-export const ZONE_IDS = ['fire', 'earth', 'water', 'air', 'scorch', 'rockfall', 'rain', 'updraft'] as const;
+export const ZONE_IDS = ['fire', 'earth', 'water', 'air', 'flashpoint', 'rockfall', 'rain', 'storm'] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 export const ELEMENT_IDS = ['fire', 'earth', 'water', 'air'] as const;
 export type Element = (typeof ELEMENT_IDS)[number];
@@ -187,8 +187,8 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     props: ['1H_Axe', 'shield_spikes'],
     tint: null,
     basicAttack: 'Axe chop',
-    zone: 'Scorch',
-    zoneId: 'scorch',
+    zone: 'Flashpoint',
+    zoneId: 'flashpoint',
     utility: 'Charge',
     passive: 'Bloodfire',
     aura: 'Kindled fury',
@@ -238,8 +238,8 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     props: ['1H_Wand', 'Spellbook_open'],
     tint: 0xe4ecff,
     basicAttack: 'Wind bolt',
-    zone: 'Updraft',
-    zoneId: 'updraft',
+    zone: 'Storm cell',
+    zoneId: 'storm',
     utility: 'Wind wall',
     passive: 'Ricochet',
     aura: 'Piercing winds',

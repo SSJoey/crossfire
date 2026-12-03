@@ -46,7 +46,14 @@ describe('eight heroes', () => {
       const d = HEROES[id];
       return [d.name, d.basicAttack, d.zone, d.utility, d.passive, d.aura];
     };
-    expect(names('brand')).toEqual(['Brand', 'Axe chop', 'Scorch', 'Charge', 'Bloodfire', 'Kindled fury']);
+    expect(names('brand')).toEqual([
+      'Brand',
+      'Axe chop',
+      'Flashpoint',
+      'Charge',
+      'Bloodfire',
+      'Kindled fury',
+    ]);
     expect(names('quarry')).toEqual([
       'Quarry',
       'Stone bolt',
@@ -66,7 +73,7 @@ describe('eight heroes', () => {
     expect(names('zephyr')).toEqual([
       'Zephyr',
       'Wind bolt',
-      'Updraft',
+      'Storm cell',
       'Wind wall',
       'Ricochet',
       'Piercing winds',
@@ -178,10 +185,10 @@ describe('zone ids', () => {
 
   it('the new zones carry the 2c numbers', () => {
     const Z = TUNING.zones;
-    expect(Z.scorch).toMatchObject({ dps: 6, impactDamage: 24, burnDps: 6, burnSec: 3 });
+    expect(Z.flashpoint).toMatchObject({ dps: 6, impactDamage: 24, burnDps: 6, burnSec: 3 });
     expect(Z.rockfall).toMatchObject({ dps: 6, damageTakenMul: 1.2, holdSec: 0.2 });
     expect(Z.rain).toMatchObject({ dps: 4, healPerSec: 8 });
-    expect(Z.updraft).toMatchObject({ dps: 6, pushSpeed: 3 });
+    expect(Z.storm).toMatchObject({ intervalSec: 0.7, strikeDamage: 8.5 });
   });
 });
 

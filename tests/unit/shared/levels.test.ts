@@ -195,12 +195,17 @@ describe('zoneKit by level (the caster level at cast)', () => {
     const f = (id: keyof typeof ZONE_LEVEL_FIELDS) => ZONE_LEVEL_FIELDS[id].map((x) => `${x.key}:${x.kind}`);
     expect(f('fire')).toEqual(['dps:amount']);
     expect(f('earth')).toEqual(['dps:amount', 'impactDamage:amount']);
-    expect(f('water')).toEqual(['dps:amount', 'slowFrac:amount']);
+    expect(f('water')).toEqual(['dps:amount', 'impactDamage:amount']);
     expect(f('air')).toEqual(['dps:amount']);
-    expect(f('scorch')).toEqual(['dps:amount', 'impactDamage:amount', 'burnDps:amount']);
+    expect(f('flashpoint')).toEqual([
+      'dps:amount',
+      'impactDamage:amount',
+      'burnDps:amount',
+      'burstDamage:amount',
+    ]);
     expect(f('rockfall')).toEqual(['dps:amount', 'damageTakenMul:bonus']);
     expect(f('rain')).toEqual(['dps:amount', 'healPerSec:amount']);
-    expect(f('updraft')).toEqual(['dps:amount']);
+    expect(f('storm')).toEqual(['strikeDamage:amount']);
   });
 
   it.each(ZONE_IDS)('%s: listed fields scale, the rest (stuns, speeds, holds) stays', (id) => {

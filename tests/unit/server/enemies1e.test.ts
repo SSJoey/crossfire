@@ -393,8 +393,8 @@ describe('the boss (scaled-up Skeleton Warrior)', () => {
     expect(boss.targetId).toBe('b');
 
     const z0 = boss.z;
-    boss.zoneSlowFrac = 0.5;
-    boss.zoneSlowT = 10;
+    boss.wallSlowFrac = 0.5;
+    boss.wallSlowT = 10;
     s.run(1);
     expect(boss.z - z0).toBeCloseTo(boss.speed * 0.5, 1);
   });

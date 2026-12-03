@@ -5,6 +5,7 @@
  * heads in must be blocked at once; one that heads away must still move freely.
  * Audit 5, C2 (2026-12-03): the same on every map (Open field, Three gates, The Coil), citadel on
  * and off, with that map's solids and ring (the test used to cover Open field only).
+ * Stage H3: Flame step now passes columns, rocks and the citadel by design (JCCJ 2026-12-02).
  */
 import { describe, expect, it } from 'vitest';
 import { HERO_RADIUS } from '@crossfire/shared/heroes';
@@ -85,7 +86,7 @@ function pathClear(w: World, i: number, from: Pos, ax: number, az: number): bool
 }
 
 describe.each(WORLDS)('audit 4, B1 / audit 5, C2: $name', (w) => {
-  it('blink and dash into every obstacle from every direction stop on the near side', () => {
+  it('a dash into any obstacle stops on the near side; a blink never ends inside or beyond a wall', () => {
     let tried = 0;
     let through = 0;
     const out: Pos = { x: 0, z: 0 };
@@ -98,8 +99,13 @@ describe.each(WORLDS)('audit 4, B1 / audit 5, C2: $name', (w) => {
         for (const off of [0, 0.3, 0.6, 1.0]) {
           const ax = r.p.x - r.ux * BLINK - r.uz * off;
           const az = r.p.z - r.uz * BLINK + r.ux * off;
+          // Stage H3: Flame step passes solids on purpose, but never an outer wall, and never
+          // lands inside anything. Dashes keep B1's rule.
           blinkTarget(r.p.x, r.p.z, ax, az, BLINK, out, w.ring, HERO_RADIUS, w.solids);
-          if (!nearSide(w, i, r, out)) through++;
+          const kind = w.solids[i]!.kind;
+          if ((kind === 'wall' || kind === 'tower') && !nearSide(w, i, r, out)) through++;
+          if (w.solids.some((o) => Math.hypot(out.x - o.x, out.z - o.z) < o.r + HERO_RADIUS - 1e-3))
+            through++;
           const q: Pos = { x: r.p.x, z: r.p.z };
           const len = Math.hypot(ax - q.x, az - q.z);
           for (let k = 0; k < 10; k++) {

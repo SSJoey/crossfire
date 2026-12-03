@@ -220,6 +220,8 @@ describe('combo effects', () => {
   it('Mud roots: no walking, but swings still land', () => {
     const t = quietTuning();
     t.enemies.rusher.damage = 6;
+    // Stage H3: Tidal pool's own push (on its cast) would carry the walker out of the mud.
+    t.zones.water.pushDistance = 0;
     const s = new Sim(
       [
         ['a', 'bastion'],

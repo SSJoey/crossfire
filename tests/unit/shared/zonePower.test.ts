@@ -26,14 +26,13 @@ describe('zone power rates (starting values)', () => {
 describe('zone power of each Q at level 1', () => {
   const cases: [ZoneId, number, string][] = [
     ['fire', 58.8, '14 × 4.2'],
-    ['scorch', 67.2, '24 + 18 + 25.2'],
+    ['flashpoint', 67.2, '24 + 18 + 25.2'],
     ['earth', 65.2, '30 + 25.2 + 1 s stun × 10'],
     ['rockfall', 58.8, '25.2 + 20% × 40 × 4.2'],
     ['rain', 50.4, '16.8 + 8 HP/s × 4.2'],
-    // Interim: these three change in H3 (Tidal pool, Cyclone 9 dps, Storm cell).
-    ['water', 46.2, '25.2 + 50% slow × 4.2 × 10'],
-    ['air', 40.2, '25.2 + a pull of 3 m × 5'],
-    ['updraft', 40.2, '25.2 + a push of 3 m × 5'],
+    ['water', 57.6, '30 + 12.6 + a push of 3 m × 5'],
+    ['air', 52.8, '37.8 + a pull of 3 m × 5'],
+    ['storm', 51, '6 strikes × 8.5'],
   ];
   for (const [zone, want, why] of cases) {
     it(`${zone}: ${want} (${why})`, () => {
@@ -47,7 +46,7 @@ describe('zone power of each Q at level 1', () => {
     t.zones.power.disablePerSec = 20;
     expect(zonePower('earth', 1, t)).toBeCloseTo(30 + 6 * D + 20, 9);
     t.zones.power.movePerMetre = 0;
-    expect(zonePower('air', 1, t)).toBeCloseTo(6 * D, 9);
+    expect(zonePower('air', 1, t)).toBeCloseTo(9 * D, 9);
   });
 
   it('every hero has a Q with a zone power above its plain damage or equal to it', () => {

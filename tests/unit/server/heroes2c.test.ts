@@ -8,7 +8,6 @@ import type { Obstacle } from '@crossfire/shared/rules/obstacles';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import { ENEMY_FX } from '@crossfire/shared/types';
 import { enemyFx, type SimEnemy } from '../../../server/src/sim/enemies';
-import type { World } from '../../../server/src/sim/world';
 import { DT, Sim, quietTuning } from './sim1d';
 
 const H = TUNING.heroes;
@@ -20,11 +19,6 @@ function withObstacles(obstacles: Obstacle[], t: Tuning = quietTuning()): Tuning
 }
 const rock = (x: number, z: number, r = 0.6): Obstacle => ({ x, z, r, kind: 'rock' });
 const lost = (e: SimEnemy) => e.maxHp - e.hp;
-function overlap(w: World, x: number, z: number, radius: number): number {
-  let worst = -Infinity;
-  for (const o of w.t.arena.obstacles) worst = Math.max(worst, o.r + radius - Math.hypot(x - o.x, z - o.z));
-  return worst;
-}
 
 describe('Brand (fire, melee)', () => {
   it('Scorch: 24 on cast to enemies inside, which then burn 6/s for 3 s; none outside', () => {
@@ -32,10 +26,10 @@ describe('Brand (fire, melee)', () => {
     const inside = s.pin(s.foe(10, 5));
     const outside = s.pin(s.foe(10, 9));
     s.tick({ b: { cast: 'q', aimX: 10, aimZ: 5 } });
-    expect(s.w.zones.items[0]!.zone).toBe('scorch');
-    expect(lost(inside)).toBeGreaterThanOrEqual(Z.scorch.impactDamage);
-    expect(lost(inside)).toBeLessThan(Z.scorch.impactDamage + 1);
-    expect(inside.burnDps).toBe(Z.scorch.burnDps);
+    expect(s.w.zones.items[0]!.zone).toBe('flashpoint');
+    expect(lost(inside)).toBeGreaterThanOrEqual(Z.flashpoint.impactDamage);
+    expect(lost(inside)).toBeLessThan(Z.flashpoint.impactDamage + 1);
+    expect(inside.burnDps).toBe(Z.flashpoint.burnDps);
     expect(inside.burnBy).toBe('b');
     expect(outside.hp).toBe(outside.maxHp);
     expect(outside.burnT).toBe(0);
@@ -348,27 +342,14 @@ describe('Surge (water, melee)', () => {
 });
 
 describe('Zephyr (air, ranged)', () => {
-  it('Updraft: pushes enemies out from the centre at 3 m/s, to the zone edge', () => {
+  it('Storm cell (H3): no push', () => {
     const s = new Sim([['z', 'zephyr']]);
     const e = s.foe(10.5, 6);
     s.tick({ z: { cast: 'q', aimX: 10, aimZ: 6 } });
-    expect(s.w.zones.items[0]!.zone).toBe('updraft');
-    s.run(0.4);
-    const d = () => Math.hypot(e.x - 10, e.z - 6);
-    expect(d()).toBeCloseTo(0.5 + Z.updraft.pushSpeed * (0.4 + DT), 4);
+    expect(s.w.zones.items[0]!.zone).toBe('storm');
     s.run(1);
-    expect(d()).toBeGreaterThanOrEqual(Z.radius - 1e-6);
-    expect(d()).toBeLessThan(Z.radius + 0.2);
-  });
-
-  it('Updraft never leaves an enemy inside an obstacle', () => {
-    const s = new Sim([['z', 'zephyr']], withObstacles([rock(10, 8, 1)]));
-    const e = s.foe(10, 6.5);
-    s.tick({ z: { cast: 'q', aimX: 10, aimZ: 6 } });
-    for (let i = 0; i < 40; i++) {
-      s.tick();
-      expect(overlap(s.w, e.x, e.z, e.radius)).toBeLessThanOrEqual(1e-6);
-    }
+    expect(e.x).toBeCloseTo(10.5, 6);
+    expect(e.z).toBeCloseTo(6, 6);
   });
 
   it('Wind wall: 5 m across the aim, 2.5 m ahead, stops an enemy bolt; gone after 4 s', () => {

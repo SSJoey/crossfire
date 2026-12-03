@@ -78,8 +78,8 @@ describe('hero kits match the 1b definition (NOTES.md 2026-11-09)', () => {
     expect(Z).toMatchObject({ radius: 3, durationSec: 4.2, castRange: 11, cooldownSec: 5 });
     expect(Z.fire).toMatchObject({ dps: 14 });
     expect(Z.earth).toMatchObject({ dps: 6, impactDamage: 30, stunSec: 1 });
-    expect(Z.water).toMatchObject({ dps: 6, slowFrac: 0.5 });
-    expect(Z.air).toMatchObject({ dps: 6, pullSpeed: 2 });
+    expect(Z.water).toMatchObject({ dps: 3, impactDamage: 30, pushDistance: 6 });
+    expect(Z.air).toMatchObject({ dps: 9, pullSpeed: 2 });
   });
 
   it('E utilities and passives', () => {

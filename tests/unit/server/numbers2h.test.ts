@@ -127,7 +127,7 @@ describe('dealt: over each enemy hit, to the hero who hit it', () => {
     const all = collect(s, 1, { b: { cast: 'q', aimX: 10, aimZ: 5 } });
     const d = of(all, 'b', 'dealt');
     expect(d.map((x) => x.target).sort()).toEqual(foes.map((e) => e.uid).sort());
-    for (const x of d) expect(x.amount).toBe(Z.scorch.impactDamage);
+    for (const x of d) expect(x.amount).toBe(Z.flashpoint.impactDamage);
   });
 
   it('an overkill shows the full hit', () => {
@@ -136,7 +136,7 @@ describe('dealt: over each enemy hit, to the hero who hit it', () => {
     const all = collect(s, 1, { b: { cast: 'q', aimX: 10, aimZ: 5 } });
     expect(e.hp).toBe(0);
     expect(of(all, 'b', 'dealt')).toEqual([
-      { viewer: 'b', kind: 'dealt', target: e.uid, amount: Z.scorch.impactDamage },
+      { viewer: 'b', kind: 'dealt', target: e.uid, amount: Z.flashpoint.impactDamage },
     ]);
   });
 
@@ -146,7 +146,7 @@ describe('dealt: over each enemy hit, to the hero who hit it', () => {
     e.vulnT = 10;
     e.vulnMul = 1.5;
     const all = collect(s, 1, { b: { cast: 'q', aimX: 10, aimZ: 5 } });
-    expect(of(all, 'b', 'dealt')[0]!.amount).toBe(Math.round(Z.scorch.impactDamage * 1.5));
+    expect(of(all, 'b', 'dealt')[0]!.amount).toBe(Math.round(Z.flashpoint.impactDamage * 1.5));
   });
 
   it('a burn is summed: 3 numbers in 1.2 s, not 24', () => {

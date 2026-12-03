@@ -38,6 +38,8 @@ export interface SimProjectile {
   kindleSec: number;
   pierce: number;
   pierced: boolean;
+  /** Stage H3: Wind wall's bonus, once a basic bolt has crossed a wall (0 before). */
+  windBonus: number;
 }
 
 function blank(): SimProjectile {
@@ -67,6 +69,7 @@ function blank(): SimProjectile {
     kindleSec: 0,
     pierce: 0,
     pierced: false,
+    windBonus: 0,
   };
 }
 
@@ -120,6 +123,7 @@ export class ProjectilePool {
     p.kindleSec = 0;
     p.pierce = 0;
     p.pierced = false;
+    p.windBonus = 0;
     return p;
   }
 

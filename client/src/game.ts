@@ -91,6 +91,7 @@ import { asMap } from './hud/mode';
 import type { Sfx } from './sound/audio';
 import { attackSound, endSound } from './sound/recipes';
 import { HitFx, hpDropped } from './render/hitFx';
+import { EffectCues } from './render/h3Fx';
 import { emitSpikeLine, emitZone, zoneAnim } from './render/zoneFx';
 import { WallMesh } from './render/walls';
 import { emitHurricane, emitRampage, UltMesh } from './render/ults';
@@ -276,6 +277,9 @@ export class Game {
   /** Stage 2h.2: my own damage numbers (the server's private `numbers` message). */
   private readonly dmgNums: DamageNumbers;
   private readonly offNumbers: () => void;
+  private readonly offFx: () => void;
+  /** Stage H3: the simple cues for the server's effect events. */
+  private readonly cues = new EffectCues();
   private readonly numberSink: NumberSink = {
     dealt: (uid, a) => {
       const e = this.enemies.get(uid);
@@ -567,6 +571,9 @@ export class Game {
     this.root.insertBefore(this.tags.root, this.hud.root);
     this.dmgNums = new DamageNumbers(this.stage.camera, this.canvas);
     this.root.insertBefore(this.dmgNums.root, this.hud.root);
+    this.offFx = room.onMessage(SERVER_MSG.fx, (m: unknown) =>
+      this.cues.add(this.particles, m, this.fxScale),
+    );
     this.offNumbers = room.onMessage(SERVER_MSG.numbers, (m: NumbersMessage) =>
       unpackNumbers(m, this.numberSink),
     );
@@ -875,6 +882,7 @@ export class Game {
     this.myUCd = 0;
     this.combos.releaseAll();
     this.particles.clear();
+    this.cues.clear();
     this.stage.clearShake();
     this.combosPrimed = false;
     this.hudView.popT = -1;
@@ -951,6 +959,7 @@ export class Game {
   dispose(): void {
     this.stop();
     this.offNumbers();
+    this.offFx();
     this.controls.dispose();
     this.stage.dispose();
     this.root.remove();
@@ -1231,8 +1240,8 @@ export class Game {
       v.z = zn.z;
       v.el = zn.element;
       v.zone = zoneIdOf(zn.zone, zn.element);
-      // Stage 2c.3: Scorch's hit on cast, a fire flash over the zone.
-      if (fresh && v.zone === 'scorch' && zn.remaining > TUNING.zones.durationSec - 0.5)
+      // Stage 2c.3: Flashpoint's hit on cast, a fire flash over the zone.
+      if (fresh && v.zone === 'flashpoint' && zn.remaining > TUNING.zones.durationSec - 0.5)
         this.pulses.fire(zn.x, zn.z, ELEMENT_COLOR.fire, 0.35, TUNING.zones.radius, 0.6);
       v.remaining = zn.remaining;
       v.at = now;
@@ -1927,6 +1936,7 @@ export class Game {
     );
     if (this.citadelOnNow && this.fireRingOn)
       this.citadelView.fireRing(dt, this.particles, this.fxScale, Math.random);
+    this.cues.step(this.particles, paused ? 0 : dt, this.fxScale, Math.random);
     this.particles.setViewHeight(this.canvas.height);
     this.particles.update(dt);
     if (this.hudView.popT >= 0) {

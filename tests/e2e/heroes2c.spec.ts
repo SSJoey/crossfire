@@ -86,10 +86,10 @@ test('the lobby shows all eight pick cards', async ({ browser }) => {
 });
 
 const KITS = [
-  { id: 'brand', name: 'Brand', q: 'Scorch', e: 'Charge', zone: 'scorch' },
+  { id: 'brand', name: 'Brand', q: 'Flashpoint', e: 'Charge', zone: 'flashpoint' },
   { id: 'quarry', name: 'Quarry', q: 'Rockfall', e: 'Spike line', zone: 'rockfall' },
   { id: 'surge', name: 'Surge', q: 'Healing rain', e: 'Tidal guard', zone: 'rain' },
-  { id: 'zephyr', name: 'Zephyr', q: 'Updraft', e: 'Wind wall', zone: 'updraft' },
+  { id: 'zephyr', name: 'Zephyr', q: 'Storm cell', e: 'Wind wall', zone: 'storm' },
 ] as const;
 
 for (const k of KITS) {

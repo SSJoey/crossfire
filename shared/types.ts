@@ -242,6 +242,8 @@ export const SERVER_MSG = {
   ended: 'ended',
   /** Stage 2h: my own damage numbers, at most one per tick, none when empty (`NumbersMessage`). */
   numbers: 'numbers',
+  /** Stage H3: this tick's effects to draw, to everyone (`rules/fx.ts`), none when empty. */
+  fx: 'fx',
 } as const;
 
 /**

@@ -88,7 +88,7 @@ function eWhat(id: HeroId, t: Tuning): string {
   let what: string;
   switch (id) {
     case 'ember':
-      what = `blink up to ${num(h.ember.utility.range)} m toward the aim`;
+      what = `blink up to ${num(h.ember.utility.range)} m toward the aim, through rocks, leaving a ${num(h.ember.utility.trailSec)} s burning trail`;
       break;
     case 'bastion': {
       const u = h.bastion.utility;
@@ -115,7 +115,7 @@ function eWhat(id: HeroId, t: Tuning): string {
       what = `a ${num(h.surge.utility.shield)}-point shield for ${num(h.surge.utility.durationSec)} s`;
       break;
     case 'zephyr':
-      what = `a ${num(h.zephyr.utility.length)} m wall that blocks enemy bolts for ${num(h.zephyr.utility.durationSec)} s`;
+      what = `a ${num(h.zephyr.utility.length)} m wall for ${num(h.zephyr.utility.durationSec)} s: stops enemy bolts, slows enemies crossing, allied bolts +${num(h.zephyr.utility.boltBonus * 100)}%`;
       break;
   }
   return `${what} · every ${num(t.heroes[id].utility.cooldownSec)} s`;
@@ -139,20 +139,21 @@ function qRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
       });
       break;
     case 'water':
+      extra = `pushes enemies ${num(z.water.pushDistance)} m away from you; `;
       values = each((l) => {
         const k = zoneKit('water', l, t);
-        return `${num(k.dps)} dps, enemies ${frac(k.slowFrac)}% slower`;
+        return `${num(k.impactDamage)} on landing, then ${num(k.dps)} dps`;
       });
       break;
     case 'air':
       extra = 'pulls enemies to the centre; ';
       values = each((l) => `${num(zoneKit('air', l, t).dps)} dps`);
       break;
-    case 'scorch':
-      extra = `the burn lasts ${num(z.scorch.burnSec)} s; `;
+    case 'flashpoint':
+      extra = `the burn lasts ${num(z.flashpoint.burnSec)} s; an enemy that dies inside bursts (${num(z.flashpoint.burstRadius)} m); `;
       values = each((l) => {
-        const k = zoneKit('scorch', l, t);
-        return `${num(k.impactDamage)} on landing, ${num(k.dps)} dps, burns ${num(k.burnDps)}/s`;
+        const k = zoneKit('flashpoint', l, t);
+        return `${num(k.impactDamage)} on landing, ${num(k.dps)} dps, burns ${num(k.burnDps)}/s, bursts ${num(k.burstDamage)}`;
       });
       break;
     case 'rockfall':
@@ -167,9 +168,9 @@ function qRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
         return `allies heal ${num(k.healPerSec)} HP/s, enemies take ${num(k.dps)} dps`;
       });
       break;
-    case 'updraft':
-      extra = 'pushes enemies out from the centre; ';
-      values = each((l) => `${num(zoneKit('updraft', l, t).dps)} dps`);
+    case 'storm':
+      extra = `lightning every ${num(z.storm.intervalSec)} s, arcing to ${num(z.storm.arcs)} more for ${frac(z.storm.arcFrac)}%; `;
+      values = each((l) => `${num(zoneKit('storm', l, t).strikeDamage)} a strike`);
       break;
   }
   return {
