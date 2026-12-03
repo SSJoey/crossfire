@@ -10,6 +10,19 @@ fail() { echo "FAIL  $1"; fails=$((fails + 1)); }
 sudo -v || exit 1
 sudo docker compose down >/dev/null 2>&1
 
+# Audit 5, C1: no high advisory in the production dependencies. Offline (away from home) the
+# registry can't be asked, so that is a warning, not a failure.
+audit=$(npm audit --omit=dev --audit-level=high 2>&1)
+audit_rc=$?
+if [[ $audit_rc -eq 0 ]]; then
+  pass "npm audit --omit=dev: no high advisory"
+elif [[ "$audit" == *ENOTFOUND* || "$audit" == *EAI_AGAIN* || "$audit" == *ECONNREFUSED* || "$audit" == *"audit endpoint"* ]]; then
+  echo "WARN  npm audit could not reach the registry (offline?); run it again at home"
+else
+  fail "npm audit --omit=dev --audit-level=high found advisories:"
+  echo "$audit" | tail -8
+fi
+
 # The container uses host networking: if anything else holds the port, the container's server
 # can't bind and the HTTP checks below would test that other server instead (2026-11-09).
 # CHECK_PORT is for the script's own test only; the container always uses 2567.

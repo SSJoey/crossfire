@@ -2288,3 +2288,14 @@ Checklist `audits/audit-5.md` (committed `0e22afe`), run as a cold subagent with
 - **For JCCJ (needs root or a browser, not run):** Playwright, `docker ps` and `docker inspect`, `ufw status` (commands in findings item 19). Audit 3's A2 (the host laptop's open ports with ufw off) is unchanged; the game-night checklist covers it.
 - **Method notes for the next audit:** give the repo copy its own `node_modules` (a symlink resolves the workspace links into the real repo); `@colyseus/testing`'s `boot()` ignores the port when given a `Server`, so the copy's default port had to be patched.
 - **Decisions:** JCCJ approved recording the audit (2026-12-03). **C1 and C2 fixes are pending**: they need their own session, in plan mode, regression tests first.
+
+## 2026-12-03: Audit 5 fixes built (C1 and C2)
+
+Planned in plan mode, tests first; JCCJ approved the plan. No game code changed.
+
+- **C2:** `tests/regression/obstacle-touch.test.ts` now runs on Open field, Three gates and The Coil, citadel on and off (`mapLayout` + `obstaclesFor`, that map's ring). Maps with more than 20 solids try every 6 degrees, the others every degree. Proof it bites: with the audit-4 B1 line in `hitT` (`shared/rules/obstacles.ts`) removed for one scratch run, the "stops on the near side" test failed on all six map/citadel combinations; the line was restored (`git checkout`).
+- **C1:** `ws` bumped to 8.23.1 (`^8.23.1` in `package.json`, devDependencies; production gets it through `@colyseus/ws-transport`, whose range is `^8.19.0`). The lock diff touches only `ws`. Release notes for 8.23.0 and 8.23.1 checked: the fix adds a `maxPendingAutoPongs` option and the rest are bug fixes; no breaking change. New `tests/unit/tools/deps.test.ts` (lock file at 8.23.0 or later, `package.json` range, and `tools/docker-check.sh` contains the audit line). `tools/docker-check.sh` now runs `npm audit --omit=dev --audit-level=high` first: a high advisory fails it; an unreachable registry (offline) only prints WARN, so a venue check still works. `npm audit --omit=dev` now reports 0 vulnerabilities.
+- **Skipped (JCCJ may overrule):** the optional ping-flood regression test (RSS growth is flaky; the version test closes the advisory).
+- **Results:** `npm test` 2396 passed, 3 skipped, 1 todo (a first run failed on port 2568 because two test runs overlapped; rerun alone was clean); typecheck and lint clean; Playwright 63/63; load smoke (3 min, Open field): p95 tick 2.85 + patch 0.8 = 3.7 ms, 8/8 bots, 42.9 kB/s average, 46.7 max.
+- **Docker check:** to run by JCCJ (`bash tools/docker-check.sh`); it now includes the audit line.
+- **Audit 5 is closed once that passes.** Still for JCCJ from the audit: Playwright on the host was run here; `docker ps`/`inspect` and `ufw status` need root (findings item 19). Next: H3 (Qs and Es) on JCCJ's call; a later delta check covers H3, H4, the combos and the Mortar Mage.
