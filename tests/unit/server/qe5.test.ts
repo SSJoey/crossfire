@@ -22,6 +22,11 @@ describe('Tidal pool', () => {
     expect(f.z).toBeCloseTo(12, 1);
     expect(f.wallSlowT).toBe(0);
   });
+  it('the push event carries the zone centre and where Tide stood (stage H3v)', () => {
+    const s = new Sim([['t', 'tide']]);
+    s.tick({ t: Q(10, 6) });
+    expect(fxOf(s, FX.push).map((f) => f.p)).toEqual([[10, 6, 10, 0]]);
+  });
   it('the boss takes the damage and is not pushed', () => {
     const s = new Sim([['t', 'tide']]);
     const b = s.foe(10, 6, 10_000, 'boss');

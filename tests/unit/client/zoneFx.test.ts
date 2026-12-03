@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ZoneId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
-import { emitZone, zoneAnim, type Emitter } from '../../../client/src/render/zoneFx';
+import { emitZone, type Emitter } from '../../../client/src/render/zoneFx';
 import { seededRng } from '../../../client/src/render/env';
 
 interface Shot {
@@ -25,8 +25,6 @@ function recorder(): Emitter & { shots: Shot[] } {
   };
 }
 
-const Z = TUNING.client.zoneFx;
-
 function run(el: ZoneId, scale = 1, secs = 20): Shot[] {
   const p = recorder();
   const rng = seededRng(3);
@@ -35,15 +33,20 @@ function run(el: ZoneId, scale = 1, secs = 20): Shot[] {
 }
 
 describe('zone particles (1g.1, look test)', () => {
-  it('about 30 a second from one zone', () => {
-    expect(run('fire').length / 20).toBeGreaterThan(Z.perSec * 0.85);
-    expect(run('fire').length / 20).toBeLessThan(Z.perSec * 1.15);
+  const rate = (z: ZoneId) => TUNING.client.qLooks.perSec[z];
+
+  it('about its own rate a second, for all eight zones', () => {
+    for (const z of Object.keys(TUNING.client.qLooks.perSec) as ZoneId[]) {
+      expect(run(z).length / 20, z).toBeGreaterThan(rate(z) * 0.85);
+      expect(run(z).length / 20, z).toBeLessThan(rate(z) * 1.15);
+    }
   });
 
-  it('scaled down per tier (Low emits half)', () => {
-    const half = run('water', TUNING.client.fxScale.low).length / 20;
-    expect(half).toBeGreaterThan(Z.perSec * 0.5 * 0.8);
-    expect(half).toBeLessThan(Z.perSec * 0.5 * 1.2);
+  it('scaled down per tier (the spec: Medium 0.6, Low 0.25)', () => {
+    expect(TUNING.client.qLooks.particles).toEqual({ high: 1, medium: 0.6, low: 0.25 });
+    const low = run('water', TUNING.client.qLooks.particles.low).length / 20;
+    expect(low).toBeGreaterThan(rate('water') * 0.25 * 0.7);
+    expect(low).toBeLessThan(rate('water') * 0.25 * 1.3);
   });
 
   it('inside the zone', () => {
@@ -51,19 +54,22 @@ describe('zone particles (1g.1, look test)', () => {
       expect(Math.hypot(s.x - 4, s.z + 2)).toBeLessThanOrEqual(TUNING.zones.radius);
   });
 
-  it('fire embers rise; water and earth fall back; air swirls round', () => {
+  it('fire embers rise; water drops and earth dust move their own way', () => {
     for (const s of run('fire', 1, 2)) {
       expect(s.vy).toBeGreaterThan(0);
-      expect(s.grav).toBeLessThan(0);
+      expect(s.grav).toBeLessThanOrEqual(0);
     }
-    for (const el of ['water', 'earth'] as const)
-      for (const s of run(el, 1, 2)) expect(s.grav).toBeGreaterThan(0);
+    for (const s of run('water', 1, 2)) expect(s.grav).toBeGreaterThan(0);
+    for (const s of run('earth', 1, 2)) expect(s.y).toBeLessThan(0.5);
+  });
+
+  it('cyclone streaks circle and close in on the middle', () => {
     for (const s of run('air', 1, 2)) {
-      // Tangential: the velocity is at right angles to the line from the centre.
       const dx = s.x - 4;
       const dz = s.z + 2;
-      const dot = (dx * s.vx + dz * s.vz) / (Math.hypot(dx, dz) * Math.hypot(s.vx, s.vz) || 1);
-      expect(Math.abs(dot)).toBeLessThan(1e-6);
+      const d = Math.hypot(dx, dz) || 1;
+      expect((dx * s.vx + dz * s.vz) / d).toBeLessThan(0);
+      expect(Math.abs(dx * s.vz - dz * s.vx) / d).toBeGreaterThan(0.5);
     }
   });
 
@@ -89,19 +95,13 @@ describe('zone particles (1g.1, look test)', () => {
     expect(shots.some((s) => s.vy <= 0.6 && s.y < 0.3)).toBe(true);
   });
 
-  it('rockfall and rain come down from above the zone', () => {
-    for (const z of ['rockfall', 'rain'] as const) {
-      expect(run(z, 1, 2).length, z).toBeGreaterThan(30);
-      for (const s of run(z, 1, 2)) {
-        expect(s.y, z).toBeGreaterThan(2);
-        expect(s.vy, z).toBeLessThan(0);
-      }
-    }
+  it('rain comes down from above; Rockfall keeps dust low (its stones are meshes)', () => {
+    expect(run('rain', 1, 2).filter((s) => s.y > 2 && s.vy < 0).length).toBeGreaterThan(100);
+    for (const s of run('rockfall', 1, 2)) expect(s.y).toBeLessThan(0.5);
   });
 
-  it('storm: a dark cloud hangs above the zone', () => {
-    expect(run('storm', 1, 2).length).toBeGreaterThan(30);
-    for (const s of run('storm', 1, 2)) expect(s.y).toBeGreaterThan(4);
+  it('storm: sparks skitter on the ground (the cloud is a sprite, particles cannot be dark)', () => {
+    for (const s of run('storm', 1, 2)) expect(s.y).toBeLessThan(0.5);
   });
 
   it('nothing while paused (dt 0)', () => {
@@ -115,33 +115,6 @@ describe('zone particles (1g.1, look test)', () => {
     let n = 0;
     for (let i = 0; i < 60; i++) n += emitZone(p, 'air', 0, 0, 1 / 60, 1, seededRng(i));
     expect(n).toBe(p.shots.length);
-  });
-});
-
-describe('zone animation (1g.1)', () => {
-  const out = { scale: 0, spin: 0, shimmer: 0 };
-
-  it('grows from 0.7 to full size over the fade-in, then stays', () => {
-    expect(zoneAnim(0, 0, out).scale).toBeCloseTo(Z.scaleFrom, 9);
-    expect(zoneAnim(Z.fadeInSec / 2, 0, out).scale).toBeCloseTo((Z.scaleFrom + 1) / 2, 9);
-    expect(zoneAnim(Z.fadeInSec, 0, out).scale).toBeCloseTo(1, 9);
-    expect(zoneAnim(3, 0, out).scale).toBeCloseTo(1, 9);
-  });
-
-  it('turns at 0.6 rad/s', () => {
-    expect(zoneAnim(2, 0, out).spin).toBeCloseTo(2 * Z.spin, 9);
-  });
-
-  it('shimmers between 0.7 and 1', () => {
-    for (let t = 0; t < 3; t += 0.01) {
-      const s = zoneAnim(1, t, out).shimmer;
-      expect(s).toBeGreaterThanOrEqual(1 - 2 * Z.shimmer - 1e-9);
-      expect(s).toBeLessThanOrEqual(1 + 1e-9);
-    }
-  });
-
-  it('writes into the object it is given (no allocation)', () => {
-    expect(zoneAnim(1, 1, out)).toBe(out);
   });
 });
 

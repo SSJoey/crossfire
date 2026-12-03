@@ -14,13 +14,7 @@ import {
   type CueZone,
   type PopupFrame,
 } from '../../../client/src/hud/combo';
-import {
-  comboAge,
-  comboOpacity,
-  linePlacement,
-  statusGlow,
-  zoneOpacity,
-} from '../../../client/src/render/fx';
+import { comboAge, comboOpacity, linePlacement, statusGlow } from '../../../client/src/render/fx';
 import { Shake } from '../../../client/src/render/shake';
 
 const DUR = TUNING.zones.durationSec;
@@ -197,17 +191,6 @@ describe('combo shapes on the ground (1c.2)', () => {
     expect(out.x).toBeCloseTo(-ahead * Math.SQRT1_2, 6);
     expect(out.z).toBeCloseTo(-ahead * Math.SQRT1_2, 6);
     expect(out.rotY).toBeCloseTo((-3 * Math.PI) / 4, 6);
-  });
-});
-
-describe('fused source zones (1c.2)', () => {
-  it('fade out evenly over their last 0.3 s instead of jumping', () => {
-    const f = TUNING.combos.fusedFadeSec;
-    expect(zoneOpacity(f, DUR, true)).toBeCloseTo(1, 6);
-    expect(zoneOpacity(f / 2, DUR, true)).toBeCloseTo(0.5, 6);
-    expect(zoneOpacity(0, DUR, true)).toBe(0);
-    // Unfused, the same time left is already well into the normal fade.
-    expect(zoneOpacity(f, DUR)).toBeLessThan(1);
   });
 });
 

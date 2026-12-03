@@ -253,50 +253,36 @@ function zoneMat(tex: THREE.Texture): THREE.MeshBasicMaterial {
 
 const cueGeo = new THREE.RingGeometry(TUNING.zones.radius + 0.15, TUNING.zones.radius + 0.4, 48);
 
-/** A Q zone on the ground in its element colour (look test). Pooled. */
-export class ZoneDisc {
+/**
+ * The gold combo-ready ring round a zone I can combo with right now (1c.2). Pooled. The zone's own
+ * picture is its `ZoneLook` (stage H3v).
+ */
+export class ZoneCue {
   readonly mesh: THREE.Mesh;
-  private readonly mat: THREE.MeshBasicMaterial;
-  /** The gold combo-ready ring (1c.2): a zone I can combo with right now. */
-  private readonly cue: THREE.Mesh;
-  private readonly cueMat: THREE.MeshBasicMaterial;
+  private readonly mat = new THREE.MeshBasicMaterial({
+    color: 0xf2c14e,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    toneMapped: false,
+  });
 
-  constructor(tex: THREE.Texture, layer: number) {
-    this.mat = zoneMat(tex);
-    this.mesh = new THREE.Mesh(zoneGeo, this.mat);
+  constructor() {
+    this.mesh = new THREE.Mesh(cueGeo, this.mat);
     this.mesh.rotation.x = -Math.PI / 2;
-    // A tiny height step per pooled disc keeps overlapping zones from flickering.
-    this.mesh.position.y = 0.05 + (layer % 32) * 0.002;
+    this.mesh.position.y = 0.09;
     this.mesh.visible = false;
-    this.cueMat = new THREE.MeshBasicMaterial({
-      color: 0xf2c14e,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.cue = new THREE.Mesh(cueGeo, this.cueMat);
-    // The disc is turned flat, so its local +Z is up.
-    this.cue.position.z = 0.02;
-    this.cue.visible = false;
-    this.mesh.add(this.cue);
   }
 
-  /** Shows the pulsing cue ring; `time` drives the pulse (s). */
-  setCue(on: boolean, time: number): void {
-    this.cue.visible = on;
-    if (on) this.cueMat.opacity = 0.55 + 0.45 * Math.sin(time * TUNING.client.combo.cuePulse);
-  }
-
-  /** `scale` and `spin` (rad) animate the disc (stage 1g.1, zoneAnim in zoneFx.ts). */
-  place(x: number, z: number, el: Element, opacity: number, scale = 1, spin = 0): void {
+  place(x: number, z: number): void {
     this.mesh.position.x = x;
     this.mesh.position.z = z;
-    this.mesh.scale.setScalar(scale);
-    // The disc is turned flat, so a turn about its local Z is a turn on the ground.
-    this.mesh.rotation.z = spin;
-    this.mat.color.setHex(ELEMENT_COLOR[el]);
-    this.mat.opacity = opacity * 0.9;
+  }
+
+  /** Shows the pulsing ring; `time` drives the pulse (s). */
+  setCue(on: boolean, time: number): void {
+    this.mesh.visible = on;
+    if (on) this.mat.opacity = 0.55 + 0.45 * Math.sin(time * TUNING.client.combo.cuePulse);
   }
 }
 

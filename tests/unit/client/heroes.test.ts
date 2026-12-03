@@ -19,7 +19,7 @@ import {
   HERO_HEIGHT,
   MODEL_FILES,
 } from '../../../client/src/render/clips';
-import { statusGlow, zoneOpacity } from '../../../client/src/render/fx';
+import { statusGlow } from '../../../client/src/render/fx';
 import { applyTint } from '../../../client/src/render/tint';
 
 describe('HUD ability slots (1b.2)', () => {
@@ -161,20 +161,6 @@ describe('hero art (1b.2)', () => {
 });
 
 describe('effects (1b.2)', () => {
-  const D = TUNING.zones.durationSec;
-
-  it('a zone fades in, holds, then fades out, always within 0..1', () => {
-    expect(zoneOpacity(D, D)).toBe(0);
-    expect(zoneOpacity(D - 1, D)).toBe(1);
-    expect(zoneOpacity(0, D)).toBe(0);
-    for (let r = -1; r <= D + 1; r += 0.05) {
-      const o = zoneOpacity(r, D);
-      expect(o).toBeGreaterThanOrEqual(0);
-      expect(o).toBeLessThanOrEqual(1);
-    }
-    expect(zoneOpacity(0.1, D)).toBeLessThan(zoneOpacity(1, D));
-  });
-
   it('an enemy status glow shows the most important effect: stunned, then burning, then slowed', () => {
     expect(statusGlow(0)).toBeNull();
     expect(statusGlow(ENEMY_FX.slowed)).toBe(0x3fa7ff);

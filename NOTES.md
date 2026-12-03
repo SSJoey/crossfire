@@ -2335,3 +2335,40 @@ Planned in plan mode, tests first. JCCJ's answers: **visuals are split** (H3 = r
 - **Docker check:** passed, run by JCCJ (recorded 2026-12-04).
 - **Hand checks:** Flame step through rocks and rows; whether the Tidal push helps or scatters; Flashpoint chains and Storm strikes readable on Low; Wind wall at several aim angles; do the 8 heroes still feel different.
 - **Next:** H3v (the eight Q looks, Effects Lab v7), then H4 (ultimates), on JCCJ's call.
+
+## 2026-12-04: Stage H3v planning (Phase 4: the eight Q looks)
+
+Planned in plan mode. Scope: the eight Q zone looks from "Visual effects direction" (Effects Lab v7). Not E, ultimate, combo, crate, attack, passive or aura visuals; no new setting; no rule change. JCCJ's answers:
+
+- **Timing: the impact plays on the cast,** when the server hits; the shrinking tick ring plays over it (the lab waits 0.35 s first).
+- **Particles: the spec's 1.0 / 0.6 / 0.25 (minimum 1) for the Q looks only.** Other particles keep `fxScale`.
+- In the approved plan: stun stars and Rockfall chevrons follow the server's status bits; `FX.push` gains the caster's position (server-to-client only); four point lights created once (dark on Low).
+
+## 2026-12-04: Stage H3v build notes (Phase 4: the eight Q looks)
+
+### What changed
+
+- **The eight Q zones have their own looks** (`client/src/render/qLooks/`: `timeline`, `zoneLook`, `marks`, `lights`, `textures`; colours in `render/palette.ts`; numbers in `TUNING.client.qLooks`). All share an edge ring on the real radius, a tick ring and a shrinking telegraph ring; the impact plays on the cast.
+- **Marks** from the server: stars while an enemy is stunned (any stun), a chevron while it is vulnerable (as well as the old violet status glow); an orange or red glow inside Fire zone or Flashpoint; enemies inside Cyclone turn (drawing only).
+- **Events:** Storm strikes and arcs are jagged bolts with a flash; Flashpoint bursts flash and shake; the Tidal push draws a wave, chevrons and spray.
+- **`FX.push` now carries `(x, z, casterX, casterZ)`** (was `(x, z)`). Server-to-client only; clients send nothing new.
+- **Removed:** the old zone disc and its animation (`zoneAnim`, `TUNING.client.zoneFx`, `zoneOpacity`) and their tests. The gold combo ring stays (`ZoneCue`).
+
+### Deviations from the plan and the visual entry
+
+- **Storm cloud lighter than the lab** (opacity 0.4, sprites 3.2 m): at the lab's strength it hid the hero and the enemies under it at the game camera.
+- **Light count:** the four effect lights come on top of the hold point's brazier light, so five in all (the entry says at most four). On Low the four are removed.
+- The Q sounds, the E visuals and the floating-number rules are untouched.
+
+### Tests and results
+
+- New, seen failing first: `client/qLooks`, the push cases in `client/h3Fx` and `server/qe5`; `client/zoneFx` rewritten for the new motions. `e2e/qLooks` (12): each Q's parts, stars and chevrons, no page errors. A `starsSeen` debug counter was added (a stun can pass between polls on a slow machine).
+- `npm test` 2447 passed, 3 skipped; typecheck and lint clean. Playwright full run: 74 of 75 (the stars test cast before the skeletons arrived; fixed, then the two mark tests passed three runs in a row; the full suite was not run again).
+- Load smoke, 3 min: Open field p95 3.2 + 0.8 = 4.0 ms, 37.9 kB/s avg; The Coil with citadel and turrets 7.55 + 0.85 = 8.4 ms, 42.5 kB/s avg (budget 10). No sim run (no rule change).
+- **Frame cost, headless software rendering only:** Low unchanged (about 5 fps both before and after); **Medium about 18% slower with no zone on screen** (3.98 → 3.25 fps), most likely the four point lights. Not measured on a real GPU.
+
+### Still open
+
+- **Docker check** (`bash tools/docker-check.sh`).
+- **Hand checks:** each Q at High, Medium and Low; the eight told apart in one second; the edge shows where it works; two and four zones at once; frame rate on the host laptop on Medium (if it costs too much: lights on High only); the Storm cloud's strength; Gale's bright edge and funnel; stars readable over a stunned skeleton.
+- **Next:** H4 (ultimates), on JCCJ's call.

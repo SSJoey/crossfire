@@ -6,12 +6,15 @@
 export const FX = { burst: 0, strike: 1, arc: 2, push: 3, trail: 4 } as const;
 export type FxKind = (typeof FX)[keyof typeof FX];
 
-/** Numbers after each kind: a point (x, z), or a segment (x1, z1, x2, z2). */
+/**
+ * Numbers after each kind: a point (x, z), or a segment (x1, z1, x2, z2). The push (stage H3v) is
+ * the zone's centre and where Tide stood, so the wave goes the way the server pushed.
+ */
 const ARITY: Readonly<Record<number, number>> = {
   [FX.burst]: 2,
   [FX.strike]: 2,
   [FX.arc]: 4,
-  [FX.push]: 2,
+  [FX.push]: 4,
   [FX.trail]: 4,
 };
 

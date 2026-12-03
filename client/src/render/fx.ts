@@ -3,21 +3,6 @@ import type { ComboShape } from '@crossfire/shared/rules/combos';
 import { TUNING } from '@crossfire/shared/tuning';
 import { ENEMY_FX } from '@crossfire/shared/types';
 
-const FADE_IN = 0.25;
-const FADE_OUT = 0.5;
-
-/**
- * A zone's opacity from its time left: fades in after the cast and out before it ends. A fused
- * zone (1c.2) has at most `fusedFadeSec` left and fades out evenly over it.
- */
-export function zoneOpacity(remaining: number, duration: number, fused = false): number {
-  if (!(remaining > 0) || !(duration > 0)) return 0;
-  const age = duration - remaining;
-  const fin = Math.min(1, Math.max(0, age / FADE_IN));
-  const fout = Math.min(1, remaining / (fused ? TUNING.combos.fusedFadeSec : FADE_OUT));
-  return Math.min(fin, fout);
-}
-
 export const STUN_COLOR = 0xffe14a;
 /** Steam burst's blind (1c.2). */
 export const BLIND_COLOR = 0xffffff;

@@ -112,6 +112,17 @@ export interface DebugView {
   particles: number;
   /** Zone particles emitted so far (a steadier signal than the live count, which hits also fill). */
   zoneParticles: number;
+  /** Stage H3v: each zone's drawn parts (`zone:part+part`), enemy marks, bolts and waves fired. */
+  looks: {
+    parts: string[];
+    stars: number;
+    /** The most stars drawn in one frame since the page opened (a stun can pass between polls). */
+    starsSeen: number;
+    chevrons: number;
+    glows: number;
+    bolts: number;
+    waves: number;
+  };
   drawCalls: number;
   motifs: number[];
   /** Stage 1g.2: the audio state ('none' before the first gesture), volume, mute, sounds started. */
@@ -168,6 +179,7 @@ const view: DebugView = {
   env: { props: 0, flames: 0 },
   particles: 0,
   zoneParticles: 0,
+  looks: { parts: [], stars: 0, starsSeen: 0, chevrons: 0, glows: 0, bolts: 0, waves: 0 },
   drawCalls: 0,
   motifs: [],
   sound: { state: 'none', volume: 0, muted: false, played: {}, fromFile: {}, bank: { loaded: 0, failed: 0 } },

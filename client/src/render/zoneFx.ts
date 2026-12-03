@@ -1,5 +1,6 @@
 import type { ZoneId } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
+import { Q } from './palette';
 
 /** Anything particles can be written into: `Particles` (particles.ts), or a recorder in tests. */
 export interface Emitter {
@@ -18,15 +19,13 @@ export interface Emitter {
   ): void;
 }
 
-const Z = TUNING.client.zoneFx;
 const TAU = Math.PI * 2;
 
 /**
- * One zone's particles this frame (stage 1g.1, look test `updateZones`): fire embers rise, water
- * drops and earth chips are thrown up and fall back, air swirls round the centre. Stage 2c.3, by
- * zone id: Flashpoint's embers over a dark char, Rockfall's stones and Healing rain's drops falling
- * from above, Storm cell's cloud (H3). About `perSec` × `scale` a second; a
- * fractional count carries over as a chance. dt 0 emits nothing.
+ * One zone's particles this frame (stage H3v, the Effects Lab looks): Ember's flames and sparks,
+ * Flashpoint's low embers, Quake's and Rockfall's dust, the pool's drops, Healing rain, Cyclone's
+ * inward spiral and the sparks under Storm cell. About `perSec` × `scale` a second; a fractional
+ * count carries over as a chance. dt 0 emits nothing. Returns how many it emitted.
  */
 export function emitZone(
   p: Emitter,
@@ -38,11 +37,12 @@ export function emitZone(
   rng: () => number,
 ): number {
   if (!(dt > 0) || !(scale > 0)) return 0;
-  const want = Z.perSec * scale * dt;
+  const want = TUNING.client.qLooks.perSec[el] * scale * dt;
   let n = Math.floor(want) + (rng() < want - Math.floor(want) ? 1 : 0);
   const count = n;
   const R = TUNING.zones.radius;
   const rand = (a: number, b: number) => a + rng() * (b - a);
+  const pick = (a: number, b: number) => (rng() < 0.5 ? a : b);
   while (n-- > 0) {
     const a = rng() * TAU;
     const r = Math.sqrt(rng()) * R;
@@ -50,134 +50,96 @@ export function emitZone(
     const z = cz + Math.sin(a) * r;
     switch (el) {
       case 'fire':
-        p.emit(
-          x,
-          0.1,
-          z,
-          0,
-          rand(1.5, 3),
-          0,
-          rand(0.5, 0.9),
-          rng() < 0.5 ? 0xff6a2b : 0xffc040,
-          rand(0.3, 0.6),
-          -0.5,
-          0,
-        );
-        break;
-      case 'water':
-        p.emit(
-          x,
-          0.1,
-          z,
-          rand(-0.3, 0.3),
-          rand(2, 3.5),
-          rand(-0.3, 0.3),
-          0.8,
-          rng() < 0.5 ? 0x3fa7ff : 0xbfe6ff,
-          rand(0.25, 0.45),
-          6,
-          0,
-        );
-        break;
-      case 'earth':
-        p.emit(
-          x,
-          0.1,
-          z,
-          rand(-0.5, 0.5),
-          rand(2, 4),
-          rand(-0.5, 0.5),
-          0.7,
-          rng() < 0.5 ? 0xc9934a : 0x8a6a40,
-          rand(0.3, 0.5),
-          9,
-          0,
-        );
-        break;
-      case 'air': {
-        // Tangential: at right angles to the line from the centre.
-        const ta = a + Math.PI / 2;
-        p.emit(
-          x,
-          rand(0.2, 1.4),
-          z,
-          Math.cos(ta) * 3,
-          0.4,
-          Math.sin(ta) * 3,
-          0.6,
-          0xe8fbff,
-          rand(0.25, 0.4),
-          0,
-          0,
-        );
-        break;
-      }
-      // ---- stage 2c.3 ----
-      case 'flashpoint':
-        // Two in three are embers, darker and redder than Ember's; the rest a low black char.
-        if (rng() < 0.67)
+        if (rng() < 0.9)
           p.emit(
             x,
             0.1,
             z,
             0,
-            rand(1, 2.2),
+            rand(1.2, 2.8),
             0,
-            rand(0.4, 0.7),
-            rng() < 0.5 ? 0xd2401c : 0xff8a2b,
-            rand(0.3, 0.5),
-            -0.3,
-            0,
+            rand(0.7, 1.2),
+            pick(Q.fire, rng() < 0.5 ? Q.brightFire : Q.red),
+            rand(0.5, 0.95),
+            -0.5,
+            0.4,
           );
-        else p.emit(x, 0.05, z, 0, rand(0.1, 0.4), 0, rand(0.8, 1.2), 0x2a1a14, rand(0.4, 0.7), 0, 1.5);
+        // A spark that climbs high.
+        else
+          p.emit(
+            x,
+            0.3,
+            z,
+            rand(-0.5, 0.5),
+            rand(3, 5),
+            rand(-0.5, 0.5),
+            rand(1.2, 1.8),
+            Q.brightFire,
+            0.22,
+            0,
+            0.2,
+          );
         break;
-      case 'rockfall':
-        // Stones dropped from above, falling hard.
+      case 'flashpoint':
         p.emit(
           x,
-          rand(3, 4.5),
+          0.08,
           z,
           0,
-          rand(-3, -1.5),
+          rand(0.2, 0.7),
           0,
-          0.6,
-          rng() < 0.5 ? 0x7d6a55 : 0xa38a66,
-          rand(0.35, 0.6),
-          12,
-          0,
+          rand(0.8, 1.4),
+          pick(Q.red, Q.darkEmber),
+          rand(0.3, 0.55),
+          -0.2,
+          0.5,
         );
+        break;
+      case 'earth':
+      case 'rockfall':
+        p.emit(
+          x,
+          0.2,
+          z,
+          rand(-0.2, 0.2),
+          rand(0.4, 1),
+          rand(-0.2, 0.2),
+          rand(1, 1.6),
+          el === 'rockfall' && rng() < 0.5 ? Q.rock : Q.dust,
+          rand(0.5, 0.8),
+          0,
+          0.5,
+        );
+        break;
+      case 'water':
+        p.emit(x, 0.1, z, 0, rand(1.5, 3), 0, rand(0.4, 0.7), Q.ice, rand(0.25, 0.4), 6, 0.3);
         break;
       case 'rain':
-        // Thin drops from above, with a pale heal green in the mix.
+        // Streaks from above, and one in five a splash on the ground.
+        if (rng() < 0.8) p.emit(x, 6.5, z, 0, -15, 0, 0.42, pick(Q.ice, Q.water), 0.16, 0, 0);
+        else p.emit(x, 0.05, z, rand(-0.6, 0.6), rand(1, 1.8), rand(-0.6, 0.6), 0.35, Q.ice, 0.22, 7, 0.5);
+        break;
+      case 'air': {
+        // Round the centre and closing on it, higher the closer it gets.
+        const nx = (x - cx) / (r || 1);
+        const nz = (z - cz) / (r || 1);
         p.emit(
           x,
-          rand(2.6, 3.6),
+          0.1 + (1 - r / R) * 3.4,
           z,
+          -nz * 3 - nx * 1.5,
+          0.6,
+          nx * 3 - nz * 1.5,
+          0.4,
+          pick(Q.white, rng() < 0.5 ? Q.air : Q.dust),
+          rand(0.25, 0.5),
           0,
-          rand(-6, -4),
-          0,
-          0.55,
-          rng() < 0.7 ? 0x7cc4ff : 0x9ff0c8,
-          rand(0.15, 0.25),
-          4,
-          0,
+          0.3,
         );
         break;
+      }
       case 'storm':
-        // A dark cloud overhead; the lightning comes from the server's strike events (stage H3).
-        p.emit(
-          x,
-          rand(4.3, 5),
-          z,
-          rand(-0.4, 0.4),
-          0,
-          rand(-0.4, 0.4),
-          rand(0.7, 1.1),
-          rng() < 0.7 ? 0x4a5566 : 0x8a97ad,
-          rand(0.6, 0.9),
-          0,
-          0,
-        );
+        p.emit(x, 0.05, z, rand(-1.4, 1.4), rand(0.2, 0.8), rand(-1.4, 1.4), 0.25, Q.ice, 0.18, 0, 0);
         break;
     }
   }
@@ -213,22 +175,4 @@ export function emitSpikeLine(p: Emitter, x: number, z: number, facing: number, 
     );
   }
   return n;
-}
-
-export interface ZoneAnim {
-  /** Disc size factor: grows from `scaleFrom` to 1 over the fade-in. */
-  scale: number;
-  /** Turn (rad). */
-  spin: number;
-  /** Opacity factor, 1 − 2·shimmer … 1. */
-  shimmer: number;
-}
-
-/** A zone's animation at `age` s since the cast and page time `t` s (writes into `out`). */
-export function zoneAnim(age: number, t: number, out: ZoneAnim): ZoneAnim {
-  const fin = Math.min(1, Math.max(0, age / Z.fadeInSec));
-  out.scale = Z.scaleFrom + (1 - Z.scaleFrom) * fin;
-  out.spin = age * Z.spin;
-  out.shimmer = 1 - Z.shimmer + Z.shimmer * Math.sin(t * Z.shimmerRate);
-  return out;
 }

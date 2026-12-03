@@ -1657,17 +1657,62 @@ export const TUNING = {
       /** Without bloom (Medium, Low) the flames are drawn this much larger, in place of glow. */
       noBloomFlameMul: 1.25,
     },
-    /** Stage 1g.1: zone animation and particles (look test). */
-    zoneFx: {
-      /** The disc grows from `scaleFrom` to full size over the fade-in (s), and turns (rad/s). */
-      scaleFrom: 0.7,
-      fadeInSec: 0.2,
-      spin: 0.6,
-      /** Opacity shimmer: × (1 − shimmer + shimmer · sin(rate · t)). */
-      shimmer: 0.15,
-      shimmerRate: 8,
-      /** Particles per second from one zone. */
-      perSec: 30,
+    /**
+     * Stage H3v: the eight Q looks (Effects Lab v7). Radii, durations and damage come from
+     * `zones`; these are timings, sizes and counts of the pictures only.
+     */
+    qLooks: {
+      /** The spec's particle factor per tier (minimum 1 per spawn). */
+      particles: { high: 1, medium: 0.6, low: 0.25 },
+      /** Particles per second from one zone at High. */
+      perSec: {
+        fire: 70,
+        flashpoint: 30,
+        earth: 8,
+        water: 14,
+        air: 90,
+        rockfall: 10,
+        rain: 150,
+        storm: 14,
+      },
+      /** The tick ring shrinks from this × the radius to the radius, over this long (s). */
+      telegraphFrom: 1.4,
+      telegraphSec: 0.35,
+      fadeOutSec: 0.7,
+      /** A zone first seen older than this (s) plays no cast beat. */
+      castWindowSec: 0.5,
+      crackSec: 0.25,
+      /** Rockfall: rocks, when the first lands, the gap, the fall time and height, rest height. */
+      rocks: 8,
+      rockFirstSec: 0.25,
+      rockGapSec: 0.1,
+      rockFallSec: 0.25,
+      rockFromY: 9,
+      rockRestY: 0.3,
+      /** Camera shakes (m). */
+      quakeShake: 0.4,
+      rockShake: 0.08,
+      burstShake: 0.1,
+      strikeShake: 0.06,
+      rippleSec: 0.75,
+      rainPulseSec: 1,
+      /** Cyclone: the funnel's turn and the display-only turn of enemies inside (rad/s). */
+      funnelSpin: 4,
+      enemyTurn: 3,
+      cloudY: 4.7,
+      /** The held light's strength per zone (0: none). */
+      lights: {
+        fire: 26,
+        flashpoint: 18,
+        earth: 0,
+        rockfall: 0,
+        water: 12,
+        rain: 10,
+        air: 0,
+        storm: 0,
+      },
+      boltSec: 0.28,
+      waveSec: 0.65,
     },
     /**
      * Stage 2c.3: the new E's art. Tidal guard's bubble (opacity from `shieldMin` with almost no

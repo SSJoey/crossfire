@@ -26,6 +26,7 @@ import {
   type InputMessage,
   type MapId,
   type NumbersMessage,
+  ENEMY_FX,
 } from '@crossfire/shared/types';
 import { debugView } from './debug';
 import {
@@ -92,7 +93,14 @@ import type { Sfx } from './sound/audio';
 import { attackSound, endSound } from './sound/recipes';
 import { HitFx, hpDropped } from './render/hitFx';
 import { EffectCues } from './render/h3Fx';
-import { emitSpikeLine, emitZone, zoneAnim } from './render/zoneFx';
+import { emitSpikeLine, emitZone } from './render/zoneFx';
+import { Q } from './render/palette';
+import { LookLights } from './render/qLooks/lights';
+import { Bolts, Marks, Waves } from './render/qLooks/marks';
+import { lookTextures } from './render/qLooks/textures';
+import type { LookTextures } from './render/qLooks/types';
+import { isFreshCast, lookOpacity, particleCount } from './render/qLooks/timeline';
+import { castBeat, ZoneLook } from './render/qLooks/zoneLook';
 import { WallMesh } from './render/walls';
 import { emitHurricane, emitRampage, UltMesh } from './render/ults';
 import { ultBurst, ultSound, ultToast } from './hud/ultimates';
@@ -101,9 +109,8 @@ import { Flares } from './render/flares';
 import { NameTags } from './render/tags';
 import { DamageNumbers } from './render/numbers';
 import { numberCap, unpackNumbers, type NumberSink } from './hud/numbers';
-import { BoltSprite, Pulses, Reticle, ZoneDisc, ZonePreview } from './render/effects';
+import { BoltSprite, Pulses, Reticle, ZoneCue, ZonePreview } from './render/effects';
 import { boltLookAt, kindAt } from './render/enemyView';
-import { zoneOpacity } from './render/fx';
 import { Stage } from './render/scene';
 import { Particles } from './render/particles';
 import { emitSteroids } from './render/pickups';
@@ -172,7 +179,9 @@ interface BoltEntry {
 }
 
 interface ZoneEntry {
-  disc: ZoneDisc;
+  cue: ZoneCue;
+  /** Stage H3v: the zone's picture. */
+  look: ZoneLook;
   x: number;
   z: number;
   el: Element;
@@ -278,8 +287,16 @@ export class Game {
   private readonly dmgNums: DamageNumbers;
   private readonly offNumbers: () => void;
   private readonly offFx: () => void;
-  /** Stage H3: the simple cues for the server's effect events. */
-  private readonly cues = new EffectCues();
+  /** Stage H3: what the server's effect events draw. */
+  private readonly cues: EffectCues;
+  // ---- stage H3v: the Q looks ----
+  private readonly lookTex: LookTextures;
+  private readonly lookLights = new LookLights();
+  private readonly marks: Marks;
+  private readonly strikes = new Bolts();
+  private readonly waves: Waves;
+  /** The Q looks' particle factor on this tier (the spec's, not `fxScale`). */
+  private qScale = 1;
   private readonly numberSink: NumberSink = {
     dealt: (uid, a) => {
       const e = this.enemies.get(uid);
@@ -391,10 +408,9 @@ export class Game {
   private fxScale = 1;
   /** Zone particles emitted since the page opened (debug view). */
   private zoneEmitted = 0;
-  private readonly zoneAnimOut = { scale: 1, spin: 0, shimmer: 1 };
   /** Zones as the combo cue sees them, rebuilt each frame into this fixed pool (stage 1c.2). */
   private readonly cueZones: CueZone[] = [];
-  private readonly cueDiscs: ZoneDisc[] = [];
+  private readonly cueDiscs: ZoneCue[] = [];
   private readonly cueMe: CueMe = {
     id: '',
     x: 0,
@@ -530,6 +546,16 @@ export class Game {
     this.preview = new ZonePreview(zoneTex);
     this.particles.setTexture(this.stage.glow);
     this.stage.scene.add(this.reticle.group, this.preview.mesh, this.pulses.group, this.particles.points);
+    this.lookTex = lookTextures(this.stage.glow, ringGlowTexture());
+    this.marks = new Marks(this.lookTex);
+    this.waves = new Waves(this.lookTex);
+    this.cues = new EffectCues({
+      bolt: (x1, y1, z1, x2, y2, z2, w) => this.strikes.fire(x1, y1, z1, x2, y2, z2, w),
+      flash: (x, y, z, color, peak, dur) => this.lookLights.flash(x, y, z, color, peak, dur),
+      shake: (a) => this.stage.shake(a),
+      wave: (x, z, dx, dz) => this.waves.fire(x, z, dx, dz),
+    });
+    this.stage.scene.add(this.lookLights.group, this.marks.group, this.strikes.group, this.waves.group);
     debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
     this.controls = new Controls(this.canvas, this.debug);
     // The server also needs CROSSFIRE_DEBUG=1; otherwise it ignores this.
@@ -571,9 +597,7 @@ export class Game {
     this.root.insertBefore(this.tags.root, this.hud.root);
     this.dmgNums = new DamageNumbers(this.stage.camera, this.canvas);
     this.root.insertBefore(this.dmgNums.root, this.hud.root);
-    this.offFx = room.onMessage(SERVER_MSG.fx, (m: unknown) =>
-      this.cues.add(this.particles, m, this.fxScale),
-    );
+    this.offFx = room.onMessage(SERVER_MSG.fx, (m: unknown) => this.cues.add(this.particles, m, this.qScale));
     this.offNumbers = room.onMessage(SERVER_MSG.numbers, (m: NumbersMessage) =>
       unpackNumbers(m, this.numberSink),
     );
@@ -677,21 +701,31 @@ export class Game {
         },
       },
     );
-    let zoneLayer = 0;
     this.zones = new ViewRegistry<ZoneEntry>(
       () => {
-        const disc = new ZoneDisc(zoneTex, zoneLayer++);
-        this.stage.scene.add(disc.mesh);
-        return { disc, x: 0, z: 0, el: 'fire', zone: 'fire', remaining: 0, at: 0, owner: '', fused: false };
+        const cue = new ZoneCue();
+        const look = new ZoneLook(this.lookTex);
+        look.onLand = (x, z) => this.rockLanded(x, z);
+        this.stage.scene.add(cue.mesh, look.group);
+        return {
+          cue,
+          look,
+          x: 0,
+          z: 0,
+          el: 'fire',
+          zone: 'fire',
+          remaining: 0,
+          at: 0,
+          owner: '',
+          fused: false,
+        };
       },
       {
         max: TUNING.zones.cap,
-        onShow: (v) => {
-          v.disc.mesh.visible = true;
-        },
+        onShow: () => {},
         onHide: (v) => {
-          v.disc.mesh.visible = false;
-          v.disc.setCue(false, 0);
+          v.look.hide();
+          v.cue.setCue(false, 0);
         },
       },
     );
@@ -822,6 +856,8 @@ export class Game {
     this.particles.setCap(TUNING.client.combo.particles[tier]);
     this.dmgNums.setCap(numberCap(tier));
     this.fxScale = TUNING.client.fxScale[tier];
+    this.qScale = TUNING.client.qLooks.particles[tier];
+    this.lookLights.setEnabled(tier !== 'low');
     const heroShadows = this.stage.shadows;
     for (const h of this.heroes.values()) h.unit.setShadows(heroShadows);
     this.powerUps?.setShadows(heroShadows);
@@ -883,6 +919,11 @@ export class Game {
     this.combos.releaseAll();
     this.particles.clear();
     this.cues.clear();
+    this.strikes.clear();
+    this.waves.clear();
+    this.lookLights.clear();
+    this.marks.begin();
+    this.marks.end();
     this.stage.clearShake();
     this.combosPrimed = false;
     this.hudView.popT = -1;
@@ -1240,9 +1281,11 @@ export class Game {
       v.z = zn.z;
       v.el = zn.element;
       v.zone = zoneIdOf(zn.zone, zn.element);
-      // Stage 2c.3: Flashpoint's hit on cast, a fire flash over the zone.
-      if (fresh && v.zone === 'flashpoint' && zn.remaining > TUNING.zones.durationSec - 0.5)
-        this.pulses.fire(zn.x, zn.z, ELEMENT_COLOR.fire, 0.35, TUNING.zones.radius, 0.6);
+      if (fresh) {
+        v.look.show(v.zone);
+        v.cue.place(zn.x, zn.z);
+        if (isFreshCast(zn.remaining)) this.zoneCast(v.zone, v.el, zn.x, zn.z);
+      }
       v.remaining = zn.remaining;
       v.at = now;
       v.owner = zn.owner;
@@ -1841,12 +1884,15 @@ export class Game {
     const kinds = this.kindCount;
     kinds.rusher = kinds.brute = kinds.ranged = kinds.boss = 0;
     this.enemyDots.begin();
+    this.marks.begin();
     this.enemies.forEachActive((e) => {
       if (!e.buf.sample(renderTime, this.sample)) return;
       e.x = this.sample.x;
       e.z = this.sample.z;
       if (e.state !== 'telegraph') this.enemyDots.add(e.x, e.z);
-      e.unit.update(dt, e.x, e.z, this.sample.facing, e.state, e.hp, e.maxHp, e.scale, e.fx);
+      let facing = this.sample.facing;
+      if (e.state !== 'telegraph') facing += this.markEnemy(e);
+      e.unit.update(dt, e.x, e.z, facing, e.state, e.hp, e.maxHp, e.scale, e.fx);
       if (e.unit.slamLanded) {
         e.unit.slamLanded = false;
         const k = TUNING.client.enemies.slam;
@@ -1881,15 +1927,19 @@ export class Game {
 
     const standingNow = this.myStatus === 'standing';
     let nz = 0;
+    this.lookLights.begin();
     this.zones.forEachActive((z, id) => {
       // Paused: the time left stays at the last patch's value.
       if (paused) z.at = now;
       const left = z.remaining - (now - z.at) / 1000;
-      const za = zoneAnim(TUNING.zones.durationSec - left, this.clock, this.zoneAnimOut);
-      const op = zoneOpacity(left, TUNING.zones.durationSec, z.fused);
-      z.disc.place(z.x, z.z, z.el, op * za.shimmer, za.scale, za.spin);
-      if (op > 0)
-        this.zoneEmitted += emitZone(this.particles, z.zone, z.x, z.z, dt, this.fxScale * op, Math.random);
+      const age = TUNING.zones.durationSec - left;
+      const step = paused ? 0 : dt;
+      z.look.update(z.x, z.z, age, left, z.fused, step, this.clock);
+      const op = lookOpacity(left, z.fused);
+      if (op > 0) {
+        this.zoneEmitted += emitZone(this.particles, z.zone, z.x, z.z, step, this.qScale * op, Math.random);
+        this.zoneLight(z, age, op);
+      }
       const c = this.cueZones[nz];
       if (!c) return;
       c.id = id;
@@ -1899,7 +1949,7 @@ export class Game {
       c.owner = z.owner;
       c.fused = z.fused;
       c.remaining = left;
-      this.cueDiscs[nz] = z.disc;
+      this.cueDiscs[nz] = z.cue;
       nz++;
     });
 
@@ -1936,6 +1986,10 @@ export class Game {
     );
     if (this.citadelOnNow && this.fireRingOn)
       this.citadelView.fireRing(dt, this.particles, this.fxScale, Math.random);
+    this.marks.end();
+    this.lookLights.end(paused ? 0 : dt);
+    this.strikes.update(paused ? 0 : dt);
+    this.waves.update(paused ? 0 : dt);
     this.cues.step(this.particles, paused ? 0 : dt, this.fxScale, Math.random);
     this.particles.setViewHeight(this.canvas.height);
     this.particles.update(dt);
@@ -2069,11 +2123,76 @@ export class Game {
     dbg.drawCalls = this.stage.drawCalls;
     dbg.particles = this.particles.alive();
     dbg.zoneParticles = this.zoneEmitted;
+    const lk = dbg.looks;
+    const mk = this.marks.counts();
+    lk.stars = mk.stars;
+    lk.starsSeen = Math.max(lk.starsSeen, mk.stars);
+    lk.chevrons = mk.chevrons;
+    lk.glows = mk.glows;
+    lk.bolts = this.strikes.fired;
+    lk.waves = this.waves.fired;
+    lk.parts.length = 0;
+    this.zones.forEachActive((z) => lk.parts.push(`${z.zone}:${z.look.parts().join('+')}`));
     const snd = dbg.sound;
     snd.state = this.sfx.state;
     snd.played = this.sfx.played;
     snd.fromFile = this.sfx.fromFile;
   }
+
+  /** Stage H3v: a zone was just cast: the impact plays now, as the server hits. */
+  private zoneCast(zone: ZoneId, el: Element, x: number, z: number): void {
+    const R = TUNING.zones.radius;
+    this.pulses.fire(x, z, Q.white, 0.5, R * 1.2, 0.3);
+    this.pulses.fire(x, z, ELEMENT_COLOR[el], 0.3, R * 1.4, 0.55);
+    const shake = castBeat(zone, this.particles, this.lookLights, x, z, this.qScale);
+    if (shake > 0) this.stage.shake(shake);
+  }
+
+  /** Stage H3v: a Rockfall rock hit the ground. */
+  private rockLanded(x: number, z: number): void {
+    this.pulses.fire(x, z, Q.dust, 0.2, 1.3, 0.35);
+    for (let i = particleCount(14, this.qScale); i > 0; i--) {
+      const a = i * 2.39996;
+      this.particles.emit(x, 0.3, z, Math.cos(a) * 3, 1.5, Math.sin(a) * 3, 0.7, Q.dust, 0.7, 5, 1.5);
+    }
+    this.stage.shake(TUNING.client.qLooks.rockShake);
+  }
+
+  /** The zones that light their surroundings while they last. */
+  private zoneLight(z: ZoneEntry, age: number, op: number): void {
+    const k = TUNING.client.qLooks.lights[z.zone];
+    if (k <= 0) return;
+    const flicker = z.zone === 'fire' ? 0.85 + 0.15 * Math.sin(this.clock * 9) : 1;
+    this.lookLights.long(z.x, 1.3, z.z, ELEMENT_COLOR[z.el], k * op * flicker, age);
+  }
+
+  /**
+   * Stage H3v: the marks over one enemy: stars while stunned and Rockfall's chevron (both from the
+   * server's bits), and the glow inside a fire zone. Returns Cyclone's display-only turn (rad).
+   */
+  private markEnemy(e: EnemyEntry): number {
+    if (e.fx & ENEMY_FX.stunned) this.marks.stars(e.x, e.z, this.clock);
+    if (e.fx & ENEMY_FX.vulnerable) this.marks.chevron(e.x, e.z);
+    this.markAt.x = e.x;
+    this.markAt.z = e.z;
+    this.markAt.glow = 0;
+    this.markAt.turn = 0;
+    this.zones.forEachActive(this.insideZone);
+    if (this.markAt.glow !== 0) this.marks.glow(e.x, e.z, this.markAt.glow);
+    return this.markAt.turn;
+  }
+
+  private readonly markAt = { x: 0, z: 0, glow: 0, turn: 0 };
+
+  /** One function for every enemy and zone, so the frame loop allocates nothing. */
+  private readonly insideZone = (z: ZoneEntry): void => {
+    const m = this.markAt;
+    const r = TUNING.zones.radius;
+    if (z.fused || (m.x - z.x) ** 2 + (m.z - z.z) ** 2 > r * r) return;
+    if (z.zone === 'flashpoint') m.glow = Q.red;
+    else if (z.zone === 'fire') m.glow ||= Q.fire;
+    else if (z.zone === 'air') m.turn = this.clock * TUNING.client.qLooks.enemyTurn;
+  };
 
   /** Where the hold point is on the canvas, for the Playwright tests (read-only). */
   private projectHold(): void {

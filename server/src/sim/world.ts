@@ -1592,7 +1592,7 @@ export class World {
         e.kvz = dz * v0;
       }
     }
-    if (zn.zone === 'water') pushFx(this.fx, FX.push, zn.x, zn.z);
+    if (zn.zone === 'water') pushFx(this.fx, FX.push, zn.x, zn.z, h.x, h.z);
   }
 
   /**
