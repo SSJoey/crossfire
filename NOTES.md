@@ -2332,6 +2332,6 @@ Planned in plan mode, tests first. JCCJ's answers: **visuals are split** (H3 = r
 
 ### Still open
 
-- **Docker check:** to run by JCCJ (`bash tools/docker-check.sh`).
+- **Docker check:** passed, run by JCCJ (recorded 2026-12-04).
 - **Hand checks:** Flame step through rocks and rows; whether the Tidal push helps or scatters; Flashpoint chains and Storm strikes readable on Low; Wind wall at several aim angles; do the 8 heroes still feel different.
 - **Next:** H3v (the eight Q looks, Effects Lab v7), then H4 (ultimates), on JCCJ's call.
