@@ -2018,11 +2018,261 @@ Planned in plan mode; JCCJ's answers: **Shred multiplies** (it is a personal pas
 - **Playwright** (mains power): the full suite, **63 passed** (14.9 min).
 - **Sim** (`npm run sim -- --players 1,4,8 --seeds 5`, Open field, normal mode, report only, targets paused): 1 bot median wave 5, 0/5 wins (H1: wave 6); 4 bots median wave 10, 4/5 wins, median win 9.4 min (H1: 2/5, 9.5 min); 8 bots median wave 10, 5/5, 11.3 min (the same as H1). Kindling and Kindled fury help the 4-bot teams; the 1-bot run is a wave shorter without Heat.
 - **Load test smoke** (3 min, Open field, 7 bots): tick p95 3.15 + patch 0.8 = **4.0 ms** (budget 10; H1: 3.6 ms); 7/7 bots; 39 kB/s per client on average, peak 46.6.
-- Docker check: **to run by JCCJ** (`bash tools/docker-check.sh`).
+- **Docker check (JCCJ, 2026-12-03):** `bash tools/docker-check.sh` passed. Stage H2 is closed.
 
 ### Still open
 
 - **Hand checks:** do the eight heroes still feel different (H1's check, plus the passives); Retribution against a crowd (the dealt numbers over Bastion); is Kindling too strong with fast attackers (Gale, Gust and a burn on every hit); Shred's stacks in real play; Prospector's XP pace (the entry says to try 15% if levels come too fast); is Piercing winds visible without its look (the effect work is the visual stage's).
 - **Sapping bolts, Shred and Prospector have no visible cue yet.** The numbers and the aura icons wait for the visual stage; the icon row can read the existing `auras` mask (the two new bits are in it).
 - The deferred hand checks (Open items) wait as before. Next in Phase 4: **H3** (Qs and Es: Flame step, Flashpoint, Tidal pool, Cyclone, Storm cell, Wind wall; the live Area band test switches on there). Phase 3's next item is still security audit 5.
-- **Untracked source files:** `hero-rework.md` and `visual-effects-notes.md` are copies of entries now in this file. Delete or keep, JCCJ's call.
+- **Untracked source files:** `hero-rework.md` and `visual-effects-notes.md` were copies of entries now in this file; deleted at JCCJ's call, 2026-12-03.
+
+## 2026-12-03: Combos by element, the ultimate ladder and the boss (worked out by JCCJ with Claude on claude.ai)
+
+Append at the end of NOTES.md, after the hero-rework entry of 2026-12-02. It changes the combo rules (slices 1c.1 and 1c.2), the ultimates' numbers and cooldown, and how the boss reacts to ultimates. **Phase 3's scope stays frozen, so this is Phase 4 work,** next to the hero rework (H1 and H2 are built; H3 and H4 are not). **The ultimate part (section 3) fits H4:** H4 can build Freeze, Inferno and Flurry straight to the numbers here, Meteor's new numbers with them, the cap at 280 and the cooldown at 105 s. The combo part becomes new Phase 4 stages after H4. **JCCJ decides, and when it is built** (he builds only once he says so). Checked against NOTES.md as of 2026-12-03 (after H2), not against the code: every number is a starting value for `shared/tuning.ts`. It relies on the hero-rework entry (zone-power rates in `TUNING.zones.power`, and Freeze, Inferno, Flurry and Rampart as the new ultimates).
+
+### How to use this entry (for the planning session in plan mode)
+
+1. Read it and diff it against `shared/rules/combos.ts`, `server/src/sim/zones.ts` and `combos.ts`, and `shared/rules/ultimates.ts`.
+2. Critique it: silent failures, tick cost, bad inputs, anything that needs a new message (none is expected).
+3. Ask JCCJ about the open points at the end, then split into stages (a suggested split is at the end), tests first.
+
+### 1. Combos are element-based (JCCJ, 2026-12-03)
+
+- **The combo depends only on the two zones' elements,** never on which heroes cast them. Fire + water is always Steam burst. This **replaces** the rule that the shape follows the heroes' styles (line, burst, zone).
+- **Any two zones of different owners can fuse,** including two zones of the same element. **Removed:** "different elements" in the fuse check, and the test "two same-element zones never combo". Duplicate heroes are allowed in a team ("duplicates stack"), so Ember + Ember can combo.
+- **This replaces the standing decision** "Combos keep their rule for all 8 heroes (different elements and different owners; the two styles set the shape)". The "a player disconnecting changes nothing" part stays.
+- **Unchanged fuse rules:** centres at most 5.7 m apart, the older zone at most 1.6 s old on the sim clock, different owners, neither zone already fused, a new zone fuses with the oldest eligible one (ties to the lowest uid), three zones in one tick make one combo, the fuse centre is the midpoint.
+- **The source zones fade in 0.3 s and their effects do not carry into the combo.** So Quarry's +20%, Bastion's stun, Brand's Flashpoint bursts and the other reworked Q effects stop when they fade. A combo's value depends only on its element pair.
+- **Two kinds:**
+  - **Cross-element** (6 pairs): the two elements react, with one clear effect (blind, root, push, pull or burn).
+  - **Signature** (4 cases, same element): the element at full strength, with more damage and several extras. It needs two casters of one element, so it is the narrower setup and is priced higher.
+- **Renames:** the fire+fire and earth+earth combos are **Conflagration** and **Landslide**, because Inferno is Brand's ultimate and Quake is an existing ability. Deluge and Cyclone are free.
+
+### 2. The ten combos (fixed shape per pair, values per enemy for the whole duration)
+
+Rates are the hero-rework zone-power rates: stun, root, blind or freeze 10 per second; slow % × seconds × 10; damage-taken bonus % × 40 dps × duration; push or pull 5 per metre up to 3 m (15); healing 1 point per HP for one ally.
+
+| Pair          | Combo         | Shape                                                             | Effect                                                                            | Value                  |
+| ------------- | ------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------- |
+| Fire + water  | Steam burst   | Ring burst, 0.9 s                                                 | 65 damage, blind 4 s                                                              | 65 + 40 = **105**      |
+| Earth + fire  | Magma         | Zone, 5 s                                                         | Burns 24 dps (was 32, 160 per enemy)                                              | **120**                |
+| Air + fire    | Firestorm     | Zone, 5 s, drifts toward the nearest enemy within 12 m at 2.6 m/s | 22 dps (was 28)                                                                   | **110**                |
+| Earth + water | Mud           | Zone, 5 s                                                         | Rooted while inside, 12 dps                                                       | 60 + 50 = **110**      |
+| Air + water   | Squall        | Line, 3.6 s                                                       | 26 dps, push along the line                                                       | 93.6 + 15 = **109**    |
+| Air + earth   | Dust devil    | Zone, 5 s                                                         | 19 dps, pull                                                                      | 95 + 15 = **110**      |
+| Fire + fire   | Conflagration | Zone, 5 s                                                         | 28 dps; enemies that die inside burst and chain (the bursts are not in the value) | **140**                |
+| Earth + earth | Landslide     | Zone, 5 s                                                         | 12 dps, stun 2 s, +30% damage taken for 5 s                                       | 60 + 20 + 60 = **140** |
+| Water + water | Deluge        | Zone, 5 s                                                         | 11 dps, heals allies inside 12 HP/s, enemies slowed 50%                           | 55 + 60 + 25 = **140** |
+| Air + air     | Cyclone       | Zone, 5 s                                                         | 25 dps, pull                                                                      | 125 + 15 = **140**     |
+
+- **Shapes and sizes are as built:** the fused zone is a 5.2 m disc; the line is 13 × 3.2 m; the burst is a ring band growing to 6.2 m in 0.45 s. Other numbers already built (blind held 3 s in a zone, push 26 m/s² along the line, and so on) stay unless a row above changes them.
+- **Budget:** a cross-element combo is at least 1.5× the best solo Q (Brand, 67.2), so at least 100. A signature is 140.
+- **The reward is the area, not the per-enemy value.** The fused zone is about three times the area of a 3 m Q, and two Qs together already deal about 110 to 125 per enemy, so a combo is roughly break-even per enemy. JCCJ chose to keep it that way (2026-12-03): more enemies hit, plus an effect a Q doesn't have.
+- **Damage-taken bonuses add** (team bonuses add), with no cap: Landslide's +30% on top of Quarry's +20% and Freeze's +50% makes +100%. See open point 3.
+- **Rockfall ×1.2, kill credit, XP, the end-screen counts and the damage numbers are unchanged.** Combos still skip enemies that are still rising, and ultimates carry no element and never fuse.
+
+### 3. The ladder: Q < combo << ultimate (JCCJ, 2026-12-03)
+
+| Tier                | Per-enemy value | How often               |
+| ------------------- | --------------- | ----------------------- |
+| Q                   | 50 to 67        | Every 5 s               |
+| Cross-element combo | 105 to 120      | Whenever two Qs line up |
+| Signature combo     | 140             | Same                    |
+| Damage ultimate     | up to **280**   | Every **105 s**         |
+
+- **The old rule "an ultimate shouldn't out-damage a well-timed combo" is deleted.** The reference line about a zone combo at 160 per enemy goes with it.
+- **Ultimate cap:** 140 → **280** per enemy. `ULTIMATE_VALUE_CAP` in `shared/rules/ultimates.ts` (H1) and its test in `shared/zonePower.test.ts`. Ultimates don't scale with level (a standing decision), so the cap holds at every level.
+- **Ultimate cooldown:** 90 s → **105 s** (`uCd`). It changes the standing decision on ultimates and, once built, CLAUDE.md's controls line ("Space ultimate (level 3, every 90 s)"). The unlock at level 3 is unchanged. **Mist still doesn't speed up ultimates** (decided again on 2026-12-03), and Jet stream still doesn't reset them.
+- **Four damage ultimates are rescaled.** The others (Rampart, Fortress, High tide, Jet stream) are unchanged.
+
+| Ultimate | Hero  | New spec                                                                                                                                  | Value                   |
+| -------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Meteor   | Ember | Aim within 11 m, 1.5 s mark, radius 5 m, knockback as now. Impact **220** (was 140), then enemies burn **10 dps for 4 s** (Kindle's burn) | 220 + 40 = **260**      |
+| Inferno  | Brand | Ring 5 m, 6 s, follows him, as now. **33 dps** (was 18) plus **10 dps** burn (was 4). Bloodfire still heals only from his own axe hits    | 198 + 60 = **258**      |
+| Freeze   | Surge | 7 m, **80** damage on the cast (was 40), frozen **6 s** (was 5), **+50%** damage taken for 6 s (was +20%)                                 | 80 + 60 + 120 = **260** |
+| Flurry   | Gale  | 5 s, 8 m, a strike every 0.3 s, as now. **85** per strike (was 50), each enemy struck up to **3 times** (was 2)                           | **255**                 |
+
+### 4. The boss
+
+- **Unchanged:** the boss is immune to stun, blind, root and knockback, and ignores zone pulls and pushes. It takes damage, burns, slows, taunt, damage-taken bonuses and damage reduction. Q, E and combos keep the immunity.
+- **New, ultimates only:** stun, root, blind and freeze from an ultimate **work on the boss at half duration**. After any such control the boss **can't be controlled again by an ultimate for 10 s**. Displacement (knockback, pull, push) stays ignored. In practice only Freeze changes: the boss is frozen 3 s and slowed 50% for the other 3 s.
+- **Not adopted (JCCJ, 2026-12-03):** turning ignored control into damage (so the boss simply loses that value), multiplying ultimate damage on the boss by the player factor, and a stagger that interrupts the slam wind-up.
+- **What the boss ignores now:** Steam burst loses its blind (40 of 105), Mud its root (50 of 110), Landslide its stun (20 of 140), and Squall, Dust devil and Cyclone their 15. Bastion's 1 s stun (10 of 65.2) is lost too.
+- **Scale:** the first boss has about 15,000 HP at 4 players and 30,500 at 8 (3,500 × the player factor 1 + 1.1 × (players − 1), before level growth), so a 260 ultimate is under 2% and under 1% of it. Accepted for now (JCCJ left out multiplying ultimate damage on the boss by the player factor); see the bot re-run below.
+
+### 5. Visuals (drafted in the Effects Lab, version 8, 2026-12-03)
+
+The game still uses the Phase 1 look-test shapes for combos. The Effects Lab (version 8, a "Combos" group) plays all ten, each with two casters, the gold cue, the fuse and the popup; build to match it once JCCJ has looked. The looks:
+
+- **Steam burst:** a white ring in 0.45 s and a rising steam cloud; blinded enemies glow white.
+- **Magma:** an orange-black pool, slow bubbles, embers lifting.
+- **Firestorm:** a fire cyclone drifting toward the horde, leaving an ember trail.
+- **Mud:** a thick brown pool with bubbles; rooted enemies get brown rings.
+- **Squall:** a rain-and-wind line with streaks along the push.
+- **Dust devil:** a swirling dust funnel, grit spiralling inward.
+- **Conflagration:** a red-white pool with a flame column; each death throws a small burst and chains.
+- **Landslide:** pulsing cracked-ground rings, jumping rocks, an amber weak-point mark while +30% is active.
+- **Deluge:** a cyan pool with raindrops, a green ring on allies and a blue drag on enemy feet.
+- **Cyclone:** a tall white-blue funnel; enemies spiral in, then are thrown out.
+
+The signatures look clearly bigger and brighter than the cross-element combos. The existing cues stay: the gold pulse ring, "Q now: <name>", the popup, the fuse flash and the shake. The four rescaled ultimates need their effects reworked to match the new numbers (Meteor's burn, Freeze's longer freeze, and so on); the lab already has the first drafts of all 48 hero effects.
+
+### What changes in code and tests
+
+- **Rules:** `shared/rules/combos.ts` gets an element-pair table with fixed shapes and the power budget, and the fuse check drops "different elements". `comboFor` and the shape choice stop reading `style`.
+- **Tests:** replace "two same-element zones never combo"; pin all 10 pairs; a test that every combo's value is inside its band (cross at least 100, signature 140); the ultimate-cap test at 280; `uCd` 105; Mist still not applying to ultimates; the boss half-duration and 10 s lockout for an ultimate; the boss still immune for Q, E and combos.
+- **Server:** the signature combo effects (death bursts, a heal, a stun, a damage-taken bonus) use existing mechanics; none needs a new message.
+- **Bots:** their combo logic reads all-pairs. A bot run should compare before and after.
+
+### Open points (all settled by JCCJ, 2026-12-03)
+
+1. **Conflagration's death bursts: settled** (JCCJ, 2026-12-03): Flashpoint's rule exactly, one code path: 15 damage in 2 m, at most 3 deep, at most 6 bursts per second per combo. Not in the 140.
+2. **Landslide's shape: settled** (JCCJ, 2026-12-03): a 5 s zone, like the other three signatures.
+3. **Damage-taken stacking: settled, no cap** (JCCJ, 2026-12-03). Team bonuses keep adding (Freeze +50%, Landslide +30%, Rockfall +20%, Kindled fury +20% on a burning enemy: up to +120%). A cap on the sum wouldn't be a hard ceiling anyway, since the level factor and Shred multiply outside it. Watch it in the sim and hand checks; a cap is a one-line change later.
+4. **Ultimates and levels (settled by the standing decision):** ultimates don't scale with level, so the hero-rework line "levels scale every ultimate alike" doesn't apply. Nothing to decide; listed so the planning session doesn't reopen it.
+5. **The 10 s lockout: settled** (JCCJ, 2026-12-03): it starts when the control ends, so the boss always has 10 s free between ultimate controls (Freeze: 3 s frozen, then 10 s).
+6. **Meteor at 220: settled, accepted** (JCCJ, 2026-12-03). On wave 9 (HP ×1.96) it kills everything but brutes (about 382) and shieldbearers (about 314; ultimates ignore the shield), and collapses a revenant (about 216) whose remains the burn finishes. In endless it stops one-shotting the rest from about wave 12.
+7. **Freeze's +50% on the boss: settled** (JCCJ, 2026-12-03): it applies for the full 6 s. Damage-taken bonuses aren't on the immune list, and only control is halved.
+8. **Run length: settled** (JCCJ, 2026-12-03): keep 105 s. The sim report gains **ultimates cast per hero per run** and **the minute level 3 is reached**, so the number is checked.
+9. **Bots: settled** (JCCJ, 2026-12-03): run the 1/4/8-bot sim (5 seeds) before and after each stage (H4, the combo stages, the Mortar Mage's M1) and record the change in its build notes. After H2: 4 bots 4/5 wins, 8 bots 5/5. The targets stay paused; any retune is JCCJ's call.
+
+### Suggested stages (tests first)
+
+- **C1:** combo rules, the element-pair table and the renames.
+- **C2:** the six cross-element numbers and the four signature effects.
+- **C3, folded into H4:** the ladder (cap 280, cooldown 105) and the four ultimates at their new numbers.
+- **C4:** the boss rules for ultimate control and the lockout.
+- **C5:** visuals (lab first, then the game).
+
+## 2026-12-03: The Mortar Mage, an area-damage enemy (worked out by JCCJ with Claude on claude.ai)
+
+Append at the end of NOTES.md, after the combos and ultimates entry of 2026-12-03. It adds a tenth enemy kind that hits an area from beyond every hero's basic-attack range. **Phase 3's scope stays frozen, so this is Phase 4 work** (like the hero rework, H1 to H4). **JCCJ decides where it goes in Phase 4, and when it is built** (he builds only once he says so). Checked against NOTES.md as of 2026-12-03 (after H2), not against the code: every number is a starting value for `shared/tuning.ts`.
+
+### How to use this entry (for the planning session in plan mode)
+
+1. Read it and diff it against `shared/tuning.ts` (`enemies`, `waves.table`, `client.enemies.tints`), `ENEMY_KINDS`, `shared/rules/enemies3h.ts` and `enemies3i.ts` (`isShooter`, `keepsDistance`) and the bots' chase ranges in `brain.ts`.
+2. Critique it: silent failures, tick cost, bad inputs, anything that needs a new message (none is expected; the lob's mark needs syncing, see "Server").
+3. Ask JCCJ about the open points at the end, then split into stages (a suggested split is at the end), tests first.
+
+### Why this enemy (JCCJ, 2026-12-03)
+
+- The Bone King's slam is the only area attack today. Holding the point, zones and combos all reward heroes standing together, and nothing punishes it.
+- **Chosen: artillery** (option A) over an exploder (option B, a fused rusher that detonates). A punishes clumping and standing still with a readable ground mark, and reuses machinery that exists (the shooters' standoff, the archer's locked aim, the boss's telegraph, Meteor's marks, bots stepping out of a slam). B is close to the "bomber" JCCJ didn't pick on 2026-11-29, overlaps with rushers, favours ranged heroes and sets off oddly with pulls and pack kills. **B is kept as a possible later type.**
+- **Name: Mortar Mage.** The kind is `mortarMage`, appended to `ENEMY_KINDS` as index 9, so synced indices don't change (the unknown-index tests move to 10). Its projectile is a **lob** in the code, so nothing mixes with the Mortar crate's `shellImpactSec` and `shellLanded` rules.
+
+### Where it sits among the shooters
+
+| Kind            | HP (base) | Keeps     | Backs off inside | Reach    | Attack                                   |
+| --------------- | --------- | --------- | ---------------- | -------- | ---------------------------------------- |
+| Mage (ranged)   | 39        | about 9 m | 6 m              | 12 m     | slow bolt you can dodge                  |
+| Archer          | 36        | 12 m      | 8 m              | 15 m     | 0.8 s aim, fast straight bolt, 14 damage |
+| Bone priest     | 60        | 10 m      | 7 m              | —        | heals and raises                         |
+| **Mortar Mage** | **60**    | **16 m**  | **12 m**         | **18 m** | **a lob on a 2.5 m area**                |
+
+It outranges the Mage (JCCJ's ask) and the archer, and every hero's basic attack (Quarry 14.5, Zephyr 13.5, Tide 12.5, Ember 11; melee about 2 to 3 m).
+
+### The Mortar Mage
+
+|             | Value                                                                                                                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HP          | **60** base (JCCJ kept 60 over 45 on 2026-12-03: at 45 it dies too often to stray splash). It grows +12% of base per level like every kind, and its level is the wave number: about 82 on wave 4 and 118 on wave 9                                                                                                       |
+| Model       | **The existing Skeleton Mage file, tinted soot or charcoal (about `0x6b6058`) with a fiery orange-red eye glow** (`TUNING.client.enemies.tints`). The model budget is at 3.49 of 3.5 MB, and the bone priest is already the Mage tinted pale violet; a tint adds no bytes, a new prop would need JCCJ to raise the limit |
+| Speed       | 1.6, like the priest (the Mage's own is in `shared/tuning.ts`), ±10% like every kind                                                                                                                                                                                                                                     |
+| Standoff    | Moves toward the heroes until the nearest standing hero is within **16 m**, then holds. Backs off at normal speed if a hero comes within **12 m**                                                                                                                                                                        |
+| Fire rate   | Every **5 s**                                                                                                                                                                                                                                                                                                            |
+| Cast        | **0.5 s** (the Mage's cast pose); the target spot locks at the start, like the archer's aim                                                                                                                                                                                                                              |
+| Slow window | **25% speed during the cast and for 1.5 s after** (2 s of each 5 s cycle), its own behaviour, not a status. A hero slow on top still works                                                                                                                                                                               |
+| Lob reach   | The mark can be placed up to **18 m** away                                                                                                                                                                                                                                                                               |
+| Mark        | Lands **1.5 s** after it is placed                                                                                                                                                                                                                                                                                       |
+| Area        | **2.5 m radius, 22 damage** base to every standing hero inside, with the same +5% per level step as other kinds' hits (about 25 on wave 4, 31 on wave 9)                                                                                                                                                                 |
+| XP          | 3 for a kill (as the priest, also 60 HP)                                                                                                                                                                                                                                                                                 |
+| Cap         | Counts toward the 120 enemy cap                                                                                                                                                                                                                                                                                          |
+
+**The cost of killing it:** heroes move 4.8 to 6.4 m/s and skeletons 1.3 to 2.6, so a Mortar Mage that backs off can't outrun anyone. Closing 16 m at about 4 m/s net takes 3 to 4 s, so a charging hero takes one lob and usually reaches it before the second. The slow window lets a hero who times the run to the shot gain about 4 m. The real price is time away from the hold, plus the ring's drain when it stands past the ring (20 m on Open field and Three gates, 30 m on the ×1.5 Citadel maps, the drain ring at 26.6 m on The Coil). When the heroes hold near the centre, it often stands inside the ring and the chase is free of drain.
+
+### The lob
+
+- **Targeting:** the spot covering the **most standing heroes** (ties go to the nearest hero), at their positions when the cast starts, with no leading. Moving always works, and clumping costs.
+- **Downed heroes are never targeted and never hit** (enemies never damage downed heroes, a standing rule). **A standing hero reviving one can be hit:** they can step out and abort, or take the hit and finish the revive (JCCJ, 2026-12-03).
+- **Damage** goes through `hitHero` like any enemy hit: Fortress ×0.3, Bulwark, flak, Tidal guard's shield and the other reductions all apply. It never hurts enemies.
+- **It arcs over everything:** like the Mortar crate's shells, a lob passes obstacles, the citadel, Wind wall, Rampart's pillars and Stone ward (they block bolts, and a lob isn't a bolt).
+- **Disruption:** a stun, blind or freeze during the 0.5 s cast cancels the lob, and the cooldown still starts (as the archer's aim and the priest's pulse). Root does not cancel it. **Once the mark is down, the lob lands** whatever happens to the caster.
+- **No stacked marks:** a mark is never placed within 2.5 m of a live mark; the next-best spot is taken instead.
+- **Pool:** 16 lob slots. A full pool refuses the cast without starting the cooldown.
+
+### Behaviour with the 3g to 3l rules
+
+- **Formations:** it keeps its own 16 m (`keepsDistance`) and is not an `isShooter` for the formation rule; at 16 m it is already behind the anchors.
+- **Hunting the downed:** it never hunts (as the priest). It keeps its standoff; its lob targeting already ignores the downed and can hit the reviver.
+- **Citadel mode and The Coil:** its lob targets heroes only, never the citadel (as the priest never hits it). On the lane maps it walks the roads like the others and stops at its standoff once a hero is within 16 m. Aggro and the threat radius change nothing for it, since it never closes to melee.
+- **End of a wave:** with 3 or fewer enemies alive, it walks in to 8 m and keeps lobbing.
+- **The bone priest** can raise a dead Mortar Mage like any kind but the boss.
+
+### Waves (replace Mages, so totals don't grow)
+
+The current rows (after 3i) per player, ranged column only, and the agreed rule of moving some Mages to Mortar Mages from wave 4:
+
+| Wave         | Mages now | Mages + Mortar Mages | At 4 players | At 8 players |
+| ------------ | --------- | -------------------- | ------------ | ------------ |
+| 4            | 4         | 3 + **1**            | 5            | 9            |
+| 5            | 4         | 3 + **1**            | 5            | 9            |
+| 6            | 4         | 3 + **1**            | 5            | 9            |
+| 7            | 5         | 4 + **1**            | 5            | 9            |
+| 8            | 5         | 4 + **1**            | 5            | 9            |
+| 9            | 8         | 7 + **1**            | 5            | 9            |
+| 10 (escorts) | 3         | 2 + **1**            | 5            | 9            |
+
+- The player factor is now 1 + 1.1 × (players − 1), so 4.3 at 4 players and 8.7 at 8, and each kind rounds up on its own. **1 per player on every wave (JCCJ, 2026-12-03):** the first table, with 2 per player on waves 7 to 9, gave 18 at 8 players once the real factor was applied.
+- **Endless mode:** a quarter of the Mage row, rounded up.
+- Wave 4 is one wave after Mages first appear.
+
+**Pressure, for reference:** one Mortar Mage is about 4.4 dps on a clump (22 every 5 s, before the level step). Five (4 players) are about 22 dps and nine (8 players) about 40, if nobody moves.
+
+### Client
+
+- **Mark:** a **red** ground ring at 2.5 m with a fill that closes over 1.5 s. Red matches the archer's red aim line (red means an enemy attack is coming) and can't be mistaken for Meteor's orange mark or the gold combo cue.
+- **Lob:** an arc from the Mortar Mage to the mark, then an impact puff and a small shake for heroes inside.
+- **Caster tell:** the Mage's cast pose with a red glow during the cast and slow window.
+- **Sound:** synthesized, like every sound since 2026-11-26.
+- **Lab:** drafted in the Effects Lab, version 8 (a "Mortar Mage" group: cast and lob, no stacked marks, cancel and dead caster, revive under fire), with the real Skeleton Mage model, tinted. Build to match it once JCCJ has looked.
+
+### Server
+
+- A new kind and tuning block (`TUNING.enemies.mortarMage`); the cast as a new state or the existing `casting`, with its own speed multiplier for the cast and the slow window.
+- A lob pool like `UltPool` (Meteor marks). Each lob's centre and landing time reach the client, as Meteor's marks do; reuse that sync if it fits, otherwise one small synced list. No new message.
+- The targeting search covers standing heroes only: at most 8 × 8 distance checks per cast.
+
+### Bots
+
+- **They step out of a mark** the way they step out of the slam today.
+- **Melee bots chase Mortar Mages out to ring + 18 m** (mages + 8, archers and priests + 12). The 3i sim stalled on a lone priest held just past its chase range; a Mortar Mage at 16 m would do the same with a shorter leash.
+- **Load room mix:** it joins the 3 : 1 mix with damage 0, so it still lobs.
+- Measure the damage bots take from lobs and the 1, 4 and 8-bot results (after H2: 4 bots 4/5 wins, 8 bots 5/5; the targets are still paused).
+
+### Tests (written first)
+
+- Standoff at 16 m, backing off inside 12 m, and the 25% slow window.
+- Targeting: the most standing heroes, ties to the nearest, downed heroes never chosen, the spot locked at the cast's start.
+- Damage: every standing hero within 2.5 m, through `hitHero`; downed heroes untouched; a reviver hit; enemies untouched; the level step.
+- A lob passes an obstacle, the citadel, Wind wall and a Rampart pillar.
+- Disruption: a stun, blind or freeze in the cast cancels it and starts the cooldown; root doesn't; a mark already placed lands after its caster dies.
+- The pool: refusal when full, no cooldown started.
+- Wave rows for waves 4 to 10 and endless; `ENEMY_KINDS` index 9; the unknown index at 10.
+- Citadel mode: it never targets the citadel.
+- Bots: the chase range and stepping out of a mark.
+- A 3-minute load run on the worst case (Three gates, Citadel, 8 turrets), then the 15-minute one.
+
+### Open points (all settled by JCCJ, 2026-12-03; the planning session confirms the code facts)
+
+1. **Counts: settled** (1 per player on every wave, JCCJ 2026-12-03).
+2. **No stacked marks: settled** (JCCJ, 2026-12-03): a Mortar Mage never places its mark within 2.5 m of a live mark; it takes the next-best spot (the next most heroes), else the nearest hero. At most 16 extra distance checks per cast.
+3. **The last enemies: settled** (JCCJ, 2026-12-03): when 3 or fewer enemies are alive, it drops its standoff and walks in to 8 m, still lobbing. Only the Mortar Mage; the lone-priest chore stays with the 3i hand check.
+4. **The level step: settled** (JCCJ, 2026-12-03): the lob uses the same +5% per level step as other enemies' hits (capped at ×2): about 25 on wave 4 and 31 on wave 9. The planning session confirms the step in the code.
+5. **The tint and eye glow: settled** (JCCJ, 2026-12-03): a soot or charcoal body (about `0x6b6058`) with a fiery orange-red eye glow, redder than the archer's amber and brighter than the assassin's. Checked in the Effects Lab next to the Mage and the priest first.
+6. **Lob sync: settled** (JCCJ, 2026-12-03): follow the archer's precedent (share an existing synced mark list with a `look` field if its shape fits, else one small synced list; no new message). **The client detects a landing as Meteor's marks do** ("a mark only goes by landing"), **not with the Mortar crate's `shellLanded` rule**, which missed landings on a slow page and may explain a known test flake.
+
+### Suggested stages (tests first)
+
+- **M1 server:** the kind, behaviour, lob pool, targeting, damage, disruption, waves and bots.
+- **M2 client:** the mark, lob, impact, tell and tint (lab draft first).
