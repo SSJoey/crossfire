@@ -2276,3 +2276,15 @@ The current rows (after 3i) per player, ranged column only, and the agreed rule 
 
 - **M1 server:** the kind, behaviour, lob pool, targeting, damage, disruption, waves and bots.
 - **M2 client:** the mark, lob, impact, tell and tint (lab draft first).
+
+## 2026-12-03: Security audit 5 (Phase 3 and Phase 4 H1/H2)
+
+Checklist `audits/audit-5.md` (committed `0e22afe`), run as a cold subagent with only that file (the same deviation as audits 1–4), report `audits/audit-5-findings.md`. Scope: stages 3a–3l and H1, H2 (not the combo rework, the Mortar Mage, H3 or H4: unbuilt). Nothing in the repo was changed by the audit.
+
+- **Result:** no high or medium findings; all 21 items PASS apart from two LOW. Phases 3 and 4 broke nothing from audits 1–4. `guard.ts` is unchanged since audit 4 and no route was added.
+- **C1 (LOW):** `ws` 8.22.1 has advisory GHSA-37g9-w4hg-h9qr (unbounded automatic pong replies, fixed in 8.23.0); `npm audit --omit=dev` fails. One stalled socket pinging grew server memory 114 → 150 MB; the stalled-reader drop (`HoldRoom.ts:747`) then cut it. A slower sender under that drop was not tried. Proposed fix: bump `ws`, a lock-file config test, and `npm audit --omit=dev --audit-level=high` in `tools/docker-check.sh`.
+- **C2 (LOW, test gap):** `tests/regression/obstacle-touch.test.ts` (audit 4 B1) covers only Open field with the citadel off. B1 itself holds on all six map/citadel combinations (0 pass-throughs in about 57,000 resting starts). Proposed fix: extend the test to all maps and both citadel flags.
+- **Also checked:** full suite 2383 passed in a copy; live production server with no debug flags (debug messages closed, host-only messages refused, Host/Origin and `/api/lan` guards hold, path traversal 404); crafted-move fuzz on all maps (0 NaN, 0 off-map, 0 inside solids); 20-minute endless run with 8 turrets (enemy cap 120, corpses 64, tick p95 1.6 ms); 3-minute load test on The Coil with the citadel on and 8 turrets: p95 7.5 + 0.85 ms patch, 43 kB/s per client.
+- **For JCCJ (needs root or a browser, not run):** Playwright, `docker ps` and `docker inspect`, `ufw status` (commands in findings item 19). Audit 3's A2 (the host laptop's open ports with ufw off) is unchanged; the game-night checklist covers it.
+- **Method notes for the next audit:** give the repo copy its own `node_modules` (a symlink resolves the workspace links into the real repo); `@colyseus/testing`'s `boot()` ignores the port when given a `Server`, so the copy's default port had to be patched.
+- **Decisions:** JCCJ approved recording the audit (2026-12-03). **C1 and C2 fixes are pending**: they need their own session, in plan mode, regression tests first.
