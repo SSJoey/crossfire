@@ -2521,5 +2521,5 @@ Planned in plan mode; JCCJ approved the plan. Scope: the eight ultimate looks fr
 
 ### Still open
 
-- **Docker check** (`bash tools/docker-check.sh`). Players must reload: the enemy state's schema changed.
+- **Docker check:** passed (JCCJ, 2026-12-05). Stage H4v is closed. Players must reload: the enemy state's schema changed.
 - **Hand checks:** see Open items, H4v.
