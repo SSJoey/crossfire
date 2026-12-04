@@ -8,7 +8,7 @@ import { auraMotif, auraPulse, auraTime, motifAngle } from '../../../client/src/
 describe('the HUD aura line (1d.3)', () => {
   it('names my aura and what it does, with the tuning numbers', () => {
     expect(auraLine('ember')).toBe(
-      'Aura: Kindling · allies within 5 m set enemies burning with their hits (4/s for 2 s)',
+      'Aura: Kindling · within 5 m enemies take 3/s; ally hits burn 4/s for 2 s',
     );
     expect(auraLine('bastion')).toBe('Aura: Bulwark · allies within 5 m take 20% less damage');
     expect(auraLine('tide')).toBe('Aura: Wellspring · allies within 5 m regenerate 5 HP/s');

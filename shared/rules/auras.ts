@@ -6,7 +6,8 @@ import { AURA_BITS, type HeroStatus } from '../types';
 /**
  * Hero auras (stage 1d.3, NOTES.md 2026-11-11; stage H2, NOTES.md 2026-12-02). Every hero gives
  * off a fixed aura to the standing allies within its radius:
- * - Kindling (Ember, 5 m): allies' basic hits set the enemy burning, with Kindle's burn;
+ * - Kindling (Ember, 5 m): allies' basic hits set the enemy burning, with Kindle's burn; and
+ *   risen enemies within it take 3 dmg/s (2026-12-04; `heatLevel`, not part of the packed mask);
  * - Bulwark (Bastion, 5 m): enemy hits do 20% less;
  * - Wellspring (Tide, 5 m): +5 HP/s;
  * - Gust (Gale, 5 m): basic attacks 15% faster;
@@ -110,6 +111,29 @@ export function auraMask(target: AuraTarget, sources: readonly AuraSource[], t: 
       packed = withLevel(packed, bit, level);
   }
   return packed;
+}
+
+/**
+ * The damage in Ember's aura (2026-12-04): the highest level of a standing Ember within its radius
+ * of (x, z), or 0. With `out`, the index of that source in `sources` (the first at that level).
+ */
+export function heatLevel(
+  x: number,
+  z: number,
+  sources: readonly AuraSource[],
+  t: Tuning = TUNING,
+  out?: { index: number },
+): number {
+  let best = 0;
+  for (let i = 0; i < sources.length; i++) {
+    const s = sources[i]!;
+    if (s.heroId !== 'ember' || s.status !== 'standing') continue;
+    const level = clampLevel(s.level ?? 1, t);
+    if (level <= best || !inAura(s.x - x, s.z - z, t.heroes.ember.aura.radius)) continue;
+    best = level;
+    if (out) out.index = i;
+  }
+  return best;
 }
 
 /** Bulwark's factor on enemy hits (1 without it). */

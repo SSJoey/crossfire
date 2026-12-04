@@ -87,7 +87,12 @@ describe('heroKit by level', () => {
   it('pins the scaled fields per hero (health, basic, passive, aura)', () => {
     const f = (id: keyof typeof HERO_LEVEL_FIELDS) =>
       HERO_LEVEL_FIELDS[id].map((x) => `${x.block}.${x.key}:${x.kind}`);
-    expect(f('ember')).toEqual(['root.maxHp:amount', 'bolt.damage:amount', 'passive.burnDps:amount']);
+    expect(f('ember')).toEqual([
+      'root.maxHp:amount',
+      'bolt.damage:amount',
+      'passive.burnDps:amount',
+      'aura.dps:amount',
+    ]);
     expect(f('bastion')).toEqual([
       'root.maxHp:amount',
       'melee.damage:amount',

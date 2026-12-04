@@ -45,6 +45,7 @@ import {
   auraMask,
   auraLevel,
   auraRegen,
+  heatLevel,
   inAura,
 } from '@crossfire/shared/rules/auras';
 import { catchUp, levelForXp, xpCap } from '@crossfire/shared/rules/levels';
@@ -411,6 +412,8 @@ export class World {
   private dashCounter = 0;
   /** Stage 2d scratch: the heroes' levels for the catch-up rule. */
   private readonly levelBuf: number[] = [];
+  /** Scratch: which hero's aura is damaging an enemy. */
+  private readonly heatOut = { index: -1 };
 
   constructor(opts: WorldOptions = {}) {
     this.t = opts.tuning ?? TUNING;
@@ -3429,13 +3432,24 @@ export class World {
     }
   }
 
-  /** Burns (Kindle, Kindling, Flashpoint, Flame step's trail): the one burn slot ticks down. */
+  /**
+   * Burns (Kindle, Kindling, Flashpoint, Flame step's trail: the one burn slot ticks down), and the
+   * damage in Ember's aura (2026-12-04): once per enemy, on top of a burn.
+   */
   private stepBurns(dt: number): void {
     const items = this.enemies.items;
     for (let i = 0; i < this.enemies.count; i++) {
       const e = items[i]!;
+      e.heated = false;
       if (e.hp <= 0 || !e.targetable) continue;
-      if (e.burnT <= 0) continue;
+      // The strongest Ember around gives the damage and gets its kills.
+      const lvl = heatLevel(e.x, e.z, this.heroList, this.t, this.heatOut);
+      if (lvl > 0) {
+        e.heated = true;
+        const dps = heroKit('ember', lvl, this.t).aura.dps;
+        this.damageEnemy(e, dps * dt, this.heroList[this.heatOut.index]!.id, true);
+      }
+      if (e.burnT <= 0 || e.hp <= 0) continue;
       this.damageEnemy(e, e.burnDps * Math.min(dt, e.burnT), e.burnBy, true);
       e.burnT -= dt;
       if (e.burnT <= 1e-9) e.burnT = 0;

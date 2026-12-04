@@ -17,13 +17,16 @@
  * Re-pinned again in Phase 4 stage H2 (2026-12-02): the passives and auras changed (Heat and
  * Steadfast are gone; Retribution, Bulwark for allies only). Before: field -541139030 / 4 / 144,
  * gates 513258237 / 4 / 122, coil 941014957 / 3 / 78.
+ *
+ * Re-pinned 2026-12-04: Ember's aura damages enemies again. Before: field 878886070 / 4 / 145,
+ * gates 90686348 / 4 / 129.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const AT_3L: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 878886070, wave: 4, kills: 145 },
-  gates: { hash: 90686348, wave: 4, kills: 129 },
+  field: { hash: 650564889, wave: 4, kills: 145 },
+  gates: { hash: 485026849, wave: 4, kills: 120 },
 };
 
 describe('Citadel mode on the 3j maps (pinned at 3l)', () => {

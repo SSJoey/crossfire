@@ -31,7 +31,7 @@ const src = (heroId: AuraSource['heroId'], x = 0, z = 0, level = 1): AuraSource 
 describe('H2 starting values (the hero rework entry)', () => {
   const H = TUNING.heroes;
   it('Kindling, Kindled fury, Retribution, Bulwark', () => {
-    expect(H.ember.aura).toEqual({ radius: 5 });
+    expect(H.ember.aura).toEqual({ radius: 5, dps: 3 });
     expect(H.brand.aura).toEqual({ radius: 5, burningBonus: 0.2, otherBonus: 0.05 });
     expect(H.bastion.passive).toEqual({ reflectFrac: 0.4 });
     expect(H.bastion.aura).toEqual({ radius: 5, damageTakenMul: 0.8 });
@@ -86,7 +86,7 @@ describe('every new level-scaled field is on the list (rule 6)', () => {
     expect(scaled('tide', 'aura')).toEqual(['regenPerSec']);
     expect(scaled('gale', 'passive')).toEqual(['perStack']);
     expect(scaled('zephyr', 'aura')).toEqual(['pierceFrac']);
-    expect(scaled('ember', 'aura')).toEqual([]);
+    expect(scaled('ember', 'aura')).toEqual(['dps']);
   });
   it('level 2 and 3 values (×1.15, ×1.30; a multiplier scales its bonus part)', () => {
     expect(heroKit('bastion', 2).passive.reflectFrac).toBeCloseTo(0.46, 9);

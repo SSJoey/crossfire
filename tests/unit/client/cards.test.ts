@@ -168,7 +168,7 @@ describe('the HUD passive and aura lines follow my level (2f.1)', () => {
     expect(auraLine('bastion', TUNING, 2)).toBe('Aura: Bulwark · allies within 5 m take 23% less damage');
     expect(auraLine('bastion', TUNING, 3)).toBe('Aura: Bulwark · allies within 5 m take 26% less damage');
     expect(auraLine('ember', TUNING, 2)).toBe(
-      'Aura: Kindling · allies within 5 m set enemies burning with their hits (4.6/s for 2 s)',
+      'Aura: Kindling · within 5 m enemies take 3.5/s; ally hits burn 4.6/s for 2 s',
     );
     for (const id of HERO_IDS) expect(auraLine(id)).toBe(auraLine(id, TUNING, 1));
   });

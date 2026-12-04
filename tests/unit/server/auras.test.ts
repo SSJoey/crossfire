@@ -1,7 +1,8 @@
 import { HERO_IDS } from '@crossfire/shared/heroes';
 import { describe, expect, it } from 'vitest';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import { AURA_BITS } from '@crossfire/shared/types';
+import { AURA_BITS, ENEMY_FX } from '@crossfire/shared/types';
+import { enemyFx } from '../../../server/src/sim/enemies';
 import type { WorldEvent } from '../../../server/src/sim/world';
 import { DT, Sim, quietTuning } from './sim1d';
 
@@ -159,6 +160,97 @@ describe('Wellspring in the World', () => {
     s.hero('e').hp = 100;
     s.run(1);
     expect(s.hero('e').hp).toBeCloseTo(112, 6);
+  });
+});
+
+// 2026-12-04: Ember's aura damages enemies again, alongside Kindling.
+describe("the damage in Ember's aura (World)", () => {
+  const dps = TUNING.heroes.ember.aura.dps;
+
+  it('an enemy within 5 m of Ember takes 3 dmg/s; one just outside takes nothing', () => {
+    const s = new Sim([['e', 'ember']], auraTuning());
+    const near = s.pin(s.foe(10, -4.9));
+    const far = s.pin(s.foe(10, -5.2));
+    s.run(1);
+    expect(dps).toBe(3);
+    expect(near.hp).toBeCloseTo(10_000 - 3, 6);
+    expect(far.hp).toBe(10_000);
+  });
+
+  it('adds to a burn: 3 + 4 = 7 dmg/s', () => {
+    const s = new Sim([['e', 'ember']], auraTuning());
+    const foe = s.pin(s.foe(10, -3));
+    foe.burnT = 1;
+    foe.burnDps = TUNING.heroes.ember.passive.burnDps;
+    s.run(1);
+    expect(foe.hp).toBeCloseTo(10_000 - 7, 6);
+  });
+
+  it('two Embers count once per target', () => {
+    const s = new Sim(
+      [
+        ['a', 'ember'],
+        ['b', 'ember'],
+      ],
+      auraTuning(),
+    );
+    const foe = s.pin(s.foe(11, 1.5)); // within 5 m of both (10, 0) and (10, 3)
+    s.run(1);
+    expect(foe.hp).toBeCloseTo(10_000 - 3, 6);
+  });
+
+  it('grows with the level, and the highest level counts and gets the credit', () => {
+    const s = new Sim(
+      [
+        ['a', 'ember'],
+        ['b', 'ember'],
+      ],
+      auraTuning(),
+    );
+    s.hero('b').level = 3;
+    const foe = s.pin(s.foe(11, 1.5));
+    // One tick: the catch-up rule raises the other Ember from the next one.
+    s.tick();
+    expect(foe.hp).toBeCloseTo(10_000 - 3.9 * DT, 6);
+    expect(foe.lastHitBy).toBe('b');
+  });
+
+  it('skips rising enemies', () => {
+    const s = new Sim([['e', 'ember']], auraTuning());
+    const foe = s.w.enemies.spawn(10, -3, 1, s.w.t)!;
+    const hp = foe.hp;
+    s.tick();
+    expect(foe.targetable).toBe(false);
+    expect(foe.hp).toBe(hp);
+  });
+
+  it('a downed Ember does no damage', () => {
+    const s = new Sim(
+      [
+        ['e', 'ember'],
+        ['t', 'tide'],
+      ],
+      auraTuning(),
+    );
+    s.hero('e').hp = 0;
+    const foe = s.pin(s.foe(10, -3));
+    s.run(1);
+    expect(foe.hp).toBe(10_000);
+  });
+
+  it('kills count, and enemies inside are marked as heated (the burning glow)', () => {
+    const s = new Sim([['e', 'ember']], auraTuning());
+    const foe = s.pin(s.foe(10, -3, 0.1));
+    const far = s.pin(s.foe(10, -8));
+    s.tick();
+    expect(far.heated).toBe(false);
+    expect(foe.hp).toBeLessThanOrEqual(0);
+    expect(s.w.kills).toBe(1);
+    const near = s.pin(s.foe(10, -2));
+    s.tick();
+    expect(near.heated).toBe(true);
+    expect(near.burnT).toBe(0); // not "burning" for Bloodfire or Kindled fury
+    expect(enemyFx(near) & ENEMY_FX.burning).toBe(ENEMY_FX.burning);
   });
 });
 

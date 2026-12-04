@@ -16,13 +16,16 @@
  *
  * Re-pinned in Phase 4 stage H3 (2026-12-03): Ember's Flame step passes solids and leaves a burning
  * trail. Before: field 284936322 / 5 / 220 (wiped); the field run ends timeout again; gates unchanged.
+ *
+ * Re-pinned 2026-12-04: Ember's aura damages enemies again. Before: field 226119408 / 6 / 247,
+ * gates 163995080 / 5 / 231.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 226119408, wave: 6, kills: 247 },
-  gates: { hash: 163995080, wave: 5, kills: 231 },
+  field: { hash: 438146897, wave: 6, kills: 237 },
+  gates: { hash: 981533282, wave: 6, kills: 261 },
 };
 /** H2 had the Open-field run end wiped; since H3 both last the 3 minutes. */
 const RESULT: Record<'field' | 'gates', string> = { field: 'timeout', gates: 'timeout' };

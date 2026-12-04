@@ -44,6 +44,8 @@ export interface SimEnemy {
   /** Burn (Kindle): time left and damage per second. */
   burnT: number;
   burnDps: number;
+  /** Inside the damage of Ember's aura this tick (the burning glow, not a burn). */
+  heated: boolean;
   /** Stage 1f: the hero (id) whose damage last touched it (gets the kill), and Kindle's owner. */
   lastHitBy: string;
   burnBy: string;
@@ -116,7 +118,7 @@ export function enemyFx(e: SimEnemy): number {
       ? ENEMY_FX.slowed
       : 0) |
     (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
-    (e.burnT > 0 ? ENEMY_FX.burning : 0) |
+    (e.burnT > 0 || e.heated ? ENEMY_FX.burning : 0) |
     (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
     (e.rootT > 0 ? ENEMY_FX.rooted : 0) |
     (e.vulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
@@ -153,6 +155,7 @@ function blank(): SimEnemy {
     rootT: 0,
     burnT: 0,
     burnDps: 0,
+    heated: false,
     lastHitBy: '',
     burnBy: '',
     wallSlowFrac: 0,
@@ -245,6 +248,7 @@ export class EnemyPool {
     e.rootT = 0;
     e.burnT = 0;
     e.burnDps = 0;
+    e.heated = false;
     e.lastHitBy = '';
     e.burnBy = '';
     e.wallSlowFrac = 0;

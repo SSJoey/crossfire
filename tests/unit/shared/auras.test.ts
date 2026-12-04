@@ -6,6 +6,7 @@ import {
   auraFuryBonus,
   auraMask,
   auraRegen,
+  heatLevel,
   inAura,
   type AuraSource,
 } from '@crossfire/shared/rules/auras';
@@ -202,5 +203,24 @@ describe('stage 2c and H2 auras', () => {
   it('Mist: Q and E cooldowns run ×1.2; 1 without it', () => {
     expect(auraCooldownRate(AURA_BITS.mist)).toBeCloseTo(1.2, 9);
     expect(auraCooldownRate(AURA_BITS.bulwark)).toBe(1);
+  });
+});
+
+describe("the damage in Ember's aura (2026-12-04)", () => {
+  it('covers 5 m, edge included', () => {
+    expect(heatLevel(5, 0, [src('ember', 0, 0)])).toBe(1);
+    expect(heatLevel(5.01, 0, [src('ember', 0, 0)])).toBe(0);
+  });
+
+  it('only a standing Ember gives it', () => {
+    expect(heatLevel(1, 0, [src('ember', 0, 0, 'downed')])).toBe(0);
+    expect(heatLevel(1, 0, [src('bastion', 0, 0)])).toBe(0);
+  });
+
+  it('the highest level in range counts, and names its source', () => {
+    const out = { index: -1 };
+    const list = [src('ember', 0, 0), { ...src('ember', 1, 0), level: 3 }];
+    expect(heatLevel(0, 0, list, TUNING, out)).toBe(3);
+    expect(out.index).toBe(1);
   });
 });

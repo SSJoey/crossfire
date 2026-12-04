@@ -28,7 +28,7 @@ const f = (block: LevelField['block'], key: string, kind: LevelScale = 'amount')
 
 /** The fields each hero's level scales: health, the basic attack, the passive and the aura. */
 export const HERO_LEVEL_FIELDS: Readonly<Record<HeroId, readonly LevelField[]>> = {
-  ember: [f('root', 'maxHp'), f('bolt', 'damage'), f('passive', 'burnDps')],
+  ember: [f('root', 'maxHp'), f('bolt', 'damage'), f('passive', 'burnDps'), f('aura', 'dps')],
   bastion: [
     f('root', 'maxHp'),
     f('melee', 'damage'),

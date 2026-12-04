@@ -30,6 +30,7 @@ export function runRevive(heroes: ReviveHero[], seconds: number): void {
 export function auraOff(t: Tuning): Tuning {
   // Kindling's burn comes from a hit by an ally in range: a zero radius keeps it to a shared spot.
   t.heroes.ember.aura.radius = 0;
+  t.heroes.ember.aura.dps = 0;
   t.heroes.bastion.aura.damageTakenMul = 1;
   t.heroes.tide.aura.regenPerSec = 0;
   t.heroes.gale.aura.attackRateMul = 1;

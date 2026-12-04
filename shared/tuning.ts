@@ -66,10 +66,11 @@ export const TUNING = {
       /** Kindle: bolt hits burn (a new hit refreshes the timer; no stacking). */
       passive: { burnDps: 4, burnSec: 2 },
       /**
-       * Kindling (H2, replaces Heat): standing allies within `radius` (not Ember) set the enemies
-       * their basic hits land on burning, with Kindle's burn at Ember's level.
+       * Kindling (H2): standing allies within `radius` (not Ember) set the enemies their basic hits
+       * land on burning, with Kindle's burn at Ember's level. Since 2026-12-04 the aura also does
+       * damage again: risen enemies within `radius` take `dps` (on top of a burn; once per enemy).
        */
-      aura: { radius: 5 },
+      aura: { radius: 5, dps: 3 },
     },
     bastion: {
       /** 400 → 480 (rebalance, NOTES.md 2026-11-10). */

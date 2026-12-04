@@ -244,10 +244,11 @@ function auraRow(id: HeroId, t: Tuning): Pick<CardRow, 'what' | 'values'> {
   switch (id) {
     case 'ember':
       return {
-        what: allies,
+        what: `within ${r} m`,
         values: each((l) => {
-          const p = heroKit('ember', l, t).passive;
-          return `set enemies burning with their hits (${num(p.burnDps)}/s for ${num(p.burnSec)} s)`;
+          const k = heroKit('ember', l, t);
+          const p = k.passive;
+          return `enemies take ${num(k.aura.dps)}/s; ally hits burn ${num(p.burnDps)}/s for ${num(p.burnSec)} s`;
         }),
       };
     case 'bastion':
