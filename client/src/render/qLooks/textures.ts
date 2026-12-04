@@ -146,6 +146,39 @@ export function lookTextures(glow: THREE.Texture, ring: THREE.Texture): LookText
       g.lineTo(s * 0.3, s * 0.85);
       g.stroke();
     }),
+    hex: tex(256, (g, s) => {
+      // Sides of length r; the pattern repeats across the dome.
+      const r = s / 12;
+      const w = Math.sqrt(3) * r;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 2;
+      for (let row = 0; row * r * 1.5 < s + r; row++)
+        for (let col = 0; col * w < s + w; col++) {
+          const cx = col * w + (row % 2 ? w / 2 : 0);
+          const cy = row * r * 1.5;
+          g.beginPath();
+          for (let i = 0; i <= 6; i++) {
+            const a = (i / 6) * TAU + Math.PI / 6;
+            const x = cx + Math.cos(a) * r;
+            const y = cy + Math.sin(a) * r;
+            if (i) g.lineTo(x, y);
+            else g.moveTo(x, y);
+          }
+          g.stroke();
+        }
+    }),
+    slash: tex(128, (g, s) => {
+      const gr = g.createLinearGradient(0, 0, s, 0);
+      gr.addColorStop(0, 'rgba(255,255,255,0)');
+      gr.addColorStop(0.5, 'rgba(255,255,255,1)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(0, s * 0.5);
+      g.quadraticCurveTo(s * 0.5, s * 0.36, s, s * 0.5);
+      g.quadraticCurveTo(s * 0.5, s * 0.64, 0, s * 0.5);
+      g.fill();
+    }),
     plus: tex(64, (g, s) => {
       g.fillStyle = '#fff';
       g.fillRect(s * 0.4, s * 0.15, s * 0.2, s * 0.7);

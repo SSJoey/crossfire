@@ -363,6 +363,25 @@ select {
   border-color: var(--gold);
   box-shadow: 0 0 12px rgba(242, 193, 78, 0.45);
 }
+/* Stage H4v: Jet stream refilled this slot. */
+.slot.reset {
+  animation: slot-reset 0.6s ease-out;
+}
+@keyframes slot-reset {
+  from {
+    border-color: #eafcff;
+    box-shadow: 0 0 22px 6px rgba(205, 247, 255, 0.95);
+    transform: scale(1.18);
+  }
+}
+/* Stage H4v: the ultimates' screen flash (opacity set by the game). */
+#screen-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #eef9ff;
+  opacity: 0;
+}
 /* Combo-ready cue on the Q slot (stage 1c.2, look test). */
 .slot.combo {
   border-color: var(--gold);

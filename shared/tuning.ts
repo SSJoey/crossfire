@@ -499,7 +499,7 @@ export const TUNING = {
     /** Brand: a ring on him; enemies inside take `dps` and burn until the ultimate ends. */
     inferno: { durationSec: 6, radius: 5, dps: 33, burnDps: 10 },
     /** Bastion: a dome fixed where he stands; standing heroes inside take enemy hits × this. */
-    fortress: { durationSec: 5, radius: 5, damageTakenMul: 0.3 },
+    fortress: { durationSec: 5, radius: 5, damageTakenMul: 0.3, hitFxEverySec: 0.2 },
     /**
      * Quarry (stage H4b): `pillars` touching pillars in an arc of `arcRadius` at the aim (cast
      * within the zone cast range), solid like columns. Pillar i is solid `riseSec + i ×
@@ -1452,31 +1452,18 @@ export const TUNING = {
       markOpacity: 0.85,
       /** The glow falls from this height (m) over the mark's last `meteorFallSec`. */
       meteorDropHeight: 14,
-      meteorFallSec: 0.6,
-      meteorSparks: 40,
-      meteorShake: 0.8,
+      meteorFallSec: 0.35,
       domeColor: 0xe0b860,
       domeOpacity: 0.28,
-      domeFadeSec: 0.5,
-      /** Inferno: fire sparks per second on its ring's edge. */
+      /** The dome falls over its last moment (stage H4v: 0.4 s). */
+      domeFadeSec: 0.4,
       infernoColor: 0xff3b1a,
-      infernoSparksPerSec: 30,
-      /** Rampart (stage H4b, simple cues): stone, the marker ring before a pillar rises, its height. */
+      /** Rampart (stage H4b): stone, the marker ring before a pillar rises, its height. */
       pillarColor: 0x8a7a66,
       pillarRingColor: 0xd9a35a,
       pillarHeight: 2.6,
-      /** Flurry: the blink's streak and the ring on the return point. */
+      /** Flurry: the ring on the return point. */
       flurryColor: 0xbdf5ff,
-      bursts: {
-        ember: { color: 0xff6a2b, r0: 0.3, r1: 1.6, life: 0.5, sparks: 10, shake: 0 },
-        brand: { color: 0xff3b1a, r0: 0.4, r1: 5, life: 0.6, sparks: 24, shake: 0 },
-        bastion: { color: 0xe0b860, r0: 0.5, r1: 5, life: 0.7, sparks: 16, shake: 0.3 },
-        quarry: { color: 0xc9934a, r0: 1, r1: 6, life: 0.8, sparks: 30, shake: 0.6 },
-        tide: { color: 0x3fa7ff, r0: 0.5, r1: 8, life: 0.9, sparks: 30, shake: 0 },
-        surge: { color: 0xbfeaff, r0: 0.5, r1: 7, life: 0.7, sparks: 30, shake: 0.4 },
-        gale: { color: 0xbdf5ff, r0: 0.5, r1: 8, life: 0.6, sparks: 20, shake: 0 },
-        zephyr: { color: 0xe4ecff, r0: 0.5, r1: 8, life: 0.8, sparks: 30, shake: 0 },
-      },
     },
     /** Combo visuals (stage 1c.2; look-test values). Art pacing, not game rules. */
     combo: {
@@ -1739,6 +1726,59 @@ export const TUNING = {
       },
       boltSec: 0.28,
       waveSec: 0.65,
+    },
+    /**
+     * Stage H4v: the ultimate looks (NOTES.md "Visual effects direction"; art pacing, not game
+     * rules). Reaches come from `TUNING.ultimates`; particles use `qLooks.particles`.
+     */
+    ultLooks: {
+      meteor: {
+        /** The shrinking ring starts at this × the radius. */
+        ringFrom: 1.6,
+        /** JCCJ 2026-12-04: 0.5, not the spec's 0.85. */
+        flashPeak: 0.5,
+        flashSec: 0.5,
+        shake: 0.8,
+        /** The cooling crater stays this long (s). */
+        craterSec: 3,
+        debris: 40,
+        sparks: 80,
+        /** Trail particles per frame of the fall, at High. */
+        trail: 4,
+      },
+      /** Inferno rises over `riseSec`; flame particles per second on its edge at High. */
+      inferno: { riseSec: 0.4, perSec: 300, tongues: 24, height: 2.2 },
+      /** Fortress: rise (with a small overshoot), the hit flash's life and its sparks. */
+      dome: { riseSec: 0.35, hitSec: 0.3, hitSparks: 10 },
+      /** Rampart: dust particles when a pillar starts to rise; it sinks over `sinkSec` once gone. */
+      rampart: { sinkSec: 0.8, dust: 16 },
+      highTide: { waveSec: 0.9, spray: 140 },
+      /** A light column on a revived (or Jet stream's caster), and plus signs on the healed. */
+      column: { sec: 1.2, height: 9, plusSec: 1.2, plusPerAlly: 3 },
+      freeze: {
+        spreadSec: 0.45,
+        fadeSec: 0.8,
+        flashPeak: 0.4,
+        flashSec: 0.4,
+        shatterPeak: 0.35,
+        shatterSec: 0.3,
+        shake: 0.12,
+        shatterShake: 0.3,
+        shards: 14,
+      },
+      /** Flurry: the slash flash's life (s) and the halo's size (m). */
+      flurry: { slashSec: 0.22, halo: 3.4, sparks: 10 },
+      jet: {
+        burstSec: 0.7,
+        flashPeak: 0.3,
+        flashSec: 0.35,
+        shake: 0.15,
+        swirlSec: 0.8,
+        swirl: 24,
+        beamHeight: 22,
+      },
+      /** The Q and E slots pulse this long on a Jet stream reset (s). */
+      resetPulseSec: 0.6,
     },
     /**
      * Stage 2c.3: the new E's art. Tidal guard's bubble (opacity from `shieldMin` with almost no

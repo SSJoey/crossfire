@@ -18,6 +18,8 @@ export interface CueStage {
   shake(amount: number): void;
   /** A Tidal pool's wave: the zone's centre and the unit direction it pushes. */
   wave(x: number, z: number, dirX: number, dirZ: number): void;
+  /** Stage H4v: an event an ultimate look draws (a dome hit, High tide, Jet stream, a Flurry blink). */
+  ult?(kind: number, p: readonly number[]): void;
 }
 
 const NO_STAGE: CueStage = { bolt: () => {}, flash: () => {}, shake: () => {}, wave: () => {} };
@@ -79,7 +81,13 @@ export class EffectCues {
         case FX.flurry:
           // Stage H4b: one blink, from where Gale was to where Gale lands.
           this.stage.bolt(x, 1.1, z, x2, 1.1, z2, 0.07);
-          sparks(p, x2, 1, z2, n(10), 3.5);
+          this.stage.ult?.(e.kind, e.p);
+          break;
+        case FX.domeHit:
+        case FX.revived:
+        case FX.healed:
+        case FX.reset:
+          this.stage.ult?.(e.kind, e.p);
           break;
         case FX.trail: {
           const t = this.trails[this.next]!;

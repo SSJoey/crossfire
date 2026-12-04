@@ -103,8 +103,11 @@ import type { LookTextures } from './render/qLooks/types';
 import { isFreshCast, lookOpacity, particleCount } from './render/qLooks/timeline';
 import { castBeat, ZoneLook } from './render/qLooks/zoneLook';
 import { WallMesh } from './render/walls';
-import { emitInferno, flurryRing, infernoRing, UltMesh } from './render/ults';
-import { inFlurry, ultBurst, ultSound, ultToast } from './hud/ultimates';
+import { UltMesh } from './render/ults';
+import { FX } from '@crossfire/shared/rules/fx';
+import { arrivalSec } from './render/ultLooks/timeline';
+import { UltLooks } from './render/ultLooks/ultLooks';
+import { inFlurry, ultSound, ultToast } from './hud/ultimates';
 import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { Flares } from './render/flares';
 import { NameTags } from './render/tags';
@@ -165,6 +168,9 @@ interface EnemyEntry {
   state: EnemyStateName;
   scale: number;
   fx: number;
+  /** Stage H4v: s since the ice began (-1: none), and how long the frost takes to reach it. */
+  iceT: number;
+  iceDelay: number;
   /** Position drawn this frame (for aim assist). */
   x: number;
   z: number;
@@ -264,10 +270,13 @@ export class Game {
   private readonly arrowModel: THREE.Object3D;
   /** Stage 3d: sentry turrets and magnet lines. */
   private readonly turretsView: Turrets;
-  /** Stage H4a: Inferno's ring, one per seat. */
-  private readonly infernoRings = Array.from({ length: 8 }, infernoRing);
-  /** Stage H4b: the return rings of running Flurries, and my own Flurry (its return point). */
-  private readonly flurryRings = Array.from({ length: 8 }, flurryRing);
+  // ---- stage H4v: the ultimate looks ----
+  private readonly ultLooks: UltLooks;
+  private readonly screenFlash = el('div', { id: 'screen-flash', attrs: { 'aria-hidden': 'true' } });
+  private flashShown = 0;
+  /** The last Freeze cast: its spot and when (`clock`), so the ice forms as the frost arrives. */
+  private readonly freezeCast = { x: 0, z: 0, at: -Infinity };
+  /** Stage H4b: my own Flurry (its return point). */
   private myFlurry = false;
   private readonly flurryAt = { x: 0, z: 0 };
   /** Stage H4b: the run's solids with any risen Rampart, and which pillars they hold. */
@@ -566,7 +575,15 @@ export class Game {
       flash: (x, y, z, color, peak, dur) => this.lookLights.flash(x, y, z, color, peak, dur),
       shake: (a) => this.stage.shake(a),
       wave: (x, z, dx, dz) => this.waves.fire(x, z, dx, dz),
+      ult: (kind, p) => this.ultFx(kind, p),
     });
+    this.ultLooks = new UltLooks(this.lookTex, {
+      particles: this.particles,
+      pulses: this.pulses,
+      lights: this.lookLights,
+      shake: (a) => this.stage.shake(a),
+    });
+    this.stage.scene.add(this.ultLooks.group);
     this.stage.scene.add(this.lookLights.group, this.marks.group, this.strikes.group, this.waves.group);
     debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
     this.controls = new Controls(this.canvas, this.debug);
@@ -599,8 +616,6 @@ export class Game {
     this.turretsView = new Turrets(models.sentry);
     this.arrowModel = models.arrow;
     this.stage.scene.add(this.turretsView.group);
-    this.stage.scene.add(...this.infernoRings);
-    this.stage.scene.add(...this.flurryRings);
     debugView().arena = { map: 'field', wallPieces: 0 };
     this.tags = new NameTags(
       this.stage.camera,
@@ -611,6 +626,8 @@ export class Game {
     this.root.insertBefore(this.tags.root, this.hud.root);
     this.dmgNums = new DamageNumbers(this.stage.camera, this.canvas);
     this.root.insertBefore(this.dmgNums.root, this.hud.root);
+    // Under the HUD, which stays readable through a flash.
+    this.root.insertBefore(this.screenFlash, this.hud.root);
     this.offFx = room.onMessage(SERVER_MSG.fx, (m: unknown) => this.cues.add(this.particles, m, this.qScale));
     this.offNumbers = room.onMessage(SERVER_MSG.numbers, (m: NumbersMessage) =>
       unpackNumbers(m, this.numberSink),
@@ -652,6 +669,8 @@ export class Game {
           state: 'spawning',
           scale: 1,
           fx: 0,
+          iceT: -1,
+          iceDelay: 0,
           x: 0,
           z: 0,
         };
@@ -659,6 +678,7 @@ export class Game {
       max: kind === 'boss' ? 2 : enemyMax,
       onShow: (v) => {
         v.buf.clear();
+        v.iceT = -1;
         v.unit.show();
       },
       onHide: (v) => v.unit.hide(),
@@ -745,7 +765,7 @@ export class Game {
     );
     this.ults = new ViewRegistry<UltEntry>(
       () => {
-        const mesh = new UltMesh(this.stage.glow);
+        const mesh = new UltMesh(this.lookTex);
         this.stage.scene.add(mesh.group);
         return { mesh, kind: '', x: 0, z: 0, remaining: 0, at: 0 };
       },
@@ -871,6 +891,7 @@ export class Game {
     this.dmgNums.setCap(numberCap(tier));
     this.fxScale = TUNING.client.fxScale[tier];
     this.qScale = TUNING.client.qLooks.particles[tier];
+    this.ultLooks.setScale(this.qScale);
     this.lookLights.setEnabled(tier !== 'low');
     const heroShadows = this.stage.shadows;
     for (const h of this.heroes.values()) h.unit.setShadows(heroShadows);
@@ -933,6 +954,9 @@ export class Game {
     this.combos.releaseAll();
     this.particles.clear();
     this.cues.clear();
+    this.ultLooks.clear();
+    this.showFlash();
+    this.freezeCast.at = -Infinity;
     this.strikes.clear();
     this.waves.clear();
     this.lookLights.clear();
@@ -1152,6 +1176,9 @@ export class Game {
       if (s.phase === 'running') {
         const dying = this.enemies.get(id);
         if (dying) {
+          // Stage H4v: a frozen skeleton's ice breaks with it.
+          if (dying.iceT >= 0) this.ultLooks.shatter(dying.x, dying.z);
+          dying.iceT = -1;
           this.hitFx.death(dying.x, dying.z);
           this.sfx.play('enemyDeath', dying.x, dying.z);
         }
@@ -1327,7 +1354,10 @@ export class Game {
     // can miss the last patches before the mark goes.
     this.ults.forEachActive((v, id) => {
       if (s.ults.get(id)) return;
-      if (v.kind === 'meteor' && s.phase === 'running') this.meteorImpact(v.x, v.z);
+      if (s.phase === 'running') {
+        if (v.kind === 'meteor') this.meteorImpact(v.x, v.z);
+        else if (v.kind === 'pillar' && v.mesh.risen > 0) this.ultLooks.pillarSink(v.x, v.z);
+      }
       this.ults.release(id);
     });
     s.ults.forEach((u, id) => {
@@ -1337,6 +1367,11 @@ export class Game {
       if (!known) {
         v.mesh.show(u.kind, u.x, u.z);
         if (u.kind === 'meteor') debugView().meteorMarks++;
+        // A pillar's place along its arc: those of its cast with a lower id came first.
+        if (u.kind === 'pillar')
+          s.ults.forEach((o, other) => {
+            if (o.kind === 'pillar' && o.group === u.group && Number(other) < Number(id)) v.mesh.index++;
+          });
         v.kind = u.kind;
         v.x = u.x;
         v.z = u.z;
@@ -1510,29 +1545,20 @@ export class Game {
 
   /**
    * Stage 2e.2: a hero cast its ultimate. Everyone gets the toast ("Ana: Meteor"), its sound
-   * (mine at full volume) and the cast burst; the Meteor's impact comes when its mark goes.
+   * (mine at full volume) and its cast beat (stage H4v). The rest of each look follows the synced
+   * state and the server's events.
    */
   private onUlt(h: HeroView, hero: HeroId, mine: boolean): void {
-    const b = ultBurst(hero);
-    // Earthquake rings out from the centre of the ring, every other one from the caster.
-    const x = hero === 'quarry' ? 0 : h.x;
-    const z = hero === 'quarry' ? 0 : h.z;
-    this.pulses.fire(x, z, b.color, b.r0, b.r1, b.life);
-    if (b.sparks > 0)
-      particleBurst(
-        this.particles,
-        h.x,
-        h.z,
-        b.color,
-        Math.round(b.sparks * this.fxScale),
-        5,
-        0.8,
-        0.9,
-        1.2,
-        2,
-        Math.random,
-      );
-    if (b.shake > 0) this.stage.shake(b.shake);
+    this.pulses.fire(h.x, h.z, ELEMENT_COLOR[HEROES[hero].element], 0.3, 2.2, 0.45);
+    if (hero === 'tide') this.ultLooks.highTide(h.x, h.z);
+    else if (hero === 'zephyr') this.ultLooks.jetStream(h.x, h.z);
+    else if (hero === 'surge') {
+      this.ultLooks.freeze(h.x, h.z);
+      this.freezeCast.x = h.x;
+      this.freezeCast.z = h.z;
+      this.freezeCast.at = this.clock;
+    } else if (hero === 'bastion') this.stage.shake(0.3);
+    else if (hero === 'quarry') this.stage.shake(0.6);
     const snd = ultSound(hero);
     if (mine) this.sfx.play(snd);
     else this.sfx.play(snd, h.x, h.z);
@@ -1542,28 +1568,73 @@ export class Game {
     debugView().ultToasts++;
   }
 
-  /** Stage 2e.2: the Meteor lands: a big fire ring, sparks, a boom and a shake. */
+  /** Stage 2e.2: the Meteor lands (its look: stage H4v). */
   private meteorImpact(x: number, z: number): void {
-    const K = TUNING.client.ult;
-    const r = TUNING.ultimates.meteor.radius;
-    this.pulses.fire(x, z, K.meteorColor, 0.5, r, 0.7);
-    this.pulses.fire(x, z, 0xffd060, 0.3, r * 0.6, 0.5);
-    particleBurst(
-      this.particles,
-      x,
-      z,
-      K.meteorColor,
-      Math.round(K.meteorSparks * this.fxScale),
-      9,
-      1.2,
-      1,
-      1.4,
-      6,
-      Math.random,
-    );
-    this.stage.shake(K.meteorShake);
+    this.ultLooks.meteorImpact(x, z);
     this.sfx.play('ult.meteorHit', x, z);
     debugView().meteorsLanded++;
+  }
+
+  /** Stage H4v: the server's events that an ultimate look draws. */
+  private ultFx(kind: number, p: readonly number[]): void {
+    const [x = 0, z = 0, x2 = 0, z2 = 0] = p;
+    if (kind === FX.domeHit) this.ultLooks.domeHit(x, z, x2, z2);
+    else if (kind === FX.revived) this.ultLooks.revived(x, z, x2, z2);
+    else if (kind === FX.healed) this.ultLooks.healed(x, z, x2, z2);
+    else if (kind === FX.flurry) {
+      // One blink: a ring where it started, a slash where it lands.
+      this.pulses.fire(x, z, Q.air, 0.2, 1.1, 0.25);
+      this.ultLooks.slash(x2, z2);
+    } else if (kind === FX.reset) {
+      this.ultLooks.reset(x, z, x2, z2);
+      if (this.nearestHero(x, z) === this.room.sessionId) this.hud.pulseReset();
+    }
+  }
+
+  private nearestHero(x: number, z: number): string {
+    let best = '';
+    let d = Infinity;
+    for (const [id, h] of this.heroes) {
+      const at = (h.drawX - x) ** 2 + (h.drawZ - z) ** 2;
+      if (at < d) {
+        d = at;
+        best = id;
+      }
+    }
+    return best;
+  }
+
+  /** Stage H4v: an enemy's ice, from the server's frozen bit. */
+  private iceEnemy(e: EnemyEntry, dt: number): void {
+    const frozen = (e.fx & ENEMY_FX.frozen) !== 0;
+    if (e.unit.kind === 'boss') {
+      if (!frozen) return;
+      this.ultLooks.frostBoss(e.x, e.z);
+      this.marks.glow(e.x, e.z, Q.water);
+      return;
+    }
+    if (!frozen) {
+      if (e.iceT >= e.iceDelay) this.ultLooks.shatter(e.x, e.z);
+      e.iceT = -1;
+      return;
+    }
+    if (e.iceT < 0) {
+      const F = this.freezeCast;
+      const spread = TUNING.client.ultLooks.freeze.spreadSec;
+      e.iceT = 0;
+      e.iceDelay =
+        this.clock - F.at < spread
+          ? arrivalSec(Math.hypot(e.x - F.x, e.z - F.z), TUNING.ultimates.freeze.radius, spread)
+          : 0;
+    } else e.iceT += dt;
+    if (e.iceT >= e.iceDelay) this.ultLooks.ice(e.x, e.z, (e.iceT - e.iceDelay) / 0.2, e.scale);
+  }
+
+  private showFlash(): void {
+    const a = Math.round(this.ultLooks.screen * 100) / 100;
+    if (a === this.flashShown) return;
+    this.flashShown = a;
+    this.screenFlash.style.opacity = String(a);
   }
 
   /** M in game (stage 1g.2): shows "Sound off" / "Sound on" for a moment. */
@@ -1918,13 +1989,24 @@ export class Game {
     kinds.rusher = kinds.brute = kinds.ranged = kinds.boss = 0;
     this.enemyDots.begin();
     this.marks.begin();
+    // Inferno's ring of fire and Flurry's halo and return ring, while they run (stage H4v).
+    this.ultLooks.begin();
+    for (const h of this.heroes.values()) {
+      if (!(h.ultT > 0) || !h.drawn || h.status !== 'standing') continue;
+      if (h.unit.hero === 'brand')
+        this.ultLooks.inferno(h.drawX, h.drawZ, TUNING.ultimates.inferno.durationSec - h.ultT);
+      else if (h.unit.hero === 'gale') this.ultLooks.flurry(h.drawX, h.drawZ, h.flurryX, h.flurryZ);
+    }
     this.enemies.forEachActive((e) => {
       if (!e.buf.sample(renderTime, this.sample)) return;
       e.x = this.sample.x;
       e.z = this.sample.z;
       if (e.state !== 'telegraph') this.enemyDots.add(e.x, e.z);
       let facing = this.sample.facing;
-      if (e.state !== 'telegraph') facing += this.markEnemy(e);
+      if (e.state !== 'telegraph') {
+        facing += this.markEnemy(e);
+        this.iceEnemy(e, dt);
+      }
       e.unit.update(dt, e.x, e.z, facing, e.state, e.hp, e.maxHp, e.scale, e.fx);
       if (e.unit.slamLanded) {
         e.unit.slamLanded = false;
@@ -2037,30 +2119,12 @@ export class Game {
     });
     this.ults.forEachActive((u) => {
       if (paused) u.at = now;
-      u.mesh.update(u.remaining - (now - u.at) / 1000, this.clock);
+      const left = u.remaining - (now - u.at) / 1000;
+      if (u.mesh.update(left, this.clock, dt, this.particles, this.qScale))
+        this.ultLooks.pillarDust(u.x, u.z);
     });
-    // Inferno's ring and sparks, and Flurry's return ring, while they run.
-    let ringsUsed = 0;
-    let returnsUsed = 0;
-    for (const h of this.heroes.values()) {
-      if (!(h.ultT > 0) || !h.drawn || h.status !== 'standing') continue;
-      if (h.unit.hero === 'brand') {
-        const ring = this.infernoRings[ringsUsed++];
-        if (ring) {
-          ring.position.set(h.drawX, ring.position.y, h.drawZ);
-          ring.visible = true;
-        }
-        emitInferno(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
-      } else if (h.unit.hero === 'gale') {
-        const ring = this.flurryRings[returnsUsed++];
-        if (ring) {
-          ring.position.set(h.flurryX, ring.position.y, h.flurryZ);
-          ring.visible = true;
-        }
-      }
-    }
-    for (let i = returnsUsed; i < this.flurryRings.length; i++) this.flurryRings[i]!.visible = false;
-    for (let i = ringsUsed; i < this.infernoRings.length; i++) this.infernoRings[i]!.visible = false;
+    this.ultLooks.end(dt, this.clock);
+    this.showFlash();
     this.powerUps.update(dt, now, paused, this.clock);
     this.turretsView.update(this.room.state, this.heroAt);
 
@@ -2184,6 +2248,12 @@ export class Game {
     lk.waves = this.waves.fired;
     lk.parts.length = 0;
     this.zones.forEachActive((z) => lk.parts.push(`${z.zone}:${z.look.parts().join('+')}`));
+    const seen = dbg.ultSeen;
+    for (const [k, n] of Object.entries(this.ultLooks.counts()))
+      seen[k] = Math.max(seen[k] ?? 0, n as number);
+    seen.screen = Math.max(seen.screen ?? 0, this.ultLooks.screen);
+    dbg.ultParts.length = 0;
+    this.ults.forEachActive((u) => dbg.ultParts.push(`${u.kind}:${u.mesh.parts().join('+')}`));
     const snd = dbg.sound;
     snd.state = this.sfx.state;
     snd.played = this.sfx.played;
@@ -2222,13 +2292,15 @@ export class Game {
    * server's bits), and the glow inside a fire zone. Returns Cyclone's display-only turn (rad).
    */
   private markEnemy(e: EnemyEntry): number {
-    if (e.fx & ENEMY_FX.stunned) this.marks.stars(e.x, e.z, this.clock);
+    // A frozen skeleton has its ice instead of stars.
+    if (e.fx & ENEMY_FX.stunned && !(e.fx & ENEMY_FX.frozen)) this.marks.stars(e.x, e.z, this.clock);
     if (e.fx & ENEMY_FX.vulnerable) this.marks.chevron(e.x, e.z);
     this.markAt.x = e.x;
     this.markAt.z = e.z;
     this.markAt.glow = 0;
     this.markAt.turn = 0;
     this.zones.forEachActive(this.insideZone);
+    if (this.markAt.glow === 0 && this.ultLooks.inInferno(e.x, e.z)) this.markAt.glow = Q.fire;
     if (this.markAt.glow !== 0) this.marks.glow(e.x, e.z, this.markAt.glow);
     return this.markAt.turn;
   }

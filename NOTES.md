@@ -120,6 +120,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **2d** (2026-11-17): the burst, chime and toast in a real run; the pips with 8 players; the XP bar filling from kills and heals; catch-up with 3+ players.
 - **2e** (2026-11-18): each ultimate's look and sound; whether Meteor's 1.5 s mark reads in time; the toast with 8 players. (Its Hurricane, Rampage and Earthquake checks lapsed with those ultimates; see H4b below.)
 - **H4b** (2026-12-04): Rampart's look and rise, the pathing round it and sealing (gates, Coil lanes) in a real run; whether the boss gets round before it falls; Flurry's streaks and return ring; Flurry's camera when strikes happen at the bottom edge of the screen; both on all three maps by eye; fps on Low with several walls up.
+- **H4v** (2026-12-05): each of the eight ultimates at High, Medium and Low, on all three maps; the Meteor flash at 0.5; the edge of each says where it works; frozen skeletons (and the boss's frost) read; Freeze's frost strength and Inferno's flames; the Meteor's light column at the game camera; Rampart's sink; the Jet stream slot pulse; two and four effects at once; fps on the host laptop.
 - **2f** (2026-11-18): the look of the cards and the panel; the preview's framing, turn and attack beat per hero; fps on Low with the preview running in the lobby; whether "I'm ready" below the panel is fine at 1366 × 768.
 - **2g** (2026-11-18): is endless too long for a game night? 8 bots last about 61 min in the sim; the knobs are `growthPerWave` and `bossHpMulPerBoss`. The boss-wave banner in a real run.
 - **2h** (2026-11-19): a crowd of numbers on Low (cap 20). It was named for the Docker check but never recorded as checked by hand.
@@ -2469,3 +2470,56 @@ Planned in plan mode; JCCJ approved the plan.
 - **Sim** (5 seeds, Open field, report only), before and after: 1 bot median wave 5, 0/5, both. 4 bots 3/5 both, median win 9.5 to 8.6 min, ultimates per run 13 to 12. 8 bots 5/5 both, 10.7 min both, ultimates 33 to 32. Quarry and Gale per run: 4 bots 2.0 and 3.5 to 2.7 and 3.5; 8 bots 3.2 and 4.6 to 3.0 and 4.8.
 - **Not done:** the plan's try-out by eye of both ultimates on all three maps (Playwright checks state and page errors, not looks). It is in the hand checks.
 - **Docker check:** passed (JCCJ, 2026-12-04).
+
+## 2026-12-04: Stage H4v planning (Phase 4: the eight ultimate looks)
+
+Planned in plan mode; JCCJ approved the plan. Scope: the eight ultimate looks from "Visual effects direction" (Effects Lab). Not E, attack, passive, aura, crate or combo visuals, floating-number rules, aura icons, new settings or new sounds. No rule change.
+
+### JCCJ's answers (2026-12-04)
+
+- **All eight in one stage.**
+- **Frozen enemies:** `EnemyState.fx` widens to 16 bits with a `frozen` bit.
+- **Fortress hit flashes:** a new server event in the existing `fx` message.
+- **Screen flash:** Meteor peak 0.5 (the spec says 0.85); Freeze 0.4 and its shatter 0.35, Jet stream 0.3.
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Boss under Freeze:** frost on the ground and a blue tint for the freeze and slow, no ice block. The bit is set while frozen or freeze-slowed.
+- **Frozen skeletons:** animation stops; the ice block appears as the frost reaches them and shatters when the bit clears or they die.
+- **High tide and Jet stream:** the server says who was revived, healed or reset. Jet stream pulses my Q and E slots.
+- **Rampart:** pillars sink over 0.8 s after the server removes them.
+- **Dome hits:** at most one event per protected hero per 0.2 s.
+- **Particles** use the Q looks' factor; **lights** are the four existing ones; shake obeys its setting; the flash has no setting and shows on every tier.
+- The generic cast bursts and placeholder meshes go where a new look replaces them.
+
+## 2026-12-05: Stage H4v build notes (Phase 4: the eight ultimate looks)
+
+### What changed
+
+- **The eight ultimates have their own looks:** `client/src/render/ultLooks/` (`timeline`, `ultLooks`) and `render/ults.ts` for the placed ones (Meteor mark, Fortress dome, Rampart pillars). Numbers in `TUNING.client.ultLooks`; reaches from `TUNING.ultimates`. Everything is pooled; frozen skeletons' ice is instanced.
+- **Server (looks only):** `EnemyState.fx` is `uint16` with `ENEMY_FX.frozen` (256); `FX` kinds `domeHit`, `revived`, `healed`, `reset`; `fortress.hitFxEverySec` 0.2. No rule change, no new message or input, no fingerprints re-pinned.
+- **Screen flash:** `#screen-flash`, under the HUD. **Jet stream** pulses my Q and E slots.
+- **Removed:** the generic cast bursts (`ultBurst`, `client.ult.bursts`), the old Inferno and Flurry rings and sparks.
+
+### Deviations and choices made while building
+
+- **`revived`, `healed` and `reset` carry the caster's position** too: the `fx` message arrives before the patch that tells of the cast.
+- **No stars over a frozen skeleton** (the ice replaces them). The vulnerable chevrons stay.
+- **A skeleton the cast kills shows no ice** (Freeze's 80 damage kills a rusher at once).
+- **Cast beat:** every ultimate has a small ring on the caster; Fortress (0.3) and Rampart (0.6) shake.
+- **Jet stream's slot pulse** goes to the player whose hero is nearest the reset event.
+- **Tuned by eye** from screenshots: weaker frost, stronger Inferno curtain. **By the particle ceilings:** fewer Meteor particles, more Inferno flames.
+- **The Playwright spec was written after the code;** the unit tests were seen failing first.
+
+### Results
+
+- `npm test` 2549 passed, 3 skipped, 1 failed: `integration/run1e`, the known flake (it passed alone). Typecheck, ESLint and Prettier clean.
+- **Playwright** (mains power): 86 of 86.
+- **Live particle peaks at High,** each effect alone (a script, no GPU; before the Meteor and Inferno rebalance where marked): Meteor impact 240 and fall 220 (rebalanced since, not re-measured; spec 238), Inferno 79 (rate doubled since, not re-measured; spec 167), Freeze with 8 shatters 112, High tide 140, Jet stream 160, Rampart dust 96 (spec 132), Flurry 10, Fortress hits 20 (spec 66).
+- **Load smoke** (3 min, 8 bots): Open field p95 tick 3.5 + patch 0.9 = 4.4 ms, 42.6 kB/s avg; The Coil with citadel and turrets 8.05 + 0.9 = 9.0 ms, 42.9 kB/s (budget 10; H4b had 8.5 ms).
+- **By eye:** screenshots at Medium in software rendering. Ice was seen with rusher HP raised for that run only. Not judged: Low and High side by side, a real GPU, frame rate, the boss's frost.
+
+### Still open
+
+- **Docker check** (`bash tools/docker-check.sh`). Players must reload: the enemy state's schema changed.
+- **Hand checks:** see Open items, H4v.

@@ -102,6 +102,14 @@ class Slot {
     this.root.classList.toggle('combo', on);
   }
 
+  /** Stage H4v: a flash of the slot, restarted if one is running (Jet stream's reset). */
+  pulse(): void {
+    this.root.classList.remove('reset');
+    void this.root.offsetWidth;
+    this.root.style.animationDuration = `${TUNING.client.ultLooks.resetPulseSec}s`;
+    this.root.classList.add('reset');
+  }
+
   setCooldown(p: number): void {
     const q = Math.round(p * 100) / 100;
     if (q === this.lastP) return;
@@ -195,6 +203,12 @@ export class Hud {
     text: '? Controls',
     attrs: { type: 'button', title: 'Show the controls' },
   });
+
+  /** Stage H4v: Jet stream reset my Q and E. */
+  pulseReset(): void {
+    this.q.pulse();
+    this.e.pulse();
+  }
 
   /** `debug`: show the 1–4 and Shift+1–4 hero switch in the help panel (?debug=1). */
   constructor(debug = false) {

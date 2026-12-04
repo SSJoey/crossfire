@@ -188,7 +188,7 @@ import { CratePool, ShellPool, TurretPool, type SimShell } from './pickups';
 import { ProjectilePool, type SimProjectile } from './projectiles';
 import { lootSeed, Rng, type Seed128 } from './rng';
 import { SpatialGrid } from './spatial';
-import { UltPool } from './ults';
+import { UltPool, type SimUlt } from './ults';
 import { TrailPool } from './trails';
 import { WallPool } from './walls';
 import { WaveDirector } from './waves';
@@ -1441,6 +1441,7 @@ export class World {
       h.switchCd = Math.max(0, h.switchCd - dt);
       // The ultimate's cooldown runs in plain sim time in any status (stage 2e; not Mist).
       h.uCd = Math.max(0, h.uCd - dt);
+      h.domeFxT = Math.max(0, h.domeFxT - dt);
       if (h.status !== 'standing') {
         // Going down loses the slot and every power-up effect (stage 1d); a flying crate drops (3d).
         this.endPull(h);
@@ -1812,6 +1813,7 @@ export class World {
           o.hp = healed(o.hp, o.maxHp, u.highTide.healFrac);
           this.grantHealXp(h, o, o.hp - before);
           this.healNumber(h, o, o.hp - before, true);
+          if (o.hp > before) pushFx(this.fx, FX.healed, o.x, o.z, h.x, h.z);
         }
         // Downed only: the full-death rule stands. A stand-up counts as a revive (answer 4).
         for (const o of this.heroList) {
@@ -1819,6 +1821,7 @@ export class World {
           standUp(o, this.t.revive.downedReviveHpFrac);
           h.stats.revives++;
           this.grantXp(h, this.t.xp.revive);
+          pushFx(this.fx, FX.revived, o.x, o.z, h.x, h.z);
         }
         break;
       }
@@ -1841,6 +1844,7 @@ export class World {
           if (o.status !== 'standing' || !inDisc(o.x - h.x, o.z - h.z, u.jetStream.radius)) continue;
           o.qCd = 0;
           o.eCd = 0;
+          pushFx(this.fx, FX.reset, o.x, o.z, h.x, h.z);
         }
         break;
       }
@@ -2082,14 +2086,14 @@ export class World {
     }
   }
 
-  /** Fortress: enemy hits × its factor for a hero inside a live dome (domes don't stack). */
-  private fortressMul(h: SimHero): number {
+  /** The live Fortress dome `h` stands in, if any (domes don't stack). */
+  private domeOver(h: SimHero): SimUlt | null {
     const f = this.t.ultimates.fortress;
     for (let i = 0; i < this.ults.count; i++) {
       const u = this.ults.items[i]!;
-      if (u.kind === 'fortress' && inDisc(h.x - u.x, h.z - u.z, f.radius)) return f.damageTakenMul;
+      if (u.kind === 'fortress' && inDisc(h.x - u.x, h.z - u.z, f.radius)) return u;
     }
-    return 1;
+    return null;
   }
 
   /**
@@ -3513,8 +3517,16 @@ export class World {
    * before every reduction) back to it. Reflected damage goes through `damageEnemy`, which never reflects.
    */
   private hitHero(h: SimHero, amount: number, attacker?: SimEnemy): void {
+    // Fortress: enemy hits × its factor for a hero inside a live dome.
+    const dome = this.domeOver(h);
     const dmg =
-      heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t) * this.fortressMul(h);
+      heroDamageTaken(amount, h.heroId, h.stoneSkinT > 0, h.flakT, h.auras, this.t) *
+      (dome ? this.t.ultimates.fortress.damageTakenMul : 1);
+    // Stage H4v: the dome flashes where the hit came from, a few times a second at most.
+    if (dome && h.domeFxT <= 1e-9) {
+      h.domeFxT = this.t.ultimates.fortress.hitFxEverySec;
+      pushFx(this.fx, FX.domeHit, dome.x, dome.z, attacker?.x ?? h.x, attacker?.z ?? h.z);
+    }
     if (attacker && h.heroId === 'bastion' && attacker.hp > 0)
       this.damageEnemy(
         attacker,

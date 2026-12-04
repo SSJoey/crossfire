@@ -13,4 +13,7 @@ export interface LookTextures {
   cloud: THREE.Texture;
   chevron: THREE.Texture;
   plus: THREE.Texture;
+  /** Stage H4v: Fortress's dome and Flurry's slash. */
+  hex: THREE.Texture;
+  slash: THREE.Texture;
 }

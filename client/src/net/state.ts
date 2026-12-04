@@ -190,7 +190,7 @@ export interface WallView {
 
 /** A placed ultimate (stage 2e): a Meteor mark or a Fortress dome, fixed in place. */
 export interface UltView {
-  /** 'meteor' or 'fortress'. */
+  /** 'meteor', 'fortress' or 'pillar'. */
   kind: string;
   x: number;
   z: number;
@@ -198,6 +198,8 @@ export interface UltView {
   remaining: number;
   /** Stage H4b: a risen pillar. */
   solid: boolean;
+  /** Stage H4b: a pillar's cast (one Rampart). */
+  group: number;
 }
 
 export interface RoomState {

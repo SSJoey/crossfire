@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_IDS, HEROES } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
-import { inFlurry, ultBurst, ultSlotView, ultSound, ultToast } from '../../../client/src/hud/ultimates';
+import { inFlurry, ultSlotView, ultSound, ultToast } from '../../../client/src/hud/ultimates';
 import { CastLatch } from '../../../client/src/input/cast';
 import { isGameKey } from '../../../client/src/input/keys';
 import { domeFade, markFill } from '../../../client/src/render/ults';
@@ -124,31 +124,6 @@ describe('the ultimate toast and sounds (2e.2)', () => {
 });
 
 describe('ultimate art (2e.2)', () => {
-  it('every hero has a cast burst: a ring, sparks and a colour', () => {
-    for (const id of HERO_IDS) {
-      const b = ultBurst(id);
-      expect(b.life, id).toBeGreaterThan(0);
-      expect(b.r1, id).toBeGreaterThan(0);
-      expect(b.sparks, id).toBeGreaterThanOrEqual(0);
-      expect(b.color, id).toBeGreaterThan(0);
-    }
-  });
-
-  it('the rings match the reach of each ultimate', () => {
-    expect(ultBurst('quarry').r1).toBe(U.rampart.arcRadius);
-    expect(ultBurst('tide').r1).toBe(U.highTide.radius);
-    expect(ultBurst('zephyr').r1).toBe(U.jetStream.radius);
-    expect(ultBurst('gale').r1).toBe(U.flurry.radius);
-    expect(ultBurst('surge').r1).toBe(U.freeze.radius);
-    expect(ultBurst('brand').r1).toBe(U.inferno.radius);
-  });
-
-  it('Rampart shakes the camera; Meteor shakes on impact, not on cast', () => {
-    expect(ultBurst('quarry').shake).toBeGreaterThan(0);
-    expect(ultBurst('ember').shake).toBe(0);
-    expect(K.meteorShake).toBeGreaterThan(0);
-  });
-
   it('the Meteor mark fills from 0 to 1 as it comes down', () => {
     expect(markFill(U.meteor.delaySec)).toBe(0);
     expect(markFill(U.meteor.delaySec / 2)).toBeCloseTo(0.5, 6);

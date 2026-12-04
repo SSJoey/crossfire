@@ -88,7 +88,7 @@ export const EnemyState = schema(
     scale: t.float32().default(1),
     state: t.string().default('spawning'),
     /** Status effects for visuals: ENEMY_FX bits (slowed, stunned, burning). */
-    fx: t.uint8().default(0),
+    fx: t.uint16().default(0),
     /** Stage 1e: index into ENEMY_KINDS (rusher, brute, ranged, boss; stage 3h: shield, archer, assassin). */
     kind: t.uint8().default(0),
   },

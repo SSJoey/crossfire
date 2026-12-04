@@ -140,7 +140,8 @@ export function enemyFx(e: SimEnemy): number {
     (e.rootT > 0 ? ENEMY_FX.rooted : 0) |
     (e.vulnT > 1e-9 || e.freezeVulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
     (e.blockT > 1e-9 ? ENEMY_FX.blocked : 0) |
-    (e.channelT > 1e-9 ? ENEMY_FX.channel : 0)
+    (e.channelT > 1e-9 ? ENEMY_FX.channel : 0) |
+    (e.freezeT > 1e-9 || e.freezeSlowT > 1e-9 ? ENEMY_FX.frozen : 0)
   );
 }
 

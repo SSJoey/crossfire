@@ -59,17 +59,3 @@ const ULT_SOUND: Readonly<Record<HeroId, SoundName>> = {
 export function ultSound(hero: HeroId): SoundName {
   return ULT_SOUND[hero];
 }
-
-export interface UltBurst {
-  color: number;
-  r0: number;
-  r1: number;
-  life: number;
-  sparks: number;
-  shake: number;
-}
-
-/** The one-shot cast art: a ground ring from r0 to r1 m, sparks and a camera shake. */
-export function ultBurst(hero: HeroId): UltBurst {
-  return TUNING.client.ult.bursts[hero];
-}

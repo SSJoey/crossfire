@@ -59,6 +59,7 @@ export class Marks {
   private readonly chev: SpritePool;
   private readonly red: SpritePool;
   private readonly orange: SpritePool;
+  private readonly blue: SpritePool;
 
   constructor(tex: LookTextures | null) {
     this.star = new SpritePool(this.group, STARS, 0.3, () => spriteMat(tex?.glow, Q.star));
@@ -75,10 +76,11 @@ export class Marks {
     };
     this.red = new SpritePool(this.group, GLOWS, 1.3, soft(Q.red));
     this.orange = new SpritePool(this.group, GLOWS, 1.3, soft(Q.fire));
+    this.blue = new SpritePool(this.group, 4, 3.2, soft(Q.water));
   }
 
   begin(): void {
-    this.star.used = this.chev.used = this.red.used = this.orange.used = 0;
+    this.star.used = this.chev.used = this.red.used = this.orange.used = this.blue.used = 0;
   }
 
   /** Three stars circling a head. */
@@ -94,7 +96,9 @@ export class Marks {
   }
 
   glow(x: number, z: number, color: number): void {
-    (color === Q.red ? this.red : this.orange).take()?.position.set(x, 0.9, z);
+    (color === Q.red ? this.red : color === Q.water ? this.blue : this.orange)
+      .take()
+      ?.position.set(x, 0.9, z);
   }
 
   end(): void {
@@ -102,6 +106,7 @@ export class Marks {
     this.chev.hideRest();
     this.red.hideRest();
     this.orange.hideRest();
+    this.blue.hideRest();
   }
 
   counts(): { stars: number; chevrons: number; glows: number } {

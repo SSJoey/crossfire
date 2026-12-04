@@ -235,6 +235,8 @@ export const ENEMY_FX = {
   blocked: 64,
   /** Stage 3i: a bone priest just pulsed a heal or raised the dead (the ring). */
   channel: 128,
+  /** Stage H4v: held or slowed by Freeze (the ice block; on the boss, frost). */
+  frozen: 256,
 } as const;
 
 /** Server → client message types. */

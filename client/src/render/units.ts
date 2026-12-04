@@ -911,6 +911,7 @@ export class EnemyUnit {
     }
     this.state = state;
     this.prevHp = hp;
-    this.anim.update(dt);
+    // Stage H4v: a frozen skeleton holds its pose (the boss only has frost round it).
+    if ((fx & ENEMY_FX.frozen) === 0 || this.kind === 'boss') this.anim.update(dt);
   }
 }

@@ -116,6 +116,8 @@ export interface SimHero extends ReviveHero {
   uCd: number;
   /** Seconds left on an active ultimate that lasts (Inferno, Flurry); 0 otherwise. */
   ultT: number;
+  /** Stage H4v: seconds until the next dome hit on me is shown. */
+  domeFxT: number;
 
   // ---- stage H4b: Flurry ----
   /** In a Flurry: untouchable, not targeted, no auras, no pickups. */
@@ -187,6 +189,7 @@ export function clearKitEffects(h: SimHero): void {
   h.shieldT = 0;
   // Stage 2e: an active Inferno or Flurry ends (the cooldown stays).
   h.ultT = 0;
+  h.domeFxT = 0;
   h.away = false;
   h.pendingCast = 'none';
 }
@@ -249,6 +252,7 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     xp: 0,
     uCd: 0,
     ultT: 0,
+    domeFxT: 0,
     away: false,
     flurryX: 0,
     flurryZ: 0,
