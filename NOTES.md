@@ -2382,4 +2382,5 @@ Planned in plan mode, tests first. JCCJ asked for the damage effect **in additio
 - **Tests moved:** `auraOff` also zeroes `dps`; the Ember tuning, level-field and aura-line pins; the normal and Citadel fingerprints re-pinned (old values in each file's header).
 - **Results:** `npm test` 2457 passed, 3 skipped (one earlier run had a single failure that was not captured and did not recur); typecheck and lint clean. Playwright full run 74 of 75: the column-slide test in `map2b` got too few frames because the longer aura line wrapped the HUD further. The line was shortened and that test then passed 6 of 6; the full suite was not rerun after it. The test has little margin on this machine in software rendering.
 - **Sim** (5 seeds, Open field, report only): 1 bot median wave 5, 0/5; 4 bots median wave 10, 3/5, median win 9.1 min (after H3: 4/5, 9.5 min); 8 bots 5/5, 11.0 min (after H3: the same).
-- **Open:** Docker check; hand checks: is Ember too strong with both effects, and are the many "-1" numbers acceptable.
+- **Docker check:** passed (JCCJ, 2026-12-04), covering H3v too.
+- **Open:** hand checks: is Ember too strong with both effects, and are the many "-1" numbers acceptable.
