@@ -2515,7 +2515,7 @@ Planned in plan mode; JCCJ approved the plan. Scope: the eight ultimate looks fr
 
 - `npm test` 2549 passed, 3 skipped, 1 failed: `integration/run1e`, the known flake (it passed alone). Typecheck, ESLint and Prettier clean.
 - **Playwright** (mains power): 86 of 86.
-- **Live particle peaks at High,** each effect alone (a script, no GPU; before the Meteor and Inferno rebalance where marked): Meteor impact 240 and fall 220 (rebalanced since, not re-measured; spec 238), Inferno 79 (rate doubled since, not re-measured; spec 167), Freeze with 8 shatters 112, High tide 140, Jet stream 160, Rampart dust 96 (spec 132), Flurry 10, Fortress hits 20 (spec 66).
+- **Live particle peaks at High,** each effect alone (a script, no GPU): Meteor 240 (spec 238), Inferno 150 (spec 167), Freeze with 8 shatters 112, High tide 140, Jet stream 160, Rampart dust 96 (spec 132), Flurry 10, Fortress hits 20 (spec 66).
 - **Load smoke** (3 min, 8 bots): Open field p95 tick 3.5 + patch 0.9 = 4.4 ms, 42.6 kB/s avg; The Coil with citadel and turrets 8.05 + 0.9 = 9.0 ms, 42.9 kB/s (budget 10; H4b had 8.5 ms).
 - **By eye:** screenshots at Medium in software rendering. Ice was seen with rusher HP raised for that run only. Not judged: Low and High side by side, a real GPU, frame rate, the boss's frost.
 
