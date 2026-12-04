@@ -65,11 +65,11 @@ describe('bot brain: ultimates (stage 2e)', () => {
     expect(cast(view(unit('a', 0, 4, 'bastion'), allies, [enemy(0, 9)]))).not.toBe('u');
   });
 
-  it('Quarry: Earthquake with 15+ risen enemies inside the ring', () => {
-    fires((m) => view(unit('a', 0, 4, 'quarry', m), [], ring(15, 0, 0, 15)));
-    expect(cast(view(unit('a', 0, 4, 'quarry'), [], ring(14, 0, 0, 15)))).not.toBe('u');
-    // Outside the ring they don't count.
-    expect(cast(view(unit('a', 0, 4, 'quarry'), [], ring(20, 0, 0, 25)))).not.toBe('u');
+  it('Quarry: Rampart with 8+ enemies within the cast range', () => {
+    fires((m) => view(unit('a', 0, 4, 'quarry', m), [], ring(8, 0, 12, 2)));
+    expect(cast(view(unit('a', 0, 4, 'quarry'), [], ring(7, 0, 12, 2)))).not.toBe('u');
+    // Beyond the cast range they don't count.
+    expect(cast(view(unit('a', 0, 4, 'quarry'), [], ring(8, 0, 25, 2)))).not.toBe('u');
   });
 
   it('Tide: High tide for a downed ally in range, or 2+ hurt heroes in range', () => {
@@ -87,7 +87,7 @@ describe('bot brain: ultimates (stage 2e)', () => {
     expect(cast(view(unit('a', 0, 4, 'surge'), [], ring(4, 0, 4, 5)))).not.toBe('u');
   });
 
-  it('Gale: Hurricane with 4+ enemies within its radius', () => {
+  it('Gale: Flurry with 4+ enemies within its radius', () => {
     fires((m) => view(unit('a', 0, 4, 'gale', m), [], ring(4, 0, 4, 2.5)));
     expect(cast(view(unit('a', 0, 4, 'gale'), [], ring(3, 0, 4, 2.5)))).not.toBe('u');
   });
@@ -104,7 +104,7 @@ describe('bot brain: ultimates (stage 2e)', () => {
   });
 
   it(`the ultimate's radii come from the tuning`, () => {
-    expect(TUNING.ultimates.hurricane.radius).toBeGreaterThan(2.5);
+    expect(TUNING.ultimates.flurry.radius).toBeGreaterThan(5);
     expect(TUNING.ultimates.freeze.radius).toBeGreaterThan(5);
   });
 });

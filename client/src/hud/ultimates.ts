@@ -32,6 +32,14 @@ export function ultSlotView(level: number, uCd: number): UltSlotView {
   return view;
 }
 
+/**
+ * Stage H4b: this hero is in a Flurry (the server moves it; my camera holds on the return point
+ * and nothing is predicted).
+ */
+export function inFlurry(hero: string, status: string, ultT: number): boolean {
+  return hero === 'gale' && status === 'standing' && ultT > 0;
+}
+
 /** "Ana: Meteor", shown to everyone when a hero casts its ultimate. */
 export function ultToast(name: string, hero: HeroId): string {
   return `${name}: ${HEROES[hero].ultimate}`;
@@ -41,10 +49,10 @@ const ULT_SOUND: Readonly<Record<HeroId, SoundName>> = {
   ember: 'ult.meteor',
   brand: 'ult.inferno',
   bastion: 'ult.fortress',
-  quarry: 'ult.earthquake',
+  quarry: 'ult.rampart',
   tide: 'ult.highTide',
   surge: 'ult.freeze',
-  gale: 'ult.hurricane',
+  gale: 'ult.flurry',
   zephyr: 'ult.jetStream',
 };
 

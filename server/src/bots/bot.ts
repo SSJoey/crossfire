@@ -9,6 +9,7 @@ import {
   type InputMessage,
   type Phase,
 } from '@crossfire/shared/types';
+import type { Pillar } from '@crossfire/shared/rules/rampart';
 import { decide, syncedKind, type BotEnemy, type BotUnit, type BotView } from './brain';
 
 const INPUT_MS = 1000 / TUNING.tickHz;
@@ -23,6 +24,7 @@ interface SyncMap<T> {
 interface BotRoomState {
   phase: Phase;
   players: SyncMap<{ ready: boolean }>;
+  ults?: SyncMap<{ kind: string; x: number; z: number; solid: boolean; group: number }>;
   heroes: SyncMap<{
     x: number;
     z: number;
@@ -189,6 +191,15 @@ export class Bot {
       this.citadelView.up = s.citadelHp > 0;
     } else v.citadel = undefined;
     v.map = isMapId(s.map) ? s.map : 'field';
+    // Stage H4b: risen pillars, in arc order within a cast (one cast per caster at a time).
+    const pillars: Pillar[] = [];
+    let seq = 0;
+    s.ults?.forEach((u) => {
+      if (u.kind !== 'pillar' || !u.solid) return;
+      const r = TUNING.ultimates.rampart.pillarRadius;
+      pillars.push({ x: u.x, z: u.z, r, kind: 'pillar', group: u.group, seq: seq++ });
+    });
+    v.pillars = pillars;
     const { chasing, ...c } = decide(v, TUNING);
     v.chasing = chasing;
     // Q is cast in one input (no preview), like a quick tap-and-release (stage 1e.3).

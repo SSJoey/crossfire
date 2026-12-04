@@ -23,16 +23,7 @@ describe('the ultimates tuning', () => {
       names.add(HEROES[id].ultimate);
     }
     expect(names.size).toBe(8);
-    for (const k of [
-      'meteor',
-      'inferno',
-      'fortress',
-      'earthquake',
-      'highTide',
-      'freeze',
-      'hurricane',
-      'jetStream',
-    ])
+    for (const k of ['meteor', 'inferno', 'fortress', 'rampart', 'highTide', 'freeze', 'flurry', 'jetStream'])
       expect(U, k).toHaveProperty(k);
   });
 
@@ -40,10 +31,10 @@ describe('the ultimates tuning', () => {
     expect(HEROES.ember.ultimate).toBe('Meteor');
     expect(HEROES.brand.ultimate).toBe('Inferno');
     expect(HEROES.bastion.ultimate).toBe('Fortress');
-    expect(HEROES.quarry.ultimate).toBe('Earthquake');
+    expect(HEROES.quarry.ultimate).toBe('Rampart');
     expect(HEROES.tide.ultimate).toBe('High tide');
     expect(HEROES.surge.ultimate).toBe('Freeze');
-    expect(HEROES.gale.ultimate).toBe('Hurricane');
+    expect(HEROES.gale.ultimate).toBe('Flurry');
     expect(HEROES.zephyr.ultimate).toBe('Jet stream');
   });
 

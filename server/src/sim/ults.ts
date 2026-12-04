@@ -1,8 +1,9 @@
 /**
  * Placed ultimates (stage 2e, NOTES.md 2026-11-17): Ember's Meteor mark (lands when it runs out)
- * and Bastion's Fortress dome (fixed in place until it runs out).
+ * Bastion's Fortress dome (fixed in place until it runs out) and, stage H4b, each pillar of
+ * Quarry's Rampart.
  */
-export type UltKind = 'meteor' | 'fortress';
+export type UltKind = 'meteor' | 'fortress' | 'pillar';
 
 export interface SimUlt {
   /** Stable id for the client. */
@@ -14,10 +15,14 @@ export interface SimUlt {
   remaining: number;
   /** The caster (kill credit for Meteor). */
   ownerId: string;
+  /** A pillar: seconds until it is solid, its cast and its place along the arc. */
+  riseT: number;
+  group: number;
+  seq: number;
 }
 
 function blank(): SimUlt {
-  return { uid: 0, kind: 'meteor', x: 0, z: 0, remaining: 0, ownerId: '' };
+  return { uid: 0, kind: 'meteor', x: 0, z: 0, remaining: 0, ownerId: '', riseT: 0, group: 0, seq: 0 };
 }
 
 /** Fixed-size pool. Active ones are items[0..count); release swaps with the last. */
@@ -39,6 +44,9 @@ export class UltPool {
     u.z = z;
     u.remaining = durationSec;
     u.ownerId = ownerId;
+    u.riseT = 0;
+    u.group = 0;
+    u.seq = 0;
     return u;
   }
 

@@ -42,10 +42,10 @@ export const SOUND_NAMES = [
   'ult.meteorHit',
   'ult.inferno',
   'ult.fortress',
-  'ult.earthquake',
+  'ult.rampart',
   'ult.highTide',
   'ult.freeze',
-  'ult.hurricane',
+  'ult.flurry',
   'ult.jetStream',
   // Stage 3b: a team cue per overcharge (one per element), and the passive Gale pulse's whoosh.
   'oc.fire',

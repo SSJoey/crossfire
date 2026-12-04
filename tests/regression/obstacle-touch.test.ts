@@ -6,12 +6,14 @@
  * Audit 5, C2 (2026-12-03): the same on every map (Open field, Three gates, The Coil), citadel on
  * and off, with that map's solids and ring (the test used to cover Open field only).
  * Stage H3: Flame step now passes columns, rocks and the citadel by design (JCCJ 2026-12-02).
+ * Stage H4b: and with a Rampart up (touching pillars: in a gate, and beside a column).
  */
 import { describe, expect, it } from 'vitest';
 import { HERO_RADIUS } from '@crossfire/shared/heroes';
 import { blinkTarget, dashStep } from '@crossfire/shared/rules/abilities';
 import { obstaclesFor } from '@crossfire/shared/rules/citadel';
-import { mapLayout } from '@crossfire/shared/rules/maps';
+import { rampartSpots } from '@crossfire/shared/rules/rampart';
+import { inGateSpan, mapLayout, outsideWall } from '@crossfire/shared/rules/maps';
 import { stepHero } from '@crossfire/shared/rules/movement';
 import type { Pos } from '@crossfire/shared/rules/movement';
 import type { Solid } from '@crossfire/shared/rules/obstacles';
@@ -45,6 +47,23 @@ const WORLDS: World[] = MAPS.flatMap((id) =>
   }),
 );
 
+/** Stage H4b: each map with a wall of pillars across a gate (or in the open) and by a column. */
+function withRampart(id: MapId, ax: number, az: number, name: string): World {
+  const layout = mapLayout(id, TUNING, false);
+  const r = TUNING.ultimates.rampart.pillarRadius;
+  const pillars: Solid[] = rampartSpots(0, 0, ax, az, 0).map((p) => ({ ...p, r, kind: 'pillar' }));
+  const solids = [...layout.obstacles, ...pillars];
+  return { name: `${id}, Rampart ${name}`, solids, ring: layout.ring, step: solids.length > 20 ? 6 : 2 };
+}
+const column = TUNING.arena.obstacles[0]!;
+const gate = mapLayout('gates', TUNING, false).gates[0]!.angle;
+const gateAt = mapLayout('gates', TUNING, false).wall!.apothem;
+WORLDS.push(
+  withRampart('field', column.x * 1.15, column.z * 1.15, 'beside a column'),
+  withRampart('gates', Math.cos(gate) * gateAt, Math.sin(gate) * gateAt, 'in a gate'),
+  withRampart('coil', 0, 20, 'across a lane'),
+);
+
 interface Rest {
   p: Pos;
   /** Unit vector from the obstacle's centre to the hero. */
@@ -62,6 +81,12 @@ function restAgainst(w: World, i: number, a: number): Rest | null {
   for (let k = 0; k < 40; k++) stepHero(p, -ux, -uz, SPEED, DT, w.ring, HERO_RADIUS, w.solids);
   const d = Math.hypot(p.x - o.x, p.z - o.z);
   if (Math.abs(d - R) > 1e-3) return null; // the ring or another obstacle got in the way
+  // Stage H4b: pillars overlap the map's solids, leaving wedges no hero can stand in.
+  if (
+    w.name.includes('Rampart') &&
+    w.solids.some((s) => Math.hypot(p.x - s.x, p.z - s.z) < s.r + HERO_RADIUS - 1e-3)
+  )
+    return null;
   return { p, ux: (p.x - o.x) / d, uz: (p.z - o.z) / d };
 }
 
@@ -84,6 +109,27 @@ function pathClear(w: World, i: number, from: Pos, ax: number, az: number): bool
   }
   return true;
 }
+
+describe.each(WORLDS.filter((w) => w.name.includes('Rampart')))('stage H4b: $name', (w) => {
+  it('a hero walked at it from anywhere is never left inside a solid', () => {
+    for (const o of w.solids.filter((s) => s.kind === 'pillar')) {
+      for (let deg = 0; deg < 360; deg += 5) {
+        const a = (deg * Math.PI) / 180;
+        const p: Pos = { x: o.x + Math.cos(a) * 3, z: o.z + Math.sin(a) * 3 };
+        // A start a hero could really stand on.
+        if (w.solids.some((s) => Math.hypot(p.x - s.x, p.z - s.z) < s.r + HERO_RADIUS)) continue;
+        const wall = w.name.startsWith('gates') ? mapLayout('gates', TUNING, false) : null;
+        const side = wall ? outsideWall(wall, p.x, p.z) : false;
+        for (let k = 0; k < 30; k++)
+          stepHero(p, -Math.cos(a), -Math.sin(a), SPEED, DT, w.ring, HERO_RADIUS, w.solids);
+        // Never through the outer wall by being squeezed.
+        if (wall && !inGateSpan(wall, p.x, p.z, 0, TUNING)) expect(outsideWall(wall, p.x, p.z)).toBe(side);
+        for (const s of w.solids)
+          expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeGreaterThan(s.r + HERO_RADIUS - 0.03);
+      }
+    }
+  });
+});
 
 describe.each(WORLDS)('audit 4, B1 / audit 5, C2: $name', (w) => {
   it('a dash into any obstacle stops on the near side; a blink never ends inside or beyond a wall', () => {

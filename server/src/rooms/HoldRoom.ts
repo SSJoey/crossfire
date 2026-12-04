@@ -1223,6 +1223,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       s.xp = h.xp;
       s.uCd = h.uCd;
       s.ultT = h.ultT;
+      s.flurryX = h.flurryX;
+      s.flurryZ = h.flurryZ;
       s.ampT = h.ampT;
       s.pullKind = h.pullKind;
       s.pullX = h.pullX;
@@ -1487,6 +1489,8 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         this.state.ults.set(String(u.uid), s);
       }
       s.remaining = Math.max(0, u.remaining);
+      s.solid = u.kind === 'pillar' && u.riseT <= 1e-9;
+      s.group = u.group & 0xffff;
     }
     for (const uid of this.ultStates.keys()) {
       if (!this.seen.has(uid)) {

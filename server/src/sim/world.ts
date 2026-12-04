@@ -1,3 +1,5 @@
+import { flurryStrikes, pickFlurryTarget } from '@crossfire/shared/rules/flurry';
+import { pillarRiseSec, rampartDetour, rampartSpots, type Pillar } from '@crossfire/shared/rules/rampart';
 import {
   dashKit,
   elementIndex,
@@ -255,6 +257,11 @@ export class World {
   readonly heroes = new Map<string, SimHero>();
   /** Same heroes as an array, for the revive rules (rebuilt on add/remove only). */
   private heroList: SimHero[] = [];
+  /** Stage H4b: Rampart's risen pillars, and the lists with them (rebuilt only when they change). */
+  pillars: readonly Pillar[] = [];
+  private baseObstacles: readonly Solid[] = [];
+  private enemySolids: readonly Solid[] = [];
+  private pillarGroup = 0;
   readonly enemies: EnemyPool;
   /** Stage 3i: skeletons that died for good, for the bone priest to raise. */
   readonly corpses: CorpsePool;
@@ -457,6 +464,8 @@ export class World {
     this.numbers = new NumberLedger(this.t);
     this.layout = mapLayout('field', this.t);
     this.obstacles = this.layout.obstacles;
+    this.baseObstacles = this.obstacles;
+    this.enemySolids = this.obstacles;
     this.shotObstacles = this.obstacles;
     this.rowBands = bandSolids(this.layout.barriers);
     this.rowRadii = rowRadiiOf(this.layout);
@@ -609,6 +618,9 @@ export class World {
     // Stage 3a: the citadel's health is set once from the team size (stage 3j: repaired at wave ends).
     this.citadelOn = citadel;
     this.obstacles = obstaclesFor(citadel, this.t, this.layout);
+    this.baseObstacles = this.obstacles;
+    this.enemySolids = this.layout.obstacles;
+    this.pillars = [];
     this.shotObstacles = shotList(this.obstacles);
     this.rowBands = bandSolids(this.layout.barriers);
     this.rowRadii = rowRadiiOf(this.layout);
@@ -800,7 +812,7 @@ export class World {
   /** A crate spot at least the grab radius clear of every obstacle (stage 2b). */
   private crateSpotClear(x: number, z: number): boolean {
     const g = this.t.pickups.grabRadius;
-    for (const o of this.layout.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + g) return false;
+    for (const o of this.enemySolids) if (Math.hypot(x - o.x, z - o.z) < o.r + g) return false;
     return true;
   }
 
@@ -1320,7 +1332,7 @@ export class World {
     let h = by !== '' ? this.heroes.get(by) : undefined;
     const p = partner !== '' && partner !== by ? this.heroes.get(partner) : undefined;
     if (p && (!h || (p.x - e.x) ** 2 + (p.z - e.z) ** 2 < (h.x - e.x) ** 2 + (h.z - e.z) ** 2)) h = p;
-    if (!h) return;
+    if (!h || h.away) return;
     if (e.aggroId !== h.id) e.outT = 0;
     e.aggroId = h.id;
     e.aggroT = this.t.citadel.aggroSec;
@@ -1379,7 +1391,7 @@ export class World {
     if (level === 0) return undefined;
     const r = this.t.heroes.tide.aura.radius;
     for (const o of this.heroList) {
-      if (o === h || o.heroId !== 'tide' || o.status !== 'standing' || o.level < level) continue;
+      if (o === h || o.heroId !== 'tide' || o.status !== 'standing' || o.away || o.level < level) continue;
       if (inAura(o.x - h.x, o.z - h.z, r)) return o;
     }
     return undefined;
@@ -1442,6 +1454,7 @@ export class World {
         h.shield = 0;
         h.shieldT = 0;
         h.ultT = 0;
+        h.away = false;
         if (h.attackCd < 0) h.attackCd = 0;
         continue;
       }
@@ -1452,11 +1465,22 @@ export class World {
 
       const cast = h.pendingCast;
       h.pendingCast = 'none';
-      if (cast === 'q' && canCast(h.status, h.qCd)) this.castZone(h);
+      if (h.away) {
+        // Every cast is dropped until the Flurry ends.
+      } else if (cast === 'q' && canCast(h.status, h.qCd)) this.castZone(h);
       else if (cast === 'e' && canCast(h.status, h.eCd)) this.castUtility(h);
       else if (cast === 'r' && canUseSlot(h.status, h.crate, h.armed)) this.useSlot(h);
       else if (cast === 'u' && canCastUlt(h.status, h.level, h.uCd, this.t)) this.castUltimate(h);
       else if (cast === 'g') this.tryOvercharge(h);
+
+      // Stage H4b: a Flurry is a cutscene: nothing else this tick, only the timers run.
+      if (h.away) {
+        h.holdingRevive = false;
+        h.attackCd = 0;
+        this.flurryTick(h, dt);
+        this.stepHeroTimers(h, dt);
+        continue;
+      }
 
       if (h.dashT > 1e-9) this.stepDash(h, dt);
       // Stage 3d: amphetamines speed up walking only (not the dash above).
@@ -1475,8 +1499,6 @@ export class World {
       // An armed gun or mortar takes the click instead of the basic attack (stage 1d). A click
       // held while arming must be released first.
       if (h.armWait && !attack) h.armWait = false;
-      // Hurricane (stage 2e): Gale spins instead of swinging.
-      const spinning = h.heroId === 'gale' && h.ultT > 1e-9;
       if (h.armed === 'gun') this.stepGun(h, dt, attack);
       else if (h.armed === 'rockets') this.stepRockets(h, dt, attack);
       else if (h.armed === 'mortar') {
@@ -1484,12 +1506,11 @@ export class World {
       } else if (h.armed === 'magnet') {
         // Stage 3d: a click that catches nothing leaves it armed; one pull at a time.
         if (attack && !h.armWait && h.pullKind === PULL_KINDS.none) this.magnetClick(h);
-      } else if (attack && !spinning && h.attackCd <= 1e-9) this.basicAttack(h);
+      } else if (attack && h.attackCd <= 1e-9) this.basicAttack(h);
       // No attack this tick: no remainder to carry.
       if (h.attackCd < 0) h.attackCd = 0;
       if (h.ultT > 1e-9) {
-        if (spinning) this.hurricaneTick(h, dt);
-        else if (h.heroId === 'brand') this.infernoTick(h, dt);
+        if (h.heroId === 'brand') this.infernoTick(h, dt);
         h.ultT = h.ultT - dt > 1e-9 ? h.ultT - dt : 0;
       }
 
@@ -1510,12 +1531,17 @@ export class World {
       }
       // Stage 2h: the ring's own regen to me, summed.
       if (h.hp > hp0) this.healNumber(h, h, h.hp - hp0 - well, false);
-      h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
-      h.flakT = h.flakT - dt > 1e-9 ? h.flakT - dt : 0;
-      h.ampT = h.ampT - dt > 1e-9 ? h.ampT - dt : 0;
-      h.shieldT = h.shieldT - dt > 1e-9 ? h.shieldT - dt : 0;
-      if (h.shieldT === 0) h.shield = 0;
+      this.stepHeroTimers(h, dt);
     }
+  }
+
+  /** A standing hero's effect timers (they run during a Flurry too). */
+  private stepHeroTimers(h: SimHero, dt: number): void {
+    h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
+    h.flakT = h.flakT - dt > 1e-9 ? h.flakT - dt : 0;
+    h.ampT = h.ampT - dt > 1e-9 ? h.ampT - dt : 0;
+    h.shieldT = h.shieldT - dt > 1e-9 ? h.shieldT - dt : 0;
+    if (h.shieldT === 0) h.shield = 0;
   }
 
   /** The hero's aim direction as a unit vector (its facing if aiming at itself). */
@@ -1773,13 +1799,7 @@ export class World {
         if (!this.ults.spawn('fortress', h.x, h.z, u.fortress.durationSec, h.id)) return;
         break;
       case 'quarry': {
-        const r = this.layout.ring.radius;
-        for (let i = 0; i < this.enemies.count; i++) {
-          const e = items[i]!;
-          if (!e.targetable || e.hp <= 0 || !inDisc(e.x, e.z, r)) continue;
-          // The boss's stun immunity clears this in its own step.
-          e.stunT = Math.max(e.stunT, u.earthquake.stunSec);
-        }
+        if (!this.castRampart(h)) return;
         break;
       }
       case 'tide': {
@@ -1813,7 +1833,7 @@ export class World {
         break;
       }
       case 'gale':
-        h.ultT = u.hurricane.durationSec;
+        this.startFlurry(h);
         break;
       case 'zephyr': {
         // Q and E only, never an ultimate (2026-11-13).
@@ -1874,26 +1894,172 @@ export class World {
     }
   }
 
-  /** One tick of Hurricane: damage to every enemy within its radius of Gale. */
-  private hurricaneTick(h: SimHero, dt: number): void {
-    const k = this.t.ultimates.hurricane;
-    const items = this.enemies.items;
-    for (let i = 0; i < this.enemies.count; i++) {
-      const e = items[i]!;
-      if (!e.targetable || e.hp <= 0 || !inDisc(e.x - h.x, e.z - h.z, k.radius)) continue;
-      this.damageEnemy(e, k.dps * dt, h.id, true);
+  // ---- stage H4b: Rampart and Flurry (NOTES.md 2026-12-04, "Stage H4b planning") ----
+
+  /** Six pillars on an arc at the aim, each solid after its own rise. Not enough pool: refused. */
+  private castRampart(h: SimHero): boolean {
+    const R = this.t.ultimates.rampart;
+    if (this.ults.capacity - this.ults.count < R.pillars) return false;
+    clampCast(h.x, h.z, h.input.aimX, h.input.aimZ, this.t.zones.castRange, this.tmp);
+    const spots = rampartSpots(h.x, h.z, this.tmp.x, this.tmp.z, h.facing, this.t);
+    const group = ++this.pillarGroup;
+    spots.forEach((p, i) => {
+      const u = this.ults.spawn('pillar', p.x, p.z, R.durationSec, h.id)!;
+      u.riseT = pillarRiseSec(i, this.t);
+      u.group = group;
+      u.seq = i;
+    });
+    return true;
+  }
+
+  /** Puts the risen pillars into every list of solids (a new list each change; caches key on it). */
+  private rebuildPillars(): void {
+    const list: Pillar[] = [];
+    for (let i = 0; i < this.ults.count; i++) {
+      const u = this.ults.items[i]!;
+      if (u.kind !== 'pillar' || u.riseT > 1e-9) continue;
+      const r = this.t.ultimates.rampart.pillarRadius;
+      list.push({ x: u.x, z: u.z, r, kind: 'pillar', group: u.group, seq: u.seq });
     }
+    this.pillars = list;
+    const on = list.length > 0;
+    this.obstacles = on ? Object.freeze([...this.baseObstacles, ...list]) : this.baseObstacles;
+    this.enemySolids = on ? Object.freeze([...this.layout.obstacles, ...list]) : this.layout.obstacles;
+    this.shotObstacles = shotList(this.obstacles);
+  }
+
+  /** A pillar just rose: whoever stands there is pushed out (the downed and the collapsed too). */
+  private clearPillarSpots(): void {
+    for (const h of this.heroList) this.shoveOut(h, h.radius);
+    for (let i = 0; i < this.enemies.count; i++) {
+      const e = this.enemies.items[i]!;
+      if (e.state !== 'telegraph') this.shoveOut(e, e.radius);
+    }
+  }
+
+  /**
+   * Out of the solids, never to the other side of an outer wall: if the plain push would cross it
+   * (or leaves the unit inside something), the nearest clear spot on its own side.
+   */
+  private shoveOut(p: Pos, radius: number): void {
+    if (!this.overlaps(p.x, p.z, radius, this.pillars)) return;
+    const x0 = p.x;
+    const z0 = p.z;
+    const out = this.layout.wall !== null && outsideWall(this.layout, x0, z0);
+    const good = () =>
+      !this.overlaps(p.x, p.z, radius, this.enemySolids) &&
+      !this.overlaps(p.x, p.z, radius, this.baseObstacles) &&
+      Math.hypot(p.x, p.z) >= this.t.ring.holdRadius + radius - 1e-6 &&
+      (this.layout.wall === null || outsideWall(this.layout, p.x, p.z) === out);
+    pushOutOfObstacles(p, radius, this.obstacles);
+    if (good()) return;
+    for (let d = 0.2; d <= 8; d += 0.2) {
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        p.x = x0 + Math.cos(a) * d;
+        p.z = z0 + Math.sin(a) * d;
+        if (good()) return;
+      }
+    }
+    p.x = x0;
+    p.z = z0;
+  }
+
+  private overlaps(x: number, z: number, radius: number, solids: readonly Solid[]): boolean {
+    for (let i = 0; i < solids.length; i++) {
+      const o = solids[i]!;
+      const min = o.r + radius - 0.01;
+      if ((x - o.x) ** 2 + (z - o.z) ** 2 < min * min) return true;
+    }
+    return false;
+  }
+
+  /** The cast: the return point is here; a dash or a magnet pull ends; enemies let go. */
+  private startFlurry(h: SimHero): void {
+    h.ultT = this.t.ultimates.flurry.durationSec;
+    h.away = true;
+    h.flurryX = h.x;
+    h.flurryZ = h.z;
+    h.flurrySlot = 0;
+    h.flurryHits.length = 0;
+    h.dashT = 0;
+    h.auras = 0;
+    this.endPull(h);
+  }
+
+  /**
+   * One tick of Flurry: at each strike time a blink beside the next target (none: the time passes)
+   * and the damage; when it ends, back to the cast point. Strikes are ultimate damage only.
+   */
+  private flurryTick(h: SimHero, dt: number): void {
+    const f = this.t.ultimates.flurry;
+    const elapsed = f.durationSec - h.ultT + dt;
+    const strikes = flurryStrikes(this.t);
+    while (h.flurrySlot < strikes && elapsed + 1e-6 >= (h.flurrySlot + 1) * f.strikeEverySec) {
+      h.flurrySlot++;
+      this.flurryStrike(h);
+    }
+    h.ultT = h.ultT - dt > 1e-9 ? h.ultT - dt : 0;
+    if (h.ultT > 0) return;
+    pushFx(this.fx, FX.flurry, h.x, h.z, h.flurryX, h.flurryZ);
+    h.x = h.flurryX;
+    h.z = h.flurryZ;
+    h.away = false;
+    // A Rampart may have risen on the cast point meanwhile.
+    constrainToArena(h, this.layout.ring, h.radius, this.obstacles);
+  }
+
+  private flurryStrike(h: SimHero): void {
+    const items = this.enemies.items;
+    const i = pickFlurryTarget(
+      h.flurryX,
+      h.flurryZ,
+      h.x,
+      h.z,
+      items,
+      this.enemies.count,
+      h.flurryHits,
+      this.layout.walls,
+      this.t,
+    );
+    if (i < 0) return;
+    const e = items[i]!;
+    const dx = e.x - h.x;
+    const dz = e.z - h.z;
+    const d = Math.hypot(dx, dz);
+    const gap = e.radius + h.radius + 0.1;
+    const x0 = h.x;
+    const z0 = h.z;
+    // Beside it, on the near side; blinkTarget keeps it out of solids and inside outer walls.
+    const ax = d > 1e-6 ? e.x - (dx / d) * gap : e.x + gap;
+    const az = d > 1e-6 ? e.z - (dz / d) * gap : e.z;
+    blinkTarget(h.x, h.z, ax, az, Infinity, this.tmp, this.layout.ring, h.radius, this.obstacles);
+    h.x = this.tmp.x;
+    h.z = this.tmp.z;
+    h.facing = Math.atan2(e.x - h.x, e.z - h.z);
+    pushFx(this.fx, FX.flurry, x0, z0, h.x, h.z);
+    h.flurryHits.push(e.uid);
+    this.damageEnemy(e, this.t.ultimates.flurry.damage, h.id);
   }
 
   /** Meteor marks count down and land; Fortress domes count down and go. */
   private stepUlts(dt: number): void {
+    let rose = false;
+    let fell = false;
     for (let i = this.ults.count - 1; i >= 0; i--) {
       const u = this.ults.items[i]!;
+      if (u.kind === 'pillar' && u.riseT > 1e-9) {
+        u.riseT -= dt;
+        if (u.riseT <= 1e-9) rose = true;
+      }
       u.remaining -= dt;
       if (u.remaining > 1e-9) continue;
       if (u.kind === 'meteor') this.meteorImpact(u.x, u.z, u.ownerId);
+      else if (u.kind === 'pillar') fell = true;
       this.ults.release(i);
     }
+    if (rose || fell) this.rebuildPillars();
+    if (rose) this.clearPillarSpots();
   }
 
   /** Meteor lands: damage and an outward knockback in its radius, through obstacles. */
@@ -2425,7 +2591,7 @@ export class World {
     let best: SimHero | null = null;
     let bd = Infinity;
     for (const h of this.heroList) {
-      if (h.status !== 'standing') continue;
+      if (h.status !== 'standing' || h.away) continue;
       const d = (h.x - x) ** 2 + (h.z - z) ** 2;
       if (d < bd) {
         bd = d;
@@ -2449,7 +2615,7 @@ export class World {
   private targetFor(e: SimEnemy): SimHero | null {
     if (e.tauntT > 0 && e.tauntId !== null) {
       const h = this.heroes.get(e.tauntId);
-      if (h && h.status === 'standing') return h;
+      if (h && h.status === 'standing' && !h.away) return h;
       e.tauntId = null;
       e.tauntT = 0;
     }
@@ -2471,6 +2637,7 @@ export class World {
       if (
         h &&
         h.status === 'standing' &&
+        !h.away &&
         e.aggroT > 1e-9 &&
         (h.x - e.x) ** 2 + (h.z - e.z) ** 2 <= C.aggroLeash * C.aggroLeash
       ) {
@@ -2489,7 +2656,11 @@ export class World {
     let best: SimHero | null = null;
     let bd = Infinity;
     for (const h of this.heroList) {
-      if (h.status !== 'standing' || !inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows))
+      if (
+        h.status !== 'standing' ||
+        h.away ||
+        !inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows)
+      )
         continue;
       const d = (h.x - e.x) ** 2 + (h.z - e.z) ** 2;
       if (d < bd) {
@@ -2509,7 +2680,7 @@ export class World {
   private assassinTarget(e: SimEnemy): SimHero | null {
     if (e.pickId !== null && e.pickT > 1e-9) {
       const h = this.heroes.get(e.pickId);
-      if (h && h.status === 'standing') return h;
+      if (h && h.status === 'standing' && !h.away) return h;
     }
     const i = assassinPick(this.heroList, this.t);
     e.pickT = this.t.enemies.assassin.repickSec;
@@ -2759,7 +2930,7 @@ export class World {
     const hold = this.t.ring.holdRadius;
     const decay = this.kvDecay;
     // Stage 3k: away from the wall's band of radii, the same solids without the wall circles.
-    const bandL = bandSolids(this.layout.obstacles);
+    const bandL = bandSolids(this.enemySolids);
     const bandA = bandSolids(this.obstacles);
     // Stage 3c: a walled map routes enemies through its gates and keeps them on their side.
     const walled = this.layout.wall !== null;
@@ -2890,7 +3061,8 @@ export class World {
           // Stage 3l: or already on the stretch after it (pushed past the bend in a crowd).
           if (
             wx * wx + wz * wz <= Pth.advanceDist * Pth.advanceDist ||
-            pastNode(net, e.prev, e.node, e.x, e.z)
+            pastNode(net, e.prev, e.node, e.x, e.z) ||
+            this.overlaps(net.x[e.node]!, net.z[e.node]!, e.radius, this.pillars)
           ) {
             e.node = this.nextRoadNode(net, e);
             wx = e.node >= 0 ? net.x[e.node]! - e.x : -e.x;
@@ -2943,6 +3115,27 @@ export class World {
           dirX = wx / wd;
           dirZ = wz / wd;
           if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
+        }
+      }
+      // Stage H4b: a Rampart in the way is walked round (heroes, road points and the citadel
+      // alike); with both ends closed it keeps walking into it.
+      if (
+        !gated &&
+        this.pillars.length > 0 &&
+        (target ? dist > this.roadEnd(e) : onCitadel && dist > this.roadEnd(e))
+      ) {
+        const onRoad = !target && net !== null && e.node >= 0;
+        const px = target ? target.x : onRoad ? net.x[e.node]! : 0;
+        const pz = target ? target.z : onRoad ? net.z[e.node]! : 0;
+        if (rampartDetour(e.x, e.z, e.radius, px, pz, this.pillars, this.enemySolids, this.way)) {
+          const wx = this.way.x - e.x;
+          const wz = this.way.z - e.z;
+          const wd = Math.hypot(wx, wz);
+          if (wd > 1e-6) {
+            dirX = wx / wd;
+            dirZ = wz / wd;
+            if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
+          }
         }
       }
       // Stage 3h: the shieldbearer turns at `turnDegPerSec`; every other kind at once.
@@ -3043,7 +3236,7 @@ export class World {
           step *= tb;
           e.dashLeft = 0;
         }
-        if (target && target.status === 'standing' && !e.dashHit) {
+        if (target && target.status === 'standing' && !target.away && !e.dashHit) {
           const s = alongSegment(e.x, e.z, dx, dz, step, target.x, target.z);
           const reach = k.attackReach * e.scale;
           if ((e.x + dx * s - target.x) ** 2 + (e.z + dz * s - target.z) ** 2 <= reach * reach) {
@@ -3155,7 +3348,7 @@ export class World {
       }
       // Heroes are solid to enemies (a dashing Gale passes through).
       for (const h of this.heroList) {
-        if (h.status === 'dead' || h.dashT > 0) continue;
+        if (h.status === 'dead' || h.away || h.dashT > 0) continue;
         const dx = e.x - h.x;
         const dz = e.z - h.z;
         const min = e.radius + h.radius;
@@ -3347,7 +3540,7 @@ export class World {
     if (this.citadelOn && Math.hypot(e.x, e.z) - this.t.ring.holdRadius <= s.radius)
       this.hitCitadel(s.damage * this.sapOf(e), e.x, e.z, e);
     for (const h of this.heroList) {
-      if (h.status !== 'standing') continue;
+      if (h.status !== 'standing' || h.away) continue;
       const dx = h.x - e.x;
       const dz = h.z - e.z;
       const d = Math.hypot(dx, dz);
@@ -3395,7 +3588,7 @@ export class World {
       );
       if (!m) break;
       this.coilSpawn(m);
-      pushOutOfObstacles(m, m.radius, this.layout.obstacles);
+      pushOutOfObstacles(m, m.radius, this.enemySolids);
       // Stage 3c: a summon never rises on the other side of the wall from the boss.
       if (this.layout.wall && outsideWall(this.layout, m.x, m.z) !== outsideWall(this.layout, e.x, e.z)) {
         m.x = e.x;
@@ -3442,7 +3635,7 @@ export class World {
       }
       let hit = false;
       for (const h of this.heroList) {
-        if (h.status !== 'standing') continue;
+        if (h.status !== 'standing' || h.away) continue;
         const r = h.radius + b.hitRadius;
         if ((h.x - b.x) ** 2 + (h.z - b.z) ** 2 <= r * r) {
           this.hitHero(h, b.damage, this.shooterOf(b.shooterUid));

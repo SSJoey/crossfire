@@ -76,6 +76,11 @@ export class EffectCues {
           this.stage.bolt(x, 1.3, z, x2, 1.2, z2, 0.05);
           sparks(p, x2, 1, z2, n(8), 3);
           break;
+        case FX.flurry:
+          // Stage H4b: one blink, from where Gale was to where Gale lands.
+          this.stage.bolt(x, 1.1, z, x2, 1.1, z2, 0.07);
+          sparks(p, x2, 1, z2, n(10), 3.5);
+          break;
         case FX.trail: {
           const t = this.trails[this.next]!;
           this.next = (this.next + 1) % TRAILS;

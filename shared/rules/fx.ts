@@ -3,7 +3,7 @@
  * trail is drawn from what the server did, never guessed. A flat list: `[kind, …numbers, …]`.
  * Looks only; nothing in it feeds back into the game.
  */
-export const FX = { burst: 0, strike: 1, arc: 2, push: 3, trail: 4 } as const;
+export const FX = { burst: 0, strike: 1, arc: 2, push: 3, trail: 4, flurry: 5 } as const;
 export type FxKind = (typeof FX)[keyof typeof FX];
 
 /**
@@ -16,6 +16,7 @@ const ARITY: Readonly<Record<number, number>> = {
   [FX.arc]: 4,
   [FX.push]: 4,
   [FX.trail]: 4,
+  [FX.flurry]: 4,
 };
 
 /** The list's most numbers in one tick; what doesn't fit is not drawn. */

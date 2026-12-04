@@ -112,3 +112,39 @@ describe('own-hero prediction of the E cooldown', () => {
       expect(casts, id).toBe(2);
     });
 });
+
+describe('prediction with a Rampart (stage H4b)', () => {
+  it.each([0, 0.4, -0.4])('walking into the wall at an angle (%f) matches every tick', (side) => {
+    const { w, h, p } = setup('quarry');
+    h.level = 3;
+    const input = (seq: number, patch: Partial<InputMessage>): InputMessage => ({
+      seq,
+      moveX: 0,
+      moveZ: 0,
+      aimX: 10,
+      aimZ: 8,
+      attack: false,
+      revive: false,
+      cast: 'none',
+      qHeld: false,
+      ...patch,
+    });
+    let now = 0;
+    for (let seq = 1; seq <= 40; seq++) {
+      now += TICK_MS;
+      w.setInput('a', input(seq, { cast: seq === 1 ? 'u' : 'none' }), now);
+      w.step(now);
+    }
+    expect(w.pillars).toHaveLength(6);
+    p.reset(h.x, h.z);
+    p.setObstacles([...TUNING.arena.obstacles, ...w.pillars]);
+    for (let seq = 41; seq <= 140; seq++) {
+      now += TICK_MS;
+      w.setInput('a', input(seq, { moveX: side, moveZ: 1 }), now);
+      w.step(now);
+      p.applyInput(seq, side, 1);
+      expect(p.x).toBeCloseTo(h.x, 6);
+      expect(p.z).toBeCloseTo(h.z, 6);
+    }
+  });
+});

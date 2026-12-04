@@ -59,6 +59,9 @@ export interface HeroView {
   /** Stage 2e: the ultimate's cooldown left (s), and Inferno or Hurricane time left (s). */
   uCd: number;
   ultT: number;
+  /** Stage H4b: Flurry's return point. */
+  flurryX: number;
+  flurryZ: number;
   /** Stage 3d: amphetamines time left (s); what my magnet pulls (`PULL_KINDS`) and where it is. */
   ampT: number;
   pullKind: number;
@@ -193,6 +196,8 @@ export interface UltView {
   z: number;
   /** Seconds left (until a Meteor lands, or a dome goes). */
   remaining: number;
+  /** Stage H4b: a risen pillar. */
+  solid: boolean;
 }
 
 export interface RoomState {

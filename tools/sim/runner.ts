@@ -101,6 +101,7 @@ export function simulateRun(o: SimOptions): RunStats {
       v.timeSec = simSec;
       // Stage 3b: bots overcharge from the World's cooldowns (the bot client reads the synced ones).
       v.citadel = w.citadelOn ? { up: w.citadelHp > 0, ocCd: w.ocCd } : undefined;
+      v.pillars = w.pillars;
       const { chasing, ...c } = decide(v, t);
       v.chasing = chasing;
       const h = w.heroes.get(id)!;

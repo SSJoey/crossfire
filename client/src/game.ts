@@ -87,6 +87,7 @@ import { EnemyDots } from './render/overview';
 import { Minimap, type MinimapCtx, type MinimapFrame } from './hud/minimap';
 import { RoadView } from './render/road';
 import { obstaclesFor } from '@crossfire/shared/rules/citadel';
+import type { Solid } from '@crossfire/shared/rules/obstacles';
 import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { asMap } from './hud/mode';
 import type { Sfx } from './sound/audio';
@@ -102,8 +103,8 @@ import type { LookTextures } from './render/qLooks/types';
 import { isFreshCast, lookOpacity, particleCount } from './render/qLooks/timeline';
 import { castBeat, ZoneLook } from './render/qLooks/zoneLook';
 import { WallMesh } from './render/walls';
-import { emitHurricane, emitInferno, infernoRing, UltMesh } from './render/ults';
-import { ultBurst, ultSound, ultToast } from './hud/ultimates';
+import { emitInferno, flurryRing, infernoRing, UltMesh } from './render/ults';
+import { inFlurry, ultBurst, ultSound, ultToast } from './hud/ultimates';
 import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { Flares } from './render/flares';
 import { NameTags } from './render/tags';
@@ -150,6 +151,8 @@ interface HeroEntry {
   level: number;
   /** Stage 2e.2: Inferno or Hurricane time left (synced). */
   ultT: number;
+  flurryX: number;
+  flurryZ: number;
 }
 
 interface EnemyEntry {
@@ -263,6 +266,13 @@ export class Game {
   private readonly turretsView: Turrets;
   /** Stage H4a: Inferno's ring, one per seat. */
   private readonly infernoRings = Array.from({ length: 8 }, infernoRing);
+  /** Stage H4b: the return rings of running Flurries, and my own Flurry (its return point). */
+  private readonly flurryRings = Array.from({ length: 8 }, flurryRing);
+  private myFlurry = false;
+  private readonly flurryAt = { x: 0, z: 0 };
+  /** Stage H4b: the run's solids with any risen Rampart, and which pillars they hold. */
+  private solids: readonly Solid[] = TUNING.arena.obstacles;
+  private pillarKey = '';
   /** Stage 3d: the last turret tick sound (ms), so 8 turrets don't chatter. */
   private turretSoundAt = 0;
   private readonly heroAt = (id: string, out: THREE.Vector3): boolean => {
@@ -590,6 +600,7 @@ export class Game {
     this.arrowModel = models.arrow;
     this.stage.scene.add(this.turretsView.group);
     this.stage.scene.add(...this.infernoRings);
+    this.stage.scene.add(...this.flurryRings);
     debugView().arena = { map: 'field', wallPieces: 0 };
     this.tags = new NameTags(
       this.stage.camera,
@@ -1035,6 +1046,8 @@ export class Game {
       drawn: false,
       level: h.level,
       ultT: h.ultT,
+      flurryX: h.flurryX,
+      flurryZ: h.flurryZ,
     };
   }
 
@@ -1093,8 +1106,9 @@ export class Game {
       e.dashing = h.dashing;
       e.unit.setStoneSkin(h.stoneSkin);
       e.unit.setShield(h.shield);
-      e.unit.setUlt(h.status === 'standing' ? h.ultT : 0);
       e.ultT = h.status === 'standing' ? h.ultT : 0;
+      e.flurryX = h.flurryX;
+      e.flurryZ = h.flurryZ;
       const need = h.status === 'dead' ? TUNING.revive.deadReviveSec : TUNING.revive.downedReviveSec;
       e.reviveProgress = h.status === 'standing' ? 0 : Math.min(1, h.reviveProgress / need);
       if (id === myId) this.reconcileMe(h);
@@ -1327,9 +1341,11 @@ export class Game {
         v.x = u.x;
         v.z = u.z;
       }
+      v.mesh.setSolid(u.solid);
       v.remaining = u.remaining;
       v.at = now;
     });
+    this.updatePillars(s);
 
     // Combos (stage 1c.2). Combo uids only grow: an id without a view is a new fuse.
     let lastCombo: { kind: string; shape: string } | null = null;
@@ -1393,10 +1409,13 @@ export class Game {
     dbg.walls = this.walls.activeCount;
     dbg.ults.meteor = 0;
     dbg.ults.fortress = 0;
+    dbg.ults.pillar = 0;
     this.ults.forEachActive((u) => {
       if (u.kind === 'fortress') dbg.ults.fortress++;
+      else if (u.kind === 'pillar') dbg.ults.pillar++;
       else dbg.ults.meteor++;
     });
+    dbg.pillars = this.pillarKey ? this.pillarKey.split(',').length : 0;
     dbg.shieldBubble = this.heroes.get(myId)?.unit.shieldShown ?? false;
     dbg.combos = this.combos.activeCount;
     if (lastCombo) dbg.lastCombo = lastCombo;
@@ -1747,7 +1766,17 @@ export class Game {
     this.predictor.setAuras(h.auras);
     // Stage 3d: amphetamines speed my predicted walk, as on the server.
     this.predictor.setAmp(h.ampT);
-    if (h.status !== 'standing') {
+    // Stage H4b: in a Flurry the server moves me; nothing is predicted.
+    const flurry = inFlurry(h.hero, h.status, h.ultT);
+    const back = this.myFlurry && !flurry;
+    this.myFlurry = flurry;
+    this.flurryAt.x = h.flurryX;
+    this.flurryAt.z = h.flurryZ;
+    if (flurry || back) this.predictor.reset(h.x, h.z);
+    if (flurry) {
+      this.predictor.reconcile(h.x, h.z, h.lastSeq, h.eCd);
+      this.predictor.reset(h.x, h.z);
+    } else if (h.status !== 'standing') {
       this.predictor.reset(h.x, h.z);
     } else if (this.myStatus !== 'standing') {
       // Run start or just revived: start predicting from the server position.
@@ -1762,7 +1791,8 @@ export class Game {
 
   private sendInput(): void {
     const inp = this.input;
-    const standing = this.myStatus === 'standing';
+    // In a Flurry no cast is sent and nothing is predicted.
+    const standing = this.myStatus === 'standing' && !this.myFlurry;
     this.controls.keys.move(this.move);
     inp.seq = this.seq.next();
     inp.moveX = this.move.x;
@@ -1845,7 +1875,7 @@ export class Game {
     this.flares.setOverview(overview);
     for (const [id, h] of this.heroes) {
       h.unit.setOverview(overview);
-      if (id === myId && h.status === 'standing' && !paused) {
+      if (id === myId && h.status === 'standing' && !paused && !this.myFlurry) {
         this.controls.keys.move(this.move);
         this.predictor.decay(dt);
         this.predictor.renderPos(this.drawPos, this.sinceSend, this.move.x, this.move.z);
@@ -2009,8 +2039,9 @@ export class Game {
       if (paused) u.at = now;
       u.mesh.update(u.remaining - (now - u.at) / 1000, this.clock);
     });
-    // Inferno's ring and sparks, and Hurricane gusts, while they run.
+    // Inferno's ring and sparks, and Flurry's return ring, while they run.
     let ringsUsed = 0;
+    let returnsUsed = 0;
     for (const h of this.heroes.values()) {
       if (!(h.ultT > 0) || !h.drawn || h.status !== 'standing') continue;
       if (h.unit.hero === 'brand') {
@@ -2020,9 +2051,15 @@ export class Game {
           ring.visible = true;
         }
         emitInferno(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
-      } else if (h.unit.hero === 'gale')
-        emitHurricane(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
+      } else if (h.unit.hero === 'gale') {
+        const ring = this.flurryRings[returnsUsed++];
+        if (ring) {
+          ring.position.set(h.flurryX, ring.position.y, h.flurryZ);
+          ring.visible = true;
+        }
+      }
     }
+    for (let i = returnsUsed; i < this.flurryRings.length; i++) this.flurryRings[i]!.visible = false;
     for (let i = ringsUsed; i < this.infernoRings.length; i++) this.infernoRings[i]!.visible = false;
     this.powerUps.update(dt, now, paused, this.clock);
     this.turretsView.update(this.room.state, this.heroAt);
@@ -2050,7 +2087,7 @@ export class Game {
               TUNING.aim.assistCone,
               this.aimTargets,
               n,
-              obstaclesFor(this.citadelOnNow, TUNING, this.layout),
+              this.solids,
             )
           : -1;
       const tgt = i >= 0 ? this.aimTargets[i] : undefined;
@@ -2058,7 +2095,7 @@ export class Game {
     }
 
     // Q preview: where the zone would land, dim while Q cools down.
-    const qHeld = standing && !paused && this.controls.cast.qHeld;
+    const qHeld = standing && !paused && !this.myFlurry && this.controls.cast.qHeld;
     if (qHeld) {
       clampCast(meX, meZ, this.aim.x, this.aim.z, TUNING.zones.castRange, this.castPos);
       this.preview.show(
@@ -2084,7 +2121,11 @@ export class Game {
     // Dead: follow the spectated teammate; with nobody standing the camera holds (1f.2).
     const spec = this.spectateId ? this.heroes.get(this.spectateId) : undefined;
     if (spec?.drawn) this.stage.follow(spec.drawX, spec.drawZ, frameDt);
-    else if (this.myStatus && !spectating(this.myStatus)) this.stage.follow(meX, meZ, frameDt);
+    else if (this.myStatus && !spectating(this.myStatus)) {
+      // Stage H4b: during my Flurry the camera holds on the cast point.
+      if (this.myFlurry) this.stage.follow(this.flurryAt.x, this.flurryAt.z, frameDt);
+      else this.stage.follow(meX, meZ, frameDt);
+    }
     const cv = debugView().camera;
     cv.mode = this.stage.cameraMode;
     cv.fitRadius = this.stage.cameraFit;
@@ -2302,6 +2343,23 @@ export class Game {
     dv.rocks = this.minimap.rocks;
   }
 
+  /** Stage H4b: risen pillars block prediction and aim assist (a new list only when they change). */
+  private updatePillars(s: RoomState): void {
+    let key = '';
+    s.ults.forEach((u, id) => {
+      if (u.kind === 'pillar' && u.solid) key += key ? `,${id}` : id;
+    });
+    if (key === this.pillarKey) return;
+    this.pillarKey = key;
+    const list: Solid[] = [...obstaclesFor(this.citadelOnNow, TUNING, this.layout)];
+    s.ults.forEach((u) => {
+      if (u.kind === 'pillar' && u.solid)
+        list.push({ x: u.x, z: u.z, r: TUNING.ultimates.rampart.pillarRadius, kind: 'pillar' });
+    });
+    this.solids = key ? list : obstaclesFor(this.citadelOnNow, TUNING, this.layout);
+    this.predictor.setObstacles(this.solids);
+  }
+
   /** Stage 3c: the map for this view: the props, the wall, and prediction's obstacles. */
   private setMap(id: MapId): void {
     if (id === this.layout.id) return;
@@ -2321,7 +2379,9 @@ export class Game {
     this.rowsView.setLayout(m);
     this.stage.addShadowCasters(this.rowsView.shadowCasters());
     this.minimap.setLayout(m);
-    this.predictor.setLayout(m.ring, obstaclesFor(this.citadelOnNow, TUNING, m));
+    this.solids = obstaclesFor(this.citadelOnNow, TUNING, m);
+    this.pillarKey = '';
+    this.predictor.setLayout(m.ring, this.solids);
     debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
     debugView().arena = { map: m.id, wallPieces: this.wallsView.pieces, roads: m.network !== null };
   }

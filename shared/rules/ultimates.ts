@@ -21,10 +21,10 @@ export const ULTIMATE_IDS = [
   'meteor',
   'inferno',
   'fortress',
-  'earthquake',
+  'rampart',
   'highTide',
   'freeze',
-  'hurricane',
+  'flurry',
   'jetStream',
 ] as const;
 export type UltimateId = (typeof ULTIMATE_IDS)[number];
@@ -48,16 +48,14 @@ export function ultimateValue(id: UltimateId, t: Tuning = TUNING): number {
       return u.meteor.damage + u.meteor.burnDps * u.meteor.burnSec;
     case 'inferno':
       return (u.inferno.dps + u.inferno.burnDps) * u.inferno.durationSec;
-    case 'hurricane':
-      return u.hurricane.dps * u.hurricane.durationSec;
+    case 'flurry':
+      return u.flurry.damage * u.flurry.perEnemy;
     case 'freeze':
       return (
         u.freeze.damage +
         u.freeze.freezeSec * disable +
         u.freeze.bonus * t.zones.power.vulnerableDps * u.freeze.bonusSec
       );
-    case 'earthquake':
-      return u.earthquake.stunSec * disable;
     default:
       return 0;
   }

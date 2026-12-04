@@ -88,6 +88,8 @@ export function crateKind(u: number): PickupId {
 }
 
 export interface Grabber {
+  /** Stage H4b: in a Flurry (takes nothing). */
+  away?: boolean;
   x: number;
   z: number;
   status: HeroStatus;
@@ -121,7 +123,7 @@ export function resolveGrab(
   let bestD2 = radius * radius + 1e-9;
   for (let i = 0; i < heroes.length; i++) {
     const h = heroes[i]!;
-    if (h.status !== 'standing' || slotFull(h)) continue;
+    if (h.status !== 'standing' || h.away || slotFull(h)) continue;
     const d2 = (h.x - cx) ** 2 + (h.z - cz) ** 2;
     if (d2 < bestD2 - 1e-12) {
       bestD2 = d2;

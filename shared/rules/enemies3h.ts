@@ -24,6 +24,8 @@ export interface AssassinHero {
   hp: number;
   maxHp: number;
   status: HeroStatus;
+  /** Stage H4b: in a Flurry (never picked). */
+  away?: boolean;
 }
 
 /**
@@ -38,7 +40,7 @@ export function assassinPick(heroes: readonly AssassinHero[], t: Tuning = TUNING
   let bestFrac = low;
   for (let i = 0; i < heroes.length; i++) {
     const h = heroes[i]!;
-    if (h.status !== 'standing' || h.maxHp <= 0) continue;
+    if (h.status !== 'standing' || h.away || h.maxHp <= 0) continue;
     const f = h.hp / h.maxHp;
     if (f < bestFrac - 1e-12) {
       bestFrac = f;
@@ -49,12 +51,12 @@ export function assassinPick(heroes: readonly AssassinHero[], t: Tuning = TUNING
   let bestGap = -1;
   for (let i = 0; i < heroes.length; i++) {
     const h = heroes[i]!;
-    if (h.status !== 'standing') continue;
+    if (h.status !== 'standing' || h.away) continue;
     let gap = Infinity;
     for (let j = 0; j < heroes.length; j++) {
       if (j === i) continue;
       const o = heroes[j]!;
-      if (o.status !== 'standing') continue;
+      if (o.status !== 'standing' || o.away) continue;
       const d2 = (o.x - h.x) ** 2 + (o.z - h.z) ** 2;
       if (d2 < gap) gap = d2;
     }

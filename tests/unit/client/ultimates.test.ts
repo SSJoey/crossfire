@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_IDS, HEROES } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
-import { ultBurst, ultSlotView, ultSound, ultToast } from '../../../client/src/hud/ultimates';
+import { inFlurry, ultBurst, ultSlotView, ultSound, ultToast } from '../../../client/src/hud/ultimates';
 import { CastLatch } from '../../../client/src/input/cast';
 import { isGameKey } from '../../../client/src/input/keys';
 import { domeFade, markFill } from '../../../client/src/render/ults';
@@ -135,15 +135,15 @@ describe('ultimate art (2e.2)', () => {
   });
 
   it('the rings match the reach of each ultimate', () => {
-    expect(ultBurst('quarry').r1).toBe(TUNING.ring.radius);
+    expect(ultBurst('quarry').r1).toBe(U.rampart.arcRadius);
     expect(ultBurst('tide').r1).toBe(U.highTide.radius);
     expect(ultBurst('zephyr').r1).toBe(U.jetStream.radius);
-    expect(ultBurst('gale').r1).toBe(U.hurricane.radius);
+    expect(ultBurst('gale').r1).toBe(U.flurry.radius);
     expect(ultBurst('surge').r1).toBe(U.freeze.radius);
     expect(ultBurst('brand').r1).toBe(U.inferno.radius);
   });
 
-  it('Earthquake shakes the camera; Meteor shakes on impact, not on cast', () => {
+  it('Rampart shakes the camera; Meteor shakes on impact, not on cast', () => {
     expect(ultBurst('quarry').shake).toBeGreaterThan(0);
     expect(ultBurst('ember').shake).toBe(0);
     expect(K.meteorShake).toBeGreaterThan(0);
@@ -175,5 +175,14 @@ describe('ultimate animation (2e.2: kept clips only)', () => {
       expect(HERO_ANIM[id].u, id).toBeTruthy();
       expect(HERO_CLIPS, id).toContain(HERO_ANIM[id].u);
     }
+  });
+});
+
+describe('Flurry on my own screen (stage H4b)', () => {
+  it('only a standing Gale with the ultimate running holds the camera', () => {
+    expect(inFlurry('gale', 'standing', 3)).toBe(true);
+    expect(inFlurry('gale', 'standing', 0)).toBe(false);
+    expect(inFlurry('gale', 'downed', 3)).toBe(false);
+    expect(inFlurry('brand', 'standing', 3)).toBe(false);
   });
 });

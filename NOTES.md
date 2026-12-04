@@ -43,7 +43,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **XP:** from kills, combos (both casters), healing teammates (health actually restored, never self-heals), revives, and damage soaked under Stone skin. None while dead. It stops at the level-3 threshold. The server computes it; the level and XP are synced. _(2026-11-13 · Phase 2 plan › JCCJ's answers; 2026-11-16 · Stage 2d planning › JCCJ's answers 3, 6, Defaults)_
 - **Catch-up:** when the lowest level is below the second-lowest, the lowest is lifted to it. Bots count. A one-player run has no catch-up. _(2026-11-13 · Phase 2 planning session › JCCJ's answers; 2026-11-16 · Stage 2d planning › Defaults)_
 - **Levels 1–3:** amounts ×1.15 and ×1.30, and multipliers scale only their bonus part. Radii, durations, ranges, cooldowns, speeds and counts stay the same, and so do E and combos (level 1). A level-up raises HP by the max-HP gain, not a full heal. _(2026-11-16 · Stage 2d planning › JCCJ's answers 1; 2026-11-13 · Phase 2 planning session)_
-- **Ultimates:** Space at level 3, ready the moment level 3 is reached. A 105 s cooldown (H4a; was 90) in sim time, in any status (it freezes with the pause), reset each run. No element, they never fuse, and they don't scale with level. Mist doesn't speed them up and Jet stream doesn't reset them. At most 280 value per enemy (H4a). High tide revives downed heroes only, so the full-death rule stands. The boss keeps its immunities, except that an ultimate's freeze works on it for half the time, then not again for 10 s after it ends (H4a). **Burns (all of them): the strongest wins** (H4a). Bots cast ultimates too. _(2026-11-13 · Phase 2 plan › Spec: ultimates; Phase 2 planning session; 2026-11-17 · Stage 2e planning; 2026-12-04 · Stage H4a build notes)_
+- **Ultimates:** Space at level 3, ready the moment level 3 is reached. A 105 s cooldown (H4a; was 90) in sim time, in any status (it freezes with the pause), reset each run. No element, they never fuse, and they don't scale with level. Mist doesn't speed them up and Jet stream doesn't reset them. At most 280 value per enemy (H4a). High tide revives downed heroes only, so the full-death rule stands. The boss keeps its immunities, except that an ultimate's freeze works on it for half the time, then not again for 10 s after it ends (H4a). **Burns (all of them): the strongest wins** (H4a). Bots cast ultimates too. **Rampart** (Quarry, H4b) is a solid wall of six pillars for 10 s that may seal gates, lanes and gaps; enemies, the boss too, walk round an open end. **Flurry** (Gale, H4b) is a 5 s cutscene: untouchable, no actions but the flare, never through an outer wall; Gale's Close camera holds on the cast point. _(2026-12-04 · Stage H4b planning; 2026-11-13 · Phase 2 plan › Spec: ultimates; Phase 2 planning session; 2026-11-17 · Stage 2e planning; 2026-12-04 · Stage H4a build notes)_
 - **Endless mode:** the host picks "10 waves" or "Endless", in the lobby only. Past wave 10 a formula takes over: the wave-9 or wave-10 row +8% per wave, a boss every 10th wave, boss HP ×1.25 for each earlier boss. Only a wipe ends it. The sim reports on endless but never fails it. _(2026-11-18 · Stage 2g planning)_
 - **Damage numbers:** the server sends each player a private message with only their own numbers: dealt (one per enemy), taken, healed. Per-tick amounts are summed over 0.4 s; single hits go out at once. A hit shows in full after the multipliers; a heal shows only what it restored; shield absorbs and the HP from a revive or a level-up don't show. Dealt is white "-24", taken red "-24", healed green "+15". A pool of 40 (20 on Low). A settings switch, on by default, only hides them on this client. A sum still under 0.5 carries over once, then is dropped. Ember's Heat "-1"s stay as they are. _(2026-11-18 · Stage 2h, first answers; Stage 2h planning; 2026-11-19 · Dealt numbers get a minus sign; Security audit 4 run › B2; Hand checks: JCCJ decides when)_
 - **Hero cards:** compact cards plus a detail panel with a Lv 1–3 table read from the kit data, and a model preview that runs only in the lobby and follows the graphics tier. The HUD's passive and aura lines follow my level. **No backstory.** _(2026-11-18 · Stage 2f planning)_
@@ -118,7 +118,8 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **2b** (2026-11-14): sliding around columns; Flame step and Gust dash stopping cleanly; cover against skeleton mages; combos on the bigger field (bots went from 21 to 16 combos a minute); fps on Low; do the obstacles' drawn size match where heroes stop; is the 13 m dirt disc right?
 - **2c** (2026-11-15): does each new hero feel different from its element partner; can you tell the 8 models apart on Low, and are the tints right; Charge and Wind wall in play; Healing rain plus Wellspring; the new aura rings and the violet vulnerable glow; fps on Low with 8 heroes (`npm run build`, then `npm run load-test -- --minutes 3 --bots 7`, joining with `?fps=1`).
 - **2d** (2026-11-17): the burst, chime and toast in a real run; the pips with 8 players; the XP bar filling from kills and heals; catch-up with 3+ players.
-- **2e** (2026-11-18): each ultimate's look and sound; whether Meteor's 1.5 s mark reads in time; the toast with 8 players; Hurricane's spin and Rampage's sparks; fps on Low during Earthquake and Hurricane.
+- **2e** (2026-11-18): each ultimate's look and sound; whether Meteor's 1.5 s mark reads in time; the toast with 8 players. (Its Hurricane, Rampage and Earthquake checks lapsed with those ultimates; see H4b below.)
+- **H4b** (2026-12-04): Rampart's look and rise, the pathing round it and sealing (gates, Coil lanes) in a real run; whether the boss gets round before it falls; Flurry's streaks and return ring; Flurry's camera when strikes happen at the bottom edge of the screen; both on all three maps by eye; fps on Low with several walls up.
 - **2f** (2026-11-18): the look of the cards and the panel; the preview's framing, turn and attack beat per hero; fps on Low with the preview running in the lobby; whether "I'm ready" below the panel is fine at 1366 × 768.
 - **2g** (2026-11-18): is endless too long for a game night? 8 bots last about 61 min in the sim; the knobs are `growthPerWave` and `bossHpMulPerBoss`. The boss-wave banner in a real run.
 - **2h** (2026-11-19): a crowd of numbers on Low (cap 20). It was named for the Docker check but never recorded as checked by hand.
@@ -2422,3 +2423,48 @@ Planned in plan mode, tests first (seen failing: 20 of 24 new tests).
 - **Docker check:** passed (JCCJ, 2026-12-04). Stage H4a is closed.
 - **Hand checks:** do Meteor, Inferno and Freeze feel right at the new numbers; is Inferno's ring clear on Low; can you see that skeletons are frozen with only stars and chevrons; is 105 s right.
 - **H4v:** the frozen look needs a status bit, and all 8 `ENEMY_FX` bits are used (a wider `fx` would be a schema change).
+
+## 2026-12-04: Stage H4b planning (Phase 4: Flurry and Rampart)
+
+Planned in plan mode; JCCJ approved the plan.
+
+### JCCJ's answers (2026-12-04)
+
+- **Rampart:** a solid wall of six touching pillars (r 1.2 m); **sealing gates, lanes and gaps is allowed;** cast within 11 m, pillars rise 0.12 s apart and are solid after 0.4 s, units in the way are pushed out; solid like columns (melee and the slam unchanged); enemies, the boss too, walk round an open end and wait when both ends are sealed.
+- **Flurry:** 8 m from the cast point, Gale returns there; fewest strikes, then nearest; a pure cutscene (no actions but the flare; no enemy damage, drain, targeting, body blocking or pickups); strikes are ultimate damage, not basic hits; never through an outer wall; **Gale's Close camera holds on the cast point** (option A).
+
+### Defaults taken (JCCJ approved the plan with them)
+
+- **Rampart:** arc radius 6 m, centres 2.4 m apart, centred on the aim, bulging away from Quarry (aim on Quarry: their facing); all six always rise, overlapping solids if need be; all fall 10 s after the cast, also if Quarry goes down or leaves; zones, mortar, Spike line and Flame step pass; a road point under a pillar counts as reached.
+- **Flurry:** strikes at 0.3 to 4.8 s (16), return at 5.0 s; stands beside the target at the nearest clear spot, waits when there is none; each Gale counts their own 3 per enemy; the boss is strikeable; enemies drop taunt and aggro; no auras given or got, heals still land; still counts as standing; a dash or magnet pull ends at the cast, armed crates and timers carry on; a disconnect doesn't stop it.
+- **Both:** bots cast Flurry at 4 weighted enemies within 8 m, Rampart at 8 within 11 m (3 m short of the pack), and walk round pillars; simple cues only (the looks are H4v); no new message or input.
+
+## 2026-12-04: Stage H4b build notes (Phase 4: Flurry and Rampart)
+
+### What changed
+
+- **Hurricane and Earthquake are gone.** Gale has Flurry (85 per strike, 3 per enemy: 255), Quarry has Rampart (no damage: value 0).
+- **New rules:** `shared/rules/rampart.ts` (arc, rise times, the way round) and `flurry.ts` (target pick).
+- **Rampart on the server:** one entry per pillar in the ultimate pool (`cap` 16 to 64; a cast with fewer than 6 free is refused). The solid lists are rebuilt only when a pillar rises or falls.
+- **Flurry on the server:** the hero is `away`; targeting, auras, crates and damage skip them.
+- **Client:** pillars block prediction and aim assist; nothing is predicted during Flurry; ground ring then stone cylinder per pillar; a streak per blink and a ring on the return point. The Hurricane spin and gusts are removed.
+- **Synced additions:** `flurryX`, `flurryZ` on heroes; `solid`, `group` on placed ultimates. No new message or input.
+
+### Deviations and choices made while building
+
+- **Push-out:** touching and overlapping pillars break the one-pass assumption, so `pushOutOfObstacles` repeats (up to 12 passes) when a pillar was touched. Without pillars it behaves as before.
+- **Flurry's blinks** are sent as `FX.flurry` in the existing `fx` message.
+- **`group` is synced** (not in the plan's list): bots need it to walk round one wall at a time.
+- **Detour:** line checks use a radius 0.06 m slimmer, or a unit resting on a pillar (the boss) never saw a clear way.
+- **Tests changed:** the boss walk-round test uses speed 4, not 2. **At real speed the boss may not get round before the wall falls** (the way round is about 22 m; the pillars are solid for about 9 s). Old ultimate tests that used Quarry's stun to detect a cast now count pillars.
+- **Tests were written before the code but not run against the old code,** so they were not "seen failing".
+- **Quarry's cast burst** shrank from 20 m to 6 m (shake 1 to 0.6); Gale's grew to 8 m.
+
+### Results
+
+- `npm test` 2523 passed, 3 skipped; typecheck, ESLint and Prettier clean. No fingerprints re-pinned.
+- **Playwright** (mains power): 76 of 76.
+- **Tick** (a temporary bench, 120 enemies, 8 walls): worst p95 2.9 ms (Three gates).
+- **Load smoke** (3 min, 8 bots): Open field p95 4.3 ms, The Coil 8.5 ms (budget 10). **No bot cast a Rampart in either** (both stayed on wave 1), so walls under load are covered by the bench only.
+- **Sim** (5 seeds, Open field, report only), before and after: 1 bot median wave 5, 0/5, both. 4 bots 3/5 both, median win 9.5 to 8.6 min, ultimates per run 13 to 12. 8 bots 5/5 both, 10.7 min both, ultimates 33 to 32. Quarry and Gale per run: 4 bots 2.0 and 3.5 to 2.7 and 3.5; 8 bots 3.2 and 4.6 to 3.0 and 4.8.
+- **Not done:** the plan's try-out by eye of both ultimates on all three maps (Playwright checks state and page errors, not looks). It is in the hand checks.

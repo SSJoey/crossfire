@@ -174,7 +174,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Gust dash',
     passive: 'Shred',
     aura: 'Gust',
-    ultimate: 'Hurricane',
+    ultimate: 'Flurry',
   },
   // ---- stage 2c (NOTES.md 2026-11-15): looks from the plan; tints from the 2c.3 answers ----
   brand: {
@@ -209,7 +209,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Spike line',
     passive: 'Shrapnel',
     aura: 'Prospector',
-    ultimate: 'Earthquake',
+    ultimate: 'Rampart',
   },
   surge: {
     id: 'surge',

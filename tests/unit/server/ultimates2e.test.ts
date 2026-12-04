@@ -29,11 +29,10 @@ const ultEvents = (s: Sim) => s.w.events.filter((e) => e.type === 'ultCast');
 describe('casting an ultimate', () => {
   it('refused below level 3: no effect, no cooldown, no act', () => {
     const s = new Sim([['a', 'quarry']]);
-    const e = s.pin(s.foe(10, 5));
     for (const level of [1, 2]) {
       s.hero('a').level = level;
       s.tick({ a: ult });
-      expect(e.stunT).toBe(0);
+      expect(s.w.ults.count).toBe(0);
       expect(s.hero('a').uCd).toBe(0);
       expect(s.hero('a').act).not.toBe('u');
     }
@@ -41,22 +40,19 @@ describe('casting an ultimate', () => {
 
   it('at level 3: casts, sets the cooldown, act u and a ultCast event; then refused until it runs out', () => {
     const { s, h } = one('quarry');
-    const e = s.pin(s.foe(10, 5));
     s.tick({ a: ult });
     expect(h.act).toBe('u');
     expect(h.uCd).toBeCloseTo(U.cooldownSec, 6);
     expect(ultEvents(s)).toEqual([{ type: 'ultCast', id: 'a', hero: 'quarry' }]);
-    expect(e.stunT).toBeGreaterThan(0);
-    e.stunT = 0;
+    expect(s.w.ults.count).toBe(6);
     s.run(10);
     s.tick({ a: ult });
-    expect(e.stunT).toBe(0);
+    expect(s.w.ults.count).toBe(0);
     expect(ultEvents(s)).toHaveLength(0);
   });
 
   it('downed or dead: refused (and not saved for later)', () => {
     const { s, h } = one('quarry');
-    const e = s.pin(s.foe(10, 5));
     h.status = 'downed';
     h.prevStatus = 'downed';
     h.hp = 0;
@@ -67,7 +63,7 @@ describe('casting an ultimate', () => {
     h.prevStatus = 'standing';
     h.hp = 100;
     s.tick();
-    expect(e.stunT).toBe(0);
+    expect(s.w.ults.count).toBe(0);
     expect(h.uCd).toBe(0);
   });
 
@@ -95,13 +91,12 @@ describe('casting an ultimate', () => {
 
   it('ready the moment a hero reaches level 3: by the debug level-up and by catch-up', () => {
     const s = new Sim([['a', 'quarry']]);
-    const e = s.pin(s.foe(10, 5));
     s.w.debugLevel('a');
     s.run(1.1);
     s.w.debugLevel('a');
     expect(s.hero('a').level).toBe(3);
     s.tick({ a: ult });
-    expect(e.stunT).toBeGreaterThan(0);
+    expect(s.w.ults.count).toBe(6);
 
     const c = new Sim([
       ['a', 'ember'],
@@ -226,29 +221,6 @@ function scaleBulwark(m: number): number {
   return 1 - (1 - m) * TUNING.levels.statMul[2]!;
 }
 
-describe('Earthquake (Quarry)', () => {
-  it('stuns every risen enemy inside the ring for 2.5 s; not outside it, not telegraphs; the boss is immune', () => {
-    const { s } = one('quarry');
-    const a = s.pin(s.foe(10, 5));
-    const b = s.pin(s.foe(-12, 12));
-    const out = s.pin(s.foe(TUNING.ring.radius + 3, 0));
-    const tel = s.pin(s.foe(5, 5));
-    tel.state = 'telegraph';
-    tel.targetable = false;
-    tel.timer = 10;
-    const boss = s.pin(s.foe(14, 6, 10_000, 'boss'));
-    s.tick({ a: ult });
-    // The enemy step in the same tick already counts one tick off.
-    expect(a.stunT).toBeCloseTo(U.earthquake.stunSec - DT, 6);
-    expect(b.stunT).toBeCloseTo(U.earthquake.stunSec - DT, 6);
-    expect(out.stunT).toBe(0);
-    expect(tel.stunT).toBe(0);
-    s.tick();
-    expect(boss.stunT).toBe(0);
-    expect(a.hp).toBe(a.maxHp);
-  });
-});
-
 describe('High tide (Tide)', () => {
   function setup(t = quietTuning()) {
     const s = new Sim(
@@ -308,28 +280,6 @@ describe('High tide (Tide)', () => {
     tide.xp = 0;
     s.tick({ t: ult });
     expect(tide.xp).toBe(TUNING.xp.revive);
-  });
-});
-
-describe('Hurricane (Gale)', () => {
-  it('4 s of 35 dps to enemies within r 3.5, following Gale; nothing outside', () => {
-    const { s, h } = one('gale');
-    const e = s.pin(s.foe(12, 0));
-    const far = s.pin(s.foe(10, 6));
-    s.tick({ a: ult });
-    s.run(U.hurricane.durationSec + 1);
-    expect(lost(e)).toBeCloseTo(U.hurricane.dps * U.hurricane.durationSec, 0);
-    expect(far.hp).toBe(far.maxHp);
-    expect(h.ultT).toBe(0);
-  });
-
-  it('no basic attack while it spins', () => {
-    const { s, h } = one('gale');
-    const e = s.pin(s.foe(10, 1.5));
-    s.tick({ a: ult });
-    s.hold(10, { a: { attack: true, aimX: 10, aimZ: 1.5 } });
-    expect(h.act).toBe('u');
-    expect(lost(e)).toBeCloseTo(U.hurricane.dps * 11 * DT, 4);
   });
 });
 

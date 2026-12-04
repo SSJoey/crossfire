@@ -1,9 +1,10 @@
 import { dashKit, elementIndex, HERO_RADIUS, HEROES, type HeroId } from '@crossfire/shared/heroes';
 import { clampCast } from '@crossfire/shared/rules/abilities';
+import { rampartDetour, type Pillar } from '@crossfire/shared/rules/rampart';
 import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { canOvercharge } from '@crossfire/shared/rules/citadel';
 import { gateRoute, mapLayout, rowGapRoute, type MapLayout } from '@crossfire/shared/rules/maps';
-import { segmentBlocked, steerAround } from '@crossfire/shared/rules/obstacles';
+import { segmentBlocked, steerAround, type Solid } from '@crossfire/shared/rules/obstacles';
 import type { Tuning } from '@crossfire/shared/tuning';
 import { isShooter, shieldBlocks } from '@crossfire/shared/rules/enemies3h';
 import { keepsDistance } from '@crossfire/shared/rules/enemies3i';
@@ -53,6 +54,8 @@ export interface BotView {
   citadel?: { up: boolean; ocCd: readonly number[] };
   /** Stage 3c: the run's map; absent reads as Open field. */
   map?: MapId;
+  /** Stage H4b: Rampart's risen pillars. */
+  pillars?: readonly Pillar[];
 }
 
 export interface BotControls {
@@ -83,7 +86,13 @@ function ringOf(v: BotView, t: Tuning): Tuning['ring'] {
 
 /** True when a hero circle moving from (x0, z0) to (x1, z1) would hit an obstacle (stage 2b). */
 function pathBlocked(v: BotView, x0: number, z0: number, x1: number, z1: number, t: Tuning): boolean {
-  return segmentBlocked(x0, z0, x1, z1, HERO_RADIUS, layoutOf(v, t).obstacles) >= 0;
+  return segmentBlocked(x0, z0, x1, z1, HERO_RADIUS, solidsOf(v, t)) >= 0;
+}
+
+/** The map's solids and any risen Rampart. */
+function solidsOf(v: BotView, t: Tuning): readonly Solid[] {
+  const base = layoutOf(v, t).obstacles;
+  return v.pillars?.length ? [...base, ...v.pillars] : base;
 }
 
 /** Bot behaviour constants. They shape test traffic, not the game, so they live here. */
@@ -144,14 +153,15 @@ const BOT = {
   /** Fortress: other standing heroes inside the dome, and an enemy this close. */
   fortressAllies: 2,
   fortressFoe: 4,
-  /** Earthquake: risen enemies (weighted) inside the ring. */
-  quakePack: 15,
+  /** Rampart: risen enemies (weighted) within the cast range; it rises this far short of them (m). */
+  rampartPack: 8,
+  rampartShort: 3,
   /** High tide: standing heroes in range below this HP share (or any downed one). */
   highTideHurt: 2,
   highTideHp: 0.5,
-  /** Freeze and Hurricane: enemies (weighted) within their radius. */
+  /** Freeze and Flurry: enemies (weighted) within their radius. */
   freezePack: 5,
-  hurricanePack: 4,
+  flurryPack: 4,
   /** Jet stream: standing heroes in range (Zephyr too) with both Q and E on cooldown. */
   jetStreamHeroes: 2,
 };
@@ -276,8 +286,25 @@ function ultCast(
         if (h.id !== me.id && h.status === 'standing' && near(h, u.fortress.radius)) allies++;
       return allies >= BOT.fortressAllies && foe && foeD <= BOT.fortressFoe ? here : null;
     }
-    case 'quarry':
-      return packAt(v, 0, 0, ringOf(v, t).radius) >= BOT.quakePack ? here : null;
+    case 'quarry': {
+      // The middle of the pack within reach; the wall goes up short of it.
+      let n = 0;
+      let x = 0;
+      let z = 0;
+      for (const e of v.enemies) {
+        if (!hittable(e) || Math.hypot(e.x - me.x, e.z - me.z) > t.zones.castRange) continue;
+        n += weight(e);
+        x += e.x * weight(e);
+        z += e.z * weight(e);
+      }
+      if (n < BOT.rampartPack) return null;
+      const dx = x / n - me.x;
+      const dz = z / n - me.z;
+      const d = Math.hypot(dx, dz);
+      if (d <= BOT.rampartShort) return null;
+      const k = (d - BOT.rampartShort) / d;
+      return { x: me.x + dx * k, z: me.z + dz * k };
+    }
     case 'tide': {
       let hurt = 0;
       for (const h of v.heroes) {
@@ -290,7 +317,7 @@ function ultCast(
     case 'surge':
       return packAt(v, me.x, me.z, u.freeze.radius) >= BOT.freezePack ? here : null;
     case 'gale':
-      return packAt(v, me.x, me.z, u.hurricane.radius) >= BOT.hurricanePack ? here : null;
+      return packAt(v, me.x, me.z, u.flurry.radius) >= BOT.flurryPack ? here : null;
     case 'zephyr': {
       let waiting = 0;
       for (const h of v.heroes)
@@ -593,18 +620,24 @@ export function decide(v: BotView, t: Tuning): BotControls {
       }
     }
   }
+  // Stage H4b: and a Rampart in the way is walked round, like the enemies do.
+  if (pace > 1e-6 && v.pillars?.length) {
+    const ahead = Math.min(BOT.rowLookAhead, chase ? chase.tgtD : body ? bodyD : BOT.rowLookAhead);
+    const gx = me.x + (mx / pace) * ahead;
+    const gz = me.z + (mz / pace) * ahead;
+    if (rampartDetour(me.x, me.z, HERO_RADIUS, gx, gz, v.pillars, solidsOf(v, t), tmp)) {
+      const wx = tmp.x - me.x;
+      const wz = tmp.z - me.z;
+      const wd = Math.hypot(wx, wz);
+      if (wd > 1e-6) {
+        mx = (wx / wd) * pace;
+        mz = (wz / wd) * pace;
+      }
+    }
+  }
   // Walk around an obstacle on the way, like the enemies (stage 2b).
   if (pace > 1e-6) {
-    steerAround(
-      me.x,
-      me.z,
-      mx / pace,
-      mz / pace,
-      HERO_RADIUS,
-      t.arena.steerLookAhead,
-      layoutOf(v, t).obstacles,
-      tmp,
-    );
+    steerAround(me.x, me.z, mx / pace, mz / pace, HERO_RADIUS, t.arena.steerLookAhead, solidsOf(v, t), tmp);
     mx = tmp.x * pace;
     mz = tmp.z * pace;
   }

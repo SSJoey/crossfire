@@ -178,8 +178,6 @@ export class HeroUnit {
   private readonly auraRing: AuraRing;
   /** The ally auras this hero stands in (synced `AURA_BITS`): Gust speeds up its attack clip. */
   private auras = 0;
-  /** Stage 2e.2: Inferno or Hurricane time left (synced `ultT`). */
-  private ultT = 0;
   private readonly shell: THREE.Mesh;
   private readonly shellMat: THREE.MeshBasicMaterial;
   private readonly trail: THREE.Sprite[] = [];
@@ -320,16 +318,6 @@ export class HeroUnit {
     this.auras = mask;
   }
 
-  /** Stage 2e.2: Inferno or Hurricane time left (synced `ultT`; 0 = none running). */
-  setUlt(t: number): void {
-    this.ultT = t > 0 ? t : 0;
-  }
-
-  /** Gale's Hurricane is spinning (debug view and the swirl). */
-  get spinning(): boolean {
-    return this.hero === 'gale' && this.ultT > 0;
-  }
-
   /** The aura ring's style while it is drawn, else null (for the debug view). */
   get auraShown(): AuraStyle | null {
     return this.auraRing.mesh.visible ? this.auraRing.style : null;
@@ -447,10 +435,7 @@ export class HeroUnit {
     this.last.set(x, z);
     this.hasPos = true;
     this.holder.position.set(x, 0, z);
-    // Hurricane (2e.2): Gale spins on the spot while it runs.
-    this.model.rotation.y = this.spinning
-      ? (this.time * TUNING.client.ult.hurricaneSpin * Math.PI * 2) % (Math.PI * 2)
-      : facing;
+    this.model.rotation.y = facing;
 
     const standing = status === 'standing';
     this.aura.visible = standing;
@@ -476,9 +461,7 @@ export class HeroUnit {
     if (status !== this.status) this.onStatus(status);
     this.status = status;
     if (status === 'standing') {
-      if (this.spinning && !this.anim.busy) {
-        this.anim.play(HERO_ANIM.gale.u, { once: true, fade: 0.05, timeScale: 1.8 });
-      } else if (!this.anim.busy) {
+      if (!this.anim.busy) {
         this.anim.play(this.speed > MOVING_SPEED ? HERO_CLIP.run : HERO_CLIP.idle, {
           timeScale: this.speed > MOVING_SPEED ? Math.max(0.8, this.speed / 5.2) : 1,
         });

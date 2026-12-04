@@ -65,7 +65,7 @@ function ultWhat(id: HeroId, t: Tuning): string {
       what = `a ${num(u.fortress.radius)} m dome for ${num(u.fortress.durationSec)} s: allies inside take ${pct(u.fortress.damageTakenMul)}% less damage`;
       break;
     case 'quarry':
-      what = `stuns every enemy inside the ring for ${num(u.earthquake.stunSec)} s`;
+      what = `${num(u.rampart.pillars)} stone pillars in an arc at the aim for ${num(u.rampart.durationSec)} s: nothing walks or shoots through them`;
       break;
     case 'tide':
       what = `downed allies within ${num(u.highTide.radius)} m stand up; standing ones heal ${frac(u.highTide.healFrac)}% of max health`;
@@ -74,7 +74,7 @@ function ultWhat(id: HeroId, t: Tuning): string {
       what = `enemies within ${num(u.freeze.radius)} m take ${num(u.freeze.damage)} damage, are frozen ${num(u.freeze.freezeSec)} s and take ${frac(u.freeze.bonus)}% more damage`;
       break;
     case 'gale':
-      what = `${num(u.hurricane.dps)} dps to enemies within ${num(u.hurricane.radius)} m for ${num(u.hurricane.durationSec)} s while you move`;
+      what = `for ${num(u.flurry.durationSec)} s you blink between enemies within ${num(u.flurry.radius)} m, ${num(u.flurry.damage)} damage a strike (up to ${num(u.flurry.perEnemy)} each); nothing can touch you`;
       break;
     case 'zephyr':
       what = `resets the Q and E cooldowns of allies within ${num(u.jetStream.radius)} m`;

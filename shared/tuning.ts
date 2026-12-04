@@ -492,16 +492,27 @@ export const TUNING = {
     bossControlMul: 0.5,
     bossLockSec: 10,
     unlockLevel: 3,
-    /** Most Meteor marks and Fortress domes alive at once (8 heroes, one each per cooldown). */
-    cap: 16,
+    /** Most Meteor marks, Fortress domes and Rampart pillars alive at once (8 heroes, 6 pillars each). */
+    cap: 64,
     /** Ember: a mark at the aim (clamped to the zone cast range), landing `delaySec` later. */
     meteor: { delaySec: 1.5, radius: 5, damage: 220, knockback: 8, burnDps: 10, burnSec: 4 },
     /** Brand: a ring on him; enemies inside take `dps` and burn until the ultimate ends. */
     inferno: { durationSec: 6, radius: 5, dps: 33, burnDps: 10 },
     /** Bastion: a dome fixed where he stands; standing heroes inside take enemy hits × this. */
     fortress: { durationSec: 5, radius: 5, damageTakenMul: 0.3 },
-    /** Quarry: every risen enemy within the ring radius (from the centre) is stunned. No damage. */
-    earthquake: { stunSec: 2.5 },
+    /**
+     * Quarry (stage H4b): `pillars` touching pillars in an arc of `arcRadius` at the aim (cast
+     * within the zone cast range), solid like columns. Pillar i is solid `riseSec + i ×
+     * riseEverySec` after the cast; all fall `durationSec` after it. No damage.
+     */
+    rampart: {
+      pillars: 6,
+      pillarRadius: 1.2,
+      arcRadius: 6,
+      durationSec: 10,
+      riseEverySec: 0.12,
+      riseSec: 0.4,
+    },
     /** Tide: downed heroes in range stand up (the downed-revive HP share); standing ones heal. */
     highTide: { radius: 8, healFrac: 0.4 },
     /**
@@ -510,8 +521,12 @@ export const TUNING = {
      * the freeze doesn't hold it, is slowed by `bossSlowFrac` for `freezeSec`.
      */
     freeze: { radius: 7, damage: 80, freezeSec: 6, bonus: 0.5, bonusSec: 6, bossSlowFrac: 0.5 },
-    /** Gale: enemies within `radius` of him take `dps`; no basic attack while it spins. */
-    hurricane: { durationSec: 4, radius: 3.5, dps: 35 },
+    /**
+     * Gale (stage H4b): for `durationSec`, every `strikeEverySec`, a blink to an enemy within
+     * `radius` of the cast point and `damage` to it, at most `perEnemy` times each; untouchable
+     * meanwhile, then back to the cast point.
+     */
+    flurry: { durationSec: 5, radius: 8, strikeEverySec: 0.3, damage: 85, perEnemy: 3 },
     /** Zephyr: standing heroes in range (Zephyr too) get their Q and E cooldowns set to 0. */
     jetStream: { radius: 8 },
   },
@@ -1446,18 +1461,20 @@ export const TUNING = {
       /** Inferno: fire sparks per second on its ring's edge. */
       infernoColor: 0xff3b1a,
       infernoSparksPerSec: 30,
-      /** Hurricane: Gale's model spins this many turns per second, with swirling gusts. */
-      hurricaneSpin: 2.5,
-      hurricaneColor: 0xbdf5ff,
-      hurricaneGustsPerSec: 40,
+      /** Rampart (stage H4b, simple cues): stone, the marker ring before a pillar rises, its height. */
+      pillarColor: 0x8a7a66,
+      pillarRingColor: 0xd9a35a,
+      pillarHeight: 2.6,
+      /** Flurry: the blink's streak and the ring on the return point. */
+      flurryColor: 0xbdf5ff,
       bursts: {
         ember: { color: 0xff6a2b, r0: 0.3, r1: 1.6, life: 0.5, sparks: 10, shake: 0 },
         brand: { color: 0xff3b1a, r0: 0.4, r1: 5, life: 0.6, sparks: 24, shake: 0 },
         bastion: { color: 0xe0b860, r0: 0.5, r1: 5, life: 0.7, sparks: 16, shake: 0.3 },
-        quarry: { color: 0xc9934a, r0: 1, r1: 20, life: 1.2, sparks: 40, shake: 1 },
+        quarry: { color: 0xc9934a, r0: 1, r1: 6, life: 0.8, sparks: 30, shake: 0.6 },
         tide: { color: 0x3fa7ff, r0: 0.5, r1: 8, life: 0.9, sparks: 30, shake: 0 },
         surge: { color: 0xbfeaff, r0: 0.5, r1: 7, life: 0.7, sparks: 30, shake: 0.4 },
-        gale: { color: 0xbdf5ff, r0: 0.5, r1: 3.5, life: 0.6, sparks: 20, shake: 0 },
+        gale: { color: 0xbdf5ff, r0: 0.5, r1: 8, life: 0.6, sparks: 20, shake: 0 },
         zephyr: { color: 0xe4ecff, r0: 0.5, r1: 8, life: 0.8, sparks: 30, shake: 0 },
       },
     },
@@ -1995,7 +2012,7 @@ export const TUNING = {
           gap: 200,
         },
         /** Quarry: a long rumble. */
-        'ult.earthquake': {
+        'ult.rampart': {
           src: 'noise',
           f0: 300,
           f1: 40,
@@ -2031,7 +2048,7 @@ export const TUNING = {
           gap: 200,
         },
         /** Gale: a whooshing noise sweep. */
-        'ult.hurricane': {
+        'ult.flurry': {
           src: 'noise',
           f0: 600,
           f1: 2400,

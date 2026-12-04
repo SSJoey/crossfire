@@ -85,7 +85,7 @@ describe('stage 2e synced state', () => {
     });
   });
 
-  it('Hurricane: ultT reaches the client while it spins', async () => {
+  it('Flurry: ultT and the return point reach the client', async () => {
     const { room, players } = await startRun(colyseus, ['Ann']);
     const ann = players[0]!;
     const id = ann.sessionId;
@@ -93,6 +93,6 @@ describe('stage 2e synced state', () => {
     room.world.heroes.get(id)!.level = 3;
     ann.send(MSG.input, input(1, { cast: 'u' }));
     await until(() => (cs(ann).heroes.get(id)?.ultT ?? 0) > 0, 3000, 'ultT synced');
-    await until(() => cs(ann).heroes.get(id)!.ultT === 0, 6000, 'ultT back to 0');
+    await until(() => cs(ann).heroes.get(id)!.ultT === 0, 7000, 'ultT back to 0');
   });
 });

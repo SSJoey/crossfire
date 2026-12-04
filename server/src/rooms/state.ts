@@ -60,9 +60,12 @@ export const HeroState = schema(
     /** Stage 2d: the hero's level (1 to 3) and this run's XP (computed by the server only). */
     level: t.uint8().default(1),
     xp: t.float32().default(0),
-    /** Stage 2e: the ultimate's cooldown left (s), and an active Inferno or Hurricane's time left. */
+    /** Stage 2e: the ultimate's cooldown left (s), and an active Inferno or Flurry's time left. */
     uCd: t.float32().default(0),
     ultT: t.float32().default(0),
+    /** Stage H4b: Flurry's return point (meaningful while a Gale's `ultT` runs). */
+    flurryX: t.float32().default(0),
+    flurryZ: t.float32().default(0),
     /** Stage 3d: amphetamines time left (s), and what my magnet is pulling (`PULL_KINDS`). */
     ampT: t.float32().default(0),
     pullKind: t.uint8().default(0),
@@ -231,15 +234,19 @@ export const WallState = schema(
 );
 export type WallState = SchemaType<typeof WallState>;
 
-/** A placed ultimate (stage 2e): Ember's Meteor mark or Bastion's Fortress dome, fixed in place. */
+/** A placed ultimate (stage 2e): a Meteor mark, a Fortress dome or (H4b) a Rampart pillar. */
 export const UltState = schema(
   {
-    /** 'meteor' or 'fortress'. */
+    /** 'meteor', 'fortress' or 'pillar'. */
     kind: t.string().default('meteor'),
     x: t.float32().default(0),
     z: t.float32().default(0),
-    /** Seconds left (until a Meteor lands, or a dome goes). */
+    /** Seconds left (until a Meteor lands, or a dome or pillar goes). */
     remaining: t.float32().default(0),
+    /** Stage H4b: a pillar that has risen and blocks (its place along the arc rises in turn). */
+    solid: t.boolean().default(false),
+    /** Stage H4b: a pillar's cast (the bots walk round one wall at a time). */
+    group: t.uint16().default(0),
   },
   'UltState',
 );

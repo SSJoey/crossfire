@@ -27,10 +27,27 @@ const INSIDE_EPS = 1e-6;
 /**
  * Pushes a circle of `radius` at `p` out of every obstacle it overlaps, along the line from the
  * obstacle's centre, so a unit walking into one slides along it. A circle exactly on a centre
- * goes out toward the hold point. Returns whether it moved. Gaps between obstacles are wider than
- * any unit, so one pass is enough.
+ * goes out toward the hold point. Returns whether it moved. Gaps between map obstacles are wider
+ * than any unit, so one pass is enough there; a Rampart's pillars touch (stage H4b), so after
+ * touching one the pass repeats until nothing moves.
  */
 export function pushOutOfObstacles(p: Pos, radius: number, obstacles: readonly Solid[]): boolean {
+  pillarTouched = false;
+  const moved = pushPass(p, radius, obstacles);
+  for (let k = 0; pillarTouched && k < PILLAR_PASSES; k++) {
+    const x = p.x;
+    const z = p.z;
+    pushPass(p, radius, obstacles);
+    if (Math.abs(p.x - x) + Math.abs(p.z - z) < 1e-6) break;
+  }
+  return moved;
+}
+
+const PILLAR_PASSES = 12;
+let pillarTouched = false;
+
+/** One pass over the obstacles. */
+function pushPass(p: Pos, radius: number, obstacles: readonly Solid[]): boolean {
   let moved = false;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i]!;
@@ -39,6 +56,7 @@ export function pushOutOfObstacles(p: Pos, radius: number, obstacles: readonly S
     let dz = p.z - o.z;
     const d2 = dx * dx + dz * dz;
     if (d2 >= min * min) continue;
+    if (o.kind === 'pillar') pillarTouched = true;
     let d = Math.sqrt(d2);
     if (d < 1e-9) {
       dx = -o.x;

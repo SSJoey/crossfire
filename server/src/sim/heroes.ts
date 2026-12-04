@@ -114,8 +114,18 @@ export interface SimHero extends ReviveHero {
   // ---- stage 2e: the ultimate ----
   /** Seconds left on the ultimate's cooldown (sim time, any status; Mist doesn't speed it up). */
   uCd: number;
-  /** Seconds left on an active ultimate that lasts (Rampage, Hurricane); 0 otherwise. */
+  /** Seconds left on an active ultimate that lasts (Inferno, Flurry); 0 otherwise. */
   ultT: number;
+
+  // ---- stage H4b: Flurry ----
+  /** In a Flurry: untouchable, not targeted, no auras, no pickups. */
+  away: boolean;
+  /** The cast point (the 8 m is measured from it; the hero returns there). */
+  flurryX: number;
+  flurryZ: number;
+  /** Strike times passed, and the uid of every enemy struck. */
+  flurrySlot: number;
+  readonly flurryHits: number[];
 }
 
 export interface HeroStats {
@@ -175,8 +185,9 @@ export function clearKitEffects(h: SimHero): void {
   h.heavyCount = 0;
   h.shield = 0;
   h.shieldT = 0;
-  // Stage 2e: an active Inferno or Hurricane ends (the cooldown stays).
+  // Stage 2e: an active Inferno or Flurry ends (the cooldown stays).
   h.ultT = 0;
+  h.away = false;
   h.pendingCast = 'none';
 }
 
@@ -238,6 +249,11 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     xp: 0,
     uCd: 0,
     ultT: 0,
+    away: false,
+    flurryX: 0,
+    flurryZ: 0,
+    flurrySlot: 0,
+    flurryHits: [],
   };
   applyKit(h, heroId, t);
   h.hp = h.maxHp;

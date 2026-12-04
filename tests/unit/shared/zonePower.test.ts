@@ -56,13 +56,12 @@ describe('zone power of each Q at level 1', () => {
 
 describe('ultimate value (the ladder, stage H4a: at most 280 per enemy)', () => {
   it('value = damage + 10 per second of stun, root or freeze', () => {
-    expect(ultimateValue('hurricane')).toBe(
-      TUNING.ultimates.hurricane.dps * TUNING.ultimates.hurricane.durationSec,
-    );
-    expect(ultimateValue('earthquake')).toBe(2.5 * 10);
+    expect(ultimateValue('flurry')).toBe(85 * 3);
+    expect(ultimateValue('rampart')).toBe(0);
   });
   it('ultimates that do not hit enemies are worth 0', () => {
-    for (const id of ['fortress', 'highTide', 'jetStream'] as const) expect(ultimateValue(id)).toBe(0);
+    for (const id of ['fortress', 'rampart', 'highTide', 'jetStream'] as const)
+      expect(ultimateValue(id)).toBe(0);
   });
   it('no ultimate is above the cap', () => {
     for (const id of ULTIMATE_IDS) expect(ultimateValue(id), id).toBeLessThanOrEqual(ULTIMATE_VALUE_CAP);

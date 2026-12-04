@@ -29,11 +29,13 @@ export interface DebugView {
     pullKind: number;
   } | null;
   /** Stage 2e.2: placed ultimates drawn, Meteors seen landing, ultimate toasts shown. */
-  ults: { meteor: number; fortress: number };
+  ults: { meteor: number; fortress: number; pillar: number };
   meteorsLanded: number;
   /** Meteor marks drawn so far (a mark lasts 1.5 s; tests on slow machines can miss it live). */
   meteorMarks: number;
   ultToasts: number;
+  /** Stage H4b: risen pillars my prediction blocks on. */
+  pillars: number;
   /** Stage 3j: citadel repair toasts shown. */
   repairToasts: number;
   /** Zones on the ground. */
@@ -145,10 +147,11 @@ const view: DebugView = {
   zones: 0,
   zoneIds: [],
   walls: 0,
-  ults: { meteor: 0, fortress: 0 },
+  ults: { meteor: 0, fortress: 0, pillar: 0 },
   meteorsLanded: 0,
   meteorMarks: 0,
   ultToasts: 0,
+  pillars: 0,
   repairToasts: 0,
   shieldBubble: false,
   spikeBursts: 0,

@@ -29,6 +29,8 @@ export interface AuraSource {
   x: number;
   z: number;
   status: HeroStatus;
+  /** Stage H4b: in a Flurry (gives and gets no aura). */
+  away?: boolean;
   /** The source hero's level (missing = 1). */
   level?: number;
 }
@@ -56,6 +58,7 @@ export interface AuraTarget {
   x: number;
   z: number;
   status: HeroStatus;
+  away?: boolean;
 }
 
 /** True if (dx, dz) is within `radius` (the edge counts as inside). */
@@ -98,11 +101,11 @@ export function auraRadiusOf(heroId: HeroId, t: Tuning = TUNING): number {
  * that is the target itself (the same object) counts, except for the allies-only kinds.
  */
 export function auraMask(target: AuraTarget, sources: readonly AuraSource[], t: Tuning = TUNING): number {
-  if (target.status !== 'standing') return 0;
+  if (target.status !== 'standing' || target.away) return 0;
   let packed = 0;
   for (let i = 0; i < sources.length; i++) {
     const s = sources[i]!;
-    if (s.status !== 'standing') continue;
+    if (s.status !== 'standing' || s.away) continue;
     const bit = auraBit(s.heroId);
     if ((bit & ALLIES_ONLY) !== 0 && (s as object) === (target as object)) continue;
     const level = clampLevel(s.level ?? 1, t);
@@ -127,7 +130,7 @@ export function heatLevel(
   let best = 0;
   for (let i = 0; i < sources.length; i++) {
     const s = sources[i]!;
-    if (s.heroId !== 'ember' || s.status !== 'standing') continue;
+    if (s.heroId !== 'ember' || s.status !== 'standing' || s.away) continue;
     const level = clampLevel(s.level ?? 1, t);
     if (level <= best || !inAura(s.x - x, s.z - z, t.heroes.ember.aura.radius)) continue;
     best = level;

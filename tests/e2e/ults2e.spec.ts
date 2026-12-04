@@ -13,6 +13,7 @@ interface CrossfireDebug {
   meteorsLanded: number;
   meteorMarks: number;
   ultToasts: number;
+  pillars: number;
 }
 
 async function debugState(page: Page): Promise<CrossfireDebug> {
@@ -130,4 +131,34 @@ test('two players: both see the toasts, the mark and the Fortress dome', async (
   await expect.poll(async () => (await debugState(bo!)).ults.fortress, { timeout: 3000 }).toBe(1);
   // The dome lasts 5 s, then goes.
   await expect.poll(async () => (await debugState(ann!)).ults.fortress, { timeout: 9000 }).toBe(0);
+});
+
+test('Rampart rises and blocks, then goes; Flurry runs and returns', async ({ browser }) => {
+  const errors: string[] = [];
+  const [ann] = await start(browser, ['Ann']);
+  const p = ann!;
+  p.on('pageerror', (e) => errors.push(e.message));
+  // Debug key Shift+2 is Quarry.
+  await p.keyboard.press('Shift+Digit2');
+  await expect.poll(async () => (await debugState(p)).me?.hero, { timeout: 5000 }).toBe('quarry');
+  await levelUp(p, 2);
+  await levelUp(p, 3);
+  await p.keyboard.press('Space');
+  await expect(p.locator('#hud-ult')).toHaveText('Ann: Rampart');
+  await expect.poll(async () => (await debugState(p)).pillars, { timeout: 5000 }).toBe(6);
+  await expect.poll(async () => (await debugState(p)).pillars, { timeout: 20_000 }).toBe(0);
+
+  // Key 4 is Gale; the ultimate's cooldown is per hero slot, so start a fresh page.
+  await p.close();
+  const [bo] = await start(browser, ['Bo']);
+  const q = bo!;
+  q.on('pageerror', (e) => errors.push(e.message));
+  await q.keyboard.press('Digit4');
+  await expect.poll(async () => (await debugState(q)).me?.hero, { timeout: 5000 }).toBe('gale');
+  await levelUp(q, 2);
+  await levelUp(q, 3);
+  await q.keyboard.press('Space');
+  await expect.poll(async () => (await debugState(q)).me?.ultT ?? 0, { timeout: 5000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await debugState(q)).me?.ultT, { timeout: 20_000 }).toBe(0);
+  expect(errors).toEqual([]);
 });
