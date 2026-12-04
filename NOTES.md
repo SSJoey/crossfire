@@ -2468,3 +2468,4 @@ Planned in plan mode; JCCJ approved the plan.
 - **Load smoke** (3 min, 8 bots): Open field p95 4.3 ms, The Coil 8.5 ms (budget 10). **No bot cast a Rampart in either** (both stayed on wave 1), so walls under load are covered by the bench only.
 - **Sim** (5 seeds, Open field, report only), before and after: 1 bot median wave 5, 0/5, both. 4 bots 3/5 both, median win 9.5 to 8.6 min, ultimates per run 13 to 12. 8 bots 5/5 both, 10.7 min both, ultimates 33 to 32. Quarry and Gale per run: 4 bots 2.0 and 3.5 to 2.7 and 3.5; 8 bots 3.2 and 4.6 to 3.0 and 4.8.
 - **Not done:** the plan's try-out by eye of both ultimates on all three maps (Playwright checks state and page errors, not looks). It is in the hand checks.
+- **Docker check:** passed (JCCJ, 2026-12-04).
