@@ -32,6 +32,9 @@ export interface RunStats {
    */
   levelWaves: Record<number, number[]>;
   catchUps: number;
+  /** Stage H4a: the minute each hero reached level 3, and each hero kind's ultimates cast. */
+  level3Min: number[];
+  ultsByHero: Partial<Record<HeroId, number>>;
   /** Stage 2g: bosses killed in the run. */
   bosses: number;
   /** Stage 3a: Citadel runs only: its max health and the lowest it reached (3b: and the overcharges). */
@@ -77,6 +80,24 @@ export function ultPace(runs: RunStats[]): string {
   const m = median(runs.map((r) => r.casts.u));
   const all = runs.reduce((n, r) => n + r.casts.u, 0);
   return `ultimates per run ${Number.isNaN(m) ? '-' : m} (${all} in all)`;
+}
+
+/** Stage H4a: each hero kind's mean ultimates over the runs it played in (a duplicate counts once). */
+export function ultHeroPace(runs: RunStats[]): string {
+  const parts = HERO_IDS.flatMap((h) => {
+    const played = runs.filter((r) => r.heroes.includes(h));
+    if (played.length === 0) return [];
+    const casts = played.reduce((n, r) => n + (r.ultsByHero[h] ?? 0), 0);
+    return [`${h} ${(casts / played.length).toFixed(1)}`];
+  });
+  return `ultimates per hero per run: ${parts.join(', ')}`;
+}
+
+/** Stage H4a: the median minute level 3 was reached, over the heroes that got there. */
+export function level3Pace(runs: RunStats[]): string {
+  const mins = runs.flatMap((r) => r.level3Min);
+  const m = median(mins);
+  return `level 3 at minute ${Number.isNaN(m) ? '-' : m.toFixed(1)} (${mins.length} heroes)`;
 }
 
 /**

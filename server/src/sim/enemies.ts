@@ -92,6 +92,17 @@ export interface SimEnemy {
   vulnT: number;
   /** Stage 2d: Rockfall's factor at its caster's level (the strongest while the hold runs). */
   vulnMul: number;
+  /**
+   * Stage H4a, Freeze: no moving or attacking while `freezeT` (s) > 0; `freezeBonus` more damage
+   * from heroes while `freezeVulnT` > 0 (its own slot, so it adds to Rockfall); the boss's slow
+   * (`freezeSlowFrac` while `freezeSlowT` > 0) and the time before an ultimate can freeze it again.
+   */
+  freezeT: number;
+  freezeVulnT: number;
+  freezeBonus: number;
+  freezeSlowT: number;
+  freezeSlowFrac: number;
+  ultLockT: number;
   /** Stage 3h, assassin: the hero it picked, and the time until it picks again (s). */
   pickId: string | null;
   pickT: number;
@@ -111,17 +122,23 @@ export interface SimEnemy {
   channelT: number;
 }
 
+/** The slow an enemy moves with: Wind wall, Stone ward and (the boss) Freeze, the strongest. */
+export function enemySlow(e: SimEnemy): number {
+  return Math.max(
+    strongestSlow(e.wallSlowFrac, e.wallSlowT, e.wardSlowT > 0 ? e.wardSlowFrac : 0),
+    e.freezeSlowT > 1e-9 ? e.freezeSlowFrac : 0,
+  );
+}
+
 /** The `ENEMY_FX` bits the client shows for an enemy (stage 2c: moved here from the room). */
 export function enemyFx(e: SimEnemy): number {
   return (
-    (strongestSlow(e.wallSlowFrac, e.wallSlowT, e.wardSlowT > 0 ? e.wardSlowFrac : 0) > 0
-      ? ENEMY_FX.slowed
-      : 0) |
-    (e.stunT > 0 ? ENEMY_FX.stunned : 0) |
+    (enemySlow(e) > 0 ? ENEMY_FX.slowed : 0) |
+    (e.stunT > 0 || e.freezeT > 1e-9 ? ENEMY_FX.stunned : 0) |
     (e.burnT > 0 || e.heated ? ENEMY_FX.burning : 0) |
     (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
     (e.rootT > 0 ? ENEMY_FX.rooted : 0) |
-    (e.vulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
+    (e.vulnT > 1e-9 || e.freezeVulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
     (e.blockT > 1e-9 ? ENEMY_FX.blocked : 0) |
     (e.channelT > 1e-9 ? ENEMY_FX.channel : 0)
   );
@@ -177,6 +194,12 @@ function blank(): SimEnemy {
     dashHitId: 0,
     vulnT: 0,
     vulnMul: 1,
+    freezeT: 0,
+    freezeVulnT: 0,
+    freezeBonus: 0,
+    freezeSlowT: 0,
+    freezeSlowFrac: 0,
+    ultLockT: 0,
     pickId: null,
     pickT: 0,
     dashCd: 0,
@@ -270,6 +293,12 @@ export class EnemyPool {
     e.dashHitId = 0;
     e.vulnT = 0;
     e.vulnMul = 1;
+    e.freezeT = 0;
+    e.freezeVulnT = 0;
+    e.freezeBonus = 0;
+    e.freezeSlowT = 0;
+    e.freezeSlowFrac = 0;
+    e.ultLockT = 0;
     e.pickId = null;
     e.pickT = 0;
     e.dashCd = 0;

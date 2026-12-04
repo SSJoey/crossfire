@@ -40,11 +40,11 @@ export const SOUND_NAMES = [
   // Stage 2e.2: one placeholder per ultimate, plus the Meteor's impact.
   'ult.meteor',
   'ult.meteorHit',
-  'ult.rampage',
+  'ult.inferno',
   'ult.fortress',
   'ult.earthquake',
   'ult.highTide',
-  'ult.maelstrom',
+  'ult.freeze',
   'ult.hurricane',
   'ult.jetStream',
   // Stage 3b: a team cue per overcharge (one per element), and the passive Gale pulse's whoosh.

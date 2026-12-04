@@ -221,7 +221,7 @@ export class Hud {
       el('div', {}, el('kbd', { text: 'Q' }), ' hold to aim your zone, release to cast'),
       el('div', {}, el('kbd', { text: 'E' }), ' utility'),
       el('div', {}, el('kbd', { text: 'R' }), ' use your crate'),
-      el('div', {}, el('kbd', { text: 'Space' }), ' ultimate (level 3, every 90 s)'),
+      el('div', {}, el('kbd', { text: 'Space' }), ' ultimate (level 3, every 105 s)'),
       el('div', {}, el('kbd', { text: 'G' }), ' overcharge the citadel (Citadel mode, by its wall)'),
       el('div', {}, el('kbd', { text: 'F' }), ' hold near a fallen teammate to revive'),
       el('div', {}, el('kbd', { text: 'Right-click' }), ' flare a ping for your team (every 10 s)'),

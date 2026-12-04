@@ -19,7 +19,7 @@ import {
   inStrip,
   meleeHits,
   shieldAbsorb,
-  strongestSlow,
+  burnReplaces,
   shredHit,
 } from '@crossfire/shared/rules/abilities';
 import { FX, pushFx } from '@crossfire/shared/rules/fx';
@@ -103,7 +103,7 @@ import {
 import { bossHpMul, playerFactor } from '@crossfire/shared/rules/scaling';
 import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
 import { downIfDepleted, reviveTargetOf, standUp, stepRevive } from '@crossfire/shared/rules/revive';
-import { canCastUlt, inDisc, pullSpeed, rampageHeal } from '@crossfire/shared/rules/ultimates';
+import { canCastUlt, inDisc } from '@crossfire/shared/rules/ultimates';
 import { ringHealth } from '@crossfire/shared/rules/ring';
 import {
   gateRoute,
@@ -171,7 +171,7 @@ import {
 import type { ComboId } from '@crossfire/shared/heroes';
 import { ComboPool, type SimCombo } from './combos';
 import { EnemyBoltPool } from './enemyBolts';
-import { EnemyPool, type SimEnemy } from './enemies';
+import { enemySlow, EnemyPool, type SimEnemy } from './enemies';
 import { FlarePool } from './flares';
 import {
   applyKit,
@@ -1253,6 +1253,8 @@ export class World {
     if (e.hp <= 0) return;
     // Rockfall (stage 2c): more from every hero source while it holds (at its caster's level, 2d).
     if (by !== '' && e.vulnT > 1e-9) bonus += e.vulnMul - 1;
+    // Stage H4a: Freeze's bonus has its own slot, so the two add.
+    if (by !== '' && e.freezeVulnT > 1e-9) bonus += e.freezeBonus;
     if (bonus !== 0) amount *= 1 + bonus;
     // Stage 2h: the full hit (overkill too) to the hero who dealt it, and a combo's partner.
     if (by !== '' && this.heroes.has(by)) this.numbers.dealt(by, e.uid, amount, !over);
@@ -1436,7 +1438,7 @@ export class World {
         h.holdingRevive = false;
         h.dashT = 0;
         h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
-        // Going down ends Tidal guard (stage 2c) and a Rampage or Hurricane (stage 2e).
+        // Going down ends Tidal guard (stage 2c) and a Inferno or Hurricane (stage 2e).
         h.shield = 0;
         h.shieldT = 0;
         h.ultT = 0;
@@ -1487,6 +1489,7 @@ export class World {
       if (h.attackCd < 0) h.attackCd = 0;
       if (h.ultT > 1e-9) {
         if (spinning) this.hurricaneTick(h, dt);
+        else if (h.heroId === 'brand') this.infernoTick(h, dt);
         h.ultT = h.ultT - dt > 1e-9 ? h.ultT - dt : 0;
       }
 
@@ -1571,10 +1574,8 @@ export class World {
         const k = zoneKit('flashpoint', zn.level, this.t);
         this.damageEnemy(e, k.impactDamage, h.id);
         if (e.hp <= 0) continue;
-        // The one burn slot, as a Kindle hit uses it (a new burn replaces the old one).
-        e.burnT = k.burnSec;
-        e.burnDps = k.burnDps;
-        e.burnBy = h.id;
+        // The one burn slot, as a Kindle hit uses it.
+        this.ignite(e, k.burnDps, k.burnSec, h.id);
       } else {
         const k = zoneKit('water', zn.level, this.t);
         this.damageEnemy(e, k.impactDamage, h.id);
@@ -1766,7 +1767,7 @@ export class World {
         break;
       }
       case 'brand':
-        h.ultT = u.rampage.durationSec;
+        h.ultT = u.inferno.durationSec;
         break;
       case 'bastion':
         if (!this.ults.spawn('fortress', h.x, h.z, u.fortress.durationSec, h.id)) return;
@@ -1802,23 +1803,12 @@ export class World {
         break;
       }
       case 'surge': {
-        const m = u.maelstrom;
         for (let i = 0; i < this.enemies.count; i++) {
           const e = items[i]!;
-          if (!e.targetable || e.hp <= 0) continue;
-          const dx = e.x - h.x;
-          const dz = e.z - h.z;
-          if (!inDisc(dx, dz, m.radius)) continue;
-          this.damageEnemy(e, m.damage, h.id);
-          if (e.hp <= 0) continue;
-          // Pulled toward Surge, then held (the boss clears both in its own step).
-          const d = Math.hypot(dx, dz);
-          const v = pullSpeed(d, m.stopAt, this.kvDecay, this.dt);
-          if (v > 0) {
-            e.kvx = (-dx / d) * v;
-            e.kvz = (-dz / d) * v;
-          }
-          e.rootT = Math.max(e.rootT, m.rootSec);
+          if (!e.targetable || e.hp <= 0 || !inDisc(e.x - h.x, e.z - h.z, u.freeze.radius)) continue;
+          // The cast's damage goes first: the bonus is for what follows.
+          this.damageEnemy(e, u.freeze.damage, h.id);
+          if (e.hp > 0) this.freeze(e);
         }
         break;
       }
@@ -1838,6 +1828,50 @@ export class World {
     h.uCd = u.cooldownSec;
     this.setAct(h, 'u');
     this.events.push({ type: 'ultCast', id: h.id, hero: h.heroId });
+  }
+
+  /**
+   * Freeze (stage H4a) on one enemy. The boss is held for `bossControlMul` of the time and then not
+   * again until `bossLockSec` after it ends; it is slowed for the whole time either way.
+   */
+  private freeze(e: SimEnemy): void {
+    const u = this.t.ultimates;
+    const f = u.freeze;
+    e.freezeVulnT = f.bonusSec;
+    e.freezeBonus = f.bonus;
+    if (e.kind !== 'boss') {
+      e.freezeT = Math.max(e.freezeT, f.freezeSec);
+      return;
+    }
+    e.freezeSlowT = f.freezeSec;
+    e.freezeSlowFrac = f.bossSlowFrac;
+    if (e.ultLockT > 1e-9) return;
+    e.freezeT = f.freezeSec * u.bossControlMul;
+    e.ultLockT = e.freezeT + u.bossLockSec;
+  }
+
+  /** The enemy's one burn slot (stage H4a: the strongest burn wins). */
+  private ignite(e: SimEnemy, dps: number, sec: number, by: string): void {
+    if (!burnReplaces(e.burnT, e.burnDps, dps)) return;
+    // An equal burn never shortens the running one.
+    e.burnT = dps === e.burnDps ? Math.max(e.burnT, sec) : sec;
+    e.burnDps = dps;
+    e.burnBy = by;
+  }
+
+  /**
+   * One tick of Inferno (stage H4a): damage to every enemy inside the ring on Brand, and a burn that
+   * lasts until the ultimate ends. Neither takes aggro.
+   */
+  private infernoTick(h: SimHero, dt: number): void {
+    const k = this.t.ultimates.inferno;
+    const items = this.enemies.items;
+    for (let i = 0; i < this.enemies.count; i++) {
+      const e = items[i]!;
+      if (!e.targetable || e.hp <= 0 || !inDisc(e.x - h.x, e.z - h.z, k.radius)) continue;
+      this.damageEnemy(e, k.dps * dt, h.id, true);
+      if (e.hp > 0) this.ignite(e, k.burnDps, h.ultT, h.id);
+    }
   }
 
   /** One tick of Hurricane: damage to every enemy within its radius of Gale. */
@@ -1873,6 +1907,7 @@ export class World {
       const dz = e.z - z;
       if (!inDisc(dx, dz, m.radius)) continue;
       this.damageEnemy(e, m.damage, ownerId);
+      if (e.hp > 0) this.ignite(e, m.burnDps, m.burnSec, ownerId);
       const d = Math.hypot(dx, dz);
       if (d > 1e-6) {
         e.kvx += (dx / d) * m.knockback;
@@ -2054,27 +2089,20 @@ export class World {
       // Stage 2c: Bloodfire (Brand) needs a burning enemy among the hits, seen before this swing.
       let burning = false;
       for (let k = 0; k < n && !burning; k++) burning = items[this.hitBuf[k]!]!.burnT > 0;
-      // Stage 2h: Bloodfire, Lifetide and Rampage together make one number over me.
+      // Stage 2h: Bloodfire or Lifetide make one number over me.
       const hpSwing = h.hp;
       if (n > 0 && h.heroId === 'brand' && burning)
         h.hp = Math.min(h.maxHp, h.hp + heroKit('brand', h.level, this.t).passive.healPerHit);
       // Lifetide (Surge): each swing that hits.
       else if (n > 0 && h.heroId === 'surge')
         h.hp = Math.min(h.maxHp, h.hp + heroKit('surge', h.level, this.t).passive.healPerHit);
-      // Rampage (Brand, stage 2e): a share of what the swing dealt, on top of Bloodfire.
-      const rampage = h.heroId === 'brand' && h.ultT > 1e-9;
-      if (n > 0 && rampage) h.hp = Math.min(h.maxHp, h.hp + rampageHeal(n * melee.damage, this.t));
       this.healNumber(h, h, h.hp - hpSwing, true);
       for (let k = 0; k < n; k++) {
         const e = items[this.hitBuf[k]!]!;
         // Kindled fury is read before this hit's Kindling burn (a burning enemy: the higher bonus).
         const fury = auraFuryBonus(h.auras, e.burnT > 0, this.t);
         this.damageEnemy(e, melee.damage * (k === shredIdx ? 1 + shredBonus : 1), h.id, false, '', fury);
-        if (kindle && e.hp > 0) {
-          e.burnT = kindle.burnSec;
-          e.burnDps = kindle.burnDps;
-          e.burnBy = h.id;
-        }
+        if (kindle && e.hp > 0) this.ignite(e, kindle.burnDps, kindle.burnSec, h.id);
         const dx = e.x - h.x;
         const dz = e.z - h.z;
         const d = Math.hypot(dx, dz);
@@ -2084,7 +2112,7 @@ export class World {
         e.kvz += kz * m.knockbackSpeed;
       }
       const interval = auraAttackInterval(melee.intervalSec, h.auras, this.t);
-      h.attackCd += rampage ? interval * this.t.ultimates.rampage.intervalMul : interval;
+      h.attackCd += interval;
     }
     this.setAct(h, 'attack');
   }
@@ -2256,9 +2284,7 @@ export class World {
         const e = items[i]!;
         if (!e.targetable || e.hp <= 0) continue;
         if (!inStrip(e.x - tr.x, e.z - tr.z, tr.dirX, tr.dirZ, tr.length, tr.halfWidth, e.radius)) continue;
-        e.burnT = tr.burnSec;
-        e.burnDps = tr.burnDps;
-        e.burnBy = tr.ownerId;
+        this.ignite(e, tr.burnDps, tr.burnSec, tr.ownerId);
       }
       tr.remaining -= dt;
       if (tr.remaining <= 1e-9) this.trails.release(ti);
@@ -2762,6 +2788,11 @@ export class World {
         continue;
       }
       e.swingCd = Math.max(0, e.swingCd - dt);
+      // Stage H4a: Freeze's timers run in any state (a collapsed revenant too).
+      e.freezeT = Math.max(0, e.freezeT - dt);
+      e.freezeVulnT = Math.max(0, e.freezeVulnT - dt);
+      e.freezeSlowT = Math.max(0, e.freezeSlowT - dt);
+      e.ultLockT = Math.max(0, e.ultLockT - dt);
       if (e.state === 'spawning') {
         e.timer -= dt;
         if (e.timer > 1e-9) continue;
@@ -2775,7 +2806,8 @@ export class World {
         continue;
       }
       if (e.kind === 'boss') {
-        // Immune to stun, blind, root and knockback (NOTES.md 2026-11-11).
+        // Immune to stun, blind, root and knockback (NOTES.md 2026-11-11). An ultimate's freeze
+        // is the exception (stage H4a): it has its own timer.
         e.stunT = 0;
         e.blindT = 0;
         e.rootT = 0;
@@ -2801,7 +2833,7 @@ export class World {
       // Stage 3l: the out-of-zone clock runs while it holds aggro (the zone zeroes it).
       if (e.aggroId !== null) e.outT += dt;
       // Blind (Steam burst) works like a stun: no walking, no swings, a wind-up is cancelled.
-      const stunned = e.stunT > 1e-9 || e.blindT > 1e-9;
+      const stunned = e.stunT > 1e-9 || e.blindT > 1e-9 || e.freezeT > 1e-9;
       const rooted = e.rootT > 1e-9;
       // The facing holds through a slam, and (stage 3h) an archer's aim and an assassin's tell and
       // dash, so the drawn line is where the shot or the dash goes.
@@ -2919,8 +2951,7 @@ export class World {
           e.kind === 'shield'
             ? turnToward(e.facing, want, ((E.shield.turnDegPerSec * Math.PI) / 180) * dt)
             : want;
-      const speed =
-        e.speed * (1 - strongestSlow(e.wallSlowFrac, e.wallSlowT, e.wardSlowT > 0 ? e.wardSlowFrac : 0));
+      const speed = e.speed * (1 - enemySlow(e));
 
       if (stunned) {
         // A stun cancels a swing or a cast in progress (stage 3h: an aim, a tell or a dash too).
@@ -2929,7 +2960,9 @@ export class World {
           e.state === 'casting' ||
           e.state === 'aiming' ||
           e.state === 'lunging' ||
-          e.state === 'dashing'
+          e.state === 'dashing' ||
+          // Stage H4a: only Freeze can stop the boss's slam (it is immune to stuns).
+          e.state === 'slamming'
         ) {
           e.state = 'moving';
           e.dashLeft = 0;
@@ -3201,7 +3234,7 @@ export class World {
       p.healCd = Math.max(0, p.healCd - dt);
       p.raiseCd = Math.max(0, p.raiseCd - dt);
       p.channelT = Math.max(0, p.channelT - dt);
-      if (p.stunT > 1e-9 || p.blindT > 1e-9) continue;
+      if (p.stunT > 1e-9 || p.blindT > 1e-9 || p.freezeT > 1e-9) continue;
       const heal = p.healCd <= 1e-9;
       let healed = false;
       for (let j = 0; j < count; j++) {
@@ -3465,18 +3498,14 @@ export class World {
       // Stage 3b: a Firebolt burns, credited to nobody.
       if (e.hp <= 0) return;
       const f = this.t.citadel.powers.fire;
-      e.burnT = f.burnSec;
-      e.burnDps = f.burnDps;
-      e.burnBy = '';
+      this.ignite(e, f.burnDps, f.burnSec, '');
       return;
     }
     switch (p.kit) {
       case 'ember': {
         if (e.hp <= 0) return;
         const k = heroKit('ember', p.level, this.t).passive;
-        e.burnT = k.burnSec;
-        e.burnDps = k.burnDps;
-        e.burnBy = p.ownerId;
+        this.ignite(e, k.burnDps, k.burnSec, p.ownerId);
         return;
       }
       case 'tide': {
@@ -3591,11 +3620,7 @@ export class World {
           if (!p.rocket) this.damageEnemy(e, p.damage, p.ownerId, false, '', fury + p.windBonus);
           // The passives run on a bolt's first hit only (stage H2); Kindling burns first.
           if (!p.gun && !p.pierced) {
-            if (p.kindleSec > 0 && e.hp > 0) {
-              e.burnT = p.kindleSec;
-              e.burnDps = p.kindleDps;
-              e.burnBy = p.ownerId;
-            }
+            if (p.kindleSec > 0 && e.hp > 0) this.ignite(e, p.kindleDps, p.kindleSec, p.ownerId);
             this.boltPassive(p, e);
           }
           // Piercing winds (stage H2): on through the first enemy, once, at a share of the damage.

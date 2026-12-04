@@ -53,7 +53,7 @@ describe('bot brain: ultimates (stage 2e)', () => {
     expect(cast(view(unit('a', 0, 4, 'ember'), [], ring(5, 0, 12, 1.5)))).not.toBe('u');
   });
 
-  it('Brand: Rampage with 3+ enemies within swing reach', () => {
+  it('Brand: Inferno with 3+ enemies inside its ring', () => {
     fires((m) => view(unit('a', 0, 4, 'brand', m), [], ring(3, 0, 4, 1.8)));
     expect(cast(view(unit('a', 0, 4, 'brand'), [], ring(2, 0, 4, 1.8)))).not.toBe('u');
   });
@@ -82,7 +82,7 @@ describe('bot brain: ultimates (stage 2e)', () => {
     expect(cast(view(unit('a', 0, 4, 'tide'), [far]))).not.toBe('u');
   });
 
-  it('Surge: Maelstrom with 5+ enemies within its radius', () => {
+  it('Surge: Freeze with 5+ enemies within its radius', () => {
     fires((m) => view(unit('a', 0, 4, 'surge', m), [], ring(5, 0, 4, 5)));
     expect(cast(view(unit('a', 0, 4, 'surge'), [], ring(4, 0, 4, 5)))).not.toBe('u');
   });
@@ -105,6 +105,6 @@ describe('bot brain: ultimates (stage 2e)', () => {
 
   it(`the ultimate's radii come from the tuning`, () => {
     expect(TUNING.ultimates.hurricane.radius).toBeGreaterThan(2.5);
-    expect(TUNING.ultimates.maelstrom.radius).toBeGreaterThan(5);
+    expect(TUNING.ultimates.freeze.radius).toBeGreaterThan(5);
   });
 });

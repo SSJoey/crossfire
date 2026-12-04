@@ -90,7 +90,7 @@ describe('the ultimate slot (2e.2, JCCJ 2026-11-17: shown, locked below level 3)
     expect(v.tag).toBe('');
   });
 
-  it('cooling: the shade shrinks over the 90 s', () => {
+  it('cooling: the shade shrinks over the whole cooldown', () => {
     expect(ultSlotView(3, U.cooldownSec).frac).toBe(1);
     expect(ultSlotView(3, U.cooldownSec / 2).frac).toBeCloseTo(0.5, 6);
     expect(ultSlotView(3, 10).ready).toBe(false);
@@ -139,9 +139,8 @@ describe('ultimate art (2e.2)', () => {
     expect(ultBurst('tide').r1).toBe(U.highTide.radius);
     expect(ultBurst('zephyr').r1).toBe(U.jetStream.radius);
     expect(ultBurst('gale').r1).toBe(U.hurricane.radius);
-    // Maelstrom pulls in: the ring shrinks from its reach to where enemies stop.
-    expect(ultBurst('surge').r0).toBe(U.maelstrom.radius);
-    expect(ultBurst('surge').r1).toBe(U.maelstrom.stopAt);
+    expect(ultBurst('surge').r1).toBe(U.freeze.radius);
+    expect(ultBurst('brand').r1).toBe(U.inferno.radius);
   });
 
   it('Earthquake shakes the camera; Meteor shakes on impact, not on cast', () => {

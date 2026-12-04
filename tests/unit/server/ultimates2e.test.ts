@@ -39,7 +39,7 @@ describe('casting an ultimate', () => {
     }
   });
 
-  it('at level 3: casts, sets the 90 s cooldown, act u and a ultCast event; then refused until it runs out', () => {
+  it('at level 3: casts, sets the cooldown, act u and a ultCast event; then refused until it runs out', () => {
     const { s, h } = one('quarry');
     const e = s.pin(s.foe(10, 5));
     s.tick({ a: ult });
@@ -135,7 +135,7 @@ describe('casting an ultimate', () => {
 });
 
 describe('Meteor (Ember)', () => {
-  it('a mark at the aim (clamped to the cast range), then 140 in r 5 after 1.5 s; nothing outside', () => {
+  it('a mark at the aim (clamped to the cast range), then its damage in r 5 after 1.5 s; nothing outside', () => {
     const { s } = one('ember');
     const near = s.pin(s.foe(10, 8));
     const edge = s.pin(s.foe(10 + U.meteor.radius - 0.1, 5));
@@ -149,8 +149,10 @@ describe('Meteor (Ember)', () => {
     s.run(U.meteor.delaySec - 0.1);
     expect(near.hp).toBe(near.maxHp);
     s.run(0.2);
-    expect(lost(near)).toBeCloseTo(U.meteor.damage, 6);
-    expect(lost(edge)).toBeCloseTo(U.meteor.damage, 6);
+    // Stage H4a: what the impact did, without the burn that has run since.
+    const impact = (e: SimEnemy) => lost(e) - (U.meteor.burnSec - e.burnT) * U.meteor.burnDps;
+    expect(impact(near)).toBeCloseTo(U.meteor.damage, 6);
+    expect(impact(edge)).toBeCloseTo(U.meteor.damage, 6);
     expect(far.hp).toBe(far.maxHp);
     expect(near.lastHitBy).toBe('a');
     expect(s.w.ults.count).toBe(0);
@@ -170,47 +172,8 @@ describe('Meteor (Ember)', () => {
     s.tick({ a: { cast: 'u', aimX: 10, aimZ: 5 } });
     s.run(U.meteor.delaySec + 0.5);
     expect(e.x).toBeGreaterThan(11.5);
-    expect(lost(boss)).toBeCloseTo(U.meteor.damage, 6);
+    expect(lost(boss) - (U.meteor.burnSec - boss.burnT) * U.meteor.burnDps).toBeCloseTo(U.meteor.damage, 6);
     expect(boss.x).toBeCloseTo(8, 1);
-  });
-});
-
-describe('Rampage (Brand)', () => {
-  it('6 s of double attack speed', () => {
-    const { s } = one('brand');
-    const e = s.pin(s.foe(10, 1.5));
-    const swing = TUNING.heroes.brand.melee.damage;
-    s.tick({ a: { ...ult, attack: true, aimX: 10, aimZ: 1.5 } });
-    s.hold(Math.round(4 / DT) - 1, { a: { attack: true, aimX: 10, aimZ: 1.5 } });
-    // 4 s at 0.35 s per swing: 12 swings (vs 6 at 0.7 s).
-    const swings = lost(e) / (swing * TUNING.levels.statMul[2]!);
-    expect(swings).toBeGreaterThanOrEqual(11);
-    expect(swings).toBeLessThanOrEqual(13);
-    s.run(3);
-    const before = lost(e);
-    s.hold(Math.round(4 / DT), { a: { attack: true, aimX: 10, aimZ: 1.5 } });
-    const after = (lost(e) - before) / (swing * TUNING.levels.statMul[2]!);
-    expect(after).toBeGreaterThanOrEqual(5);
-    expect(after).toBeLessThanOrEqual(7);
-  });
-
-  it('each swing heals Brand a share of the damage it dealt (every enemy hit counts)', () => {
-    const { s, h } = one('brand');
-    s.pin(s.foe(10, 1.5));
-    s.pin(s.foe(10.5, 1.5));
-    s.tick({ a: ult });
-    h.hp = 100;
-    s.tick({ a: { attack: true, aimX: 10, aimZ: 1.5 } });
-    const swing = TUNING.heroes.brand.melee.damage * TUNING.levels.statMul[2]!;
-    expect(h.hp).toBeCloseTo(100 + 2 * swing * U.rampage.healFrac, 4);
-  });
-
-  it('ends after 6 s', () => {
-    const { s, h } = one('brand');
-    s.tick({ a: ult });
-    expect(h.ultT).toBeCloseTo(U.rampage.durationSec - DT, 6);
-    s.run(U.rampage.durationSec);
-    expect(h.ultT).toBe(0);
   });
 });
 
@@ -345,31 +308,6 @@ describe('High tide (Tide)', () => {
     tide.xp = 0;
     s.tick({ t: ult });
     expect(tide.xp).toBe(TUNING.xp.revive);
-  });
-});
-
-describe('Maelstrom (Surge)', () => {
-  it('pulls enemies within r 7 to about 1.5 m, 25 damage, root 2.5 s; out of range untouched', () => {
-    const { s } = one('surge');
-    const e = s.foe(10, 6);
-    const far = s.foe(10, 8);
-    s.tick({ a: ult });
-    expect(lost(e)).toBeCloseTo(U.maelstrom.damage, 6);
-    expect(e.rootT).toBeCloseTo(U.maelstrom.rootSec - DT, 6);
-    s.run(1.5);
-    expect(Math.hypot(e.x - 10, e.z)).toBeLessThan(2.2);
-    expect(far.hp).toBe(far.maxHp);
-    expect(far.z).toBeCloseTo(8, 6);
-  });
-
-  it('the boss takes the damage only: not pulled, not rooted', () => {
-    const { s } = one('surge');
-    const boss = s.foe(15, 0, 10_000, 'boss');
-    s.tick({ a: ult });
-    s.tick();
-    expect(lost(boss)).toBeCloseTo(U.maelstrom.damage, 6);
-    expect(boss.rootT).toBe(0);
-    expect(boss.x).toBeCloseTo(15, 1);
   });
 });
 

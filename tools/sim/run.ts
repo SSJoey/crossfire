@@ -12,9 +12,11 @@ import {
   citadelPace,
   endlessPace,
   judge,
+  level3Pace,
   levelPace,
   TARGETS_ACTIVE,
   teamFor,
+  ultHeroPace,
   ultPace,
   type RunStats,
 } from './summary';
@@ -101,5 +103,7 @@ for (const players of sizes) {
   if (values.citadel) console.log(`  => INFO: ${citadelPace(runs)}`);
   console.log(`  => levels: ${levelPace(runs)}`);
   console.log(`  => ${ultPace(runs)}`);
+  console.log(`  => ${ultHeroPace(runs)}`);
+  console.log(`  => ${level3Pace(runs)}`);
 }
 process.exit(allPass ? 0 : 1);

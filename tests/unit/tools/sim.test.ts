@@ -3,7 +3,16 @@ import { HERO_IDS } from '@crossfire/shared/heroes';
 import { playerFactor } from '@crossfire/shared/rules/scaling';
 import { TUNING } from '@crossfire/shared/tuning';
 import { simulateRun } from '../../../tools/sim/runner';
-import { endlessPace, judge, levelPace, teamFor, ultPace, type RunStats } from '../../../tools/sim/summary';
+import {
+  endlessPace,
+  judge,
+  level3Pace,
+  levelPace,
+  teamFor,
+  ultHeroPace,
+  ultPace,
+  type RunStats,
+} from '../../../tools/sim/summary';
 
 // Stage 1e.3: the headless run tool (npm run sim).
 
@@ -25,6 +34,8 @@ function run(p: Partial<RunStats>): RunStats {
     waveSec: [],
     levelWaves: {},
     catchUps: 0,
+    level3Min: [],
+    ultsByHero: {},
     bosses: 0,
     ...p,
   };
@@ -45,6 +56,26 @@ describe('ultPace (stage 2e)', () => {
   it('ultimates per run (median) and the total', () => {
     const runs = [run({ casts: { q: 0, e: 0, u: 2 } }), run({ casts: { q: 0, e: 0, u: 5 } }), run({})];
     expect(ultPace(runs)).toBe('ultimates per run 2 (7 in all)');
+  });
+});
+
+describe('the ultimate ladder report (stage H4a)', () => {
+  it('gives each hero its mean ultimates per run it played in', () => {
+    const runs = [
+      run({ heroes: ['ember', 'surge'], ultsByHero: { ember: 3, surge: 1 } }),
+      run({ heroes: ['ember'], ultsByHero: { ember: 2 } }),
+    ];
+    expect(ultHeroPace(runs)).toBe('ultimates per hero per run: ember 2.5, surge 1.0');
+  });
+
+  it('counts a hero that never cast as 0', () => {
+    expect(ultHeroPace([run({ heroes: ['gale'] })])).toBe('ultimates per hero per run: gale 0.0');
+  });
+
+  it('gives the median minute level 3 was reached', () => {
+    const runs = [run({ level3Min: [4, 5] }), run({ level3Min: [6] })];
+    expect(level3Pace(runs)).toBe('level 3 at minute 5.0 (3 heroes)');
+    expect(level3Pace([run({})])).toBe('level 3 at minute - (0 heroes)');
   });
 });
 

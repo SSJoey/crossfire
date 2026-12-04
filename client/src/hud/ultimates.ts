@@ -13,7 +13,7 @@ export interface UltSlotView {
   locked: boolean;
   /** Unlocked and off cooldown: the gold edge. */
   ready: boolean;
-  /** Cooldown shade, 0..1 of the 90 s. */
+  /** Cooldown shade, 0..1 of the cooldown. */
   frac: number;
   /** "Lv 3" while locked, else ''. */
   tag: string;
@@ -39,11 +39,11 @@ export function ultToast(name: string, hero: HeroId): string {
 
 const ULT_SOUND: Readonly<Record<HeroId, SoundName>> = {
   ember: 'ult.meteor',
-  brand: 'ult.rampage',
+  brand: 'ult.inferno',
   bastion: 'ult.fortress',
   quarry: 'ult.earthquake',
   tide: 'ult.highTide',
-  surge: 'ult.maelstrom',
+  surge: 'ult.freeze',
   gale: 'ult.hurricane',
   zephyr: 'ult.jetStream',
 };

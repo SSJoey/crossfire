@@ -64,6 +64,8 @@ export function simulateRun(o: SimOptions): RunStats {
     waveSec: [],
     levelWaves: {},
     catchUps: 0,
+    level3Min: [],
+    ultsByHero: {},
     bosses: 0,
     citadel: o.citadel ? { maxHp: w.citadelMaxHp, minHp: w.citadelMaxHp, overcharges: 0 } : undefined,
   };
@@ -130,11 +132,14 @@ export function simulateRun(o: SimOptions): RunStats {
       else if (ev.type === 'waveCleared') stats.waveSec.push(Math.round((after - waveStartSec) * 10) / 10);
       else if (ev.type === 'heroRevived') stats.revives++;
       else if (ev.type === 'comboFired') stats.combos++;
-      else if (ev.type === 'ultCast') stats.casts.u++;
-      else if (ev.type === 'bossKilled') stats.bosses++;
+      else if (ev.type === 'ultCast') {
+        stats.casts.u++;
+        stats.ultsByHero[ev.hero] = (stats.ultsByHero[ev.hero] ?? 0) + 1;
+      } else if (ev.type === 'bossKilled') stats.bosses++;
       else if (ev.type === 'overcharge' && stats.citadel) stats.citadel.overcharges!++;
       else if (ev.type === 'levelUp') {
         (stats.levelWaves[ev.level] ??= []).push(w.wave);
+        if (ev.level === 3) stats.level3Min.push(after / 60);
         if (ev.cause === 'catchUp') stats.catchUps++;
       } else if (ev.type === 'heroDowned' || ev.type === 'heroDied') {
         if (ev.type === 'heroDowned') stats.downs++;

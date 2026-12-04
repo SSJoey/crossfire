@@ -43,7 +43,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **XP:** from kills, combos (both casters), healing teammates (health actually restored, never self-heals), revives, and damage soaked under Stone skin. None while dead. It stops at the level-3 threshold. The server computes it; the level and XP are synced. _(2026-11-13 · Phase 2 plan › JCCJ's answers; 2026-11-16 · Stage 2d planning › JCCJ's answers 3, 6, Defaults)_
 - **Catch-up:** when the lowest level is below the second-lowest, the lowest is lifted to it. Bots count. A one-player run has no catch-up. _(2026-11-13 · Phase 2 planning session › JCCJ's answers; 2026-11-16 · Stage 2d planning › Defaults)_
 - **Levels 1–3:** amounts ×1.15 and ×1.30, and multipliers scale only their bonus part. Radii, durations, ranges, cooldowns, speeds and counts stay the same, and so do E and combos (level 1). A level-up raises HP by the max-HP gain, not a full heal. _(2026-11-16 · Stage 2d planning › JCCJ's answers 1; 2026-11-13 · Phase 2 planning session)_
-- **Ultimates:** Space at level 3, ready the moment level 3 is reached. A 90 s cooldown in sim time, in any status (it freezes with the pause), reset each run. No element, they never fuse, and they don't scale with level. Mist doesn't speed them up and Jet stream doesn't reset them. High tide revives downed heroes only, so the full-death rule stands. The boss keeps its immunities. Bots cast ultimates too. _(2026-11-13 · Phase 2 plan › Spec: ultimates; Phase 2 planning session; 2026-11-17 · Stage 2e planning)_
+- **Ultimates:** Space at level 3, ready the moment level 3 is reached. A 105 s cooldown (H4a; was 90) in sim time, in any status (it freezes with the pause), reset each run. No element, they never fuse, and they don't scale with level. Mist doesn't speed them up and Jet stream doesn't reset them. At most 280 value per enemy (H4a). High tide revives downed heroes only, so the full-death rule stands. The boss keeps its immunities, except that an ultimate's freeze works on it for half the time, then not again for 10 s after it ends (H4a). **Burns (all of them): the strongest wins** (H4a). Bots cast ultimates too. _(2026-11-13 · Phase 2 plan › Spec: ultimates; Phase 2 planning session; 2026-11-17 · Stage 2e planning; 2026-12-04 · Stage H4a build notes)_
 - **Endless mode:** the host picks "10 waves" or "Endless", in the lobby only. Past wave 10 a formula takes over: the wave-9 or wave-10 row +8% per wave, a boss every 10th wave, boss HP ×1.25 for each earlier boss. Only a wipe ends it. The sim reports on endless but never fails it. _(2026-11-18 · Stage 2g planning)_
 - **Damage numbers:** the server sends each player a private message with only their own numbers: dealt (one per enemy), taken, healed. Per-tick amounts are summed over 0.4 s; single hits go out at once. A hit shows in full after the multipliers; a heal shows only what it restored; shield absorbs and the HP from a revive or a level-up don't show. Dealt is white "-24", taken red "-24", healed green "+15". A pool of 40 (20 on Low). A settings switch, on by default, only hides them on this client. A sum still under 0.5 carries over once, then is dropped. Ember's Heat "-1"s stay as they are. _(2026-11-18 · Stage 2h, first answers; Stage 2h planning; 2026-11-19 · Dealt numbers get a minus sign; Security audit 4 run › B2; Hand checks: JCCJ decides when)_
 - **Hero cards:** compact cards plus a detail panel with a Lv 1–3 table read from the kit data, and a model preview that runs only in the lobby and follows the graphics tier. The HUD's passive and aura lines follow my level. **No backstory.** _(2026-11-18 · Stage 2f planning)_
@@ -2384,3 +2384,41 @@ Planned in plan mode, tests first. JCCJ asked for the damage effect **in additio
 - **Sim** (5 seeds, Open field, report only): 1 bot median wave 5, 0/5; 4 bots median wave 10, 3/5, median win 9.1 min (after H3: 4/5, 9.5 min); 8 bots 5/5, 11.0 min (after H3: the same).
 - **Docker check:** passed (JCCJ, 2026-12-04), covering H3v too.
 - **Open:** hand checks: is Ember too strong with both effects, and are the many "-1" numbers acceptable.
+
+## 2026-12-04: Stage H4a build notes (Phase 4: the ultimate ladder, Meteor, Inferno, Freeze)
+
+Planned in plan mode, tests first (seen failing: 20 of 24 new tests).
+
+### JCCJ's answers (2026-12-04)
+
+- **H4 is split:** H4a (this stage), H4b (Flurry, Rampart), then H4v (ultimate visuals).
+- **The boss rule (stage C4) is built with Freeze.**
+- **Strongest burn wins,** for all burns.
+- **Inferno's burn ends with the ultimate:** at most 258; an enemy that leaves burns until the 6 s are over.
+- **A Freeze on a locked-out boss** deals its damage, gives +50% for 6 s and **slows it 50% for 6 s**.
+- **For H4b: Rampart pillars are fully solid, like columns** (heroes, hero shots, aim assist, dashes). Still to ask at H4b's planning: placement (pillars can seal a Three gates gate or a 3.2 m Coil lane), the client predictor, and Flurry's targeting, untouchable rules and camera.
+
+### What changed
+
+- **Cap 280, cooldown 105 s.** Values: Meteor 260 (220 + burn 10/s for 4 s), Inferno 258 (33 dps + 10/s burn, 5 m ring on Brand, 6 s), Freeze 260 (80 damage within 7 m, frozen 6 s, +50% damage taken 6 s).
+- **Rampage and Maelstrom are gone** (with Rampage's faster swings and heal, and Maelstrom's pull).
+- **Burns:** one `ignite` for every source; a weaker burn can't replace a running one, and an equal one never shortens it.
+- **Freeze** has its own timers and its own bonus slot, so +50% adds to Rockfall's +20%. It cancels wind-ups, aims, dash tells and (on the boss) a slam. Knockback and pulls still move a frozen skeleton.
+- **Boss:** frozen 3 s, slowed 50% for the other 3 s, lockout 10 s from the freeze's end. Summons still happen. Until H4b the boss stays immune to Earthquake.
+- **Client:** names, card text, "every 105 s", sound ids (same recipes), Inferno's edge ring and sparks, burst sizes for Inferno and Freeze. No schema change, no new message or input.
+- **Sim report:** ultimates per hero per run and the minute level 3 is reached.
+- **Fingerprints re-pinned on purpose:** Three gates normal and Open field Citadel (waves and kills unchanged; old values in the file headers).
+
+### Results
+
+- `npm test` 2474 passed, 3 skipped; typecheck, ESLint and Prettier clean.
+- **Playwright** (mains power): 73 of 75. `map2b`'s column walk (a known flake) failed, also on a copy of the previous commit. `crates3d` rockets failed in the full run and once alone, then passed 3 of 4 repeats; it passed once on the previous commit. The load average was about 12 (a browser tab on one core), and both tests are frame-timed. The cause of the rockets failure is not confirmed.
+- **In the browser:** Ember, Brand and Surge cast at level 3 with no page errors; Inferno's ring seen. Freeze's stars and chevrons were not seen on a surviving enemy (the cast killed the wave 2 rushers).
+- **Sim** (5 seeds, Open field, report only), before and after: 1 bot median wave 5, 0/5, both. 4 bots 3/5 both, median win 9.1 to 9.5 min, ultimates per run 15 to 13. 8 bots 5/5 both, 11.0 to 10.7 min, ultimates 36 to 33. Level 3 at minute 3.0 to 2.9 (4 bots) and 3.2 (8 bots).
+- **Load smoke** (3 min): Open field p95 tick 1.8 + patch 0.55 = 2.4 ms, 41.8 kB/s avg; The Coil with citadel and turrets 3.1 + 0.5 = 3.6 ms, 43 kB/s (budget 10).
+
+### Still open
+
+- **Docker check** (`bash tools/docker-check.sh`).
+- **Hand checks:** do Meteor, Inferno and Freeze feel right at the new numbers; is Inferno's ring clear on Low; can you see that skeletons are frozen with only stars and chevrons; is 105 s right.
+- **H4v:** the frozen look needs a status bit, and all 8 `ENEMY_FX` bits are used (a wider `fx` would be a schema change).

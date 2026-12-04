@@ -16,52 +16,46 @@ export function inDisc(dx: number, dz: number, r: number): boolean {
   return dx * dx + dz * dz <= r * r + 1e-9;
 }
 
-/**
- * Maelstrom: the start speed (m/s) toward the centre that slides an enemy `dist` m away to
- * `stopAt` m from it, with the per-tick knockback decay `decay` (each tick moves v·dt, then
- * v *= decay, so the slide is v0·dt / (1 − decay)). 0 when it is already that close.
- */
-export function pullSpeed(dist: number, stopAt: number, decay: number, dt: number): number {
-  const slide = dist - stopAt;
-  return slide > 0 ? (slide * (1 - decay)) / dt : 0;
-}
-
-/** Rampage: HP a swing heals Brand for `dealt` damage. */
-export function rampageHeal(dealt: number, t: Tuning = TUNING): number {
-  return dealt > 0 ? dealt * t.ultimates.rampage.healFrac : 0;
-}
-
 /** The ultimates in `TUNING.ultimates` (the blocks, not the cooldown fields). */
 export const ULTIMATE_IDS = [
   'meteor',
-  'rampage',
+  'inferno',
   'fortress',
   'earthquake',
   'highTide',
-  'maelstrom',
+  'freeze',
   'hurricane',
   'jetStream',
 ] as const;
 export type UltimateId = (typeof ULTIMATE_IDS)[number];
 
-/** Rule 4 (NOTES.md 2026-12-02, "Hero rework"): no ultimate is worth more than this to one enemy at level 1. Meteor is the reference. */
-export const ULTIMATE_VALUE_CAP = 140;
+/**
+ * Rule 4 (NOTES.md 2026-12-02, "Hero rework"), raised by the ladder (2026-12-03): no ultimate is
+ * worth more than this to one enemy.
+ */
+export const ULTIMATE_VALUE_CAP = 280;
 
 /**
- * An ultimate's value to one enemy at level 1: its damage plus 10 per second of stun, root or
- * freeze (`TUNING.zones.power.disablePerSec`). Ultimates that hit no enemy are worth 0. Levels scale
- * every ultimate alike, so compare at the same level.
+ * An ultimate's value to one enemy: its damage (burns too), 10 per second of stun, root or freeze
+ * and a damage-taken bonus × 40 dps × its duration (`TUNING.zones.power`). Ultimates that hit no
+ * enemy are worth 0. Ultimates don't scale with level.
  */
 export function ultimateValue(id: UltimateId, t: Tuning = TUNING): number {
   const u = t.ultimates;
   const disable = t.zones.power.disablePerSec;
   switch (id) {
     case 'meteor':
-      return u.meteor.damage;
+      return u.meteor.damage + u.meteor.burnDps * u.meteor.burnSec;
+    case 'inferno':
+      return (u.inferno.dps + u.inferno.burnDps) * u.inferno.durationSec;
     case 'hurricane':
       return u.hurricane.dps * u.hurricane.durationSec;
-    case 'maelstrom':
-      return u.maelstrom.damage + u.maelstrom.rootSec * disable;
+    case 'freeze':
+      return (
+        u.freeze.damage +
+        u.freeze.freezeSec * disable +
+        u.freeze.bonus * t.zones.power.vulnerableDps * u.freeze.bonusSec
+      );
     case 'earthquake':
       return u.earthquake.stunSec * disable;
     default:

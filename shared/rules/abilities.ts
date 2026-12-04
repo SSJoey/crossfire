@@ -134,6 +134,14 @@ export function healed(hp: number, maxHp: number, frac: number): number {
 }
 
 /**
+ * Stage H4a (JCCJ 2026-12-04): the strongest burn wins. A new burn takes the enemy's one burn slot
+ * unless a stronger one is still running.
+ */
+export function burnReplaces(burnT: number, burnDps: number, newDps: number): boolean {
+  return burnT <= 0 || newDps >= burnDps;
+}
+
+/**
  * The slow an enemy moves with: the strongest of its active slows (a timer ≤ 0 is inactive).
  * Stage H3: Wind wall's slow and Stone ward (stage 3b, passed in only while it holds); Tidal
  * pool no longer slows.

@@ -60,7 +60,7 @@ export const HeroState = schema(
     /** Stage 2d: the hero's level (1 to 3) and this run's XP (computed by the server only). */
     level: t.uint8().default(1),
     xp: t.float32().default(0),
-    /** Stage 2e: the ultimate's cooldown left (s), and an active Rampage or Hurricane's time left. */
+    /** Stage 2e: the ultimate's cooldown left (s), and an active Inferno or Hurricane's time left. */
     uCd: t.float32().default(0),
     ultT: t.float32().default(0),
     /** Stage 3d: amphetamines time left (s), and what my magnet is pulling (`PULL_KINDS`). */

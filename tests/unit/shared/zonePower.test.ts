@@ -1,7 +1,7 @@
 /**
  * Stage H1 (NOTES.md 2026-12-02, "Hero rework", rule 2): Area is "zone power", the Q's damage to one
  * enemy standing in it for the whole cast plus the value of its effect. And rule 4: an ultimate's
- * value on one enemy at level 1 is at most 140.
+ * value on one enemy is at most the ladder's cap (stage H4a).
  */
 import { describe, expect, it } from 'vitest';
 import { HERO_IDS, HEROES, type ZoneId } from '@crossfire/shared/heroes';
@@ -54,23 +54,15 @@ describe('zone power of each Q at level 1', () => {
   });
 });
 
-describe('ultimate value (rule 4: at most 140 per enemy at level 1)', () => {
-  it('the cap is 140', () => {
-    expect(ULTIMATE_VALUE_CAP).toBe(140);
-  });
-  it('Meteor is the reference and equals the cap', () => {
-    expect(ultimateValue('meteor')).toBe(140);
-  });
+describe('ultimate value (the ladder, stage H4a: at most 280 per enemy)', () => {
   it('value = damage + 10 per second of stun, root or freeze', () => {
     expect(ultimateValue('hurricane')).toBe(
       TUNING.ultimates.hurricane.dps * TUNING.ultimates.hurricane.durationSec,
     );
-    expect(ultimateValue('maelstrom')).toBe(25 + 2.5 * 10);
     expect(ultimateValue('earthquake')).toBe(2.5 * 10);
   });
   it('ultimates that do not hit enemies are worth 0', () => {
-    for (const id of ['rampage', 'fortress', 'highTide', 'jetStream'] as const)
-      expect(ultimateValue(id)).toBe(0);
+    for (const id of ['fortress', 'highTide', 'jetStream'] as const) expect(ultimateValue(id)).toBe(0);
   });
   it('no ultimate is above the cap', () => {
     for (const id of ULTIMATE_IDS) expect(ultimateValue(id), id).toBeLessThanOrEqual(ULTIMATE_VALUE_CAP);

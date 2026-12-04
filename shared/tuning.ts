@@ -482,26 +482,34 @@ export const TUNING = {
   /**
    * Ultimates (stage 2e, NOTES.md 2026-11-17): one per hero, unlocked at `unlockLevel`, cast with
    * Space, then `cooldownSec` of sim time in any status (Mist doesn't speed it up). No element, so
-   * they never fuse; none out-damages a well-timed combo. They don't scale with level. The boss
-   * keeps its immunities (stun, blind, root, knockback).
+   * they never fuse. They don't scale with level. Stage H4a (NOTES.md 2026-12-03, the ladder): each
+   * is worth at most 280 to one enemy, above any combo. The boss keeps its immunities, except that
+   * an ultimate's freeze works on it for `bossControlMul` of the time, then not again for
+   * `bossLockSec` after it ends.
    */
   ultimates: {
-    cooldownSec: 90,
+    cooldownSec: 105,
+    bossControlMul: 0.5,
+    bossLockSec: 10,
     unlockLevel: 3,
     /** Most Meteor marks and Fortress domes alive at once (8 heroes, one each per cooldown). */
     cap: 16,
     /** Ember: a mark at the aim (clamped to the zone cast range), landing `delaySec` later. */
-    meteor: { delaySec: 1.5, radius: 5, damage: 140, knockback: 8 },
-    /** Brand: basic-attack interval × `intervalMul`; each swing heals `healFrac` of what it dealt. */
-    rampage: { durationSec: 6, intervalMul: 0.5, healFrac: 0.3 },
+    meteor: { delaySec: 1.5, radius: 5, damage: 220, knockback: 8, burnDps: 10, burnSec: 4 },
+    /** Brand: a ring on him; enemies inside take `dps` and burn until the ultimate ends. */
+    inferno: { durationSec: 6, radius: 5, dps: 33, burnDps: 10 },
     /** Bastion: a dome fixed where he stands; standing heroes inside take enemy hits × this. */
     fortress: { durationSec: 5, radius: 5, damageTakenMul: 0.3 },
     /** Quarry: every risen enemy within the ring radius (from the centre) is stunned. No damage. */
     earthquake: { stunSec: 2.5 },
     /** Tide: downed heroes in range stand up (the downed-revive HP share); standing ones heal. */
     highTide: { radius: 8, healFrac: 0.4 },
-    /** Surge: enemies in range slide to `stopAt` m from him, take `damage`, and are rooted. */
-    maelstrom: { radius: 7, stopAt: 1.5, damage: 25, rootSec: 2.5 },
+    /**
+     * Surge: enemies in range take `damage`, can't move or attack for `freezeSec`, and take
+     * `bonus` more from every hero for `bonusSec` (added to the other team bonuses). The boss, while
+     * the freeze doesn't hold it, is slowed by `bossSlowFrac` for `freezeSec`.
+     */
+    freeze: { radius: 7, damage: 80, freezeSec: 6, bonus: 0.5, bonusSec: 6, bossSlowFrac: 0.5 },
     /** Gale: enemies within `radius` of him take `dps`; no basic attack while it spins. */
     hurricane: { durationSec: 4, radius: 3.5, dps: 35 },
     /** Zephyr: standing heroes in range (Zephyr too) get their Q and E cooldowns set to 0. */
@@ -1435,20 +1443,20 @@ export const TUNING = {
       domeColor: 0xe0b860,
       domeOpacity: 0.28,
       domeFadeSec: 0.5,
-      /** Rampage: fire sparks per second off Brand. */
-      rampageColor: 0xff3b1a,
-      rampageSparksPerSec: 30,
+      /** Inferno: fire sparks per second on its ring's edge. */
+      infernoColor: 0xff3b1a,
+      infernoSparksPerSec: 30,
       /** Hurricane: Gale's model spins this many turns per second, with swirling gusts. */
       hurricaneSpin: 2.5,
       hurricaneColor: 0xbdf5ff,
       hurricaneGustsPerSec: 40,
       bursts: {
         ember: { color: 0xff6a2b, r0: 0.3, r1: 1.6, life: 0.5, sparks: 10, shake: 0 },
-        brand: { color: 0xff3b1a, r0: 0.4, r1: 2.4, life: 0.6, sparks: 24, shake: 0 },
+        brand: { color: 0xff3b1a, r0: 0.4, r1: 5, life: 0.6, sparks: 24, shake: 0 },
         bastion: { color: 0xe0b860, r0: 0.5, r1: 5, life: 0.7, sparks: 16, shake: 0.3 },
         quarry: { color: 0xc9934a, r0: 1, r1: 20, life: 1.2, sparks: 40, shake: 1 },
         tide: { color: 0x3fa7ff, r0: 0.5, r1: 8, life: 0.9, sparks: 30, shake: 0 },
-        surge: { color: 0x2a7fff, r0: 7, r1: 1.5, life: 0.7, sparks: 30, shake: 0.4 },
+        surge: { color: 0xbfeaff, r0: 0.5, r1: 7, life: 0.7, sparks: 30, shake: 0.4 },
         gale: { color: 0xbdf5ff, r0: 0.5, r1: 3.5, life: 0.6, sparks: 20, shake: 0 },
         zephyr: { color: 0xe4ecff, r0: 0.5, r1: 8, life: 0.8, sparks: 30, shake: 0 },
       },
@@ -1961,7 +1969,7 @@ export const TUNING = {
           gap: 100,
         },
         /** Brand: a growl of a low saw falling. */
-        'ult.rampage': {
+        'ult.inferno': {
           src: 'sawtooth',
           f0: 180,
           f1: 90,
@@ -2011,7 +2019,7 @@ export const TUNING = {
           gap: 200,
         },
         /** Surge: a falling, swirling saw. */
-        'ult.maelstrom': {
+        'ult.freeze': {
           src: 'sawtooth',
           f0: 900,
           f1: 120,

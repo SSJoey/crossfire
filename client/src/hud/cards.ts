@@ -56,10 +56,10 @@ function ultWhat(id: HeroId, t: Tuning): string {
   let what: string;
   switch (id) {
     case 'ember':
-      what = `marks a spot; ${num(u.meteor.delaySec)} s later ${num(u.meteor.damage)} damage within ${num(u.meteor.radius)} m`;
+      what = `marks a spot; ${num(u.meteor.delaySec)} s later ${num(u.meteor.damage)} damage within ${num(u.meteor.radius)} m, then burning ${num(u.meteor.burnDps)}/s for ${num(u.meteor.burnSec)} s`;
       break;
     case 'brand':
-      what = `attacks ${num(1 / u.rampage.intervalMul)}× as fast for ${num(u.rampage.durationSec)} s, healing ${frac(u.rampage.healFrac)}% of the damage dealt`;
+      what = `a ${num(u.inferno.radius)} m ring of fire on you for ${num(u.inferno.durationSec)} s: ${num(u.inferno.dps)} dps and burning ${num(u.inferno.burnDps)}/s`;
       break;
     case 'bastion':
       what = `a ${num(u.fortress.radius)} m dome for ${num(u.fortress.durationSec)} s: allies inside take ${pct(u.fortress.damageTakenMul)}% less damage`;
@@ -71,7 +71,7 @@ function ultWhat(id: HeroId, t: Tuning): string {
       what = `downed allies within ${num(u.highTide.radius)} m stand up; standing ones heal ${frac(u.highTide.healFrac)}% of max health`;
       break;
     case 'surge':
-      what = `pulls enemies within ${num(u.maelstrom.radius)} m to you: ${num(u.maelstrom.damage)} damage and rooted ${num(u.maelstrom.rootSec)} s`;
+      what = `enemies within ${num(u.freeze.radius)} m take ${num(u.freeze.damage)} damage, are frozen ${num(u.freeze.freezeSec)} s and take ${frac(u.freeze.bonus)}% more damage`;
       break;
     case 'gale':
       what = `${num(u.hurricane.dps)} dps to enemies within ${num(u.hurricane.radius)} m for ${num(u.hurricane.durationSec)} s while you move`;

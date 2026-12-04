@@ -175,7 +175,7 @@ export function clearKitEffects(h: SimHero): void {
   h.heavyCount = 0;
   h.shield = 0;
   h.shieldT = 0;
-  // Stage 2e: an active Rampage or Hurricane ends (the cooldown stays).
+  // Stage 2e: an active Inferno or Hurricane ends (the cooldown stays).
   h.ultT = 0;
   h.pendingCast = 'none';
 }

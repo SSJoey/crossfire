@@ -178,7 +178,7 @@ export class HeroUnit {
   private readonly auraRing: AuraRing;
   /** The ally auras this hero stands in (synced `AURA_BITS`): Gust speeds up its attack clip. */
   private auras = 0;
-  /** Stage 2e.2: Rampage or Hurricane time left (synced `ultT`). */
+  /** Stage 2e.2: Inferno or Hurricane time left (synced `ultT`). */
   private ultT = 0;
   private readonly shell: THREE.Mesh;
   private readonly shellMat: THREE.MeshBasicMaterial;
@@ -320,7 +320,7 @@ export class HeroUnit {
     this.auras = mask;
   }
 
-  /** Stage 2e.2: Rampage or Hurricane time left (synced `ultT`; 0 = none running). */
+  /** Stage 2e.2: Inferno or Hurricane time left (synced `ultT`; 0 = none running). */
   setUlt(t: number): void {
     this.ultT = t > 0 ? t : 0;
   }
@@ -362,12 +362,10 @@ export class HeroUnit {
     const a = HERO_ANIM[this.hero];
     if (kind === 'attack') {
       const kit = heroKit(this.hero);
-      let interval = auraAttackInterval(
+      const interval = auraAttackInterval(
         'bolt' in kit ? kit.bolt.intervalSec : kit.melee.intervalSec,
         this.auras,
       );
-      // Rampage (2e.2): the swing interval × 0.5 on the server, so the clip runs faster too.
-      if (this.hero === 'brand' && this.ultT > 0) interval *= TUNING.ultimates.rampage.intervalMul;
       const base = 'bolt' in kit ? 2 : 1.8;
       const d = this.anim.duration(a.attack);
       this.anim.play(a.attack, { once: true, fade: 0.08, timeScale: Math.max(base, d / interval) });

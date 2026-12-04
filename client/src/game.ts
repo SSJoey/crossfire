@@ -102,7 +102,7 @@ import type { LookTextures } from './render/qLooks/types';
 import { isFreshCast, lookOpacity, particleCount } from './render/qLooks/timeline';
 import { castBeat, ZoneLook } from './render/qLooks/zoneLook';
 import { WallMesh } from './render/walls';
-import { emitHurricane, emitRampage, UltMesh } from './render/ults';
+import { emitHurricane, emitInferno, infernoRing, UltMesh } from './render/ults';
 import { ultBurst, ultSound, ultToast } from './hud/ultimates';
 import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { Flares } from './render/flares';
@@ -148,7 +148,7 @@ interface HeroEntry {
   drawn: boolean;
   /** Stage 2d.2: last synced level (the pips; a rise is a level-up moment). */
   level: number;
-  /** Stage 2e.2: Rampage or Hurricane time left (synced). */
+  /** Stage 2e.2: Inferno or Hurricane time left (synced). */
   ultT: number;
 }
 
@@ -261,6 +261,8 @@ export class Game {
   private readonly arrowModel: THREE.Object3D;
   /** Stage 3d: sentry turrets and magnet lines. */
   private readonly turretsView: Turrets;
+  /** Stage H4a: Inferno's ring, one per seat. */
+  private readonly infernoRings = Array.from({ length: 8 }, infernoRing);
   /** Stage 3d: the last turret tick sound (ms), so 8 turrets don't chatter. */
   private turretSoundAt = 0;
   private readonly heroAt = (id: string, out: THREE.Vector3): boolean => {
@@ -587,6 +589,7 @@ export class Game {
     this.turretsView = new Turrets(models.sentry);
     this.arrowModel = models.arrow;
     this.stage.scene.add(this.turretsView.group);
+    this.stage.scene.add(...this.infernoRings);
     debugView().arena = { map: 'field', wallPieces: 0 };
     this.tags = new NameTags(
       this.stage.camera,
@@ -2006,14 +2009,21 @@ export class Game {
       if (paused) u.at = now;
       u.mesh.update(u.remaining - (now - u.at) / 1000, this.clock);
     });
-    // Rampage sparks and Hurricane gusts (stage 2e.2), while they run.
+    // Inferno's ring and sparks, and Hurricane gusts, while they run.
+    let ringsUsed = 0;
     for (const h of this.heroes.values()) {
       if (!(h.ultT > 0) || !h.drawn || h.status !== 'standing') continue;
-      if (h.unit.hero === 'brand')
-        emitRampage(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
-      else if (h.unit.hero === 'gale')
+      if (h.unit.hero === 'brand') {
+        const ring = this.infernoRings[ringsUsed++];
+        if (ring) {
+          ring.position.set(h.drawX, ring.position.y, h.drawZ);
+          ring.visible = true;
+        }
+        emitInferno(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
+      } else if (h.unit.hero === 'gale')
         emitHurricane(this.particles, h.drawX, h.drawZ, dt, this.fxScale, Math.random);
     }
+    for (let i = ringsUsed; i < this.infernoRings.length; i++) this.infernoRings[i]!.visible = false;
     this.powerUps.update(dt, now, paused, this.clock);
     this.turretsView.update(this.room.state, this.heroAt);
 

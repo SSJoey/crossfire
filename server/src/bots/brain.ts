@@ -139,8 +139,8 @@ const BOT = {
   // Stage 2e: ultimates (NOTES.md 2026-11-17, answer 2), one rule per hero.
   /** Meteor: a pack this big (weighted) within the cast range. */
   meteorPack: 6,
-  /** Rampage: enemies within swing reach. */
-  rampagePack: 3,
+  /** Inferno: enemies (weighted) inside its ring. */
+  infernoPack: 3,
   /** Fortress: other standing heroes inside the dome, and an enemy this close. */
   fortressAllies: 2,
   fortressFoe: 4,
@@ -149,8 +149,8 @@ const BOT = {
   /** High tide: standing heroes in range below this HP share (or any downed one). */
   highTideHurt: 2,
   highTideHp: 0.5,
-  /** Maelstrom and Hurricane: enemies (weighted) within their radius. */
-  maelstromPack: 5,
+  /** Freeze and Hurricane: enemies (weighted) within their radius. */
+  freezePack: 5,
   hurricanePack: 4,
   /** Jet stream: standing heroes in range (Zephyr too) with both Q and E on cooldown. */
   jetStreamHeroes: 2,
@@ -269,7 +269,7 @@ function ultCast(
       return p && p.n >= BOT.meteorPack ? { x: p.e.x, z: p.e.z } : null;
     }
     case 'brand':
-      return packAt(v, me.x, me.z, attackRange('brand', t)) >= BOT.rampagePack ? here : null;
+      return packAt(v, me.x, me.z, u.inferno.radius) >= BOT.infernoPack ? here : null;
     case 'bastion': {
       let allies = 0;
       for (const h of v.heroes)
@@ -288,7 +288,7 @@ function ultCast(
       return hurt >= BOT.highTideHurt ? here : null;
     }
     case 'surge':
-      return packAt(v, me.x, me.z, u.maelstrom.radius) >= BOT.maelstromPack ? here : null;
+      return packAt(v, me.x, me.z, u.freeze.radius) >= BOT.freezePack ? here : null;
     case 'gale':
       return packAt(v, me.x, me.z, u.hurricane.radius) >= BOT.hurricanePack ? here : null;
     case 'zephyr': {

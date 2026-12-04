@@ -4,8 +4,8 @@ import type { Emitter } from './zoneFx';
 
 /**
  * Stage 2e.2: the placed ultimates (synced `ults`): Ember's Meteor mark and Bastion's Fortress
- * dome. Pooled by the game; fixed in place, only the time left changes. Plus the particles the
- * two timed ultimates give off (Rampage, Hurricane).
+ * dome. Pooled by the game; fixed in place, only the time left changes. Plus what the two timed
+ * ultimates show (Inferno's ring and sparks, Hurricane's gusts).
  */
 
 const K = TUNING.client.ult;
@@ -114,8 +114,18 @@ export class UltMesh {
   }
 }
 
-/** Brand's Rampage: fire sparks rising off him (dt 0 emits nothing). */
-export function emitRampage(
+/** Brand's Inferno (stage H4a): the ring on its real radius, moved with him. */
+export function infernoRing(): THREE.Mesh {
+  const m = new THREE.Mesh(ringGeo, basic(K.infernoColor, K.markOpacity));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.09;
+  m.scale.setScalar(U.inferno.radius);
+  m.visible = false;
+  return m;
+}
+
+/** Fire sparks rising along Inferno's edge (dt 0 emits nothing). */
+export function emitInferno(
   p: Emitter,
   x: number,
   z: number,
@@ -124,19 +134,19 @@ export function emitRampage(
   rng: () => number,
 ): void {
   if (!(dt > 0)) return;
-  const want = K.rampageSparksPerSec * scale * dt;
+  const want = K.infernoSparksPerSec * scale * dt;
   let n = Math.floor(want) + (rng() < want - Math.floor(want) ? 1 : 0);
   while (n-- > 0) {
     const a = rng() * TAU;
     p.emit(
-      x + Math.cos(a) * 0.5,
-      0.4 + rng(),
-      z + Math.sin(a) * 0.5,
+      x + Math.cos(a) * U.inferno.radius,
+      0.2 + rng() * 0.6,
+      z + Math.sin(a) * U.inferno.radius,
       0,
       2 + rng() * 2,
       0,
       0.5,
-      K.rampageColor,
+      K.infernoColor,
       0.35,
       -1,
       1.5,

@@ -139,7 +139,7 @@ describe('hero cards (2f.1)', () => {
       '7.8 dps, enemies take 26% more damage',
     ]);
     expect(row('zephyr', 'u').what).toBe(
-      'resets the Q and E cooldowns of allies within 8 m · level 3, every 90 s',
+      'resets the Q and E cooldowns of allies within 8 m · level 3, every 105 s',
     );
   });
 

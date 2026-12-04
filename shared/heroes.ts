@@ -192,7 +192,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Charge',
     passive: 'Bloodfire',
     aura: 'Kindled fury',
-    ultimate: 'Rampage',
+    ultimate: 'Inferno',
   },
   quarry: {
     id: 'quarry',
@@ -226,7 +226,7 @@ export const HEROES: Readonly<Record<HeroId, HeroDef>> = {
     utility: 'Tidal guard',
     passive: 'Lifetide',
     aura: 'Mist',
-    ultimate: 'Maelstrom',
+    ultimate: 'Freeze',
   },
   zephyr: {
     id: 'zephyr',

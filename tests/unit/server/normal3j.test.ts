@@ -19,13 +19,16 @@
  *
  * Re-pinned 2026-12-04: Ember's aura damages enemies again. Before: field 226119408 / 6 / 247,
  * gates 163995080 / 5 / 231.
+ *
+ * Re-pinned in stage H4a (2026-12-04): the strongest burn wins and the ultimates changed. Before:
+ * gates 981533282 / 6 / 261; field unchanged.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
   field: { hash: 438146897, wave: 6, kills: 237 },
-  gates: { hash: 981533282, wave: 6, kills: 261 },
+  gates: { hash: 268029076, wave: 6, kills: 261 },
 };
 /** H2 had the Open-field run end wiped; since H3 both last the 3 minutes. */
 const RESULT: Record<'field' | 'gates', string> = { field: 'timeout', gates: 'timeout' };
