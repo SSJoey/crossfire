@@ -2419,6 +2419,6 @@ Planned in plan mode, tests first (seen failing: 20 of 24 new tests).
 
 ### Still open
 
-- **Docker check** (`bash tools/docker-check.sh`).
+- **Docker check:** passed (JCCJ, 2026-12-04). Stage H4a is closed.
 - **Hand checks:** do Meteor, Inferno and Freeze feel right at the new numbers; is Inferno's ring clear on Low; can you see that skeletons are frozen with only stars and chevrons; is 105 s right.
 - **H4v:** the frozen look needs a status bit, and all 8 `ENEMY_FX` bits are used (a wider `fx` would be a schema change).
