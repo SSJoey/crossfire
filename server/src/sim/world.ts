@@ -379,6 +379,8 @@ export class World {
   /** Stage 3d: this run's crate cap and team size (counted at run start; bots count). */
   private crateCapRun = 2;
   private crateHeroes = 1;
+  /** The most heroes this run has had at once: a mid-run join past it scales the run up. */
+  private peakHeroes = 1;
   /** Stage 3d: scratch for a magnet click and a pull step (no per-tick allocation). */
   private readonly magnetPick: MagnetPick = { kind: PULL_KINDS.none, index: -1 };
   private readonly pullPos: Pos = { x: 0, z: 0 };
@@ -503,6 +505,41 @@ export class World {
     this.heroes.set(id, h);
     this.heroList = [...this.heroes.values()];
     return h;
+  }
+
+  /**
+   * A player joins a run in progress (NOTES.md 2026-12-05): the hero appears at once at its start
+   * spot, at the team's lowest level with that level's XP. A new highest hero count raises the
+   * citadel's health (max and current) and the crate cap; the waves follow the count by themselves.
+   * Null outside a running run.
+   */
+  joinRun(id: string, name: string, heroId: HeroId): SimHero | null {
+    if (this.phase !== 'running' || this.heroes.has(id)) return null;
+    let level = 0;
+    for (const o of this.heroList) level = level === 0 ? o.level : Math.min(level, o.level);
+    const h = this.addHero(id, name, heroId);
+    resetHero(h, Math.max(this.t.lobby.maxPlayers, this.heroes.size), this.nowMs, this.t);
+    if (level > 1) {
+      h.level = level;
+      h.xp = this.t.levels.xpToLevel[level - 1]!;
+      applyKit(h, heroId, this.t);
+      h.hp = h.maxHp;
+    }
+    if (this.heroes.size > this.peakHeroes) {
+      if (this.citadelOn) {
+        const more = citadelMaxHp(this.heroes.size, this.t) - citadelMaxHp(this.peakHeroes, this.t);
+        this.citadelMaxHp += more;
+        this.citadelHp += more;
+      }
+      this.peakHeroes = this.heroes.size;
+      this.setCrateHeroes(this.peakHeroes);
+    }
+    return h;
+  }
+
+  private setCrateHeroes(n: number): void {
+    this.crateHeroes = n;
+    this.crateCapRun = Math.min(crateCap(n, this.t), this.crates.capacity - DEBUG_CRATES_EXTRA);
   }
 
   removeHero(id: string): void {
@@ -655,11 +692,8 @@ export class World {
     this.ults.clear();
     this.departed.length = 0;
     this.crateTimer = this.t.pickups.firstCrateSec;
-    this.crateHeroes = Math.max(1, this.heroes.size);
-    this.crateCapRun = Math.min(
-      crateCap(this.crateHeroes, this.t),
-      this.crates.capacity - DEBUG_CRATES_EXTRA,
-    );
+    this.peakHeroes = Math.max(1, this.heroes.size);
+    this.setCrateHeroes(this.peakHeroes);
     this.turrets.clear();
     this.corpses.clear();
     this.kills = 0;

@@ -14,7 +14,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 - **Full death:** a bled-out hero stays dead until every standing player stands within the revive radius and holds F together for 5 s (letting go pauses the timer, it doesn't reset it). The hero comes back at 50% HP. When nobody is standing, the run ends. This replaces the brief's "the dead spectate and return at the intermission". _(2026-11-02 · Stage 1a planning › Deviation from the brief: full death)_
 - **Downed:** one teammate holds F for 3 s and the hero comes back at 50% HP. Enemies never damage downed heroes; since stage 3g they hunt them (a reviver first, else they stand over the body; 8 m). The bleed-out keeps running during a revive, and if both finish in the same tick the revive wins. A reviver works on the nearest body. _(2026-11-02 · Stage 1a planning › Game rules; Slice 1a.1 build notes › Implementation choices; 2026-11-29 · Stage 3g planning)_
-- **Joining:** players can only join a room the host page has opened. A run starts when every player is ready. Late joiners wait until the run ends, in endless too. _(2026-11-02 · Stage 1a planning › Defaults; Slice 1a.1 build notes; 2026-11-18 · Stage 2g planning › JCCJ's answers 3)_
+- **Joining:** players can only join a room the host page has opened. A run starts when every player is ready. **Since 2026-12-05 people can join a running game** (paused too, not on the end screen): they pick a hero and appear at once at the team's lowest level; a new highest hero count raises citadel health and the crate cap; leaving and rejoining has no rule. _(2026-11-02 · Stage 1a planning › Defaults; Slice 1a.1 build notes; 2026-12-05 · Joining a run in progress)_
 - **Host:** the host is a loopback connection, with no tokens. The host page is a control screen, and the host plays from a second tab. _(2026-11-02 · Stage 1a planning › Lobby and host)_
 - **Pause:** Esc opens a menu (Pause for everyone / Leave game / Back). A pause freezes everything, and only the host page resumes. A player can pause again 10 s after their own last pause was resumed; the host page has no cooldown. Bots never pause. _(2026-11-10 · Pause added as slice 1b.3; Slice 1b.3 planning; 2026-11-13 · Phase 2 planning session › JCCJ's answers)_
 - **Leave game:** the seat is freed at once (no 30 s hold) and the hero is removed. The end-screen row stays, greyed and marked "(left)". The log reason is `quit`. _(2026-11-13 · Phase 2 planning session › JCCJ's answers; 2026-11-14 · Slice 2a.1 build notes)_
@@ -121,6 +121,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **2e** (2026-11-18): each ultimate's look and sound; whether Meteor's 1.5 s mark reads in time; the toast with 8 players. (Its Hurricane, Rampage and Earthquake checks lapsed with those ultimates; see H4b below.)
 - **H4b** (2026-12-04): Rampart's look and rise, the pathing round it and sealing (gates, Coil lanes) in a real run; whether the boss gets round before it falls; Flurry's streaks and return ring; Flurry's camera when strikes happen at the bottom edge of the screen; both on all three maps by eye; fps on Low with several walls up.
 - **H4v** (2026-12-05): each of the eight ultimates at High, Medium and Low, on all three maps; the Meteor flash at 0.5; the edge of each says where it works; frozen skeletons (and the boss's frost) read; Freeze's frost strength and Inferno's flames; the Meteor's light column at the game camera; Rampart's sink; the Jet stream slot pulse; two and four effects at once; fps on the host laptop.
+- **Mid-run join and the kick fix** (2026-12-05): join mid-wave from a second laptop, with the citadel on and off; the hero pick card; a Wi-Fi off and on during a run (no kick).
 - **2f** (2026-11-18): the look of the cards and the panel; the preview's framing, turn and attack beat per hero; fps on Low with the preview running in the lobby; whether "I'm ready" below the panel is fine at 1366 × 768.
 - **2g** (2026-11-18): is endless too long for a game night? 8 bots last about 61 min in the sim; the knobs are `growthPerWave` and `bossHpMulPerBoss`. The boss-wave banner in a real run.
 - **2h** (2026-11-19): a crowd of numbers on Low (cap 20). It was named for the Docker check but never recorded as checked by hand.
@@ -2526,3 +2527,32 @@ Planned in plan mode; JCCJ approved the plan. Scope: the eight ultimate looks fr
 - **Cause:** `hud/join.ts` re-sent the aim-assist setting from `room.onReconnect`. The SDK (0.18.9) calls that listener before it sends the JOIN ack, after `holdDuringHandshake` has stopped holding, so the server cut a still-joining client off as `protocol`. Every automatic reconnect did this.
 - **Fix:** `sendAfterReconnect` (`client/src/net/handshake.ts`) runs the listener one microtask later, after the ack. The server's rule is unchanged. Regression in `tests/regression/reconnect-handshake.test.ts`, seen reproducing the kick.
 - Closes the open item first seen on 27 Nov and again on 4 Dec. Players must reload.
+
+## 2026-12-05: Joining a run in progress
+
+Replaces BRIEF.md's lobby item 1 ("late joiners wait for the next run").
+
+### JCCJ's answers
+
+- The hero appears right away after the pick, mid-wave or mid-boss.
+- Level: the team's lowest, with that level's XP.
+- Leaving and joining again: no rule (a dead hero comes back and cooldowns reset).
+- Scale everything up with the new player.
+
+### Defaults (approved with the plan)
+
+- Joining works while a run is running, paused too; on the end screen it is refused as before.
+- The joiner sees the lobby's hero cards with "Join the fight"; no time limit. The host page shows "choosing a hero".
+- The hero appears at its start spot, full HP, empty crate slot, ultimate ready, no spawn protection.
+- Level counts every hero in the run, downed and dead included.
+- Citadel max and current health and the crate cap grow only when the hero count passes the run's highest.
+- A boss already on the field keeps its HP. Without a hero there is no pause or flare. If no hero is left, the run ends (`empty`).
+- 8 players, one seat per laptop and the kick cooldown are unchanged. Bots are added in the lobby only.
+
+### Build notes
+
+- `World.joinRun`; the room takes `pick` and `ready` mid-run from a player with no hero only. No new message or route. Match log: `joined`.
+- **Deviation from the plan:** the starting level is set directly (no `level` events or `join` cause); the `joined` line carries it.
+- Old "late joiner is refused" assertions updated (`lobby`, `reconnect`, `leave-quit`, `f1.spec`).
+- **Results:** `npm test` 2559 passed, 3 skipped, 1 failed: `integration/run1e`, the known flake (passed alone). Typecheck and lint clean. Playwright 86 of 86. Load smoke (3 min, The Coil, citadel and turrets): p95 tick 8.2 + patch 0.85 = 9.0 ms, 42.6 kB/s avg.
+- **Open:** Docker check; hand checks (Open items). Players must reload.

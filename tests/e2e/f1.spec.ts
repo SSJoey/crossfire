@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Stage 1f.2 in the browser: reconnect after a reload, late joiners, a frozen host tab, the
+ * Stage 1f.2 in the browser: reconnect after a reload, a frozen host tab, the
  * settings panel, the QR-link timing, name tags, the team panel, spectate and the flare.
  * The 31 s reconnect refusal and the Wi-Fi drop are server tests (tests/integration/reconnect*).
  */
@@ -96,21 +96,6 @@ test('a stale or foreign reload token shows the normal join form', async ({ brow
   await expect(p.locator('#join-btn')).toBeVisible();
   await expect(p.locator('#join-error')).toHaveText('');
   expect(await p.evaluate(() => localStorage.getItem('crossfire.resume'))).toBeNull();
-});
-
-test('a late joiner cannot enter mid-run', async ({ browser }) => {
-  const host = await newPage(() => browser.newPage());
-  const p = await newPage(() => browser.newPage(small));
-  const code = await openHost(host);
-  await joinLobby(p, code, 'Early');
-  await start(host, p);
-  const late = await newPage(() => browser.newPage(small));
-  await late.goto(`/?code=${code}&gfx=low`);
-  await late.locator('#join-name').fill('Late');
-  await late.locator('#join-btn').click();
-  await expect(late.locator('#join-error')).toHaveText("Run in progress, you'll get in when it ends.");
-  await expect(late.locator('#lobby-ready')).toBeHidden();
-  await expect(host.locator('#host-count')).toHaveText('1 / 8');
 });
 
 test('the run goes on while the host tab is frozen in the background', async ({ browser }) => {

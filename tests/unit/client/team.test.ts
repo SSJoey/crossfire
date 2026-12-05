@@ -203,5 +203,8 @@ describe('host page hero column (2a.2)', () => {
     expect(hostHeroText('ember', true, 'lobby')).toBe('');
     expect(hostHeroText('', false, 'lobby')).toBe('');
     expect(hostHeroText('nobody', false, 'running')).toBe('');
+    // 2026-12-05: someone who joined mid-run and has no hero yet.
+    expect(hostHeroText('ember', false, 'running', false)).toBe('choosing a hero');
+    expect(hostHeroText('ember', false, 'lobby', false)).toBe('Ember');
   });
 });

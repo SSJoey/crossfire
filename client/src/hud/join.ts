@@ -111,6 +111,12 @@ export class JoinApp {
   private myHero: HeroId = HERO_IDS[0];
   /** Dimmed with a hint until my first click on a card after joining. */
   private picked = false;
+  /** In a running game without a hero yet: the lobby card is the hero pick (2026-12-05). */
+  private choosing = false;
+  private view = '';
+  private readonly lobbyEyebrow = el('div', { className: 'eyebrow', text: 'Lobby' });
+  private readonly lobbyTitle = el('h1', { text: 'Get ready' });
+  private readonly lobbyHint = el('div', { className: 'muted' });
   private readonly lobbyScreen: HTMLElement;
 
   // End screen
@@ -202,8 +208,8 @@ export class JoinApp {
       el(
         'div',
         { className: 'card wide lobby' },
-        el('div', { className: 'eyebrow', text: 'Lobby' }),
-        el('h1', { text: 'Get ready' }),
+        this.lobbyEyebrow,
+        this.lobbyTitle,
         el(
           'div',
           { className: 'lobby-mode' },
@@ -218,7 +224,7 @@ export class JoinApp {
         this.lobbyCount,
         this.lobbyList,
         el('div', { className: 'row' }, this.readyBtn),
-        el('div', { className: 'muted', text: 'The host starts the run when everyone is ready.' }),
+        this.lobbyHint,
         this.lobbyLoad,
       ),
     );
@@ -483,11 +489,9 @@ export class JoinApp {
       });
       setText(this.lobbyCount, `${s.players.size} of ${TUNING.lobby.maxPlayers} players`);
       const me = this.room ? s.players.get(this.room.sessionId) : undefined;
-      setText(this.readyBtn, me?.ready ? 'Not ready' : "I'm ready");
       for (const [id, card] of this.heroCards) card.setAttribute('aria-pressed', String(me?.hero === id));
       if (me && isHeroId(me.hero)) this.myHero = me.hero;
       this.showDetail();
-      this.readyBtn.classList.toggle('primary', !me?.ready);
     }
 
     setText(this.lobbyMode, lobbyModeLine(s.mode, s.citadel === true));
@@ -496,13 +500,19 @@ export class JoinApp {
     show(this.lobbyPowers, s.citadel === true);
     if (s.citadel === true) setText(this.lobbyPowers, teamPowersLine(this.pickedHeroes(s)));
 
-    if (s.phase === this.phase) return;
+    const myId = this.room?.sessionId ?? '';
+    this.choosing = s.phase === 'running' && s.heroes.get(myId) === undefined;
+    this.showLobbyText(s.players.get(myId)?.ready === true);
+
+    const view = this.choosing ? 'choosing' : s.phase;
+    if (view === this.view) return;
+    this.view = view;
     const prev = this.phase;
     this.phase = s.phase;
     debugView().phase = s.phase;
     if (s.phase === 'lobby') clearResume(storage());
     else this.keepResume();
-    if (s.phase === 'lobby') this.preview.start();
+    if (s.phase === 'lobby' || this.choosing) this.preview.start();
     else this.preview.stop();
     if (s.phase === 'lobby') {
       show(this.lobbyScreen, true);
@@ -514,15 +524,32 @@ export class JoinApp {
         this.game.resetRun();
         this.game.root.hidden = true;
       }
+    } else if (this.choosing) {
+      show(this.lobbyScreen, true);
+      show(this.endScreen, false);
     } else if (s.phase === 'running') {
       show(this.lobbyScreen, false);
       show(this.endScreen, false);
       void this.startGame();
     } else if (s.phase === 'ended') {
+      show(this.lobbyScreen, false);
       show(this.endScreen, true);
       this.showResult(s.result, s.mode, s.wave);
       if (prev === '') setText(this.endWave, String(s.wave));
     }
+  }
+
+  /** The lobby card's words: the lobby itself, or the hero pick for a run in progress. */
+  private showLobbyText(ready: boolean): void {
+    const c = this.choosing;
+    setText(this.lobbyEyebrow, c ? 'Run in progress' : 'Lobby');
+    setText(this.lobbyTitle, c ? 'Pick your hero' : 'Get ready');
+    setText(this.readyBtn, c ? 'Join the fight' : ready ? 'Not ready' : "I'm ready");
+    setText(
+      this.lobbyHint,
+      c ? 'You appear as soon as you press the button.' : 'The host starts the run when everyone is ready.',
+    );
+    this.readyBtn.classList.toggle('primary', c || !ready);
   }
 
   /** Victory or wipe (stage 1e.2). A win lightens the screen so the cheering team shows behind. */
@@ -565,6 +592,7 @@ export class JoinApp {
     this.game = null;
     this.room = null;
     this.phase = '';
+    this.view = '';
     debugView().phase = 'none';
     debugView().me = null;
     show(this.lobbyScreen, false);

@@ -46,6 +46,8 @@ export type LogEvent =
   | { ev: 'died'; name: string }
   | { ev: 'revived'; name: string }
   | { ev: 'left'; name: string; reason: LeaveReason }
+  /** A player joined a run in progress (2026-12-05). */
+  | { ev: 'joined'; name: string; hero: string; level: number; wave: number }
   /** Stage 1f: a player's connection dropped mid-run (the seat waits), and came back. */
   | { ev: 'dropped'; name: string }
   | { ev: 'reconnected'; name: string; afterSec: number }

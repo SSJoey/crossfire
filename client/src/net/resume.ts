@@ -3,7 +3,7 @@ import type { Store } from '../render/tiers';
 
 /**
  * The reconnection token kept across a page reload (stage 1f.2). Without it a reloaded or
- * reopened tab would have to join again, and the run refuses late joiners. Kept per room
+ * reopened tab would have to join again, as a new player. Kept per room
  * code and only for the server's reconnect window.
  */
 export const RESUME_KEY = 'crossfire.resume';

@@ -45,11 +45,6 @@ describe('lobby: joining', () => {
     await expect(joinPlayer(colyseus, code, 'Nine')).rejects.toThrow(JOIN_ERRORS.full);
   });
 
-  it('a join during a run is refused with the run-in-progress message', async () => {
-    const { code } = await startRun(colyseus, ['A']);
-    await expect(joinPlayer(colyseus, code, 'Late')).rejects.toThrow(JOIN_ERRORS.inProgress);
-  });
-
   it('leaving frees a slot and updates the live count', async () => {
     const { room, code } = await openLobby(colyseus);
     const a = await joinPlayer(colyseus, code, 'A');

@@ -1,6 +1,6 @@
 /**
  * Stage 1f (BRIEF.md): "reconnect within 30 seconds keeps the hero; reconnect at 31 seconds does
- * not; a late joiner cannot enter mid-run; the host tab in the background keeps the game running".
+ * not; (late joiners may enter since 2026-12-05, see midrun.test.ts); the host tab in the background keeps the game running".
  * Real 30 s timing, both drops in one run so the file takes about 32 s.
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import type { ColyseusTestServer } from '@colyseus/testing';
 import type { Room as ClientRoom } from '@colyseus/sdk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TUNING } from '@crossfire/shared/tuning';
-import { JOIN_ERRORS, MSG } from '@crossfire/shared/types';
+import { MSG } from '@crossfire/shared/types';
 import { QUICK_ROOM } from '../../server/src/rooms/HoldRoom';
 import { bootServer, joinPlayer, openLobby, sleep, until } from './helpers';
 
@@ -86,9 +86,6 @@ describe('reconnect within 30 s (stage 1f)', () => {
     expect(room.world.heroes.has(annId)).toBe(true);
     expect(room.state.players.size).toBe(3);
 
-    // A late joiner can't enter mid-run, even while seats wait for a reconnect.
-    await expect(joinPlayer(colyseus, code, 'Dee')).rejects.toThrow(JOIN_ERRORS.inProgress);
-
     // Ann comes back at about 29 s, through POST /matchmake/reconnect (a reloaded page).
     await sleep(Math.max(0, droppedAt + 29_000 - Date.now()));
     const ann2 = await colyseus.sdk.reconnect(annToken);
@@ -119,7 +116,6 @@ describe('reconnect within 30 s (stage 1f)', () => {
     expect(room.world.heroes.has(cyId)).toBe(false);
     expect(room.state.players.has(cyId)).toBe(false);
     await expect(colyseus.sdk.reconnect(cyToken)).rejects.toThrow();
-    await expect(joinPlayer(colyseus, code, 'Cy')).rejects.toThrow(JOIN_ERRORS.inProgress);
 
     // The host page sent nothing for 31 s: it is still connected and the run went on.
     expect(host.connection.isOpen).toBe(true);

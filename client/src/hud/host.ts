@@ -230,7 +230,7 @@ export class HostApp {
     const rows: string[] = [];
     s.players.forEach((p, id) =>
       rows.push(
-        `${id}|${p.ready ? 1 : 0}|${p.bot ? 1 : 0}|${p.hero}|${p.color}|${p.connected ? 1 : 0}|${p.name}`,
+        `${id}|${p.ready ? 1 : 0}|${p.bot ? 1 : 0}|${p.hero}|${p.color}|${p.connected ? 1 : 0}|${s.heroes.get(id) !== undefined ? 1 : 0}|${p.name}`,
       ),
     );
     const key = `${s.phase}\n${rows.join('\n')}`;
@@ -263,7 +263,11 @@ export class HostApp {
             el('span', { className: 'nm', text: p.name }),
             ...(p.connected ? [] : [el('span', { className: 'rc', text: 'reconnecting…' })]),
             ...(p.bot ? [el('span', { className: 'bot', text: '(bot)' })] : []),
-            heroPick ?? el('span', { className: 'hero', text: hostHeroText(p.hero, p.bot, s.phase) }),
+            heroPick ??
+              el('span', {
+                className: 'hero',
+                text: hostHeroText(p.hero, p.bot, s.phase, s.heroes.get(id) !== undefined),
+              }),
             el('span', { className: `rd${p.ready ? ' on' : ''}`, text: p.ready ? 'Ready' : 'Not ready' }),
             kick,
           ),

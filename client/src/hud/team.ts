@@ -123,7 +123,8 @@ function crateText(h: HeroView): string {
  * The host page's hero column (stage 2a.2): every player's hero by name. A bot in the lobby gets
  * a select instead (''), and an unknown id shows nothing.
  */
-export function hostHeroText(hero: string, bot: boolean, phase: string): string {
+export function hostHeroText(hero: string, bot: boolean, phase: string, hasHero = true): string {
   if (bot && phase === 'lobby') return '';
+  if (phase === 'running' && !hasHero) return 'choosing a hero';
   return isHeroId(hero) ? HEROES[hero].name : '';
 }

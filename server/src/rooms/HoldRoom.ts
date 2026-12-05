@@ -55,6 +55,7 @@ import { kBps, memoryMB, socketBytesWritten, TickStats } from '../log/perf';
 import { enemyFx } from '../sim/enemies';
 import { FixedTicker } from '../sim/tick';
 import { numbersMessage } from '../sim/numbers';
+import { type SimHero } from '../sim/heroes';
 import { World, type WorldOptions } from '../sim/world';
 import { newRunSeed, seedHex, type Seed128 } from '../sim/rng';
 import {
@@ -332,13 +333,17 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       if (typeof ready !== 'boolean') return this.reject(client);
       this.accept(client);
       const p = this.state.players.get(client.sessionId);
-      if (p && this.state.phase === 'lobby') p.ready = ready;
+      if (!p) return;
+      if (this.state.phase === 'lobby') p.ready = ready;
+      // A mid-run joiner's "Join the fight" (2026-12-05).
+      else if (ready && this.choosing(client.sessionId)) this.joinRun(client.sessionId, p);
     });
 
     this.onMessage(MSG.pick, (client, payload: unknown) => {
       const p = this.state.players.get(client.sessionId);
       const hero = sanitizePick(payload);
-      if (!p || !hero || this.state.phase !== 'lobby') return this.reject(client);
+      if (!p || !hero || (this.state.phase !== 'lobby' && !this.choosing(client.sessionId)))
+        return this.reject(client);
       this.accept(client);
       p.hero = hero;
     });
@@ -508,7 +513,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       return { role: 'host' };
     }
     if (!this.hostSeen) throw new ServerError(403, JOIN_ERRORS.notHost);
-    if (this.state.phase !== 'lobby') throw new ServerError(409, JOIN_ERRORS.inProgress);
+    if (this.state.phase === 'ended') throw new ServerError(409, JOIN_ERRORS.inProgress);
     const ip = typeof context.ip === 'string' ? context.ip : undefined;
     if (this.isLanAddress(ip) && this.kicks.blocked(ip, now()))
       throw new ServerError(403, JOIN_ERRORS.kickedWait);
@@ -532,7 +537,9 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       return;
     }
     // Checked again here, synchronously, so simultaneous joins cannot overshoot the cap.
-    if (this.state.phase !== 'lobby') throw new ServerError(409, JOIN_ERRORS.inProgress);
+    // A running game takes people (2026-12-05); bots only in the lobby.
+    if (this.state.phase === 'ended' || (auth.bot && this.state.phase !== 'lobby'))
+      throw new ServerError(409, JOIN_ERRORS.inProgress);
     // Seats promised to bots that are still on their way count as taken for humans.
     const reserved = auth.bot ? 0 : this.botTickets.pending(now());
     if (this.state.players.size + reserved >= TUNING.lobby.maxPlayers)
@@ -642,7 +649,9 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       this.world.removeHero(id);
       this.state.heroes.delete(id);
     }
-    if (this.state.phase !== 'lobby' && this.state.players.size === 0) this.backToLobby('empty');
+    // No players left, or a run with only people still choosing a hero.
+    const noHero = this.state.phase === 'running' && this.world.heroes.size === 0;
+    if (this.state.phase !== 'lobby' && (this.state.players.size === 0 || noHero)) this.backToLobby('empty');
   }
 
   override async onDispose(): Promise<void> {
@@ -870,13 +879,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.heroes.clear();
     for (const [id, p] of players) {
       const heroId = isHeroId(p.hero) ? p.hero : 'ember';
-      const h = this.world.addHero(id, p.name, heroId);
-      h.color = p.color;
-      h.assist = !this.assistOff.has(id);
-      const hs = new HeroState();
-      hs.name = p.name;
-      hs.hero = heroId;
-      this.state.heroes.set(id, hs);
+      this.seatHero(id, p, this.world.addHero(id, p.name, heroId));
     }
     const t = now();
     this.world.start(
@@ -896,6 +899,36 @@ export class HoldRoom extends Room<{ state: HoldState }> {
       players.filter(([, p]) => p.bot).map(([, p]) => p.name),
       heroes,
     );
+  }
+
+  /** A player in a running game who has no hero yet. */
+  private choosing(id: string): boolean {
+    return this.state.phase === 'running' && this.state.players.has(id) && !this.world.heroes.has(id);
+  }
+
+  /** The player's side of a new hero: colour, aim assist and the synced entry. */
+  private seatHero(id: string, p: PlayerState, h: SimHero): void {
+    h.color = p.color;
+    h.assist = !this.assistOff.has(id);
+    const hs = new HeroState();
+    hs.name = p.name;
+    hs.hero = h.heroId;
+    this.state.heroes.set(id, hs);
+  }
+
+  private joinRun(id: string, p: PlayerState): void {
+    const h = this.world.joinRun(id, p.name, isHeroId(p.hero) ? p.hero : 'ember');
+    if (!h) return;
+    p.ready = true;
+    this.seatHero(id, p, h);
+    this.syncState();
+    this.log?.write(now(), {
+      ev: 'joined',
+      name: p.name,
+      hero: h.heroId,
+      level: h.level,
+      wave: this.state.wave,
+    });
   }
 
   private backToLobby(reason: EndReason = 'aborted'): void {

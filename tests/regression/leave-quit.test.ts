@@ -41,7 +41,7 @@ function lines(code: string): { ev: string; name?: string; reason?: string }[] {
 }
 
 describe('2a.1: a deliberate leave mid-run', () => {
-  it('frees the seat at once, logs quit, keeps a left row, and the player can rejoin next run', async () => {
+  it('frees the seat at once, logs quit, keeps a left row, and the player can join again', async () => {
     const { host, room, code } = await openLobby(colyseus, QUICK_ROOM);
     const ann = await joinPlayer(colyseus, code, 'Ann');
     const bo = await joinPlayer(colyseus, code, 'Bo');
@@ -68,12 +68,10 @@ describe('2a.1: a deliberate leave mid-run', () => {
 
     // The old token no longer resumes anything.
     await expect(new Client(`http://127.0.0.1:${TEST_PORT}`).reconnect(token)).rejects.toThrow();
-    // A fresh join mid-run is refused, as before; back in the lobby it is accepted.
-    await expect(joinPlayer(colyseus, code, 'Ann')).rejects.toThrow();
-    host.send(MSG.restart, {});
-    await until(() => room.state.phase === 'lobby', 3000, 'back to lobby');
+    // A fresh join mid-run is a new player with no hero until they ready (2026-12-05).
     const again = await joinPlayer(colyseus, code, 'Ann');
-    await until(() => room.state.players.has(again.sessionId), 1000, 'Ann back in the lobby');
+    await until(() => room.state.players.has(again.sessionId), 1000, 'Ann back, choosing');
+    expect(room.world.heroes.has(again.sessionId)).toBe(false);
 
     await again.leave();
     await bo.leave();
