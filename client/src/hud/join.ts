@@ -11,6 +11,7 @@ import { debugView } from '../debug';
 import { el, formatTime, setText, show } from '../dom';
 import { Game } from '../game';
 import { joinAsPlayer, reconnectAsPlayer, type GameRoom } from '../net/connection';
+import { sendAfterReconnect } from '../net/handshake';
 import { clearResume, loadResume, saveResume, type ResumeStore } from '../net/resume';
 import { classifyJoinError, closeMessage, normaliseRoomCode, parseRoomCode } from '../net/joinflow';
 import type { RoomState } from '../net/state';
@@ -396,7 +397,7 @@ export class JoinApp {
     room.onLeave((code) => this.onLeft(code));
     // Stage 1f.2: a Wi-Fi drop. The SDK retries on its own; the seat waits 30 s on the server.
     room.onDrop(() => this.game?.setDropped(true));
-    room.onReconnect(() => {
+    sendAfterReconnect(room, () => {
       this.game?.setDropped(false);
       this.keepResume();
       room.send(MSG.settings, { assist: this.settings.assist });

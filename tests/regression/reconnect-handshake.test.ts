@@ -12,7 +12,7 @@ import type { ColyseusTestServer } from '@colyseus/testing';
 import type { Room as ClientRoom } from '@colyseus/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MSG } from '@crossfire/shared/types';
-import { holdDuringHandshake, inHandshakeGap } from '../../client/src/net/handshake';
+import { holdDuringHandshake, inHandshakeGap, sendAfterReconnect } from '../../client/src/net/handshake';
 import { RECONNECT_ROOM } from '../../server/src/rooms/HoldRoom';
 import { bootServer, input, joinPlayer, openLobby, sleep, until } from '../integration/helpers';
 
@@ -98,6 +98,40 @@ describe('a reconnect with a slow handshake while the game sends', () => {
     expect(ev.some((e) => e.startsWith('left'))).toBe(false);
     expect(lobby.room.state.players.get(ann.sessionId)?.connected).toBe(true);
     expect(acceptedAfter).toBeGreaterThan(acceptedBefore);
+  });
+
+  // 4 Dec: join.ts re-sends the settings from `onReconnect`, which the SDK calls before it
+  // acknowledges the rejoin.
+  async function resendOnReconnect(deferred: boolean) {
+    const lobby = await openLobby(colyseus, RECONNECT_ROOM);
+    const ann = await joinPlayer(colyseus, lobby.code, 'Ann');
+    holdDuringHandshake(ann);
+    ann.send(MSG.ready, { ready: true });
+    await until(() => [...lobby.room.state.players.values()].every((p) => p.ready), 3000, 'ready');
+    lobby.host.send(MSG.start, {});
+    await until(() => lobby.room.state.phase === 'running', 3000, 'run');
+    ann.reconnection.minUptime = 0;
+    ann.reconnection.minDelay = 50;
+    const resend = () => ann.send(MSG.settings, { assist: false });
+    if (deferred) sendAfterReconnect(ann, resend);
+    else ann.onReconnect(resend);
+    await sleep(200);
+    void ann.leave(false);
+    await sleep(1500);
+    return { lobby, ann };
+  }
+
+  it('a send straight from onReconnect gets the player kicked (the bug, as a setup check)', async () => {
+    const { lobby } = await resendOnReconnect(false);
+    expect(events(lobby.code)).toContain('left:protocol');
+  });
+
+  it('sendAfterReconnect: the send goes out after the acknowledgement, and the player stays', async () => {
+    const { lobby, ann } = await resendOnReconnect(true);
+    const ev = events(lobby.code);
+    expect(ev).toContain('reconnected');
+    expect(ev.some((e) => e.startsWith('left'))).toBe(false);
+    expect(lobby.room.netStats(ann.sessionId)?.accepted).toBeGreaterThanOrEqual(2);
   });
 
   it('inHandshakeGap: only while reconnecting on an open socket', () => {

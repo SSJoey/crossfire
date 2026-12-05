@@ -140,11 +140,6 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 ### Other open items
 
-- **A reconnect that ends in a kick** (found 2026-12-02, reading the logs of the last 7 days):
-  - In the 27 Nov game night (Three gates, normal, `logs/2026-11-27T12-07-14.623Z_DTDS.jsonl`), Ashwini dropped at 11:41 into the run and reconnected after 7.1 s. 0.1 s later the server cut her off with reason `protocol` (close 4002, `forceClose`).
-  - `gateFrame` in `server/src/rooms/HoldRoom.ts` does that for a burst over `net.maxFramesPerSec` (240), a frame type not allowed in the client's state, or a frame with no net state for the client. A client resending its queued inputs at once on reconnect would fit; not confirmed.
-  - This is the deferred 1f hand check "a reload mid-run with real players". To fix in its own session, in plan mode, with a regression test (guard rule).
-  - **Seen again on 4 Dec** (The Coil, citadel, 5 players, `logs/2026-12-04T12-38-25.303Z_QGZG.jsonl`): shubham dropped at 156.4 s, reconnected after 0.2 s and was cut off 35 ms later with `protocol`. They were out for the rest of that run.
 - **Tick above 10 ms in windows of a real game** (4 Dec, the same log): 9 of 51 ten-second windows had p95 tick + patch above 10 ms, mostly at 110 to 120 enemies; the worst was 15.4 ms (at 451 s). The whole run was 8.8 ms and no ticks were missed. Whether the 2026-11-30 levers apply is JCCJ's call. Joey's client (High, 1920 × 965) had median 35 to 56 fps in the team games.
 - **New players struggle** (same game night):
   - Ashwini (first time) was downed 5 times and fully died 4 times in the first game (Tide; 41 kills against 708 and 495), and was downed 4 times and died 3 times in the second (Brand, 90 kills). She left with "Leave game" at 6.7 min.
@@ -2525,3 +2520,9 @@ Planned in plan mode; JCCJ approved the plan. Scope: the eight ultimate looks fr
 
 - **Docker check:** passed (JCCJ, 2026-12-05). Stage H4v is closed. Players must reload: the enemy state's schema changed.
 - **Hand checks:** see Open items, H4v.
+
+## 2026-12-05: The reconnect kick fixed
+
+- **Cause:** `hud/join.ts` re-sent the aim-assist setting from `room.onReconnect`. The SDK (0.18.9) calls that listener before it sends the JOIN ack, after `holdDuringHandshake` has stopped holding, so the server cut a still-joining client off as `protocol`. Every automatic reconnect did this.
+- **Fix:** `sendAfterReconnect` (`client/src/net/handshake.ts`) runs the listener one microtask later, after the ack. The server's rule is unchanged. Regression in `tests/regression/reconnect-handshake.test.ts`, seen reproducing the kick.
+- Closes the open item first seen on 27 Nov and again on 4 Dec. Players must reload.

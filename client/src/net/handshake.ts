@@ -26,3 +26,12 @@ export function holdDuringHandshake<R extends SdkRoomLike & { send: (...args: ne
     inHandshakeGap(room) ? undefined : send(...args);
   return room;
 }
+
+/**
+ * Runs `fn` after a reconnect, once the rejoin is acknowledged. The SDK calls `onReconnect`
+ * listeners first and sends the JOIN ack right after, with the guard above already off: a send
+ * straight from a listener got the player kicked as "protocol" (NOTES.md 2026-12-05).
+ */
+export function sendAfterReconnect(room: { onReconnect: (cb: () => void) => unknown }, fn: () => void): void {
+  room.onReconnect(() => queueMicrotask(fn));
+}
