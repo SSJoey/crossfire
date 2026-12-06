@@ -11,11 +11,21 @@ import type { Tier } from '../render/tiers';
 
 const N = TUNING.client.numbers;
 
-/** Font size: log10 of the amount, `minPx` at 1–9 up to `maxPx` at 1000 and over. */
-export function numberPx(amount: number): number {
-  if (!(amount >= 10)) return N.minPx;
+/** P1a: the size setting (Medium by default). */
+export type NumberSize = 'small' | 'medium' | 'large';
+export function isNumberSize(v: unknown): v is NumberSize {
+  return v === 'small' || v === 'medium' || v === 'large';
+}
+
+/**
+ * Font size: log10 of the amount, `minPx` at 1–9 up to `maxPx` at 1000 and over, times the size
+ * setting's scale.
+ */
+export function numberPx(amount: number, size: NumberSize = 'medium'): number {
+  const k = N.sizeScale[size];
+  if (!(amount >= 10)) return Math.round(N.minPx * k);
   const t = Math.min(1, (Math.log10(amount) - 1) / 2);
-  return Math.round(N.minPx + (N.maxPx - N.minPx) * t);
+  return Math.round((N.minPx + (N.maxPx - N.minPx) * t) * k);
 }
 
 export function numberClass(kind: NumberKind): string {
@@ -97,6 +107,8 @@ export class NumberPool {
   enabled = true;
   /** Numbers spawned since the page loaded (debug view). */
   spawned = 0;
+  /** P1a: the size setting. */
+  numberSize: NumberSize = 'medium';
 
   constructor(
     private readonly size: number,
@@ -135,7 +147,7 @@ export class NumberPool {
     const s = this.slots[at]!;
     s.kind = kind;
     s.text = numberText(kind, amount);
-    s.px = numberPx(amount);
+    s.px = numberPx(amount, this.numberSize);
     s.x = x + (this.rng() * 2 - 1) * N.jitterM;
     s.y = y;
     s.z = z;

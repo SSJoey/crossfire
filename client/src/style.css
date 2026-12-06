@@ -251,8 +251,9 @@ select {
 }
 /* Stage 2d.2: the thin XP bar under the kit; full and gold at the top level. */
 .bar .xp {
+  position: relative;
   flex: 0 0 100%;
-  height: 3px;
+  height: 12px;
   background: rgba(255, 255, 255, 0.1);
   border-radius: 2px;
   overflow: hidden;
@@ -264,6 +265,17 @@ select {
   background: rgba(242, 193, 78, 0.6);
   transform: scaleX(0);
   transform-origin: left;
+}
+.bar .xp .xp-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #fff;
+  text-shadow: 0 0 2px var(--ink);
 }
 .bar .xp.max i {
   background: var(--gold);
@@ -1509,4 +1521,39 @@ dialog.menu::backdrop {
 }
 .powers-v[hidden] {
   display: none;
+}
+
+/* Stage P1a: the HUD switches and H. visibility keeps the layout (and Overview's kit bar measure). */
+.hide-kit .hud.panel.bar {
+  visibility: hidden;
+}
+.hide-kit:not(.hide-xp) .hud.panel.bar .xp {
+  visibility: visible;
+}
+.hide-xp .hud.panel.bar .xp {
+  visibility: hidden;
+}
+.hide-team .team {
+  visibility: hidden;
+}
+.hide-citadel .citadel-bar,
+.hide-citadel #citadel-bar {
+  visibility: hidden;
+}
+.hide-combo #hud-combo-pop {
+  visibility: hidden;
+}
+.hide-numbers .dmg-nums {
+  visibility: hidden;
+}
+.hide-minimap #minimap {
+  visibility: hidden;
+}
+.hide-help #hud-help,
+.hide-help #hud-help-show {
+  visibility: hidden;
+}
+.role {
+  font-size: 12px;
+  opacity: 0.9;
 }

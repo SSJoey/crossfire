@@ -145,7 +145,6 @@ export function emptyInput(seq = -1): InputMessage {
     aimX: 0,
     aimZ: 0,
     attack: false,
-    revive: false,
     cast: 'none',
     qHeld: false,
   };
@@ -211,7 +210,7 @@ export function createHero(id: string, name: string, slot: number, heroId: HeroI
     radius: 0,
     bleedOut: 0,
     reviveProgress: 0,
-    holdingRevive: false,
+    canRevive: false,
     attackCd: 0,
     qCd: 0,
     eCd: 0,
@@ -287,7 +286,7 @@ export function resetHero(h: SimHero, slotCount: number, nowMs: number, t: Tunin
   h.hp = h.maxHp;
   h.bleedOut = 0;
   h.reviveProgress = 0;
-  h.holdingRevive = false;
+  h.canRevive = false;
   h.attackTap = false;
   h.attackCd = 0;
   h.qCd = 0;

@@ -36,6 +36,13 @@ describe('player settings (1f.2)', () => {
       camera: 'close',
       // Stage 3l: the minimap, on by default.
       minimap: true,
+      // Stage P1a: the HUD switches and the number size.
+      hudKit: true,
+      hudXp: true,
+      hudTeam: true,
+      hudCitadel: true,
+      hudCombo: true,
+      numberSize: 'medium',
     });
     expect(loadSettings('', memStore())).toEqual(DEFAULT_SETTINGS);
   });
@@ -53,6 +60,12 @@ describe('player settings (1f.2)', () => {
       damageNumbers: false,
       camera: 'overview',
       minimap: false,
+      hudKit: false,
+      hudXp: true,
+      hudTeam: false,
+      hudCitadel: true,
+      hudCombo: false,
+      numberSize: 'small',
     } as const;
     saveSettings(s, { ...v });
     expect(loadSettings('', s)).toEqual(v);

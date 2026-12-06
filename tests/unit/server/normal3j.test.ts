@@ -22,12 +22,15 @@
  *
  * Re-pinned in stage H4a (2026-12-04): the strongest burn wins and the ultimates changed. Before:
  * gates 981533282 / 6 / 261; field unchanged.
+ *
+ * Re-pinned in stage P1a (2026-12-07): revive by standing; bots stand next to a body (no F hold),
+ * so the Open-field run's bot play differs. Before: field 438146897 / 6 / 237; gates unchanged.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 438146897, wave: 6, kills: 237 },
+  field: { hash: 910879848, wave: 6, kills: 240 },
   gates: { hash: 268029076, wave: 6, kills: 261 },
 };
 /** H2 had the Open-field run end wiped; since H3 both last the 3 minutes. */

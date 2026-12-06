@@ -61,7 +61,6 @@ for (let k = 0; k < ticks && w.phase === 'running'; k++) {
         aimX: ax,
         aimZ: az,
         attack: true,
-        revive: true,
         cast,
         qHeld: false,
       },

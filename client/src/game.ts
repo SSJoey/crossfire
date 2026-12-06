@@ -49,6 +49,7 @@ import {
   powerChips,
 } from './hud/citadel';
 import { CitadelBar } from './hud/citadelBar';
+import { applyHudClasses, hudClasses } from './hud/panels';
 import { canSendR, pickupBanner } from './hud/crate';
 import { bossWaveBanner, waveKey } from './hud/mode';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
@@ -467,7 +468,6 @@ export class Game {
     aimX: 0,
     aimZ: 0,
     attack: false,
-    revive: false,
     cast: 'none',
     qHeld: false,
   };
@@ -600,6 +600,10 @@ export class Game {
     };
     this.controls.onMute = () => this.onMute?.();
     this.controls.onCamera = () => this.onCamera?.();
+    this.controls.onHud = () => {
+      this.hudAllHidden = !this.hudAllHidden;
+      this.applyHudPanels();
+    };
     this.hud.onHelpToggle = (open) => this.onHelpToggle?.(open);
     this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
@@ -838,6 +842,10 @@ export class Game {
     if (!s.shake) this.stage.clearShake();
     this.hud.setHelpOpen(s.helpOpen);
     this.dmgNums.enabled = s.damageNumbers;
+    this.dmgNums.pool.numberSize = s.numberSize;
+    // Stage P1a: the HUD switches (H hides them all).
+    this.settingsNow = s;
+    this.applyHudPanels();
     // Stage 3l: the minimap switch.
     this.minimapOn = s.minimap;
     this.hud.setMinimapShown(s.minimap);
@@ -850,6 +858,13 @@ export class Game {
   }
 
   private cameraSet = false;
+  /** Stage P1a: the settings last applied, and H (hide every HUD panel; not saved). */
+  private settingsNow: Settings | null = null;
+  private hudAllHidden = false;
+
+  private applyHudPanels(): void {
+    if (this.settingsNow) applyHudClasses(document.body, hudClasses(this.settingsNow, this.hudAllHidden));
+  }
   /** Stage 3f: when the kit bar is measured next (performance.now() ms). */
   private hudBandAt = 0;
 
@@ -1808,7 +1823,7 @@ export class Game {
     }
   }
 
-  /** The body I would revive if I hold F: the nearest downed or dead hero within reach. */
+  /** The body I am reviving by standing next to it (P1a): the nearest downed or dead hero within reach. */
   private findReviveTarget(s: RoomState, myId: string): void {
     const v = this.hudView;
     v.canRevive = '';
@@ -1823,7 +1838,7 @@ export class Game {
       if (d <= bestD) {
         bestD = d;
         v.canRevive = h.name;
-        v.revivingFrac = this.controls.reviveHeld ? (this.heroes.get(id)?.reviveProgress ?? 0) : 0;
+        v.revivingFrac = this.heroes.get(id)?.reviveProgress ?? 0;
       }
     });
   }
@@ -1871,7 +1886,6 @@ export class Game {
     inp.aimX = this.aim.x;
     inp.aimZ = this.aim.z;
     inp.attack = this.controls.attack.take();
-    inp.revive = this.controls.reviveHeld;
     inp.qHeld = standing && this.controls.cast.qHeld;
     inp.cast = this.controls.cast.take(
       standing,

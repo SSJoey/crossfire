@@ -64,7 +64,6 @@ export interface BotControls {
   aimX: number;
   aimZ: number;
   attack: boolean;
-  revive: boolean;
   /** Stage 1e.3: a one-shot Q or E this tick (stage 2e: or the ultimate; stage 3b: or G). */
   cast: 'q' | 'e' | 'u' | 'g' | 'none';
   /** A melee bot is chasing a ranged skeleton out of the ring (pass back in `BotView.chasing`). */
@@ -109,9 +108,8 @@ const BOT = {
   personalSpace: 2,
   /** Bodies further than this beyond the ring are left alone (m). */
   bodyReach: 4,
-  /** Walk until this share of the revive radius, hold F within the larger share. */
+  /** Walk until this share of the revive radius (P1a: standing there is the revive). */
   reviveStand: 0.6,
-  reviveHold: 0.8,
   // Stage 1e.3: kit use.
   /** Melee bots chase no further than this share of the ring radius. */
   meleeLeash: 0.85,
@@ -411,7 +409,6 @@ export function decide(v: BotView, t: Tuning): BotControls {
     aimX: 0,
     aimZ: 1,
     attack: false,
-    revive: false,
     cast: 'none',
     chasing: false,
   };
@@ -517,7 +514,6 @@ export function decide(v: BotView, t: Tuning): BotControls {
       mx = (body.x - me.x) / bodyD;
       mz = (body.z - me.z) / bodyD;
     }
-    out.revive = bodyD <= t.revive.radius * BOT.reviveHold;
   } else if (chase) {
     // Walk to a spot just inside reach of the target, never past the leash.
     const { tgt, tgtD, leash, reach } = chase;

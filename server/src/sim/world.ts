@@ -747,7 +747,6 @@ export class World {
     cur.aimX = input.aimX;
     cur.aimZ = input.aimZ;
     cur.attack = input.attack;
-    cur.revive = input.revive;
     cur.qHeld = input.qHeld;
     cur.cast = input.cast;
     // A cast is latched until the next tick, so one arriving between ticks is not lost.
@@ -1455,7 +1454,6 @@ export class World {
         inp.moveX = 0;
         inp.moveZ = 0;
         inp.attack = false;
-        inp.revive = false;
         inp.qHeld = false;
         h.pendingCast = 'none';
         h.attackTap = false;
@@ -1483,7 +1481,7 @@ export class World {
         clearPickups(h);
         // A refused cast is dropped, never saved for after a revive.
         h.pendingCast = 'none';
-        h.holdingRevive = false;
+        h.canRevive = false;
         h.dashT = 0;
         h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
         // Going down ends Tidal guard (stage 2c) and a Inferno or Hurricane (stage 2e).
@@ -1497,7 +1495,7 @@ export class World {
       const ax = inp.aimX - h.x;
       const az = inp.aimZ - h.z;
       if (ax * ax + az * az > 1e-6) h.facing = Math.atan2(ax, az);
-      h.holdingRevive = inp.revive;
+      h.canRevive = true;
 
       const cast = h.pendingCast;
       h.pendingCast = 'none';
@@ -1511,7 +1509,7 @@ export class World {
 
       // Stage H4b: a Flurry is a cutscene: nothing else this tick, only the timers run.
       if (h.away) {
-        h.holdingRevive = false;
+        h.canRevive = false;
         h.attackCd = 0;
         this.flurryTick(h, dt);
         this.stepHeroTimers(h, dt);

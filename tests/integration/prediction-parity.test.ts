@@ -62,7 +62,7 @@ function run(id: HeroId, steps: Step[] = script()): void {
   let now = 0;
   steps.forEach((st, i) => {
     const seq = i + 1;
-    const inp: InputMessage = { seq, attack: false, revive: false, qHeld: false, ...st };
+    const inp: InputMessage = { seq, attack: false, qHeld: false, ...st };
     // The client only sends E when it predicts it is ready (NOTES.md 2026-11-09, 1b.2 default 5).
     const cast = st.cast === 'e' && !p.eReady() ? 'none' : st.cast;
     now += TICK_MS;
@@ -101,7 +101,7 @@ describe('own-hero prediction of the E cooldown', () => {
         now += TICK_MS;
         w.setInput(
           'a',
-          { seq, attack: false, revive: false, qHeld: false, moveX: 0, moveZ: 0, aimX: 0, aimZ: 20, cast },
+          { seq, attack: false, qHeld: false, moveX: 0, moveZ: 0, aimX: 0, aimZ: 20, cast },
           now,
         );
         w.step(now);
@@ -124,7 +124,7 @@ describe('prediction with a Rampart (stage H4b)', () => {
       aimX: 10,
       aimZ: 8,
       attack: false,
-      revive: false,
+
       cast: 'none',
       qHeld: false,
       ...patch,

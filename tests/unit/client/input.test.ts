@@ -44,11 +44,11 @@ describe('keyboard movement', () => {
   it('releasing everything (window blur) stops the hero', () => {
     const k = new KeyState();
     k.down('KeyW');
-    k.down('KeyF');
+    k.down('KeyQ');
     k.clear();
     k.move(move);
     expect(move).toEqual({ x: 0, z: 0 });
-    expect(k.isDown('KeyF')).toBe(false);
+    expect(k.isDown('KeyQ')).toBe(false);
   });
 
   it('ignores keys it does not use', () => {

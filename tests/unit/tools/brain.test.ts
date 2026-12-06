@@ -66,24 +66,23 @@ describe('bot brain', () => {
   });
 
   it.each(['downed', 'dead'] as const)(
-    'walks to a %s teammate, then holds F inside the revive radius',
+    'walks to a %s teammate, then stands inside the revive radius (no key)',
     (st) => {
       const far = unit('a', 0, 4);
       const body = unit('b', 6, 4, st);
       const walking = decide(view(far, [body]), TUNING);
       expect(heading(walking, far, 6, 4)).toBeGreaterThan(0.9);
-      expect(walking.revive).toBe(false);
 
       const near = unit('a', 6 - TUNING.revive.radius * 0.3, 4);
-      const holding = decide(view(near, [body]), TUNING);
-      expect(holding.revive).toBe(true);
+      const standing = decide(view(near, [body]), TUNING);
+      expect(Math.hypot(standing.moveX, standing.moveZ)).toBe(0);
+      expect(standing).not.toHaveProperty('revive');
     },
   );
 
   it('ignores a body far outside the ring', () => {
     const me = unit('a', 0, 4);
     const c = decide(view(me, [unit('b', 0, TUNING.ring.radius + 15, 'downed')]), TUNING);
-    expect(c.revive).toBe(false);
     expect(Math.hypot(me.x + c.moveX, me.z + c.moveZ)).toBeLessThan(TUNING.ring.radius);
   });
 

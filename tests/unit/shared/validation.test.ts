@@ -26,7 +26,6 @@ const good = {
   aimX: 3,
   aimZ: 4,
   attack: true,
-  revive: false,
   cast: 'none',
   qHeld: false,
 };
@@ -34,6 +33,11 @@ const good = {
 describe('sanitizeInput', () => {
   it('accepts a valid input', () => {
     expect(sanitizeInput(good)).toEqual(good);
+  });
+
+  it('the old revive field is an unknown key now (P1a): an un-reloaded client is rejected', () => {
+    expect(sanitizeInput({ ...good, revive: true })).toBeNull();
+    expect(sanitizeInput(good)).not.toBeNull();
   });
 
   it('clamps the move vector to length 1', () => {

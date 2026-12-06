@@ -8,6 +8,7 @@ import { classifyJoinError } from '../net/joinflow';
 import type { RoomState } from '../net/state';
 import { hostHeroText } from './team';
 import { cssColor, playerColor } from './colors';
+import { roleSpan } from './roleSpan';
 import { hostEndLine } from './end';
 import { asMap, asMode, hostMapPick } from './mode';
 import { teamPowersLine } from './citadel';
@@ -268,6 +269,7 @@ export class HostApp {
                 className: 'hero',
                 text: hostHeroText(p.hero, p.bot, s.phase, s.heroes.get(id) !== undefined),
               }),
+            roleSpan(p.hero),
             el('span', { className: `rd${p.ready ? ' on' : ''}`, text: p.ready ? 'Ready' : 'Not ready' }),
             kick,
           ),

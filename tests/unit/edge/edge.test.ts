@@ -21,7 +21,6 @@ function idle(seq: number, patch: Partial<InputMessage> = {}): InputMessage {
     aimX: 0,
     aimZ: 5,
     attack: false,
-    revive: false,
     cast: 'none',
     qHeld: false,
     ...patch,
@@ -53,7 +52,7 @@ describe('edge: revive interrupted by the reviver going down', () => {
   it('resets the downed revive when the reviver goes down', () => {
     const a = hero('a', 0, 0, { hp: 0 });
     downIfDepleted(a);
-    const b = hero('b', 1, 0, { holdingRevive: true });
+    const b = hero('b', 1, 0, {});
     runRevive([a, b], 2);
     expect(a.reviveProgress).toBeGreaterThan(1.9);
     b.hp = 0;
@@ -66,8 +65,8 @@ describe('edge: revive interrupted by the reviver going down', () => {
 
   it('full-death revive: when a helper goes down, the remaining standing heroes suffice', () => {
     const d = hero('d', 0, 0, { status: 'dead', hp: 0 });
-    const a = hero('a', 1, 0, { holdingRevive: true });
-    const b = hero('b', -1, 0, { holdingRevive: true });
+    const a = hero('a', 1, 0, {});
+    const b = hero('b', -1, 0, {});
     runRevive([d, a, b], 2);
     b.hp = 0;
     downIfDepleted(b);

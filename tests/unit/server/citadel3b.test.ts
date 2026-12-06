@@ -132,7 +132,6 @@ describe('tiers in the World', () => {
     s.tick();
     expect(s.hero('b').status).toBe('downed');
     expect(s.tier('fire')).toBe(1);
-    s.patch.t = { revive: true };
     let stoodTier = -1;
     s.run(TUNING.revive.downedReviveSec + 0.5, () => {
       if (stoodTier < 0 && s.hero('b').status === 'standing') stoodTier = s.tier('fire');

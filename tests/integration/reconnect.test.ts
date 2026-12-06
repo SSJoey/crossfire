@@ -105,7 +105,6 @@ describe('reconnect within 30 s (stage 1f)', () => {
       aimX: 0,
       aimZ: 5,
       attack: false,
-      revive: false,
       cast: 'none',
       qHeld: false,
     });

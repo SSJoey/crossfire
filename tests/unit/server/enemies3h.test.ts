@@ -342,7 +342,7 @@ describe('assassin: the weakest, else the loneliest; a tell, then a dash', () =>
     const c = s.hero('c');
     c.hp = c.maxHp * 0.3;
     const e = s.foe(11, 2, 1000, 'assassin');
-    s.tick({ a: { revive: true } });
+    s.tick();
     // a revives b (a hunter's pick); the assassin wants the low c.
     expect(e.targetId).toBe('c');
   });

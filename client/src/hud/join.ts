@@ -3,6 +3,7 @@ import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, SERVER_MSG, type RunEndedMessage } from '@crossfire/shared/types';
 import { teamPowersLine } from './citadel';
 import { cssColor, playerColor } from './colors';
+import { roleSpan } from './roleSpan';
 import { endRows, endScreenText, teamLine } from './end';
 import { lobbyMapLine, lobbyModeLine } from './mode';
 import { LEFT_STATUS } from './menu';
@@ -483,6 +484,7 @@ export class JoinApp {
             el('span', { className: 'nm', text: p.name }),
             id === this.room?.sessionId ? el('span', { className: 'k', text: 'you' }) : null,
             el('span', { className: 'hero', text: isHeroId(p.hero) ? HEROES[p.hero].name : '' }),
+            roleSpan(p.hero),
             el('span', { className: `rd${p.ready ? ' on' : ''}`, text: p.ready ? 'Ready' : 'Not ready' }),
           ),
         );

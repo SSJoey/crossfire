@@ -4,12 +4,13 @@ const USED = new Set([
   'KeyA',
   'KeyS',
   'KeyD',
-  'KeyF',
   'KeyQ',
   'KeyE',
   'KeyR',
   // Stage 3b: the citadel overcharge.
   'KeyG',
+  // Stage P1a: hide or show every HUD panel.
+  'KeyH',
   // Stage 2e.2: the ultimate (and no page scroll).
   'Space',
   'ArrowUp',
@@ -36,6 +37,11 @@ export function isMuteKey(code: string, repeat: boolean): boolean {
 /** V switches the camera between Close and Overview (stage 3f), once per press. */
 export function isCameraToggleKey(code: string, repeat: boolean): boolean {
   return code === 'KeyV' && !repeat;
+}
+
+/** H hides or shows every HUD panel (stage P1a), once per press. */
+export function isHudToggleKey(code: string, repeat: boolean): boolean {
+  return code === 'KeyH' && !repeat;
 }
 
 /**

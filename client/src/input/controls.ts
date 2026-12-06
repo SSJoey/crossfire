@@ -3,7 +3,15 @@ import type { PickupId } from '@crossfire/shared/types';
 import type { HeroStatus } from '@crossfire/shared/types';
 import { isCycleKey, pointerAction } from '../hud/spectate';
 import { CastLatch, debugCrateKey, debugHeroKey, debugLevelKey } from './cast';
-import { AttackLatch, isCameraToggleKey, isGameKey, isMuteKey, isPauseKey, KeyState } from './keys';
+import {
+  AttackLatch,
+  isCameraToggleKey,
+  isGameKey,
+  isHudToggleKey,
+  isMuteKey,
+  isPauseKey,
+  KeyState,
+} from './keys';
 
 /**
  * Keyboard and mouse listeners. Everything is released when the window loses focus or the tab
@@ -29,6 +37,8 @@ export class Controls {
   onMute: (() => void) | null = null;
   /** V (stage 3f): switch the camera. */
   onCamera: (() => void) | null = null;
+  /** Stage P1a: H hides or shows every HUD panel. */
+  onHud: (() => void) | null = null;
   /** A right click in any state (stage 2a.2): a flare at the mouse (read `ndc`). */
   onFlare: (() => void) | null = null;
   /** Mouse position in normalised device coordinates (−1..1). */
@@ -62,6 +72,7 @@ export class Controls {
       if (isPauseKey(e.code, e.repeat)) this.onPause?.();
       if (isMuteKey(e.code, e.repeat)) this.onMute?.();
       if (isCameraToggleKey(e.code, e.repeat)) this.onCamera?.();
+      if (isHudToggleKey(e.code, e.repeat)) this.onHud?.();
       // Tab cycles the spectate camera only while dead; otherwise it moves the focus as usual.
       if (e.code === 'Tab' && this.status === 'dead') {
         e.preventDefault();
@@ -104,10 +115,6 @@ export class Controls {
       if (e.button === 0) this.attack.up();
     });
     on(canvas, 'contextmenu', (e: MouseEvent) => e.preventDefault());
-  }
-
-  get reviveHeld(): boolean {
-    return this.keys.isDown('KeyF');
   }
 
   /** Off while the settings panel is open; everything held is released. */

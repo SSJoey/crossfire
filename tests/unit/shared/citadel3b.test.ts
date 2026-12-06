@@ -218,7 +218,7 @@ describe('power timers', () => {
 });
 
 describe("the cast id 'g'", () => {
-  const base = { seq: 1, moveX: 0, moveZ: 0, aimX: 0, aimZ: 5, attack: false, revive: false, qHeld: false };
+  const base = { seq: 1, moveX: 0, moveZ: 0, aimX: 0, aimZ: 5, attack: false, qHeld: false };
   it('is accepted', () => {
     expect(sanitizeInput({ ...base, cast: 'g' })?.cast).toBe('g');
   });

@@ -151,8 +151,8 @@ describe('combos, downs and revives', () => {
     b.x = a.x + 1;
     b.z = a.z;
     s.run(1);
-    expect(a.status).toBe('downed'); // nobody held F yet
-    s.hold(Math.ceil(TUNING.revive.downedReviveSec / DT) + 1, { b: { revive: true } });
+    expect(a.status).toBe('downed'); // b is only part-way (3 s needed)
+    s.hold(Math.ceil(TUNING.revive.downedReviveSec / DT) + 1);
     expect(a.status).toBe('standing');
     expect(b.stats.revives).toBe(1);
     expect(s.hero('c').stats.revives).toBe(0);
@@ -176,10 +176,7 @@ describe('combos, downs and revives', () => {
       s.hero(id).x = a.x + 0.5;
       s.hero(id).z = a.z;
     }
-    s.hold(Math.ceil(TUNING.revive.deadReviveSec / DT) + 1, {
-      b: { revive: true },
-      c: { revive: true },
-    });
+    s.hold(Math.ceil(TUNING.revive.deadReviveSec / DT) + 1);
     expect(a.status).toBe('standing');
     expect(s.hero('b').stats.revives).toBe(1);
     expect(s.hero('c').stats.revives).toBe(1);

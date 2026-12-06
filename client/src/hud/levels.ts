@@ -28,6 +28,13 @@ export function xpFrac(level: number, xp: number, t: Tuning = TUNING): number {
   return f < 1 ? f : 1;
 }
 
+/** Stage P1a: "120 / 300 XP" (XP so far over the next threshold), "Max" at the top level. */
+export function xpText(level: number, xp: number, t: Tuning = TUNING): string {
+  const l = clampLevel(level, t);
+  if (l >= t.levels.max) return 'Max';
+  return `${Math.max(0, Math.floor(xp))} / ${t.levels.xpToLevel[l]!} XP`;
+}
+
 /**
  * The level reached when a hero went from `prev` to `next`, or 0 when it didn't level up.
  * `prev` 0 means first sight (joining mid-run sees levels, not level-ups); a drop is a run reset.

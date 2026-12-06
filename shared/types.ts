@@ -153,8 +153,6 @@ export interface InputMessage {
   aimZ: number;
   /** Basic attack held. */
   attack: boolean;
-  /** F held (revive). */
-  revive: boolean;
   /**
    * A one-shot cast: 'q' in the input after Q is released, 'e', 'r', 'u' or 'g' in the input after
    * E, R, Space or G (stage 3b) is pressed, otherwise 'none'. The server drops a cast it refuses (it is never queued).

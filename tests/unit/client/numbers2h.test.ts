@@ -28,21 +28,21 @@ describe('damage numbers, the client (2h.2)', () => {
     expect(N.lifeSec).toBe(0.8);
     expect(N.cap).toBe(40);
     expect(N.capLow).toBe(20);
-    expect(N.minPx).toBe(14);
-    expect(N.maxPx).toBe(22);
+    expect(N.minPx).toBe(18);
+    expect(N.maxPx).toBe(30);
     expect(N.jitterM).toBe(0.4);
   });
 
-  it('the font grows with log10 of the amount, 14 to 22 px', () => {
-    expect(numberPx(1)).toBe(14);
-    expect(numberPx(9)).toBe(14);
-    expect(numberPx(100)).toBe(18);
-    expect(numberPx(1000)).toBe(22);
-    expect(numberPx(1e6)).toBe(22);
-    expect(numberPx(0)).toBe(14);
-    expect(numberPx(Number.NaN)).toBe(14);
-    expect(numberPx(30)).toBeGreaterThan(14);
-    expect(numberPx(30)).toBeLessThan(18);
+  it('the font grows with log10 of the amount, 18 to 30 px (P1a, Medium)', () => {
+    expect(numberPx(1)).toBe(18);
+    expect(numberPx(9)).toBe(18);
+    expect(numberPx(100)).toBe(24);
+    expect(numberPx(1000)).toBe(30);
+    expect(numberPx(1e6)).toBe(30);
+    expect(numberPx(0)).toBe(18);
+    expect(numberPx(Number.NaN)).toBe(18);
+    expect(numberPx(30)).toBeGreaterThan(18);
+    expect(numberPx(30)).toBeLessThan(24);
   });
 
   it('colour class by kind; cap by tier (Low 20, else 40)', () => {

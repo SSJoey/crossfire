@@ -32,10 +32,10 @@ describe('downed and bleed-out', () => {
 });
 
 describe('downed revive', () => {
-  it('one teammate holding F within the radius revives after 3 s at 50% HP', () => {
+  it('one standing teammate within the radius (no key) revives after 3 s at 50% HP', () => {
     const a = hero('a', 0, 0, { hp: 0 });
     downIfDepleted(a);
-    const b = hero('b', 1.5, 0, { holdingRevive: true });
+    const b = hero('b', 1.5, 0, {});
     run([a, b], T.downedReviveSec - 0.1);
     expect(a.status).toBe('downed');
     run([a, b], 0.15);
@@ -44,34 +44,34 @@ describe('downed revive', () => {
     expect(a.reviveProgress).toBe(0);
   });
 
-  it('does nothing when the reviver is out of range or not holding F', () => {
+  it('does nothing when the standing hero is out of range or cannot revive', () => {
     const a = hero('a', 0, 0, { hp: 0 });
     downIfDepleted(a);
-    const far = hero('b', 2.5, 0, { holdingRevive: true });
-    const idle = hero('c', 1, 0, { holdingRevive: false });
+    const far = hero('b', 2.5, 0, {});
+    const idle = hero('c', 1, 0, { canRevive: false });
     run([a, far, idle], 5);
     expect(a.status).toBe('downed');
   });
 
-  it('releasing F resets the downed revive', () => {
+  it('stepping away resets the downed revive', () => {
     const a = hero('a', 0, 0, { hp: 0 });
     downIfDepleted(a);
-    const b = hero('b', 1, 0, { holdingRevive: true });
+    const b = hero('b', 1, 0, {});
     run([a, b], 2);
-    b.holdingRevive = false;
+    b.canRevive = false;
     run([a, b], DT);
     expect(a.reviveProgress).toBe(0);
-    b.holdingRevive = true;
+    b.canRevive = true;
     run([a, b], 2);
     expect(a.status).toBe('downed');
   });
 
-  it('a downed hero holding F cannot revive anyone', () => {
+  it('a downed hero cannot revive anyone', () => {
     const a = hero('a', 0, 0, { hp: 0 });
     const b = hero('b', 1, 0, { hp: 0 });
     downIfDepleted(a);
     downIfDepleted(b);
-    b.holdingRevive = true;
+    b.canRevive = true;
     run([a, b], 4);
     expect(a.status).toBe('downed');
   });
@@ -81,7 +81,7 @@ describe('downed revive', () => {
     const far = hero('far', -1.8, 0, { hp: 0 });
     downIfDepleted(near);
     downIfDepleted(far);
-    const r = hero('r', 0, 0, { holdingRevive: true });
+    const r = hero('r', 0, 0, {});
     run([near, far, r], T.downedReviveSec + 0.1);
     expect(near.status).toBe('standing');
     expect(far.status).toBe('downed');
@@ -93,10 +93,10 @@ describe('full-death revive', () => {
     return hero(id, x, z, { status: 'dead', hp: 0 });
   }
 
-  it('needs every standing hero near and holding F; 5 s; 50% HP', () => {
+  it('needs every standing hero near; 5 s; 50% HP', () => {
     const d = deadHero('d');
-    const a = hero('a', 1, 0, { holdingRevive: true });
-    const b = hero('b', -1, 0, { holdingRevive: true });
+    const a = hero('a', 1, 0, {});
+    const b = hero('b', -1, 0, {});
     run([d, a, b], T.deadReviveSec - 0.1);
     expect(d.status).toBe('dead');
     run([d, a, b], 0.15);
@@ -106,29 +106,29 @@ describe('full-death revive', () => {
 
   it('does not progress while one standing hero is away', () => {
     const d = deadHero('d');
-    const a = hero('a', 1, 0, { holdingRevive: true });
-    const away = hero('b', 8, 0, { holdingRevive: true });
+    const a = hero('a', 1, 0, {});
+    const away = hero('b', 8, 0, {});
     run([d, a, away], 10);
     expect(d.status).toBe('dead');
     expect(d.reviveProgress).toBe(0);
   });
 
-  it('pauses (does not reset) when one lets go', () => {
+  it('pauses (does not reset) when one steps out of range', () => {
     const d = deadHero('d');
-    const a = hero('a', 1, 0, { holdingRevive: true });
-    const b = hero('b', -1, 0, { holdingRevive: true });
+    const a = hero('a', 1, 0, {});
+    const b = hero('b', -1, 0, {});
     run([d, a, b], 3);
-    b.holdingRevive = false;
+    b.canRevive = false;
     run([d, a, b], 2);
     expect(d.reviveProgress).toBeCloseTo(3);
-    b.holdingRevive = true;
+    b.canRevive = true;
     run([d, a, b], 2.1);
     expect(d.status).toBe('standing');
   });
 
   it('downed heroes do not count as living and do not block it', () => {
     const d = deadHero('d');
-    const a = hero('a', 1, 0, { holdingRevive: true });
+    const a = hero('a', 1, 0, {});
     const downed = hero('x', 9, 0, { hp: 0 });
     downIfDepleted(downed);
     downed.bleedOut = 1000;

@@ -28,7 +28,6 @@ const timer = setInterval(() => {
       aimX: 0,
       aimZ: 5,
       attack: true,
-      revive: false,
       cast: 'none',
       qHeld: false,
     });

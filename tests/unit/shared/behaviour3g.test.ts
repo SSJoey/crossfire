@@ -31,8 +31,8 @@ function gapDeg(a: number, b: number): number {
   return d / RAD;
 }
 
-function h(x: number, z: number, status: HeroStatus = 'standing', holdingRevive = false): HuntHero {
-  return { x, z, status, holdingRevive };
+function h(x: number, z: number, status: HeroStatus = 'standing', canRevive = false): HuntHero {
+  return { x, z, status, canRevive };
 }
 
 describe('flanking: 2 or 3 sides, at least 90° apart', () => {

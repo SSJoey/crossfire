@@ -13,7 +13,7 @@ export function hero(id: string, x = 0, z = 0, patch: Partial<ReviveHero> = {}):
     maxHp: 400,
     bleedOut: 0,
     reviveProgress: 0,
-    holdingRevive: false,
+    canRevive: true,
     ...patch,
   };
 }

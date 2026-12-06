@@ -1265,7 +1265,7 @@ export const TUNING = {
     /**
      * Stage 2h.2: floating damage numbers (NOTES.md 2026-11-18 and 2026-11-19). A number stays
      * where the hit happened and rises `riseM` over `lifeSec`, fading out. Font size grows with
-     * log10 of the amount, `minPx` (1–9) to `maxPx` (1000+). Each starts up to ±`jitterM` to
+     * log10 of the amount, `minPx` (1–9) to `maxPx` (1000+; P1a: 18 to 30 at Medium). Each starts up to ±`jitterM` to
      * the side. At most `cap` on screen (`capLow` on Low); when full, the oldest is reused.
      */
     numbers: {
@@ -1273,8 +1273,10 @@ export const TUNING = {
       lifeSec: 0.8,
       cap: 40,
       capLow: 20,
-      minPx: 14,
-      maxPx: 22,
+      minPx: 18,
+      maxPx: 30,
+      /** P1a: the Small / Medium / Large setting scales the font (Medium is the default). */
+      sizeScale: { small: 0.8, medium: 1, large: 1.25 },
       jitterM: 0.4,
       /** The fade starts at this share of the life. */
       fadeFrom: 0.5,

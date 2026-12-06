@@ -173,7 +173,7 @@ describe('XP sources', () => {
     expect(a.status).toBe('downed');
     b.x = a.x + 1;
     b.z = a.z;
-    s.hold(Math.ceil(TUNING.revive.downedReviveSec / DT) + 1, { b: { revive: true } });
+    s.hold(Math.ceil(TUNING.revive.downedReviveSec / DT) + 1);
     expect(a.status).toBe('standing');
     expect(b.xp).toBe(XP.revive);
     expect(a.xp).toBe(0);
@@ -388,7 +388,7 @@ describe('catch-up', () => {
     s.tick();
     s.hero('b').x = s.hero('c').x + 1;
     s.hero('b').z = s.hero('c').z;
-    s.hold(Math.ceil(TUNING.revive.downedReviveSec / DT) + 1, { b: { revive: true } });
+    s.hold(Math.ceil(TUNING.revive.downedReviveSec / DT) + 1);
     expect(s.hero('b').level).toBe(2);
     expect(s.hero('c').level).toBe(2);
   });

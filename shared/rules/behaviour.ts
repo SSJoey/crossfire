@@ -84,7 +84,7 @@ export interface HuntHero {
   x: number;
   z: number;
   status: HeroStatus;
-  holdingRevive: boolean;
+  canRevive: boolean;
 }
 
 /**
@@ -101,11 +101,11 @@ function huntsBodies(kind: EnemyKind): boolean {
 
 /**
  * The body hero `i` is reviving: the nearest non-standing hero within the revive radius (the
- * revive rule's own pick, ties to the later one), or -1. -1 unless `i` stands and holds F.
+ * revive rule's own pick, ties to the later one), or -1. -1 unless `i` stands and can revive.
  */
 function bodyOf(i: number, heroes: readonly HuntHero[], t: Tuning): number {
   const h = heroes[i]!;
-  if (h.status !== 'standing' || !h.holdingRevive) return -1;
+  if (h.status !== 'standing' || !h.canRevive) return -1;
   let best = -1;
   let bestD2 = t.revive.radius * t.revive.radius;
   for (let j = 0; j < heroes.length; j++) {

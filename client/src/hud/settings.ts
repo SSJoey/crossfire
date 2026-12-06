@@ -2,6 +2,7 @@ import { el } from '../dom';
 import { isTier, TIERS, type Store } from '../render/tiers';
 import { isCameraMode, otherCameraMode, type CameraMode } from '../render/camera';
 import { saveSettings, type Settings } from '../settings';
+import { isNumberSize } from './numbers';
 
 function check(id: string, label: string, hint: string): { row: HTMLElement; box: HTMLInputElement } {
   const box = el('input', { id, attrs: { type: 'checkbox' } });
@@ -50,6 +51,17 @@ export class SettingsPanel {
     'Damage numbers',
     'Your hits, damage taken and heals float over the target.',
   );
+  /** Stage P1a: the damage numbers' size, and a switch per floating panel (H hides them all). */
+  private readonly numberSize = el('select', { id: 'set-number-size' });
+  private readonly hudKit = check('set-hud-kit', 'Kit bar', 'Health, abilities and crate at the bottom.');
+  private readonly hudXp = check('set-hud-xp', 'XP bar', 'Progress to the next level, under the kit.');
+  private readonly hudTeam = check('set-hud-team', 'Team list', 'Your teammates on the left.');
+  private readonly hudCitadel = check(
+    'set-hud-citadel',
+    'Citadel bar',
+    'Its health and powers (Citadel mode).',
+  );
+  private readonly hudCombo = check('set-hud-combo', 'Combo pop-ups', 'The name of a combo when it fires.');
   /** Stage 3l: the minimap in the bottom right. */
   private readonly minimap = check(
     'set-minimap',
@@ -75,6 +87,12 @@ export class SettingsPanel {
       ['overview', 'Overview (whole ring)'],
     ] as const)
       this.camera.append(el('option', { text: label, attrs: { value: k } }));
+    for (const [k, label] of [
+      ['small', 'Small'],
+      ['medium', 'Medium'],
+      ['large', 'Large'],
+    ] as const)
+      this.numberSize.append(el('option', { text: label, attrs: { value: k } }));
     const close = el('button', {
       id: 'settings-close',
       className: 'primary',
@@ -91,6 +109,13 @@ export class SettingsPanel {
       this.autoFire.row,
       this.shake.row,
       this.numbers.row,
+      el('label', {}, el('span', { className: 'k', text: 'Number size' }), this.numberSize),
+      el('div', { className: 'eyebrow', text: 'HUD panels (H hides all)' }),
+      this.hudKit.row,
+      this.hudXp.row,
+      this.hudTeam.row,
+      this.hudCitadel.row,
+      this.hudCombo.row,
       this.minimap.row,
       el(
         'label',
@@ -124,6 +149,11 @@ export class SettingsPanel {
       [this.shake, 'shake'],
       [this.numbers, 'damageNumbers'],
       [this.minimap, 'minimap'],
+      [this.hudKit, 'hudKit'],
+      [this.hudXp, 'hudXp'],
+      [this.hudTeam, 'hudTeam'],
+      [this.hudCitadel, 'hudCitadel'],
+      [this.hudCombo, 'hudCombo'],
       [this.mute, 'muted'],
     ] as const) {
       c.box.addEventListener('change', () => {
@@ -131,6 +161,10 @@ export class SettingsPanel {
         this.changed();
       });
     }
+    this.numberSize.addEventListener('change', () => {
+      if (isNumberSize(this.numberSize.value)) this.settings.numberSize = this.numberSize.value;
+      this.changed();
+    });
     this.volume.addEventListener('input', () => {
       this.settings.volume = Number(this.volume.value) / 100;
       this.volumeOut.textContent = `${this.volume.value}%`;
@@ -180,6 +214,12 @@ export class SettingsPanel {
     this.shake.box.checked = this.settings.shake;
     this.numbers.box.checked = this.settings.damageNumbers;
     this.minimap.box.checked = this.settings.minimap;
+    this.numberSize.value = this.settings.numberSize;
+    this.hudKit.box.checked = this.settings.hudKit;
+    this.hudXp.box.checked = this.settings.hudXp;
+    this.hudTeam.box.checked = this.settings.hudTeam;
+    this.hudCitadel.box.checked = this.settings.hudCitadel;
+    this.hudCombo.box.checked = this.settings.hudCombo;
     this.mute.box.checked = this.settings.muted;
     const pct = Math.round(this.settings.volume * 100);
     this.volume.value = String(pct);

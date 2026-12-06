@@ -9,7 +9,8 @@ import { popupFrame, type PopupFrame } from './combo';
 import { ampText, crateSlotView, flakText } from './crate';
 import { pauseHint, pauseText } from './pause';
 import { flareHint } from './spectate';
-import { xpFrac } from './levels';
+import { xpFrac, xpText } from './levels';
+import { reviveIndicator } from './reviveIndicator';
 import { ultSlotView } from './ultimates';
 
 export interface HudView {
@@ -131,10 +132,13 @@ export class Hud {
   private readonly hpText = el('div', { className: 'hptext' });
   /** Stage 2d.2: the thin XP bar under the slots; full and gold at the top level. */
   private readonly xpFill = el('i');
+  /** Stage P1a: "120 / 300 XP" over the bar ("Max" at level 3). */
+  private readonly xpLabel = el('span', { className: 'xp-text' });
   private readonly xpBar = el(
     'div',
     { id: 'hud-xp', className: 'xp', attrs: { 'aria-hidden': 'true' } },
     this.xpFill,
+    this.xpLabel,
   );
   private shownXp = -1;
   private readonly banner = el('div', { id: 'hud-banner', className: 'hud panel banner' });
@@ -237,10 +241,11 @@ export class Hud {
       el('div', {}, el('kbd', { text: 'R' }), ' use your crate'),
       el('div', {}, el('kbd', { text: 'Space' }), ' ultimate (level 3, every 105 s)'),
       el('div', {}, el('kbd', { text: 'G' }), ' overcharge the citadel (Citadel mode, by its wall)'),
-      el('div', {}, el('kbd', { text: 'F' }), ' hold near a fallen teammate to revive'),
+      el('div', { text: 'Stand next to a fallen teammate to revive them' }),
       el('div', {}, el('kbd', { text: 'Right-click' }), ' flare a ping for your team (every 10 s)'),
       el('div', {}, el('kbd', { text: 'Esc' }), ' menu: pause for everyone, leave game'),
       el('div', {}, el('kbd', { text: 'V' }), ' camera: close or the whole ring'),
+      el('div', {}, el('kbd', { text: 'H' }), ' hide or show the HUD'),
       el('div', { text: 'Stay inside the orange ring' }),
     );
     if (debug)
@@ -401,15 +406,16 @@ export class Hud {
       this.xpFill.style.transform = `scaleX(${xf})`;
     }
     this.xpBar.classList.toggle('max', v.level >= TUNING.levels.max);
+    setText(this.xpLabel, xpText(v.level, v.xp));
     setText(this.hpText, `${Math.ceil(v.hp)} / ${Math.round(v.maxHp)}`);
 
     // Banner: one line, most urgent first.
     let banner = '';
     let warn = false;
     if (v.status === 'standing') {
-      if (v.revivingFrac > 0) banner = `Reviving ${v.canRevive}… keep holding F`;
+      if (v.revivingFrac > 0) banner = `Reviving ${v.canRevive}… stay next to them`;
       else if (v.pickupMsg) banner = v.pickupMsg;
-      else if (v.canRevive) banner = `Hold F to revive ${v.canRevive}`;
+      else if (v.canRevive) banner = `Stand next to ${v.canRevive} to revive them`;
       else if (v.outsideRing) {
         banner = 'Outside the ring: you are losing health. Get back in!';
         warn = true;
@@ -426,20 +432,21 @@ export class Hud {
     show(this.status, v.status !== 'standing');
     if (v.status === 'downed') {
       setText(this.statusTitle, "You're down");
+      const ind = reviveIndicator('downed', v.bleedOut, v.revivedFrac);
       setText(
         this.statusText,
         v.revivedFrac > 0
           ? 'A teammate is reviving you…'
-          : `Bleeding out in ${Math.ceil(v.bleedOut)} s. A teammate can hold F next to you.`,
+          : `Bleeding out in ${ind.seconds} s. A teammate standing next to you revives you.`,
       );
-      this.statusFill.style.transform = `scaleX(${v.revivedFrac > 0 ? v.revivedFrac : v.bleedOut / TUNING.revive.bleedOutSec})`;
+      this.statusFill.style.transform = `scaleX(${v.revivedFrac > 0 ? ind.fill : ind.drain})`;
     } else if (v.status === 'dead') {
       setText(this.statusTitle, 'You died');
       setText(
         this.statusText,
         v.revivedFrac > 0
           ? 'Your team is bringing you back…'
-          : `Every standing player (${v.standing}) must gather around you and hold F together for ${TUNING.revive.deadReviveSec} s.`,
+          : `Every standing player (${v.standing}) must stand around you together for ${TUNING.revive.deadReviveSec} s.`,
       );
       this.statusFill.style.transform = `scaleX(${v.revivedFrac})`;
     }

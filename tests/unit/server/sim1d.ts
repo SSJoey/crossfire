@@ -27,7 +27,6 @@ export function input(seq: number, patch: Partial<InputMessage> = {}): InputMess
     aimX: 10,
     aimZ: 5,
     attack: false,
-    revive: false,
     cast: 'none',
     qHeld: false,
     ...patch,

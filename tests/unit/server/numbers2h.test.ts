@@ -317,7 +317,7 @@ describe('not shown', () => {
     a.hp = 0;
     s.tick();
     expect(a.status).toBe('downed');
-    const all = collect(s, Math.round((TUNING.revive.downedReviveSec + 0.5) / DT), { b: { revive: true } });
+    const all = collect(s, Math.round((TUNING.revive.downedReviveSec + 0.5) / DT));
     expect(a.status).toBe('standing');
     expect(all.filter((x) => x.kind === 'healed')).toEqual([]);
   });

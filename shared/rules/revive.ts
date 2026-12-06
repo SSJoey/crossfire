@@ -13,8 +13,8 @@ export interface ReviveHero {
   bleedOut: number;
   /** Seconds of revive collected on this hero's body. */
   reviveProgress: number;
-  /** The player holds F. */
-  holdingRevive: boolean;
+  /** Standing, and not in a Flurry: this hero works on any body within the radius (P1a, no key). */
+  canRevive: boolean;
 }
 
 /** A standing hero at 0 HP goes down. Returns true when it just went down. */
@@ -40,7 +40,7 @@ export function reviveTargetOf(i: number): number {
 
 /**
  * One step of downed and dead heroes.
- * - Each standing hero holding F works on the nearest body (downed or dead) within the radius.
+ * - Each standing hero that `canRevive` (P1a: no key) works on the nearest body (downed or dead) within the radius.
  * - Downed: one helper is enough; progress resets when nobody helps; bleeds out to dead.
  * - Dead: every standing hero must be helping this body; progress pauses otherwise.
  * Mutates the heroes in place.
@@ -56,7 +56,7 @@ export function stepRevive(heroes: readonly ReviveHero[], dt: number, t = TUNING
     const h = heroes[i]!;
     if (h.status !== 'standing') continue;
     standing++;
-    if (!h.holdingRevive) continue;
+    if (!h.canRevive) continue;
     let best = -1;
     let bestD2 = r2;
     for (let j = 0; j < n; j++) {

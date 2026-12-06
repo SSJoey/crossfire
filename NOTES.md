@@ -121,6 +121,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **2e** (2026-11-18): each ultimate's look and sound; whether Meteor's 1.5 s mark reads in time; the toast with 8 players. (Its Hurricane, Rampage and Earthquake checks lapsed with those ultimates; see H4b below.)
 - **H4b** (2026-12-04): Rampart's look and rise, the pathing round it and sealing (gates, Coil lanes) in a real run; whether the boss gets round before it falls; Flurry's streaks and return ring; Flurry's camera when strikes happen at the bottom edge of the screen; both on all three maps by eye; fps on Low with several walls up.
 - **H4v** (2026-12-05): each of the eight ultimates at High, Medium and Low, on all three maps; the Meteor flash at 0.5; the edge of each says where it works; frozen skeletons (and the boss's frost) read; Freeze's frost strength and Inferno's flames; the Meteor's light column at the game camera; Rampart's sink; the Jet stream slot pulse; two and four effects at once; fps on the host laptop.
+- **P1a** (2026-12-07): reviving by standing in a real fight (is the 2 m too easy to trigger by accident?); the bigger numbers at Small / Medium / Large on Low; the HUD switches and H; the role labels on the lobby and host pages; the XP text in the thinner HUD band.
 - **Mid-run join and the kick fix** (2026-12-05): join mid-wave from a second laptop, with the citadel on and off; the hero pick card; a Wi-Fi off and on during a run (no kick).
 - **2f** (2026-11-18): the look of the cards and the panel; the preview's framing, turn and attack beat per hero; fps on Low with the preview running in the lobby; whether "I'm ready" below the panel is fine at 1366 × 768.
 - **2g** (2026-11-18): is endless too long for a game night? 8 bots last about 61 min in the sim; the knobs are `growthPerWave` and `bossHpMulPerBoss`. The boss-wave banner in a real run.
@@ -2771,3 +2772,43 @@ Plan stage M1 (Phase 4, the Mortar Mage, server). Read "2026-12-03: The Mortar M
 ```
 Plan stage V1 (Phase 4, visuals). Read the playtest entry (points 7 to 12, field visuals), the combos entry section 5, the Mortar Mage entry's Client section, and match the Effects Lab (Combos, Mortar Mage and Team groups, the bold basic attacks, green plus signs). The red countdown ring around the green revive ring is not in the lab. Propose a split into V1a/V1b/V1c if it is large. Plan mode first; check fps on Low.
 ```
+
+## 2026-12-07: Stage P1 planning (Phase 4, playtest rules and HUD), split into P1a and P1b
+
+Planned in plan mode from "2026-12-06: Playtest feedback".
+
+### JCCJ's answers (2026-12-07)
+
+- **Split (approved):** **P1a** = points 1 to 6 (revive by standing and full deaths, bots, the indicator's logic, bigger numbers and their size setting, the HUD switches and H, lobby role labels, XP text). **P1b** = points 10 to 13 (the citadel and downed alerts and all their sounds, crates on the minimap). Each in its own session.
+- **Casting or dashing does not stop a revive.** Standing within the revive radius is all that counts. (Still no revive during a Flurry cutscene, as no actions are allowed there, and none while downed or dead.)
+- **Standing near a body in a fight revives it.** Accepted; it pairs with the 3g hunting rule.
+- **The `revive` input field is removed** from the input message. A client that has not reloaded is rejected; the game-night tip (reload after an update) covers it.
+
+### Defaults taken
+
+- The radius stays 2 m (`TUNING.revive.radius`), 3 s downed, 5 s full death, progress pauses when out of range. A reviver still works on the nearest body.
+- `holdingRevive` becomes `canRevive` (standing and not in a Flurry), set by the world each tick.
+
+## 2026-12-07: Stage P1a build notes (Phase 4: revive by standing, HUD)
+
+Points 1 to 6 of "2026-12-06: Playtest feedback". P1b (points 10 to 13) is next.
+
+### Implementation choices and deviations
+
+- **Revive by standing.** `ReviveHero.holdingRevive` became `canRevive` (standing, not in a Flurry; the world sets it each tick). `stepRevive` and the 3g hunt (`HuntHero`) read it. The radius (2 m), 3 s, 5 s and the pause on leaving are unchanged. Casting and dashing do not stop a revive (JCCJ).
+- **The `revive` input field is gone** from `InputMessage`, validation, the client send and the bots. `sanitizeInput` still accepts exactly the known keys, so **a client that has not reloaded is rejected** (kept strict on purpose; test in `validation.test.ts`). I had first thought an old client would still connect; the guard's "exactly the known keys" rule says no, and I left the rule alone.
+- **F is gone:** `KeyF` is no longer a game key; the controls list says "Stand next to a fallen teammate to revive them"; banners and the downed panel text changed.
+- **Bots** walk to 0.6 of the radius and stop; the hold-F share (`reviveHold`) is removed.
+- **Indicator logic:** `client/src/hud/reviveIndicator.ts` (drain, fill, seconds). The status panel's bar uses it. The ring over the head and the red outer ring are V1; the ground arc stays until then.
+- **Damage numbers:** 18 to 30 px at Medium (was 14 to 22); `TUNING.client.numbers.sizeScale` small 0.8, medium 1, large 1.25. Setting `numberSize`, a select in Settings.
+- **HUD switches:** `hudKit`, `hudXp`, `hudTeam`, `hudCitadel`, `hudCombo` join the existing minimap, damage numbers and controls-list switches (a "HUD panels" group in Settings). **H** hides or shows all eight; the H state is **not saved** (a default I took). Panels hide by a class on `body` and `visibility: hidden`, so the layout and Overview's kit-bar measure stay. The XP bar stays visible when only the kit is hidden. The citadel's under-attack arrow and cue are alerts and are not hidden by the citadel switch (my default).
+- **Lobby labels:** "Ranged · Fire" in the element's colour, in the lobby list and the host page's list (`roles.ts`, `roleSpan.ts`).
+- **XP text:** "120 / 300 XP" is cumulative XP over the next threshold (the bar's fill is the progress between the two thresholds); "Max" at level 3. The XP bar grew from 3 to 12 px to hold it.
+- **`normal3j` re-pinned** (bots now stand next to a body): Open field 438146897 / 6 / 237 → 910879848 / 6 / 240; Three gates unchanged.
+
+### Results
+
+- Tests first: `tests/unit/shared/revive.test.ts` (rewritten), `tests/unit/server/reviveStanding.test.ts`, `tests/unit/client/p1a.test.ts`, `tests/e2e/p1a.spec.ts`; about 30 older tests lost their `revive` input or `holdingRevive`.
+- `npm test`: 2602 tests, all passing apart from `integration/run1e`, the known flake (passes alone). Typecheck, ESLint and Prettier clean.
+- **Sim, 5 seeds, Open field** (baseline H4a in brackets): 1 bot median wave 5, 0/5 (same); 4 bots 2/5 wins, median win 9.3 min, 9 ultimates a run (3/5, 9.5 min, 13); 8 bots 5/5, 10.9 min, 34 ultimates (5/5, 10.7, 33); level 3 at minute 3.0 to 3.3 (about 3). Four-bot wins moved by one seed of five and its ultimates are lower; sim targets are paused, so nothing fails.
+- `npm test` after the last fixes: all green but the known `run1e` flake. Playwright: 87 specs (86 passed in the full run; the one failure, `2a` controls-list collapse, was my CSS hiding the "? Controls" tab, fixed: only H hides the controls list; both specs re-run green). Docker check pending.

@@ -154,9 +154,9 @@ describe('anchors and shooters', () => {
 
 describe('hunting by kind', () => {
   // A downed hero at (10, 0); a reviver at (11, 0) holding F; the enemy at (14, 0).
-  const body = { x: 10, z: 0, status: 'downed', holdingRevive: false } as HuntHero;
-  const reviver = { x: 11, z: 0, status: 'standing', holdingRevive: true } as HuntHero;
-  const idle = { x: 11, z: 0, status: 'standing', holdingRevive: false } as HuntHero;
+  const body = { x: 10, z: 0, status: 'downed', canRevive: false } as HuntHero;
+  const reviver = { x: 11, z: 0, status: 'standing', canRevive: true } as HuntHero;
+  const idle = { x: 11, z: 0, status: 'standing', canRevive: false } as HuntHero;
 
   it('shieldbearers hunt revivers and bodies; archers revivers only; assassins neither', () => {
     expect(huntTarget(14, 0, 'shield', [body, reviver])).toBe(1);

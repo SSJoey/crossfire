@@ -138,7 +138,7 @@ describe('hunting the downed', () => {
   it('a reviver comes first, before a nearer standing hero', () => {
     const { s } = setup([11.5, 0], [16, 2]);
     const e = s.foe(16, 0, 1000);
-    s.tick({ b: { revive: true } });
+    s.tick();
     expect(e.targetId).toBe('b');
   });
 
@@ -154,7 +154,7 @@ describe('hunting the downed', () => {
     const e = s.foe(14, 0, 1000);
     e.tauntId = 'c';
     e.tauntT = 5;
-    s.tick({ b: { revive: true } });
+    s.tick();
     expect(e.targetId).toBe('c');
   });
 
@@ -169,7 +169,7 @@ describe('hunting the downed', () => {
     // c (about 1.8 m) is nearer the boss than the reviver b (2.5 m).
     const { s } = setup([11.5, 0], [15.5, 1]);
     const e = s.foe(14, 0, 1000, 'boss');
-    s.tick({ b: { revive: true } });
+    s.tick();
     expect(e.targetId).toBe('c');
   });
 
@@ -186,7 +186,7 @@ describe('hunting the downed', () => {
     const e = w.enemies.spawn(15, 0, 1, t, 'rusher')!;
     Object.assign(e, { state: 'moving', timer: 0, targetable: true, aggroId: 'c', aggroT: 5 });
     w.setInput('a', input(1), TICK_MS);
-    w.setInput('b', input(1, { revive: true, aimX: 11.5, aimZ: 5 }), TICK_MS);
+    w.setInput('b', input(1, { aimX: 11.5, aimZ: 5 }), TICK_MS);
     w.setInput('c', input(1, { aimX: 16, aimZ: 8 }), TICK_MS);
     w.step(TICK_MS);
     expect(e.targetId).toBe('b');
