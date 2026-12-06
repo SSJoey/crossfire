@@ -2569,4 +2569,3 @@ Planned in plan mode; JCCJ's answers (2026-12-06): the 4 Dec server ran on the s
   - Limit: a unit that starts more than about 1 m from a valid position (6 m grid reach minus its own reach) could differ; enemies move about 0.25 m per tick.
 - **Results** (The Coil, citadel, 114+ enemies, 5 min, no browser): 5 bots p95 tick + patch 7.3 → **4.3 ms**, worst window 7.9 → **5.2 ms**; 8 bots 4.9 ms, worst 5.3 ms. `npm test` 2577 passed, 3 skipped. Scaling the 4 Dec worst window (15.3 ms) by the same ratio gives about 9 ms: inside the target but thin.
 - **Open:** lever 2 (the host's own browser drops to Low and a 30 fps cap) is not built; it needs JCCJ's call after a real game. Hand check: a real game on The Coil with 5+ players, then read the log for windows over 10 ms, ideally once with the host's browser closed. Docker check pending.
-
