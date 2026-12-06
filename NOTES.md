@@ -141,7 +141,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 ### Other open items
 
-- **Tick above 10 ms in windows of a real game** (4 Dec, the same log): 9 of 51 ten-second windows had p95 tick + patch above 10 ms, mostly at 110 to 120 enemies; the worst was 15.4 ms (at 451 s). The whole run was 8.8 ms and no ticks were missed. Whether the 2026-11-30 levers apply is JCCJ's call. Joey's client (High, 1920 × 965) had median 35 to 56 fps in the team games.
+- **Tick above 10 ms in windows of a real game** (4 Dec, the same log): 9 of 51 ten-second windows had p95 tick + patch above 10 ms, mostly at 110 to 120 enemies; the worst was 15.4 ms (at 451 s). The whole run was 8.8 ms and no ticks were missed. Whether the 2026-11-30 levers apply is JCCJ's call. Joey's client (High, 1920 × 965) had median 35 to 56 fps in the team games. **2026-12-07: collision work cut (see "Tick budget"); JCCJ's target is every 10 s window under 10 ms. Re-check with a real game's log, and with the host's browser closed.**
 - **New players struggle** (same game night):
   - Ashwini (first time) was downed 5 times and fully died 4 times in the first game (Tide; 41 kills against 708 and 495), and was downed 4 times and died 3 times in the second (Brand, 90 kills). She left with "Leave game" at 6.7 min.
   - The game was before 3g. Whether to make the game easier for a newcomer (a gentler start, a hint, a handicap) is JCCJ's call.
@@ -2556,3 +2556,17 @@ Replaces BRIEF.md's lobby item 1 ("late joiners wait for the next run").
 - Old "late joiner is refused" assertions updated (`lobby`, `reconnect`, `leave-quit`, `f1.spec`).
 - **Results:** `npm test` 2559 passed, 3 skipped, 1 failed: `integration/run1e`, the known flake (passed alone). Typecheck and lint clean. Playwright 86 of 86. Load smoke (3 min, The Coil, citadel and turrets): p95 tick 8.2 + patch 0.85 = 9.0 ms, 42.6 kB/s avg.
 - **Docker check:** passed (JCCJ, 2026-12-06). The reconnect kick fix and joining a run in progress are closed apart from the hand checks (Open items). Players must reload.
+
+## 2026-12-07: Tick budget
+
+Planned in plan mode; JCCJ's answers (2026-12-06): the 4 Dec server ran on the same laptop as Joey's browser (High); the target is **p95 tick + patch under 10 ms in every 10 s window**, not only over the whole run.
+
+- **Measured first.** In the 4 Dec Coil game (5 players) the tick grew with enemies, about 0.1 ms per enemy (11 to 15 ms at 120). The load test at 114+ enemies cost about 0.06 ms per enemy (worst window 7.9 ms). A CPU profile of the server (5 bots, The Coil, citadel) put about 40% of the busy time in the collision code (`pushOutOfObstacles`, `steerAround`, `pushPass`), `stepEnemies` itself 14%, and `targetFor` 0.6%.
+- **Deviation from the plan (JCCJ "ok", 2026-12-07):** lever 1 (staggered enemy decisions) was **not built**: decisions cost 0.6% of the tick, so it would save almost nothing. The collision work was cut instead, with the same answers:
+  - `solidsAround` (`shared/rules/obstacles.ts`): a grid of 4 m cells with each cell's solids, in the original order, for reach up to 6 m (longer falls back to `solidsNear`). The Coil's lanes drop from 100 to 260 circles per enemy to a handful.
+  - The second push-out pass (walled maps) runs only if the first moved the enemy.
+  - Tests first: `tests/unit/shared/solidsAround.test.ts` (push-out and steering equal to `solidsNear`'s on all three maps, citadel on and off); the load test now has a `windows` check (`tools/load/verdict.ts`, 3 tests).
+  - Limit: a unit that starts more than about 1 m from a valid position (6 m grid reach minus its own reach) could differ; enemies move about 0.25 m per tick.
+- **Results** (The Coil, citadel, 114+ enemies, 5 min, no browser): 5 bots p95 tick + patch 7.3 → **4.3 ms**, worst window 7.9 → **5.2 ms**; 8 bots 4.9 ms, worst 5.3 ms. `npm test` 2577 passed, 3 skipped. Scaling the 4 Dec worst window (15.3 ms) by the same ratio gives about 9 ms: inside the target but thin.
+- **Open:** lever 2 (the host's own browser drops to Low and a 30 fps cap) is not built; it needs JCCJ's call after a real game. Hand check: a real game on The Coil with 5+ players, then read the log for windows over 10 ms, ideally once with the host's browser closed. Docker check pending.
+

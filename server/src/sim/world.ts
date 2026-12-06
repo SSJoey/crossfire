@@ -78,6 +78,7 @@ import {
   pushOutOfObstacles,
   segmentBlocked,
   segmentsCross,
+  solidsAround,
   solidsNear,
   steerAround,
   type BandedSolids,
@@ -3359,7 +3360,7 @@ export class World {
           vz / walk,
           e.radius,
           this.t.arena.steerLookAhead,
-          solidsNear(bandA, e.x, e.z, e.radius + this.t.arena.steerLookAhead + 0.5),
+          solidsAround(bandA, e.x, e.z, e.radius + this.t.arena.steerLookAhead + 0.5),
           this.tmp,
           onCitadel ? this.citadelObs : undefined,
         );
@@ -3408,11 +3409,12 @@ export class World {
       if (Math.abs(e.kvx) < 1e-4) e.kvx = 0;
       if (Math.abs(e.kvz) < 1e-4) e.kvz = 0;
       // Never left inside an obstacle: covers walking, the air pull and every knockback (stage 2b).
-      pushOutOfObstacles(e, e.radius, solidsNear(bandL, e.x, e.z, e.radius + PUSH_SLACK));
+      // Tick budget stage (2026-12-07): the cell's solids, and no second pass after a pass that moved nothing.
+      const pushed = pushOutOfObstacles(e, e.radius, solidsAround(bandL, e.x, e.z, e.radius + PUSH_SLACK));
       if (walled) {
         // Stage 3c: overlapping wall circles take a second pass; a step that changed sides outside
         // a gate (a hard knockback, a crowd's push) is undone, with its knockback.
-        pushOutOfObstacles(e, e.radius, solidsNear(bandL, e.x, e.z, e.radius + PUSH_SLACK));
+        if (pushed) pushOutOfObstacles(e, e.radius, solidsAround(bandL, e.x, e.z, e.radius + PUSH_SLACK));
         if (outsideWall(this.layout, e.x, e.z) !== wasOut && !inGateSpan(this.layout, e.x, e.z, 0, this.t)) {
           e.x = x0;
           e.z = z0;

@@ -278,3 +278,72 @@ export function solidsNear(b: BandedSolids, x: number, z: number, reach: number)
   }
   return l;
 }
+
+/** Cell size (m) and the largest reach (m) `solidsAround` answers from its grid. */
+const CELL = 4;
+const GRID_REACH = 6;
+
+interface SolidGrid {
+  minX: number;
+  minZ: number;
+  nx: number;
+  nz: number;
+  cells: (readonly Solid[])[];
+}
+
+const grids = new WeakMap<BandedSolids, SolidGrid>();
+const NONE: readonly Solid[] = Object.freeze([]);
+
+function buildGrid(all: readonly Solid[]): SolidGrid {
+  let minX = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxZ = -Infinity;
+  for (const o of all) {
+    minX = Math.min(minX, o.x - o.r);
+    minZ = Math.min(minZ, o.z - o.r);
+    maxX = Math.max(maxX, o.x + o.r);
+    maxZ = Math.max(maxZ, o.z + o.r);
+  }
+  if (all.length === 0) return { minX: 0, minZ: 0, nx: 0, nz: 0, cells: [] };
+  minX -= GRID_REACH;
+  minZ -= GRID_REACH;
+  const nx = Math.ceil((maxX + GRID_REACH - minX) / CELL);
+  const nz = Math.ceil((maxZ + GRID_REACH - minZ) / CELL);
+  const cells: (readonly Solid[])[] = new Array<readonly Solid[]>(nx * nz);
+  for (let iz = 0; iz < nz; iz++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const x0 = minX + ix * CELL;
+      const z0 = minZ + iz * CELL;
+      const list: Solid[] = [];
+      // In the original order: the rules' answers depend on it where solids overlap.
+      for (const o of all) {
+        const dx = Math.max(x0 - o.x, 0, o.x - (x0 + CELL));
+        const dz = Math.max(z0 - o.z, 0, o.z - (z0 + CELL));
+        const lim = o.r + GRID_REACH;
+        if (dx * dx + dz * dz <= lim * lim) list.push(o);
+      }
+      cells[iz * nx + ix] = list.length === 0 ? NONE : Object.freeze(list);
+    }
+  }
+  return { minX, minZ, nx, nz, cells };
+}
+
+/**
+ * Tick budget stage (NOTES.md 2026-12-07): the solids a unit at (x, z) can touch within `reach`
+ * m (up to 6), from a grid of 4 m cells: a subset of `solidsNear`'s list in the same order, so
+ * pushing out and steering give the same answers on a far shorter list. A longer reach falls
+ * back to `solidsNear`. The grid is built on first use, once per list.
+ */
+export function solidsAround(b: BandedSolids, x: number, z: number, reach: number): readonly Solid[] {
+  if (!(reach <= GRID_REACH)) return solidsNear(b, x, z, reach);
+  let g = grids.get(b);
+  if (!g) {
+    g = buildGrid(b.all);
+    grids.set(b, g);
+  }
+  const ix = Math.floor((x - g.minX) / CELL);
+  const iz = Math.floor((z - g.minZ) / CELL);
+  if (ix < 0 || iz < 0 || ix >= g.nx || iz >= g.nz) return NONE;
+  return g.cells[iz * g.nx + ix]!;
+}

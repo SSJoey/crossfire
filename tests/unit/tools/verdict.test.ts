@@ -8,6 +8,9 @@ interface RunShape {
   rss?: (sec: number) => number;
   enemies?: (sec: number) => number;
   tickP95?: number;
+  /** The perf line's own tick p95 at this second (default 2). */
+  windowTick?: (sec: number) => number;
+  windowPatch?: (sec: number) => number;
   patchP95?: number;
   end?: boolean;
 }
@@ -21,7 +24,8 @@ function run(shape: RunShape = {}): LogRecord[] {
     lines.push({
       t: sec * 1000,
       ev: 'perf',
-      tickP95Ms: 2,
+      tickP95Ms: shape.windowTick ? shape.windowTick(sec) : 2,
+      patchP95Ms: shape.windowPatch ? shape.windowPatch(sec) : 0.5,
       tickMaxMs: 4,
       heapMB: shape.heap ? shape.heap(sec) : 60,
       rssMB: shape.rss ? shape.rss(sec) : 180,
@@ -67,6 +71,24 @@ function check(r: ReturnType<typeof verdict>, name: string) {
 }
 
 describe('load-test verdict', () => {
+  it('judges every 10 s window: one over the budget fails the run (JCCJ 2026-12-06)', () => {
+    const r = verdict(run({ windowTick: (sec) => (sec === 400 ? 11 : 2) }), OPTS);
+    expect(check(r, 'windows').pass).toBe(false);
+    expect(check(r, 'windows').detail).toContain('1 of');
+    expect(check(r, 'windows').detail).toContain('11.5');
+    expect(r.pass).toBe(false);
+  });
+
+  it('passes the windows check when tick + patch stays at or under the budget everywhere', () => {
+    const r = verdict(run({ windowTick: () => 9.5, windowPatch: () => 0.5 }), OPTS);
+    expect(check(r, 'windows').pass).toBe(true);
+  });
+
+  it('leaves the warm-up windows out of the windows check', () => {
+    const r = verdict(run({ windowTick: (sec) => (sec <= 20 ? 30 : 2) }), OPTS);
+    expect(check(r, 'windows').pass).toBe(true);
+  });
+
   it('passes a healthy 15-minute run and reports bandwidth', () => {
     const r = verdict(run(), OPTS);
     expect(r.pass).toBe(true);

@@ -33,7 +33,7 @@ export function parseTraceGc(line: string): number | null {
 }
 
 export interface Check {
-  name: 'log' | 'tick' | 'memory' | 'load' | 'bots';
+  name: 'log' | 'tick' | 'windows' | 'memory' | 'load' | 'bots';
   /** null = not measured (the run was too short). */
   pass: boolean | null;
   detail: string;
@@ -77,6 +77,15 @@ export function verdict(lines: LogRecord[], opts: VerdictOptions): Verdict {
     name: 'tick',
     pass: !!end && tick <= b.tickBudgetMs,
     detail: `p95 tick ${num(end?.tickP95Ms)} ms + patch ${num(end?.patchP95Ms)} ms = ${r1(tick)} ms (budget ${b.tickBudgetMs})`,
+  });
+
+  // Every 10 s window after the warm-up, tick + patch p95 (JCCJ 2026-12-06: no window over budget).
+  const sums = steady.map((l) => num(l.tickP95Ms) + num(l.patchP95Ms));
+  const over = sums.filter((v) => v > b.tickBudgetMs).length;
+  checks.push({
+    name: 'windows',
+    pass: steady.length > 0 && over === 0,
+    detail: `${over} of ${sums.length} windows over ${b.tickBudgetMs} ms, worst ${r1(Math.max(0, ...sums))} ms`,
   });
 
   // Memory: late median vs early median of the live heap after GC (NOTES.md 2026-11-11).
