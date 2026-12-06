@@ -2569,3 +2569,205 @@ Planned in plan mode; JCCJ's answers (2026-12-06): the 4 Dec server ran on the s
   - Limit: a unit that starts more than about 1 m from a valid position (6 m grid reach minus its own reach) could differ; enemies move about 0.25 m per tick.
 - **Results** (The Coil, citadel, 114+ enemies, 5 min, no browser): 5 bots p95 tick + patch 7.3 → **4.3 ms**, worst window 7.9 → **5.2 ms**; 8 bots 4.9 ms, worst 5.3 ms. `npm test` 2577 passed, 3 skipped. Scaling the 4 Dec worst window (15.3 ms) by the same ratio gives about 9 ms: inside the target but thin.
 - **Open:** lever 2 (the host's own browser drops to Low and a 30 fps cap) is not built; it needs JCCJ's call after a real game. Hand check (CLAUDE.md status updated 2026-12-07): a real game on The Coil with 5+ players, then read the log for windows over 10 ms, ideally once with the host's browser closed. Docker check pending.
+
+## 2026-12-06: A map builder for location-based maps, and the Expedition mode (worked out by JCCJ with Claude on claude.ai)
+
+It records an idea JCCJ wants kept, not a stage plan: a tool that turns a real place into a Crossfire map, and the mode its first map (Panjim, Goa) is for. **Nothing here is scheduled.** Phase 3's scope stays frozen; this would be its own Phase 4 (or later) work, several stages, planned in plan mode when JCCJ says so. Nothing here was checked against the code; every number is a starting value.
+
+### The idea (JCCJ, 2026-12-06)
+
+- A larger map based on a real location, starting with **Panjim, Goa**. Players meet roving enemies on the roads, rescue villagers, and fetch relics from landmarks.
+- A **map builder** that takes the name of a location, suggests a base, landmarks and other key places with a role in the game, accepts feedback and changes, and saves the result to a **growing pool of location-based maps**.
+
+### The Expedition mode (decided: option a, JCCJ 2026-12-06)
+
+Today's maps are defences: enemies come to the heroes. An expedition sends the heroes out across the map from a base.
+
+- **Run shape:** a fixed list of objectives across the map, smaller attacks on the base on a timer (so the team can't all leave), about 20 to 25 minutes, then a final defence (a wave or a boss) at the base.
+- **Roving patrols:** groups of skeletons walking set routes along the roads.
+- **Relics:** at landmarks, often guarded. A hero carries one back to the base, moving slower while carrying it.
+- **Rescues, outside only (JCCJ):** no building interiors; all fighting is in the streets, and buildings are solid blocks.
+  1. A rescue building is marked (a glow and a minimap icon), with skeletons guarding the street around it.
+  2. Once no enemy is within about 12 m of its door for 3 s, the villagers come out.
+  3. They walk slowly to the base; enemies, patrols included, go for them. A villager has a little HP and can be healed.
+  4. Each villager who reaches the base counts toward the win; each one lost counts against it.
+- **Win:** a set number of relics and villagers delivered, then the final defence. **Lose:** the base falls, or everyone is down.
+- Options not chosen: waves at the base with optional objectives between them (b); open roaming with no waves and no fixed ending (c).
+
+### The map builder
+
+A developer tool (for example `tools/mapbuilder/`), run at home with internet access. Its output is a map file in the repo, so **the game stays LAN-only**; only the builder fetches anything.
+
+1. **Fetch.** Type a place, pick an area of about 300 × 300 m on a map. The builder pulls **OpenStreetMap** data for it: roads, building footprints, water, parks and named places (places of worship, markets, monuments, museums).
+2. **Simplify into game terms.**
+   - Roads become the road network the game already uses (`shared/rules/paths.ts`).
+   - Buildings become box solids, merged and capped so the tick stays within budget.
+   - Water becomes impassable.
+   - Hills are not in that data: they are marked by hand and use the Plateau's cliff and ramp rules (one-way cliffs).
+3. **Suggest roles,** by simple rules (no AI needed in the tool):
+   - **Base:** a large open square near the centre, preferably beside a landmark.
+   - **Relic sites:** named landmarks, spread out.
+   - **Rescue sites:** dense residential blocks.
+   - **Patrol routes:** the main roads.
+   - **Spawns:** where the main roads leave the map's edge.
+   - **Chokepoints:** bridges.
+4. **Review and edit** in a browser page that draws the plan top-down: drag the base, change roles, rename places, delete clutter, move or resize the area. It checks as you go: every objective reachable from the base, sensible distances between objectives, the solid count within budget.
+5. **Save** a versioned map file (for example `shared/maps/<slug>.json`) to the pool. The host picks a map from the pool as today.
+
+Claude can review a map's plan with JCCJ on claude.ai before it is saved; the tool itself doesn't depend on that.
+
+### Panjim, the first map (a starting list for JCCJ to correct)
+
+A stylized, compressed slice of central Panjim, not to scale:
+
+| Place                                                 | Role                                                       |
+| ----------------------------------------------------- | ---------------------------------------------------------- |
+| Church Square (Our Lady of the Immaculate Conception) | The base; its zig-zag stairs work as ramps (Plateau rules) |
+| Fontainhas                                            | Narrow lanes and close-packed houses: rescues              |
+| The Mandovi riverfront                                | A long open road along the river: the main patrol route    |
+| Altinho                                               | The hill: a raised plateau with a relic at the top         |
+| Ourem creek                                           | Water with a few bridges: chokepoints between districts    |
+| Azad Maidan                                           | A large open square: big fights                            |
+| The market                                            | Supplies: crates spawn here                                |
+
+### What makes it hard (for the planning sessions)
+
+1. **Size:** about 300 × 300 m against about 120 m today, roughly 6 times the area, with the same 120-enemy cap. The minimap, the camera (Close and Overview) and objective markers need rethinking.
+2. **Box solids:** the physics knows only circles today. Building footprints need boxes (or many circles), on the movement list and the shot list.
+3. **Art:** the model budget is at 3.49 of 3.5 MB. Buildings need a generic kit (houses, a church, trees), sized from their footprints, with name labels on landmarks; no look-alike models. Raising the budget is JCCJ's call.
+4. **A spread-out team:** revives, crates, auras and combos all assume heroes near each other. Expect rule changes for 8 players spread across a city.
+5. **New behaviours:** patrols, rescue groups, villagers, carrying relics, base attacks on a timer.
+6. **Tick and network:** more ground and pathing; the 10 ms budget and the 3j levers apply.
+7. **Bots:** they need objectives, escort and carrying, or the sim can't test the mode.
+8. **Licence:** OpenStreetMap data needs "© OpenStreetMap contributors" in the game's credits, and map files built from it stay under its open data licence (ODbL).
+
+### Suggested order (Claude's recommendation, not yet decided)
+
+Build the builder's fetch, simplify and edit steps first, and make Panjim with them, so the Expedition mode is tested on a real map and no work is thrown away. The suggestion rules and the map pool come after, once Panjim shows which choices matter. (The other way: hand-build Panjim first, the builder later: faster to play, but the work gets redone.)
+
+## 2026-12-06: Playtest feedback, rules and HUD and visuals (worked out by JCCJ with Claude on claude.ai)
+
+JCCJ's feedback from playing, reviewed point by point. **Nothing here was checked against the code;** the planning session reads the code first. It is Phase 4 polish: two stages (below), each planned in plan mode, built only when JCCJ says so.
+
+### Agreed (JCCJ, 2026-12-06)
+
+**Rules**
+
+1. **Revive by standing, no F.** A standing hero within 2 m of a downed hero revives them: 3 s, as holding F did. Walking out of the 2 m pauses the timer (it doesn't reset), as letting go of F does today. **A full death works the same way:** every standing player inside the revive radius for 5 s, no key. F is no longer used; the controls list and CLAUDE.md drop it. Hunting the downed (3g) and the Mortar Mage's lob on a reviver are unchanged: standing next to a body still makes you the target.
+2. **The revive indicator goes above the downed hero's head:** a ring of dots facing the camera that fills over the 3 s (5 s for a full death), dimmed while paused. It replaces the ring on the ground.
+
+**HUD**
+
+3. **Bigger damage numbers:** from 14–22 px to about **18–30 px**, big hits larger, plus a **Small / Medium / Large** setting (Medium is the new default). The 2h summing, colours and caps are unchanged.
+4. **Every floating HUD panel can be hidden:** a **HUD** section in Settings with a switch per panel (kit bar, XP bar, team list, citadel bar, combo popups, damage numbers, minimap, controls list), remembered per browser like the controls list's choice today. **H** hides or shows all of them.
+5. **Role and element beside each name on the main menu:** for example "Ranged · Fire", in the element's colour, in the lobby's player list.
+6. **XP to the next level on the XP bar:** text such as "120 / 300 XP"; "Max" at level 3.
+
+**Visuals** (drafted in the Effects Lab first, then built to match)
+
+7. **Spike line (Quarry's E) needs a visual in the game:** the lab's draft: a lane telegraph for 0.5 s, then earth spikes bursting up along the 9 m line, dust, and spikes sinking after about 1.7 s.
+8. **Basic-attack projectiles much more distinct:** bigger (about ×1.45), with a white core, a wide pulsing halo in the element's colour and a denser trail, plus the existing impact puffs. Drafted for the four ranged heroes (Ember's fire bolt, Quarry's stone, Tide's water bolt, Zephyr's wind bolt). Enemy bolts stay red, so a hero's bolt never looks like an enemy's.
+9. **Green rising plus signs on every heal:** a stronger green (about `0x4dff6e`) and slightly larger. Every heal area shows them: Healing rain, Wellspring, Mending wave, High tide and Deluge (Wellspring had only numbers before). **Only the plus signs change;** the areas keep their element colours (JCCJ).
+
+**Alerts for the citadel and downed heroes** (added by JCCJ later on 2026-12-06; sounds are synthesized, as every sound is since 2026-11-26, until JCCJ picks files)
+
+10. **Citadel under attack.** On top of today's screen-edge marker (3a): the citadel bar flashes red with a small shake on each hit; a red pulse on the citadel model where it is hit; the citadel icon on the minimap pulses red while hits continue. **Sound:** a low horn when an attack starts, at most once every 4 s while hits continue, with a more urgent version below 50% and again below 25% of the citadel's HP.
+11. **Downed hero.** A soft pillar of light in the player's colour over the body, visible across the map; a pulsing cross on the minimap; a screen-edge marker (like the citadel's) for teammates who can't see the body; the player's entry in the team list grey with a red cross; the downed player's own screen drained to grey. **Sound:** a short falling sting for everyone, and a heavier one for the player who went down.
+12. **Bleed-out countdown: one combined indicator above the head (JCCJ).** An **outer red ring drains** as the bleed-out runs, with the seconds left as a number; the **green revive ring (point 2) fills inside it.** The team list and the edge marker show the same seconds. **Sound:** a heartbeat in the last 5 s that speeds up, loud for the downed player and quiet for teammates nearby; a single low toll on bleeding out.
+
+**Minimap** (added by JCCJ later on 2026-12-06)
+
+13. **Crates on the minimap: one gold icon for every kind (JCCJ chose option a).** A small gold square with a dark outline, apart from heroes' player colours and enemies' red dots. One expanding ring pings when a crate appears. The icon goes when the crate is picked up; a crate pulled by a magnet moves on the minimap as it flies. Both camera modes; it follows the minimap's existing on/off switch. Not chosen: a colour per crate group (too small to read at 180 px, and red would clash with enemy dots).
+
+### Skipped (JCCJ, 2026-12-06)
+
+- **R for the ultimate:** stays Space; R stays the crate.
+- **Turret projectiles:** left as they are.
+- **Inferno's inner animation:** left as it is.
+
+### Effects Lab
+
+Drafted on 2026-12-06: the four ranged basic attacks (bold), green plus signs on every heal (Wellspring added), and a new **Team** group with **Revive by standing** (walk in, the ring above the head filling, step out and pause, back in, revived). Spike line's draft was already there. **Points 10 to 12 are not drafted in the lab (JCCJ deferred it);** the revive draft shows only the green ring, so P2 adds the red countdown ring around it.
+
+### Suggested stages (tests first)
+
+- **P1, rules and HUD:** revive by standing (and the full death), the indicator above the head, the bigger numbers and their setting, the HUD switches and H, the lobby labels, the XP text; the alerts' HUD, minimap, edge markers, team-list states, the grey screen and all their sounds (points 10 to 12); crates on the minimap (point 13). Tests: revive progress while within 2 m, the pause on leaving, the full death needing every standing player, no F handled; the settings remembered and failing safely without storage; the citadel horn's 4 s limit and its two thresholds; the heartbeat starting 5 s before bleed-out; a crate's minimap icon appearing with its crate and going on pick-up. Bots: they revive by standing next to the body instead of holding F.
+- **P2, visuals:** Spike line, the bold bolts, the green plus signs (matching the lab), the citadel's hit pulse, the beacon over a downed hero and the combined countdown and revive indicator. Check fps on Low with 8 players firing.
+
+## 2026-12-06: Maps and modes shortlist (JCCJ with Claude on claude.ai)
+
+A record of the shortlist, so the next planning talk starts from it. Nothing scheduled.
+
+- **Square spiral** (sketched): one sealed road, two full coils (about 278 m), normal enemy speed, hero-only crossings through 1 m walls, citadel on or off, drain only at the map edge. Enemies never leave the road. **Paired with the Holdout mode** (below), since waves that end only on their last enemy would wait on a brute's 3½-minute walk.
+- **Plateau** (sketched; next to plan): the citadel on a raised plateau, three ramps that run along the cliff foot and turn once; height drawn, not simulated. Enemies pushed off land stunned **3 s** and walk back to a ramp; **heroes may drop off** (no stun) and climb back by a ramp; one-way cliffs. The boss can't be pushed.
+- **Panjim, Expedition:** see the map builder entry.
+- **Walled Coil, Tidal flats:** listed; keep or drop to be decided.
+- **Modes to plan first:** **Holdout** (enemies stream without waves; survive a time, or as long as you can in Endless) and **Moving hold point** (the hold point moves every few waves, announced a wave ahead).
+- **Also ranked high, not yet planned:** Shrines, Portal hunt. **Later:** Escort, Boss rush, Two citadels.
+- **Dropped:** Crossroads (too close to Three gates), Mutators, Corruption, Day and night, Barricades, Elemental ground, Graveyard, The Pit, Rolling boulders.
+- Sketches: the "Crossfire Map Sketches" artifact on claude.ai.
+
+## 2026-12-07: Execution plan for the decided work (JCCJ with Claude on claude.ai)
+
+The order for everything decided since H2 and not yet built, checked against CLAUDE.md and NOTES.md as of 2026-12-07. **JCCJ approved the order on 2026-12-07.** Each stage is its own session, starts in plan mode, writes tests first, and builds only when JCCJ says go. Each sim run is 5 seeds, report only, before and after, recorded in the stage's build notes.
+
+**Baseline to compare against** (H4a, Open field): 1 bot median wave 5, 0/5; 4 bots 3/5, median win about 9.5 min, 13 ultimates per run; 8 bots 5/5, about 10.7 min, 33 ultimates; level 3 at about minute 3.
+
+### Already built from the 2026-12-03 entries
+
+H4a built the combos entry's section 3 (the ladder: cap 280, 105 s, Meteor, Inferno, Freeze) and section 4 (the boss's half-duration ultimate control and 10 s lockout; it was stage C4). H4b built Flurry and Rampart; H4v the ultimate looks. Stages C3 and C4 are therefore done. Left from that entry: C1, C2 and the combo looks.
+
+### Two decisions for the combo stages (JCCJ, 2026-12-07)
+
+- **The air + air combo is renamed Hurricane** (was Cyclone), because Gale's Q is called Cyclone. Hurricane was Gale's ultimate until H4b; the name is free, but C1 checks for leftover ids, sound recipes and test names, and gives the combo its own id (for example `hurricaneCombo`). The combo itself is unchanged: a 5.2 m zone for 5 s, 25 dps, enemies pulled in and lifted, then thrown out as it ends; value 140.
+- **Tidal pool's push and combos** (flagged in H3's notes): the push runs on the cast, before any combo forms, so a Tide combo (Mud, for one) can find its enemies already thrown out. **C1 decides it with JCCJ:** hold the push while the zone can still fuse, or accept it.
+
+### The order
+
+| #     | Stage                                 | What it builds                                                                                                                                                                                                                                                                | Size | Source                           |
+| ----- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | -------------------------------- |
+| 0     | Housekeeping                          | The tick work's Docker check; one game night for the open hand checks (H3, H3v, Ember's aura, H4a, H4b, H4v, joining a run, tick windows on The Coil with 5+ players); then JCCJ's call on lever 2                                                                            | —    | Open items                       |
+| 1     | **P1: rules and HUD**                 | Revive by standing (and full deaths); the revive and bleed-out indicator's logic; the alerts' HUD, minimap, edge markers, team-list states, grey screen and sounds; bigger numbers and their setting; HUD switches and H; lobby role labels; XP text; crates on the minimap   | M    | Playtest entry 1 to 6, 10 to 13  |
+| 2     | **C1: combos by element**             | Any two zones of different owners fuse; same element gives the signature; a fixed shape per pair; renames (Conflagration, Landslide, Hurricane); the Tidal pool decision                                                                                                      | M    | Combos entry 1, 2                |
+| 3     | **C2: combo numbers and signatures**  | The ten values; Conflagration's death bursts (Flashpoint's rule), Landslide's stun and +30%, Deluge's heal and slow, Hurricane's pull and throw                                                                                                                               | M    | Combos entry 2                   |
+| 4     | **M1: Mortar Mage (server)**          | The kind (`ENEMY_KINDS` index 9), lob pool, targeting, no stacked marks, the end-of-wave walk-in, disruption, waves (1 per player from wave 4), bots                                                                                                                          | M    | Mortar Mage entry                |
+| 5     | **V1: visuals**                       | Playtest 7 to 9 and 10 to 12's field visuals (Spike line, bold bolts, green plus signs, the citadel's hit pulse, the downed beacon, the combined ring); the ten combo looks; the Mortar Mage's mark, lob, tell and tint. Splits into V1a, V1b, V1c if large, like H3v and H4v | L    | Lab v8 and later; playtest entry |
+| 6     | **Plateau**                           | One-way cliffs (each body knows if it is on the plateau), turning ramps, drawn height, the 3 s falling stun, heroes dropping off                                                                                                                                              | L    | Shortlist entry                  |
+| 7     | **Holdout mode**                      | Enemies stream without waves; a set time, or Endless                                                                                                                                                                                                                          | M    | Shortlist entry                  |
+| 8     | **Square spiral**                     | Sealed walls, enemy-only solids (reusing the Plateau's work), hero-only crossings, two coils; paired with Holdout                                                                                                                                                             | L    | Shortlist entry                  |
+| 9     | **Moving hold point**                 | The hold point moves every few waves, announced a wave ahead                                                                                                                                                                                                                  | M    | Shortlist entry                  |
+| Later | Map builder, then Panjim (Expedition) | Its own phase                                                                                                                                                                                                                                                                 | —    | Map builder entry                |
+
+Stages 6 to 9 each need a planning talk with JCCJ before their plan-mode session. Still to decide: Tidal flats and the Walled Coil (keep or drop); Shrines and Portal hunt (plan or park).
+
+### Kickoff prompts (paste into a new Claude Code session)
+
+**P1**
+
+```
+Plan stage P1 (Phase 4, playtest rules and HUD). Read CLAUDE.md, NOTES.md's Standing decisions and Open items, and "2026-12-06: Playtest feedback", points 1 to 6 and 10 to 13 (point 2's and 12's indicator only as logic and HUD; their field visuals are V1). Revive by standing replaces hold F, full deaths included; bots revive by standing. Plan mode first; tests before code; sim before and after.
+```
+
+**C1**
+
+```
+Plan stage C1 (Phase 4, combos by element). Read CLAUDE.md, NOTES.md's Standing decisions, "2026-12-03: Combos by element..." sections 1 and 2, and "2026-12-07: Execution plan" (Hurricane replaces Cyclone; the Tidal pool question). Fuse rules, element-pair table, fixed shapes, renames; check for leftover Hurricane ids. Not the numbers (C2) or looks (V1). Plan mode first; tests before code.
+```
+
+**C2**
+
+```
+Plan stage C2 (Phase 4, combo numbers and signatures). Read the combos entry's section 2 and open points 1 to 3, and C1's build notes. The ten values, the four signature effects, Flashpoint's burst rule for Conflagration, no cap on damage-taken bonuses. Plan mode first; tests before code; sim before and after.
+```
+
+**M1**
+
+```
+Plan stage M1 (Phase 4, the Mortar Mage, server). Read "2026-12-03: The Mortar Mage" and its settled open points. Kind index 9, lob pool, targeting, no stacked marks, the end-of-wave walk-in, disruption, waves (1 per player from wave 4), bots (chase range ring + 18 m, stepping out of marks). Plan mode first; tests before code; sim and a 3-minute load run before and after.
+```
+
+**V1**
+
+```
+Plan stage V1 (Phase 4, visuals). Read the playtest entry (points 7 to 12, field visuals), the combos entry section 5, the Mortar Mage entry's Client section, and match the Effects Lab (Combos, Mortar Mage and Team groups, the bold basic attacks, green plus signs). The red countdown ring around the green revive ring is not in the lab. Propose a split into V1a/V1b/V1c if it is large. Plan mode first; check fps on Low.
+```
