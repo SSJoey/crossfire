@@ -2555,4 +2555,4 @@ Replaces BRIEF.md's lobby item 1 ("late joiners wait for the next run").
 - **Deviation from the plan:** the starting level is set directly (no `level` events or `join` cause); the `joined` line carries it.
 - Old "late joiner is refused" assertions updated (`lobby`, `reconnect`, `leave-quit`, `f1.spec`).
 - **Results:** `npm test` 2559 passed, 3 skipped, 1 failed: `integration/run1e`, the known flake (passed alone). Typecheck and lint clean. Playwright 86 of 86. Load smoke (3 min, The Coil, citadel and turrets): p95 tick 8.2 + patch 0.85 = 9.0 ms, 42.6 kB/s avg.
-- **Open:** Docker check; hand checks (Open items). Players must reload.
+- **Docker check:** passed (JCCJ, 2026-12-06). The reconnect kick fix and joining a run in progress are closed apart from the hand checks (Open items). Players must reload.
