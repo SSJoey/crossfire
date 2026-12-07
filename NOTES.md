@@ -2954,5 +2954,5 @@ Planned in plan mode from "2026-12-03: The Mortar Mage" (all its open points wer
 
 ### Still open
 
-- **Docker check** (`bash tools/docker-check.sh`, JCCJ).
+- **Docker check:** passed (JCCJ, 2026-12-07; reported as "docker checks passed", covering C2 and M1).
 - **Hand checks** (JCCJ decides when; the marks are invisible until M2, so watch the HP and the bots): a Mortar Mage holding 16 m out and lobbing every 5 s (heroes lose about 25 HP a hit on wave 4); backing off when a hero closes under 12 m; the walk-in when 3 or fewer enemies are left; bots stepping out of marks; wave 4 to 10 counts at 4 and 8 players (5 and 9); the Mage model standing in for it.
