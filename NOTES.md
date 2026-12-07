@@ -2846,3 +2846,16 @@ Points 10 to 13 of "2026-12-06: Playtest feedback". Planned in plan mode, then b
 ### Hand checks (JCCJ decides when)
 
 - **P1b** (2026-12-07): the horn's feel (is 4 s right; are the three horns told apart); the bar's flash and shake; the heartbeat's audibility for the downed player and for teammates at 8 to 30 m, and the toll; the grey screen's readability; edge markers with several downed; the red cross and crate squares at 180 px, and the ping; the placeholder sounds (JCCJ names real ones).
+
+## 2026-12-07: Stage V1 planning (Phase 4, visuals): order kept, split into V1a, V1b, V1c
+
+Planned in plan mode. Nothing built.
+
+### JCCJ's answers (2026-12-07)
+
+- **Order kept:** C1, C2 and M1 come before V1, since the combo looks need C1's element-pair shapes and renames, and the Mortar Mage's look needs M1's kind and lob sync. None of V1 is built early.
+- **V1 splits into three stages,** each its own session, starting in plan mode, tests first, fps checked on Low with 8 players firing, Docker check after:
+  - **V1a:** bold basic bolts (Ember, Quarry, Tide, Zephyr), green rising plus signs on every heal, Spike line.
+  - **V1b:** the citadel's red hit pulse, the pillar of light over a downed hero, the combined indicator above the head (outer red ring draining with the seconds, green revive ring filling inside it; the red ring is not in the lab). It replaces the ground arc; the logic is `client/src/hud/reviveIndicator.ts`.
+  - **V1c:** the ten combo looks (after C1 and C2), then the Mortar Mage's mark, lob, caster tell and tint (after M1).
+- V1a and V1b don't depend on C1 to M1; when to plan them is JCCJ's call.
