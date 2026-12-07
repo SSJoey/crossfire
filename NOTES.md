@@ -2898,7 +2898,7 @@ Planned in plan mode from "2026-12-03: Combos by element" section 2 and open poi
 
 ### JCCJ's answers (2026-12-07)
 
-- **Hurricane pulls, then throws enemies out when it ends** (an extra, not in its 140; the boss ignores it). The throw distance, **4 m**, is my starting value (`TUNING.combos.hurricane.throwDistance`): JCCJ to confirm or change.
+- **Hurricane pulls, then throws enemies out when it ends** (an extra, not in its 140; the boss ignores it). The throw distance, **4 m**, was my starting value (`TUNING.combos.hurricane.throwDistance`); **JCCJ kept it (2026-12-07).**
 - **Landslide's +30% holds like Rockfall:** while inside, 0.2 s after leaving, in its own slot, so it adds to Rockfall and Freeze (no cap).
 
 ### Implementation choices and deviations
