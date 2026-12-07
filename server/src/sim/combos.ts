@@ -27,6 +27,8 @@ export interface SimCombo {
   /** Enemy uids a burst has already hit (each enemy is hit once): hits[0..hitCount). */
   readonly hits: Int32Array;
   hitCount: number;
+  /** Conflagration: the sim times of its latest death bursts (the per-second limit, as Flashpoint's). */
+  readonly burstAt: number[];
 }
 
 export interface ComboSpawn {
@@ -70,6 +72,7 @@ export class ComboPool {
       partnerId: '',
       hits: new Int32Array(enemyCap),
       hitCount: 0,
+      burstAt: [],
     }));
   }
 
@@ -95,6 +98,7 @@ export class ComboPool {
     c.creditId = s.creditId;
     c.partnerId = s.partnerId;
     c.hitCount = 0;
+    c.burstAt.length = 0;
     return c;
   }
 

@@ -25,13 +25,16 @@
  *
  * Re-pinned in stage P1a (2026-12-07): revive by standing; bots stand next to a body (no F hold),
  * so the Open-field run's bot play differs. Before: field 438146897 / 6 / 237; gates unchanged.
+ *
+ * Re-pinned in stage C2 (2026-12-07): the combos' numbers and the four signatures' effects change
+ * the bots' fights. Before: field 910879848 / 6 / 240, gates 268029076 / 6 / 261.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 910879848, wave: 6, kills: 240 },
-  gates: { hash: 268029076, wave: 6, kills: 261 },
+  field: { hash: 797375595, wave: 6, kills: 233 },
+  gates: { hash: 423240221, wave: 5, kills: 234 },
 };
 /** H2 had the Open-field run end wiped; since H3 both last the 3 minutes. */
 const RESULT: Record<'field' | 'gates', string> = { field: 'timeout', gates: 'timeout' };

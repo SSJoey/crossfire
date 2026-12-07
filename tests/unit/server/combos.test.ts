@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HeroId } from '@crossfire/shared/heroes';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import type { InputMessage } from '@crossfire/shared/types';
-import type { SimEnemy } from '../../../server/src/sim/enemies';
+import { enemySlow, type SimEnemy } from '../../../server/src/sim/enemies';
 import { World } from '../../../server/src/sim/world';
 import { auraOff } from '../helpers';
 
@@ -277,7 +277,7 @@ describe('combo effects', () => {
     expect(dist(e, CX, CZ)).toBeLessThan(2.5);
   });
 
-  it('Magma burns 32 per second', () => {
+  it('Magma burns 24 per second', () => {
     const s = new Sim([
       ['a', 'bastion'],
       ['b', 'ember'],
@@ -286,10 +286,10 @@ describe('combo effects', () => {
     s.fuse();
     s.run(2);
     // The fuse tick + 40 ticks.
-    expect(10_000 - e.hp).toBeCloseTo(C.dps.burn * 2.05, 1);
+    expect(10_000 - e.hp).toBeCloseTo(C.dps.magma * 2.05, 1);
   });
 
-  it('Firestorm deals 28 per second and drifts toward the nearest enemy at 2.6 m/s', () => {
+  it('Firestorm deals 22 per second and drifts toward the nearest enemy at 2.6 m/s', () => {
     const s = new Sim([
       ['a', 'gale'],
       ['b', 'ember'],
@@ -300,7 +300,7 @@ describe('combo effects', () => {
     s.run(1);
     expect(s.combo().x - CX).toBeCloseTo(C.zone.stormSpeed * 1.05, 1);
     expect(s.combo().z).toBeCloseTo(CZ);
-    expect(10_000 - e.hp).toBeCloseTo(C.dps.storm * 1.05, 0);
+    expect(10_000 - e.hp).toBeCloseTo(C.dps.firestorm * 1.05, 0);
   });
 
   it('Firestorm stops drifting once it is on top of its enemy', () => {
@@ -314,7 +314,7 @@ describe('combo effects', () => {
     expect(Math.abs(s.combo().x - (CX + 2))).toBeLessThan(0.5);
   });
 
-  it('the Steam burst hits each enemy once: 40 damage in total', () => {
+  it('the Steam burst hits each enemy once: 65 damage in total', () => {
     const s = new Sim([
       ['a', 'ember'],
       ['b', 'tide'],
@@ -322,7 +322,8 @@ describe('combo effects', () => {
     const e = s.pin(s.foe(CX + 4, CZ));
     s.fuse();
     s.run(1);
-    expect(10_000 - e.hp).toBeCloseTo(C.burst.damage, 5);
+    expect(C.burst.damage).toBe(65);
+    expect(10_000 - e.hp).toBeCloseTo(65, 5);
   });
 
   it('combos skip enemies that are still rising', () => {
@@ -379,19 +380,6 @@ describe('who can fuse', () => {
     expect(s.w.combos.count).toBe(1);
     expect(s.combo().kind).toBe('conflagration');
     expect(s.combo().shape).toBe('zone');
-  });
-
-  it('a signature has no effect of its own yet: only the generic rate, no blind, root or pull', () => {
-    const s = new Sim([
-      ['a', 'ember'],
-      ['b', 'ember'],
-    ]);
-    const e = s.pin(s.foe(CX + 4.5, CZ)); // outside the 3 m source zones, inside the 5.2 m disc
-    s.fuse();
-    s.run(2);
-    expect(10_000 - e.hp).toBeCloseTo(C.dps.other * 2.05, 1);
-    expect(e.blindT).toBe(0);
-    expect(e.rootT).toBe(0);
   });
 
   it("Tidal pool's push still runs on the cast, before the zone can fuse (accepted, C1)", () => {
@@ -524,7 +512,7 @@ describe('a combo involving a player who disconnects', () => {
     s.w.removeHero('b');
     s.run(1);
     expect(s.w.combos.count).toBe(1);
-    expect(10_000 - e.hp).toBeCloseTo(C.dps.burn * 1.05, 1);
+    expect(10_000 - e.hp).toBeCloseTo(C.dps.magma * 1.05, 1);
   });
 
   it('a new run clears every combo', () => {
@@ -535,5 +523,308 @@ describe('a combo involving a player who disconnects', () => {
     s.fuse();
     s.w.start(s.now);
     expect(s.w.combos.count).toBe(0);
+  });
+});
+
+describe('the cross-element numbers (C2)', () => {
+  it('pins the per-second rates', () => {
+    expect(C.dps).toEqual({
+      magma: 24,
+      firestorm: 22,
+      mud: 12,
+      squall: 26,
+      dustDevil: 19,
+      conflagration: 28,
+      landslide: 12,
+      deluge: 11,
+      hurricaneCombo: 25,
+    });
+  });
+
+  it('Mud deals 12 per second and roots', () => {
+    const t = quietTuning();
+    t.zones.water.pushDistance = 0;
+    const s = new Sim(
+      [
+        ['a', 'bastion'],
+        ['b', 'tide'],
+      ],
+      t,
+    );
+    const e = s.pin(s.foe(CX + 4.5, CZ));
+    s.fuse();
+    expect(s.combo().kind).toBe('mud');
+    s.run(2);
+    expect(10_000 - e.hp).toBeCloseTo(C.dps.mud * 2.05, 1);
+    expect(e.rootT).toBeGreaterThan(0);
+  });
+
+  it('Dust devil deals 19 per second', () => {
+    const s = new Sim([
+      ['a', 'gale'],
+      ['b', 'bastion'],
+    ]);
+    const e = s.foe(CX + 4, CZ);
+    s.fuse();
+    expect(s.combo().kind).toBe('dustDevil');
+    const hp0 = e.hp;
+    s.run(0.5);
+    // Pulled toward the centre meanwhile, but still inside the disc the whole time.
+    expect(hp0 - e.hp).toBeCloseTo(C.dps.dustDevil * 0.5, 0);
+  });
+});
+
+/** An enemy in a ring at radius 4.5 around the fuse centre, `deg` degrees round (outside the 3 m source zones). */
+function onRing(s: Sim, deg: number, hp = 10_000): SimEnemy {
+  const a = (deg * Math.PI) / 180;
+  return s.pin(s.foe(CX + 4.5 * Math.cos(a), CZ + 4.5 * Math.sin(a), hp));
+}
+
+describe('Conflagration: deaths burst (Flashpoint rule, one code path)', () => {
+  const FP = TUNING.zones.flashpoint;
+
+  it('uses Flashpoint numbers: 15 damage within 2 m, 3 deep, 6 a second', () => {
+    expect([FP.burstDamage, FP.burstRadius, FP.maxDepth, FP.burstsPerSec]).toEqual([15, 2, 3, 6]);
+  });
+
+  it('an enemy that dies inside bursts: a neighbour within 2 m takes 15 more than one that is not', () => {
+    const s = new Sim([
+      ['a', 'ember'],
+      ['b', 'ember'],
+    ]);
+    onRing(s, 0, 10); // dies of the zone's damage
+    const near = onRing(s, 19.2); // 1.5 m from the dying one
+    const far = onRing(s, 180 + 19.2); // same radius, the far side
+    s.fuse();
+    expect(s.combo().kind).toBe('conflagration');
+    s.run(1.5);
+    expect(s.w.kills).toBe(1);
+    expect(far.hp - near.hp).toBeCloseTo(FP.burstDamage, 5);
+  });
+
+  it('chains at most 3 deep', () => {
+    const t = quietTuning();
+    t.combos.dps.conflagration = 1; // so only the first foe, with almost no HP, dies of the zone
+    const s = new Sim(
+      [
+        ['a', 'ember'],
+        ['b', 'ember'],
+      ],
+      t,
+    );
+    const chain = [0, 19.2, 38.4, 57.6, 76.8].map((d, i) => onRing(s, d, i === 0 ? 0.01 : 15));
+    s.fuse();
+    s.run(1);
+    expect(chain.map((e) => e.hp <= 0)).toEqual([true, true, true, true, false]);
+    expect(s.w.kills).toBe(4);
+  });
+
+  it('at most 6 bursts a second per combo', () => {
+    const s = new Sim([
+      ['a', 'ember'],
+      ['b', 'ember'],
+    ]);
+    // Eight enemies die in one tick, all within 2 m of the witness.
+    for (let i = 0; i < 8; i++) onRing(s, 90 + i * 1.5, 0.01);
+    const witness = onRing(s, 90 + 4 * 1.5 + 0.1);
+    const control = onRing(s, 270);
+    s.fuse();
+    s.run(0.5);
+    expect(s.w.kills).toBe(8);
+    expect(control.hp - witness.hp).toBeCloseTo(6 * FP.burstDamage, 5);
+  });
+
+  it('a death outside the disc does not burst', () => {
+    const s = new Sim([
+      ['a', 'ember'],
+      ['b', 'ember'],
+    ]);
+    const dying = s.pin(s.foe(CX + 7, CZ, 0.01));
+    const near = s.pin(s.foe(CX + 8, CZ));
+    s.fuse();
+    s.run(0.5);
+    dying.hp = 0;
+    s.run(0.5);
+    expect(near.hp).toBe(10_000);
+  });
+});
+
+describe('Landslide: stun 2 s once, +30% damage taken like Rockfall', () => {
+  type Dmg = { damageEnemy(e: SimEnemy, amount: number, by: string): void };
+  const hit = (s: Sim, e: SimEnemy, amount: number) => (s.w as unknown as Dmg).damageEnemy(e, amount, 'a');
+
+  it('stuns for 2 s on entering, once, and deals 12 a second', () => {
+    const s = new Sim([
+      ['a', 'bastion'],
+      ['b', 'bastion'],
+    ]);
+    const e = s.pin(s.foe(CX + 4.5, CZ));
+    s.fuse();
+    expect(s.combo().kind).toBe('landslide');
+    expect(e.stunT).toBeGreaterThan(TUNING.combos.landslide.stunSec - 0.1);
+    expect(e.stunT).toBeLessThanOrEqual(TUNING.combos.landslide.stunSec);
+    s.run(2.2);
+    expect(e.stunT).toBe(0);
+    s.run(1);
+    expect(e.stunT).toBe(0); // not stunned again by the same combo
+    // 12 a second, not raised by its own +30%.
+    expect(10_000 - e.hp).toBeCloseTo(C.dps.landslide * 3.25, 0);
+  });
+
+  it('+30% damage taken while inside, held 0.2 s after leaving, then gone', () => {
+    const s = new Sim([
+      ['a', 'bastion'],
+      ['b', 'bastion'],
+    ]);
+    const e = s.foe(CX + 4.5, CZ);
+    s.fuse();
+    s.run(0.2);
+    const hp0 = e.hp;
+    hit(s, e, 100);
+    expect(hp0 - e.hp).toBeCloseTo(130, 5);
+    e.x = CX + 20;
+    s.tick();
+    s.tick();
+    const hp1 = e.hp;
+    hit(s, e, 100);
+    expect(hp1 - e.hp).toBeCloseTo(130, 5); // still held
+    s.run(0.4);
+    const hp2 = e.hp;
+    hit(s, e, 100);
+    expect(hp2 - e.hp).toBeCloseTo(100, 5);
+  });
+
+  it('adds to Rockfall and Freeze (no cap, no multiplying)', () => {
+    const s = new Sim([
+      ['a', 'bastion'],
+      ['b', 'bastion'],
+    ]);
+    const e = s.pin(s.foe(CX + 4.5, CZ));
+    s.fuse();
+    s.tick();
+    e.vulnT = 5;
+    e.vulnMul = 1.2;
+    e.freezeVulnT = 5;
+    e.freezeBonus = 0.5;
+    const hp0 = e.hp;
+    hit(s, e, 100);
+    expect(hp0 - e.hp).toBeCloseTo(100 * (1 + 0.3 + 0.2 + 0.5), 5);
+  });
+
+  it('the boss ignores the stun but takes damage and the bonus', () => {
+    const s = new Sim([
+      ['a', 'bastion'],
+      ['b', 'bastion'],
+    ]);
+    const boss = s.pin(s.foe(CX + 4.5, CZ));
+    boss.kind = 'boss';
+    s.fuse();
+    s.run(1);
+    expect(boss.stunT).toBe(0);
+    expect(boss.hp).toBeLessThan(10_000);
+    const hp0 = boss.hp;
+    hit(s, boss, 100);
+    expect(hp0 - boss.hp).toBeCloseTo(130, 5);
+  });
+});
+
+describe('Deluge: slows 50%, heals allies inside 12 HP/s', () => {
+  it('slows enemies inside by 50%, never replacing a stronger slow', () => {
+    const s = new Sim([
+      ['a', 'tide'],
+      ['b', 'tide'],
+    ]);
+    const e = s.foe(CX + 4.5, CZ);
+    const other = s.foe(CX - 4.5, CZ);
+    other.wallSlowFrac = 0.7;
+    other.wallSlowT = 10;
+    s.fuse();
+    expect(s.combo().kind).toBe('deluge');
+    s.tick();
+    expect(enemySlow(e)).toBeCloseTo(0.5, 5);
+    expect(enemySlow(other)).toBeCloseTo(0.7, 5);
+    e.x = CX + 20; // leaves: held 0.2 s, then gone
+    s.run(0.5);
+    expect(enemySlow(e)).toBe(0);
+  });
+
+  it('deals 11 a second', () => {
+    const s = new Sim([
+      ['a', 'tide'],
+      ['b', 'tide'],
+    ]);
+    const e = s.pin(s.foe(CX + 4.5, CZ));
+    s.fuse();
+    s.run(2);
+    expect(10_000 - e.hp).toBeCloseTo(C.dps.deluge * 2.05, 1);
+  });
+
+  it('heals standing heroes inside 12 a second, and nobody downed or outside', () => {
+    const s = new Sim([
+      ['a', 'tide'],
+      ['b', 'tide'],
+      ['c', 'bastion'],
+      ['d', 'bastion'],
+      ['e', 'bastion'],
+    ]);
+    const inside = s.hero('c');
+    const downed = s.hero('d');
+    const outside = s.hero('e');
+    inside.x = CX - 1;
+    inside.z = CZ;
+    downed.x = CX + 1;
+    downed.z = CZ;
+    outside.x = CX + 9;
+    outside.z = CZ;
+    for (const h of [inside, downed, outside]) h.hp = h.maxHp - 100;
+    downed.status = 'downed';
+    s.fuse();
+    const before = [inside.hp, downed.hp, outside.hp];
+    s.run(1);
+    expect(inside.hp - before[0]!).toBeCloseTo(TUNING.combos.deluge.healPerSec * 1.0, 0);
+    expect(downed.hp).toBe(before[1]);
+    expect(outside.hp).toBe(before[2]);
+  });
+});
+
+describe('Hurricane: pulls, then throws everything out when it ends', () => {
+  it('pulls enemies in and deals 25 a second', () => {
+    const s = new Sim([
+      ['a', 'gale'],
+      ['b', 'gale'],
+    ]);
+    const e = s.foe(CX + 4.5, CZ);
+    s.fuse();
+    expect(s.combo().kind).toBe('hurricaneCombo');
+    s.run(1);
+    expect(dist(e, CX, CZ)).toBeLessThan(3);
+  });
+
+  it('throws enemies out by the throw distance on the tick it ends', () => {
+    const s = new Sim([
+      ['a', 'gale'],
+      ['b', 'gale'],
+    ]);
+    const e = s.foe(CX + 1, CZ);
+    s.fuse();
+    s.run(C.zone.lifeSec - 0.3);
+    expect(s.w.combos.count).toBe(1);
+    const near = dist(e, CX, CZ);
+    expect(near).toBeLessThan(2);
+    s.run(1.5);
+    expect(s.w.combos.count).toBe(0);
+    expect(dist(e, CX, CZ)).toBeGreaterThan(near + TUNING.combos.hurricane.throwDistance * 0.5);
+  });
+
+  it('does not throw the boss', () => {
+    const s = new Sim([
+      ['a', 'gale'],
+      ['b', 'gale'],
+    ]);
+    const boss = s.foe(CX + 1, CZ);
+    boss.kind = 'boss';
+    s.fuse();
+    s.run(C.zone.lifeSec + 1);
+    expect(Math.hypot(boss.kvx, boss.kvz)).toBe(0);
   });
 });

@@ -327,9 +327,12 @@ export const COMBO_IDS = [
 export type ComboId = (typeof COMBO_IDS)[number];
 /**
  * blind: no walking, no swings. burn/storm: damage (storm's zone also drifts). root: no walking.
- * none: only the generic rate (the signatures until stage C2 gives them their numbers and extras).
+ * conflagration: deaths inside burst (Flashpoint's rule). landslide: a stun and +30% damage taken.
+ * deluge: enemies slowed, allies healed. (Hurricane is a `pull` that throws everything out at its end.)
+ * none: only the generic rate (no combo uses it since C2).
  */
-export type ComboEffect = 'blind' | 'burn' | 'storm' | 'root' | 'push' | 'pull' | 'none';
+export type ComboEffect =
+  'blind' | 'burn' | 'storm' | 'root' | 'push' | 'pull' | 'conflagration' | 'landslide' | 'deluge' | 'none';
 /** Same three shapes as `ComboShape` in shared/rules/combos.ts. */
 export type ComboShapeId = 'line' | 'burst' | 'zone';
 
@@ -404,7 +407,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
   conflagration: {
     id: 'conflagration',
     name: 'Conflagration',
-    effect: 'none',
+    effect: 'conflagration',
     shape: 'zone',
     elements: ['fire', 'fire'],
     colors: [0xff3a1a, 0xfff0d0],
@@ -413,7 +416,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
   landslide: {
     id: 'landslide',
     name: 'Landslide',
-    effect: 'none',
+    effect: 'landslide',
     shape: 'zone',
     elements: ['earth', 'earth'],
     colors: [0xb08a50, 0x6b4a28],
@@ -422,7 +425,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
   deluge: {
     id: 'deluge',
     name: 'Deluge',
-    effect: 'none',
+    effect: 'deluge',
     shape: 'zone',
     elements: ['water', 'water'],
     colors: [0x3ac8e8, 0xd8f6ff],
@@ -431,7 +434,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
   hurricaneCombo: {
     id: 'hurricaneCombo',
     name: 'Hurricane',
-    effect: 'none',
+    effect: 'pull',
     shape: 'zone',
     elements: ['air', 'air'],
     colors: [0xdff3ff, 0x8fb8e8],

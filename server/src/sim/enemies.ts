@@ -92,6 +92,12 @@ export interface SimEnemy {
   vulnT: number;
   /** Stage 2d: Rockfall's factor at its caster's level (the strongest while the hold runs). */
   vulnMul: number;
+  /** Stage C2, Landslide: its own damage-taken slot (`comboVulnMul` > 1 while `comboVulnT` > 0); it adds to Rockfall's and Freeze's. */
+  comboVulnT: number;
+  comboVulnMul: number;
+  /** Stage C2, Deluge: its slow (`comboSlowFrac` while `comboSlowT` > 0), the strongest slow wins. */
+  comboSlowT: number;
+  comboSlowFrac: number;
   /**
    * Stage H4a, Freeze: no moving or attacking while `freezeT` (s) > 0; `freezeBonus` more damage
    * from heroes while `freezeVulnT` > 0 (its own slot, so it adds to Rockfall); the boss's slow
@@ -122,11 +128,12 @@ export interface SimEnemy {
   channelT: number;
 }
 
-/** The slow an enemy moves with: Wind wall, Stone ward and (the boss) Freeze, the strongest. */
+/** The slow an enemy moves with: Wind wall, Stone ward, Deluge and (the boss) Freeze, the strongest. */
 export function enemySlow(e: SimEnemy): number {
   return Math.max(
     strongestSlow(e.wallSlowFrac, e.wallSlowT, e.wardSlowT > 0 ? e.wardSlowFrac : 0),
     e.freezeSlowT > 1e-9 ? e.freezeSlowFrac : 0,
+    e.comboSlowT > 1e-9 ? e.comboSlowFrac : 0,
   );
 }
 
@@ -195,6 +202,10 @@ function blank(): SimEnemy {
     dashHitId: 0,
     vulnT: 0,
     vulnMul: 1,
+    comboVulnT: 0,
+    comboVulnMul: 1,
+    comboSlowT: 0,
+    comboSlowFrac: 0,
     freezeT: 0,
     freezeVulnT: 0,
     freezeBonus: 0,
@@ -294,6 +305,10 @@ export class EnemyPool {
     e.dashHitId = 0;
     e.vulnT = 0;
     e.vulnMul = 1;
+    e.comboVulnT = 0;
+    e.comboVulnMul = 1;
+    e.comboSlowT = 0;
+    e.comboSlowFrac = 0;
     e.freezeT = 0;
     e.freezeVulnT = 0;
     e.freezeBonus = 0;

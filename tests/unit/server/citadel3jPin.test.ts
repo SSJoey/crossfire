@@ -23,12 +23,15 @@
  *
  * Re-pinned in stage H4a (2026-12-04): the strongest burn wins and the ultimates changed. Before:
  * field 650564889 / 4 / 145; gates unchanged.
+ *
+ * Re-pinned in stage C2 (2026-12-07): the combos' numbers change the bots' fights. Before: field
+ * 84511164 / 4 / 145; gates unchanged.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const AT_3L: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 84511164, wave: 4, kills: 145 },
+  field: { hash: 581517631, wave: 4, kills: 151 },
   gates: { hash: 485026849, wave: 4, kills: 120 },
 };
 

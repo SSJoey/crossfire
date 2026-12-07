@@ -2891,3 +2891,32 @@ Planned in plan mode from "2026-12-03: Combos by element" sections 1 and 2 and t
 ### Hand checks (JCCJ decides when)
 
 - **C1** (2026-12-07): two of the same hero fusing in play (the cue, the popup, the fuse flash); Steam burst as a ring and Dust devil as a zone with the old look-test shapes; the placeholder look of the four signatures (V1c does the real ones).
+
+## 2026-12-07: Stage C2 build notes (Phase 4: combo numbers and signatures)
+
+Planned in plan mode from "2026-12-03: Combos by element" section 2 and open points 1 to 3; JCCJ approved the plan. Tests first.
+
+### JCCJ's answers (2026-12-07)
+
+- **Hurricane pulls, then throws enemies out when it ends** (an extra, not in its 140; the boss ignores it). The throw distance, **4 m**, is my starting value (`TUNING.combos.hurricane.throwDistance`): JCCJ to confirm or change.
+- **Landslide's +30% holds like Rockfall:** while inside, 0.2 s after leaving, in its own slot, so it adds to Rockfall and Freeze (no cap).
+
+### Implementation choices and deviations
+
+- **Numbers** (`TUNING.combos.dps` by combo id): Magma 24, Firestorm 22, Mud 12, Squall 26, Dust devil 19, Conflagration 28, Landslide 12, Deluge 11, Hurricane 25; Steam burst's hit 40 -> 65 (the old `burnDamage` and the generic `other` rate are gone). `comboValue(id)` (`shared/rules/comboValue.ts`) turns them into the table's values at the zone-power rates; tests pin 105, 120, 110, 110, 108.6 (Squall: 93.6 + 15, the table's "109"), 110, 140 x4, and the bands (cross >= 100, signature 140).
+- **Conflagration:** one burst code path with Flashpoint (`queueBurst` / `rateOk` / `drainBursts`): 15 damage within 2 m, 3 deep, 6 bursts a second per combo, read from `zones.flashpoint` at level 1. A death inside the 5.2 m disc owes the burst; kill credit and numbers go to the combo's casters.
+- **Landslide:** 2 s stun on first entering (once per enemy per combo, via `hitOnce`; the boss resets it as always), +30% damage taken in a new `comboVulnT/Mul` slot added in `damageEnemy`. Its own 12 dps is not raised by its own bonus (the bonus is netted out), so the value stays 140.
+- **Deluge:** 50% slow in a new `comboSlowT/Frac` slot inside `enemySlow` (the strongest slow wins; it never replaces a stronger Wind wall or Stone ward; the boss is slowed), held 0.2 s; heals standing, present heroes inside 12 HP/s each (Healing rain's pattern: heal XP and numbers to the newer caster).
+- **Hurricane:** pull as Dust devil; on its last tick every enemy inside except the boss slides 4 m straight out (the knockback that travels exactly that far; a pile at dead centre spreads by uid).
+- **Not built:** a test for two Conflagrations covering one death (the one-burst-per-death rule is the Flashpoint code, unchanged).
+- Burst-shape root, push and pull branches in `burstHit` are now unused (only Steam bursts); left in place.
+
+### Results
+
+- **Tests:** shared and server combo tests rewritten first (value table, bands, burst chain depth and rate, Landslide stun once and +30% hold and adding, Deluge slow and heal, Hurricane throw, boss cases); all pass. Two determinism pins re-pinned on purpose (the combos' numbers change the bots' fights): `normal3j` (field 910879848 / 6 / 240 -> 797375595 / 6 / 233; gates 268029076 / 6 / 261 -> 423240221 / 5 / 234) and `citadel3jPin` field (84511164 / 4 / 145 -> 581517631 / 4 / 151). Full Vitest, lint, Prettier and typecheck clean; `tests/e2e/combos.spec.ts` 3/3.
+- **Sim, 5 seeds, Open field** (before = C1): 1 bot median wave 5, 0/5 (same); 4 bots median wave 10, 4/5 wins, median win 8.8 min, 13 ultimates a run (3/5, 9.3, 13); 8 bots 5/5, 11.0 min, 31 ultimates (5/5, 11.5, 33); level 3 at minute 3.1 and 3.7 (3.2 and 3.8). Within seed noise; targets paused.
+- Damage-taken stacking has no cap (as decided); watch it in hand checks.
+
+### Hand checks (JCCJ decides when)
+
+- **C2** (2026-12-07): each signature in play with two of the same hero: Conflagration's death bursts chaining, Landslide's stun and +30%, Deluge's slow and heal, Hurricane's pull and the 4 m throw-out (the looks are V1c); a cross-element combo's feel at its new rate; Landslide + Rockfall + Freeze stacking on one enemy.

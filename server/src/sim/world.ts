@@ -287,7 +287,15 @@ export class World {
   /** Stage H3: Storm cell's own random stream, so its strikes don't move the spawns. */
   private readonly zoneRng: Rng;
   /** Stage H3: Flashpoint bursts waiting for the end of the tick, and the depth being run. */
-  private readonly bursts: { zone: SimZone; x: number; z: number; depth: number }[] = [];
+  private readonly bursts: {
+    ownerId: string;
+    partnerId: string;
+    damage: number;
+    radius: number;
+    x: number;
+    z: number;
+    depth: number;
+  }[] = [];
   private burstDepth = 0;
   /** Stage 2e: Meteor marks and Fortress domes. */
   readonly ults: UltPool;
@@ -1301,6 +1309,8 @@ export class World {
     if (by !== '' && e.vulnT > 1e-9) bonus += e.vulnMul - 1;
     // Stage H4a: Freeze's bonus has its own slot, so the two add.
     if (by !== '' && e.freezeVulnT > 1e-9) bonus += e.freezeBonus;
+    // Stage C2: Landslide's bonus, its own slot too (all team bonuses add, with no cap).
+    if (by !== '' && e.comboVulnT > 1e-9) bonus += e.comboVulnMul - 1;
     if (bonus !== 0) amount *= 1 + bonus;
     // Stage 2h: the full hit (overkill too) to the hero who dealt it, and a combo's partner.
     if (by !== '' && this.heroes.has(by)) this.numbers.dealt(by, e.uid, amount, !over);
@@ -2437,7 +2447,10 @@ export class World {
     }
   }
 
-  /** Stage H3: an enemy died; if it was inside a Flashpoint, that cast owes a burst. */
+  /**
+   * Stage H3: an enemy died; if it was inside a Flashpoint, that cast owes a burst. Stage C2: a
+   * Conflagration owes one too, by the same rule (15 damage within 2 m, 3 deep, 6 a second per source).
+   */
   private queueBurst(e: SimEnemy): void {
     const depth = this.burstDepth + 1;
     const r2 = this.t.zones.radius ** 2;
@@ -2446,12 +2459,44 @@ export class World {
       if (zn.zone !== 'flashpoint' || (e.x - zn.x) ** 2 + (e.z - zn.z) ** 2 > r2) continue;
       const k = zoneKit('flashpoint', zn.level, this.t);
       if (depth > k.maxDepth) return;
-      while (zn.burstAt.length > 0 && zn.burstAt[0]! <= this.simSec - 1 + 1e-9) zn.burstAt.shift();
-      if (zn.burstAt.length >= k.burstsPerSec) continue;
-      zn.burstAt.push(this.simSec);
-      this.bursts.push({ zone: zn, x: e.x, z: e.z, depth });
+      if (!this.rateOk(zn.burstAt, k.burstsPerSec)) continue;
+      this.bursts.push({
+        ownerId: zn.ownerId,
+        partnerId: '',
+        damage: k.burstDamage,
+        radius: k.burstRadius,
+        x: e.x,
+        z: e.z,
+        depth,
+      });
       return; // one burst per death, however many Flashpoints cover it
     }
+    const k = this.t.zones.flashpoint;
+    for (let i = 0; i < this.combos.count; i++) {
+      const c = this.combos.items[i]!;
+      if (c.effect !== 'conflagration' || !inComboDisc(Math.hypot(e.x - c.x, e.z - c.z), this.t.combos))
+        continue;
+      if (depth > k.maxDepth) return;
+      if (!this.rateOk(c.burstAt, k.burstsPerSec)) continue;
+      this.bursts.push({
+        ownerId: c.creditId,
+        partnerId: c.partnerId,
+        damage: k.burstDamage,
+        radius: k.burstRadius,
+        x: e.x,
+        z: e.z,
+        depth,
+      });
+      return;
+    }
+  }
+
+  /** True (and records it) if a burst source has used fewer than `perSec` bursts in the last second. */
+  private rateOk(burstAt: number[], perSec: number): boolean {
+    while (burstAt.length > 0 && burstAt[0]! <= this.simSec - 1 + 1e-9) burstAt.shift();
+    if (burstAt.length >= perSec) return false;
+    burstAt.push(this.simSec);
+    return true;
   }
 
   /**
@@ -2461,16 +2506,14 @@ export class World {
   private drainBursts(): void {
     const items = this.enemies.items;
     for (let b = 0; b < this.bursts.length; b++) {
-      const { zone, x, z, depth } = this.bursts[b]!;
-      const k = zoneKit('flashpoint', zone.level, this.t);
-      const ownerId = zone.ownerId;
+      const { ownerId, partnerId, damage, radius, x, z, depth } = this.bursts[b]!;
       this.burstDepth = depth;
       pushFx(this.fx, FX.burst, x, z);
       for (let i = 0; i < this.enemies.count; i++) {
         const e = items[i]!;
         if (!e.targetable || e.hp <= 0) continue;
-        if ((e.x - x) ** 2 + (e.z - z) ** 2 > k.burstRadius * k.burstRadius) continue;
-        this.damageEnemy(e, k.burstDamage, ownerId);
+        if ((e.x - x) ** 2 + (e.z - z) ** 2 > radius * radius) continue;
+        this.damageEnemy(e, damage, ownerId, false, partnerId);
       }
     }
     this.burstDepth = 0;
@@ -2522,6 +2565,7 @@ export class World {
       const c = this.combos.items[ci]!;
       c.age += dt;
       if (c.effect === 'storm' && c.shape === 'zone') this.driftStorm(c, dt);
+      if (c.effect === 'deluge') this.delugeHeal(c, dt);
       for (let i = 0; i < this.enemies.count; i++) {
         const e = items[i]!;
         if (!e.targetable || e.hp <= 0) continue;
@@ -2537,6 +2581,7 @@ export class World {
           continue;
         }
         const line = c.shape === 'line';
+        let selfBonus = 0;
         if (line ? !inLine(e.x, e.z, c.x, c.z, c.dirX, c.dirZ, ct) : !inComboDisc(d, ct)) continue;
         switch (c.effect) {
           case 'blind':
@@ -2565,13 +2610,39 @@ export class World {
               e.kvz -= rz * ct.zone.pullAccel * dt;
             }
             break;
+          case 'landslide': {
+            // A stun when it first enters (the boss resets it each tick), then +30% damage taken
+            // while inside, held like Rockfall's; its own damage is not raised by its own bonus.
+            const lt = ct.landslide;
+            if (!this.combos.hitOnce(c, e.uid)) e.stunT = Math.max(e.stunT, lt.stunSec);
+            e.comboVulnMul =
+              e.comboVulnT > 1e-9 ? Math.max(e.comboVulnMul, lt.damageTakenMul) : lt.damageTakenMul;
+            e.comboVulnT = Math.max(e.comboVulnT, lt.holdSec);
+            selfBonus = -(e.comboVulnMul - 1);
+            break;
+          }
+          case 'deluge': {
+            const dt2 = ct.deluge;
+            e.comboSlowFrac = e.comboSlowT > 1e-9 ? Math.max(e.comboSlowFrac, dt2.slowFrac) : dt2.slowFrac;
+            e.comboSlowT = Math.max(e.comboSlowT, dt2.holdSec);
+            break;
+          }
           default:
             break;
         }
-        const dps = c.effect === 'burn' ? ct.dps.burn : c.effect === 'storm' ? ct.dps.storm : ct.dps.other;
-        this.damageEnemy(e, dps * dt, c.creditId, true, c.partnerId);
+        this.damageEnemy(
+          e,
+          ct.dps[c.kind as keyof typeof ct.dps] * dt,
+          c.creditId,
+          true,
+          c.partnerId,
+          selfBonus,
+        );
       }
-      if (c.age >= c.life - 1e-9) this.combos.release(ci);
+      if (c.age >= c.life - 1e-9) {
+        if (c.kind === 'hurricaneCombo') this.throwOut(c);
+        this.combos.release(ci);
+      }
     }
   }
 
@@ -2596,8 +2667,49 @@ export class World {
       default:
         break;
     }
-    const dmg = c.effect === 'burn' || c.effect === 'storm' ? b.burnDamage : b.damage;
-    this.damageEnemy(e, dmg, c.creditId, false, c.partnerId);
+    this.damageEnemy(e, b.damage, c.creditId, false, c.partnerId);
+  }
+
+  /** Stage C2, Deluge: standing heroes inside heal `healPerSec` (credited to the combo's newer caster). */
+  private delugeHeal(c: SimCombo, dt: number): void {
+    const heal = this.t.combos.deluge.healPerSec * dt;
+    const caster = this.heroes.get(c.creditId);
+    for (const o of this.heroList) {
+      // HP 0: drained this tick, going down (audit 2, F2).
+      if (o.status !== 'standing' || o.hp <= 0 || o.away) continue;
+      if (!inComboDisc(Math.hypot(o.x - c.x, o.z - c.z), this.t.combos)) continue;
+      const before = o.hp;
+      o.hp = Math.min(o.maxHp, o.hp + heal);
+      this.grantHealXp(caster, o, o.hp - before);
+      if (caster) this.healNumber(caster, o, o.hp - before, false);
+    }
+  }
+
+  /**
+   * Stage C2, Hurricane: when it ends every enemy inside (not the boss) slides `throwDistance`
+   * straight out from its centre, the knockback that travels exactly that far.
+   */
+  private throwOut(c: SimCombo): void {
+    const v0 = (this.t.combos.hurricane.throwDistance * (1 - this.kvDecay)) / this.dt;
+    const items = this.enemies.items;
+    for (let i = 0; i < this.enemies.count; i++) {
+      const e = items[i]!;
+      if (!e.targetable || e.hp <= 0 || e.kind === 'boss') continue;
+      let dx = e.x - c.x;
+      let dz = e.z - c.z;
+      const d = Math.hypot(dx, dz);
+      if (!inComboDisc(d, this.t.combos)) continue;
+      if (d > 1e-6) {
+        dx /= d;
+        dz /= d;
+      } else {
+        // Dead centre: a fixed spread by uid (the golden angle), so a pile doesn't fly one way.
+        dx = Math.cos(e.uid * 2.399963);
+        dz = Math.sin(e.uid * 2.399963);
+      }
+      e.kvx = dx * v0;
+      e.kvz = dz * v0;
+    }
   }
 
   /** Firestorm's zone drifts toward the nearest risen enemy within reach. */
@@ -3030,6 +3142,8 @@ export class World {
       e.sapT = Math.max(0, e.sapT - dt);
       e.wardSlowT = Math.max(0, e.wardSlowT - dt);
       e.vulnT = Math.max(0, e.vulnT - dt);
+      e.comboVulnT = Math.max(0, e.comboVulnT - dt);
+      e.comboSlowT = Math.max(0, e.comboSlowT - dt);
       // Stage 3h: the block spark, the assassin's pick and its dash cooldown.
       e.blockT = Math.max(0, e.blockT - dt);
       e.pickT = Math.max(0, e.pickT - dt);

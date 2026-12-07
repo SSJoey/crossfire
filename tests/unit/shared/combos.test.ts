@@ -12,6 +12,7 @@ import {
   pickPartner,
   type FuseZone,
 } from '@crossfire/shared/rules/combos';
+import { comboValue } from '@crossfire/shared/rules/comboValue';
 import { TUNING } from '@crossfire/shared/tuning';
 
 const C = TUNING.combos;
@@ -58,15 +59,17 @@ describe('combo table', () => {
     expect(seen.has('null')).toBe(false);
   });
 
-  it('effects follow the look test; signatures have none of their own until C2', () => {
+  it('each combo has its effect (C2: the signatures have theirs)', () => {
     expect(COMBOS.steam.effect).toBe('blind');
     expect(COMBOS.magma.effect).toBe('burn');
     expect(COMBOS.firestorm.effect).toBe('storm');
     expect(COMBOS.mud.effect).toBe('root');
     expect(COMBOS.squall.effect).toBe('push');
     expect(COMBOS.dustDevil.effect).toBe('pull');
-    for (const id of ['conflagration', 'landslide', 'deluge', 'hurricaneCombo'] as const)
-      expect(COMBOS[id].effect).toBe('none');
+    expect(COMBOS.conflagration.effect).toBe('conflagration');
+    expect(COMBOS.landslide.effect).toBe('landslide');
+    expect(COMBOS.deluge.effect).toBe('deluge');
+    expect(COMBOS.hurricaneCombo.effect).toBe('pull');
   });
 
   it('only Hurricane (the combo) uses the name; no other id mentions hurricane or cyclone', () => {
@@ -243,5 +246,38 @@ describe('burst and zone geometry', () => {
   it('the combo zone is a 5.2 m disc', () => {
     expect(inComboDisc(5.1)).toBe(true);
     expect(inComboDisc(5.3)).toBe(false);
+  });
+});
+
+describe('combo values (C2: per enemy, standing in it for the whole duration)', () => {
+  const table: [string, number][] = [
+    ['steam', 105],
+    ['magma', 120],
+    ['firestorm', 110],
+    ['mud', 110],
+    ['squall', 108.6],
+    ['dustDevil', 110],
+    ['conflagration', 140],
+    ['landslide', 140],
+    ['deluge', 140],
+    ['hurricaneCombo', 140],
+  ];
+  for (const [id, v] of table) {
+    it(`${id} is worth ${v}`, () => {
+      expect(comboValue(id as keyof typeof COMBOS)).toBeCloseTo(v, 6);
+    });
+  }
+
+  it('every cross-element combo is at least 100 and every signature is 140', () => {
+    for (const id of COMBO_IDS) {
+      const [a, b] = COMBOS[id].elements;
+      if (a === b) expect(comboValue(id), id).toBeCloseTo(140, 6);
+      else expect(comboValue(id), id).toBeGreaterThanOrEqual(100);
+    }
+  });
+
+  it('a signature beats every cross-element combo', () => {
+    const cross = COMBO_IDS.filter((id) => COMBOS[id].elements[0] !== COMBOS[id].elements[1]);
+    for (const id of cross) expect(comboValue(id)).toBeLessThan(140);
   });
 });

@@ -292,7 +292,7 @@ export const TUNING = {
   /**
    * Combos (stage 1c; look-test values, NOTES.md 2026-11-10). Two different players' zones of
    * different elements fuse when their centres are within `fuseDistance` and the older one is at
-   * most `windowSec` old. The shape comes from the two heroes' styles.
+   * most `windowSec` old. The element pair picks the combo and its shape (C1); its numbers are C2's.
    */
   combos: {
     windowSec: 1.6,
@@ -323,9 +323,7 @@ export const TUNING = {
       /** The ring hits enemies from `bandDepth` behind its front to `bandSlack` in front of it. */
       bandDepth: 1.8,
       bandSlack: 0.3,
-      damage: 40,
-      /** Magma and Firestorm. */
-      burnDamage: 70,
+      damage: 65,
       blindSec: 4,
       rootSec: 3.2,
       pushSpeed: 16,
@@ -343,8 +341,30 @@ export const TUNING = {
       /** It stops when it is this close (squared distance, m²). */
       stormStopSq: 0.2,
     },
-    /** Damage per second inside a line or zone. */
-    dps: { burn: 32, storm: 28, other: 10 },
+    /**
+     * Damage per second inside a line or zone, by combo (stage C2; NOTES.md 2026-12-03, section 2).
+     * With each combo's extras these make its value (`comboValue`): cross-element at least 100,
+     * a signature 140.
+     */
+    dps: {
+      magma: 24,
+      firestorm: 22,
+      mud: 12,
+      squall: 26,
+      dustDevil: 19,
+      conflagration: 28,
+      landslide: 12,
+      deluge: 11,
+      hurricaneCombo: 25,
+    },
+    /** How far a push or pull counts toward a combo's value (m, at `zones.power.movePerMetre`). */
+    valueMetres: 3,
+    /** Landslide: a stun when an enemy first enters, and its damage-taken bonus (held like Rockfall's). */
+    landslide: { stunSec: 2, damageTakenMul: 1.3, holdSec: 0.2 },
+    /** Deluge: enemies inside are slowed (held `holdSec`); standing allies inside heal `healPerSec`. */
+    deluge: { slowFrac: 0.5, holdSec: 0.2, healPerSec: 12 },
+    /** Hurricane: when it ends, every enemy except the boss slides this far out from its centre (m; not in its 140). */
+    hurricane: { throwDistance: 4 },
     /** Blind and root inside a line or zone are held this long after each tick. */
     blindHoldSec: 3,
     rootHoldSec: 0.6,
