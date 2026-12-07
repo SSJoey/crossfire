@@ -2986,5 +2986,5 @@ Planned in plan mode from "2026-12-03: The Mortar Mage", section Client; JCCJ ap
 
 ### Still open
 
-- **Docker check** (JCCJ).
+- **Docker check:** passed (JCCJ, 2026-12-08).
 - **Hand checks** (JCCJ decides when): the red mark closing over 1.5 s and matching the blast; the shell leaving the right Mortar Mage; the landing puff and thud; the shake only inside the blast; the red glow through the slow window; the charcoal body with the orange eyes beside a Mage and a priest; the mark readable in Overview; fps on Low at wave 4 with 8 players. Plus the open M1, C2, V and H hand checks.
