@@ -2988,3 +2988,26 @@ Planned in plan mode from "2026-12-03: The Mortar Mage", section Client; JCCJ ap
 
 - **Docker check:** passed (JCCJ, 2026-12-08).
 - **Hand checks** (JCCJ decides when): the red mark closing over 1.5 s and matching the blast; the shell leaving the right Mortar Mage; the landing puff and thud; the shake only inside the blast; the red glow through the slow window; the charcoal body with the orange eyes beside a Mage and a priest; the mark readable in Overview; fps on Low at wave 4 with 8 players. Plus the open M1, C2, V and H hand checks.
+
+## 2026-12-08: Enemy HP growth softened (JCCJ)
+
+JCCJ: enemies felt like their HP grew too much towards the end of the 10 waves. Read from the logs (`RVSE` solo, `ARCT` solo, `QGZG` five players, all wiped on wave 8 or 9): clear times roughly doubled at waves 5 and 7 (solo `RVSE` wave 7 took 217 s against 76 s for wave 6). The logs don't record per-enemy HP or damage dealt, so the cause of the wave 7 jump (HP, which kinds the row adds, or kiting) is not separated. By the formula, per-enemy HP was ×1.96 on wave 9 and ×2.08 on wave 10, and a wave's total HP was about 19 times wave 1's on wave 9 (1 player).
+
+### Decision (JCCJ, 2026-12-08)
+
+- **`levelHpStep` 0.12 to 0.06** on all ten kinds, and a **new `levelHpCap` of 1.5** on all ten (HP stops growing at 150% of base HP). `enemyStats` (`shared/rules/scaling.ts`) reads both: `baseHp × min(1 + step × (level - 1), cap)`.
+- With the step at 0.06 the cap is reached at wave 10 (1.54 uncapped), so on waves 1 to 9 the effect is the step alone (wave 9 per-enemy HP ×1.48 instead of ×1.96), and the cap holds wave 10 and all of endless mode at ×1.5. Endless waves still get harder through their counts (+8% a wave) and damage, speed and size (their own caps).
+- The boss's own `bossHpMul` (×1.25 per earlier boss wave in endless) is unchanged and sits on top of the capped base.
+- **Not changed:** damage, speed, size steps and every wave count.
+
+### Tests and results
+
+- New tests in `scaling.test.ts` (every kind has step 0.06 and cap 1.5; 6% a level; stops at 150% on wave 10 and 40; damage unaffected); the old "12% a level" test and the Mortar Mage's settled numbers updated.
+- **Determinism pins re-pinned on purpose** (fights end sooner, so the sim runs differ): `normal3j` field 825845849 / 6 / 237 to 269499899 / 6 / 236, gates 878377136 / 5 / 237 to 270073245 / 6 / 234; `citadel3jPin` field 615763692 / 4 / 148 to 215968707 / 4 / 150, gates 6520583 / 4 / 123 to 583379686 / 4 / 127, Coil 54651596 / 3 / 85 to 304640347 / 3 / 81.
+- Full Vitest 2731 passed, 3 skipped, 0 failed; lint, Prettier and both typechecks clean.
+- **Sim, 5 seeds, Open field** (before = the M1 run on 2026-12-07): 1 bot median wave 6, 0/5 (6, 0/5); 4 bots median wave 10, 4/5 wins, median win 8.9 min (9, 2/5, 9.7 min); 8 bots median wave 10, 5/5, median win 10.7 min (10, 5/5, 12.0 min). Bots win more and about a minute sooner. The targets stay paused; the 4-bot and 8-bot numbers are now above the old target bands (1 to 3 wins in 5; 11 to 14 min), so a further retune in the other direction (counts, damage) is JCCJ's call.
+- Not run: the 3-minute and 15-minute load tests (a lower HP shortens the heaviest wave, so tick cost should not rise; not measured).
+
+### Still open
+
+- **Docker check** (JCCJ) and a hand check: do waves 7 to 10 feel right now? Say which way if not.

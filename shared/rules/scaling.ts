@@ -102,6 +102,8 @@ export interface EnemyStats {
 export interface EnemyLevelTuning {
   baseHp: number;
   levelHpStep: number;
+  /** HP stops growing at this multiple of base HP (1.5 = 150%). */
+  levelHpCap: number;
   damage: number;
   levelDamageStep: number;
   levelDamageCap: number;
@@ -114,13 +116,12 @@ export interface EnemyLevelTuning {
 }
 
 /**
- * An enemy type's stats at a level (level = wave number). HP grows without cap; the rest is
- * capped. Size is the type's own scale × the level step.
+ * An enemy type's stats at a level (level = wave number). HP and the rest are capped. Size is the type's own scale × the level step.
  */
 export function enemyStats(level: number, m: EnemyLevelTuning = TUNING.enemies.rusher): EnemyStats {
   const steps = Math.max(1, Math.floor(level) || 1) - 1;
   return {
-    maxHp: m.baseHp * (1 + m.levelHpStep * steps),
+    maxHp: m.baseHp * Math.min(1 + m.levelHpStep * steps, m.levelHpCap),
     damage: m.damage * Math.min(1 + m.levelDamageStep * steps, m.levelDamageCap),
     speed: m.speed * Math.min(1 + m.levelSpeedStep * steps, m.levelSpeedCap),
     scale: m.scale * Math.min(1 + m.levelScaleStep * steps, m.levelScaleCap),

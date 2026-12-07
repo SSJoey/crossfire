@@ -33,7 +33,8 @@ describe('kind and numbers', () => {
 
   it('the settled numbers', () => {
     expect(M.baseHp).toBe(60);
-    expect(M.levelHpStep).toBe(0.12);
+    expect(M.levelHpStep).toBe(0.06);
+    expect(M.levelHpCap).toBe(1.5);
     expect(M.damage).toBe(22);
     expect(M.levelDamageStep).toBe(0.05);
     expect(M.levelDamageCap).toBe(2);

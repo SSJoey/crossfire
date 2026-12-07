@@ -32,13 +32,16 @@
  * Re-pinned in stage M1 (2026-12-07): the Mortar Mage joins the wave table from wave 4 (one per
  * player, out of the Mages), which changes the spawn order and the fights. Before: field
  * 797375595 / 6 / 233, gates 423240221 / 5 / 234.
+ *
+ * Re-pinned on 2026-12-08 (JCCJ: HP +6% a level, capped at 150%; fights end sooner). Before: field
+ * 825845849 / 6 / 237, gates 878377136 / 5 / 237.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 825845849, wave: 6, kills: 237 },
-  gates: { hash: 878377136, wave: 5, kills: 237 },
+  field: { hash: 269499899, wave: 6, kills: 236 },
+  gates: { hash: 270073245, wave: 6, kills: 234 },
 };
 /** H2 had the Open-field run end wiped; since H3 both last the 3 minutes. */
 const RESULT: Record<'field' | 'gates', string> = { field: 'timeout', gates: 'timeout' };

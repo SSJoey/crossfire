@@ -29,13 +29,15 @@
  *
  * Re-pinned in stage M1 (2026-12-07): the Mortar Mage joins the wave table (spawn order and fights
  * change). Before: field 581517631 / 4 / 151, gates 485026849 / 4 / 120.
+ * Re-pinned again on 2026-12-08 (JCCJ: HP +6% a level, capped at 150%; fights end sooner). Before:
+ * field 615763692 / 4 / 148, gates 6520583 / 4 / 123, Coil 54651596 / 3 / 85.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const AT_3L: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 615763692, wave: 4, kills: 148 },
-  gates: { hash: 6520583, wave: 4, kills: 123 },
+  field: { hash: 215968707, wave: 4, kills: 150 },
+  gates: { hash: 583379686, wave: 4, kills: 127 },
 };
 
 describe('Citadel mode on the 3j maps (pinned at 3l)', () => {
@@ -85,6 +87,6 @@ describe('The Coil is unchanged by the wall-band speed-up', () => {
         }
       },
     });
-    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 54651596, wave: 3, kills: 85 });
+    expect({ hash: h, wave: r.wave, kills: r.kills }).toEqual({ hash: 304640347, wave: 3, kills: 81 });
   });
 });

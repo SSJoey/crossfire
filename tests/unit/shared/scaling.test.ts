@@ -144,9 +144,9 @@ describe('enemy level', () => {
     expect(s.scale).toBe(1);
   });
 
-  it('HP grows 12% of base per level', () => {
-    expect(enemyStats(5).maxHp).toBeCloseTo(m.baseHp * 1.48);
-    expect(enemyStats(10).maxHp).toBeCloseTo(m.baseHp * 2.08);
+  it('HP grows 6% of base per level and stops at 150% (JCCJ, 2026-12-08)', () => {
+    expect(enemyStats(5).maxHp).toBeCloseTo(m.baseHp * 1.24);
+    expect(enemyStats(10).maxHp).toBeCloseTo(m.baseHp * 1.5);
   });
 
   it('damage, speed and size grow but are capped', () => {
@@ -211,8 +211,41 @@ describe('enemy types (stage 1e)', () => {
     const b1 = enemyStats(1, E.brute);
     expect(b1).toEqual({ maxHp: 195, damage: 19.6, speed: 1.3, scale: 1.25 });
     const b5 = enemyStats(5, E.brute);
-    expect(b5.maxHp).toBeCloseTo(195 * (1 + E.brute.levelHpStep * 4), 9);
+    expect(b5.maxHp).toBeCloseTo(195 * Math.min(1 + E.brute.levelHpStep * 4, E.brute.levelHpCap), 9);
     expect(b5.scale).toBeCloseTo(1.25 * Math.min(1 + E.brute.levelScaleStep * 4, E.brute.levelScaleCap), 9);
+  });
+});
+
+describe('HP growth (JCCJ, 2026-12-08): +6% of base a level, capped at 150% of base', () => {
+  const kinds = Object.keys(TUNING.enemies).filter(
+    (k) => typeof (TUNING.enemies as Record<string, { levelHpStep?: number }>)[k]?.levelHpStep === 'number',
+  ) as (keyof typeof TUNING.enemies)[];
+
+  it('every kind has the step and the cap', () => {
+    expect(kinds.length).toBe(10);
+    for (const k of kinds) {
+      const m = TUNING.enemies[k] as unknown as { levelHpStep: number; levelHpCap: number };
+      expect(m.levelHpStep, k).toBe(0.06);
+      expect(m.levelHpCap, k).toBe(1.5);
+    }
+  });
+
+  it('grows 6% a level from the base, and level 1 is the base', () => {
+    const m = TUNING.enemies.rusher;
+    expect(enemyStats(1, m).maxHp).toBeCloseTo(m.baseHp, 9);
+    expect(enemyStats(5, m).maxHp).toBeCloseTo(m.baseHp * 1.24, 9);
+    expect(enemyStats(9, m).maxHp).toBeCloseTo(m.baseHp * 1.48, 9);
+  });
+
+  it('stops at 150% of base HP (wave 10 and beyond, endless too)', () => {
+    const m = TUNING.enemies.rusher;
+    expect(enemyStats(10, m).maxHp).toBeCloseTo(m.baseHp * 1.5, 9);
+    expect(enemyStats(40, m).maxHp).toBeCloseTo(m.baseHp * 1.5, 9);
+  });
+
+  it('the cap only touches HP: damage, speed and size still follow their own steps', () => {
+    const m = TUNING.enemies.rusher;
+    expect(enemyStats(10, m).damage).toBeCloseTo(m.damage * (1 + m.levelDamageStep * 9), 9);
   });
 });
 

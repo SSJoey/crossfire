@@ -567,8 +567,12 @@ export const TUNING = {
     rusher: {
       /** HP × 1.3 instead of the waves × 1.3 (JCCJ 2026-11-29, rounded). */
       baseHp: 55, // was 42
-      /** HP added per level above 1, as a fraction of base HP (look test: +12% per wave). */
-      levelHpStep: 0.12,
+      /**
+       * HP added per level above 1, as a fraction of base HP (look test: +12% per wave; JCCJ 2026-12-08:
+       * +6%), and the most HP growth: 1.5 = 150% of base HP (every kind has both).
+       */
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       /** 6 → 8.4 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
       damage: 8.4,
       levelDamageStep: 0.05,
@@ -594,7 +598,8 @@ export const TUNING = {
     brute: {
       /** HP × 1.3 instead of the waves × 1.3 (JCCJ 2026-11-29, rounded). */
       baseHp: 195, // was 150
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       /** 14 → 19.6 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
       damage: 19.6,
       levelDamageStep: 0.05,
@@ -619,7 +624,8 @@ export const TUNING = {
     ranged: {
       /** HP × 1.3 instead of the waves × 1.3 (JCCJ 2026-11-29, rounded). */
       baseHp: 39, // was 30
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       /** 8 → 11.2 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
       damage: 11.2,
       levelDamageStep: 0.05,
@@ -650,7 +656,8 @@ export const TUNING = {
     boss: {
       /** 2500 → 3500 (1e.3 bot runs: run length at 4 and 8 players). */
       baseHp: 3500,
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       /** 25 → 35 (×1.4 for levelled heroes; stage 2d retune, JCCJ 2026-11-16). */
       damage: 35,
       levelDamageStep: 0.05,
@@ -679,7 +686,8 @@ export const TUNING = {
      */
     shield: {
       baseHp: 160,
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       damage: 14,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
@@ -707,7 +715,8 @@ export const TUNING = {
      */
     archer: {
       baseHp: 36,
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       damage: 14,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
@@ -737,7 +746,8 @@ export const TUNING = {
      */
     assassin: {
       baseHp: 70,
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       damage: 10,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
@@ -764,7 +774,8 @@ export const TUNING = {
      */
     revenant: {
       baseHp: 110,
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       damage: 14,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
@@ -795,7 +806,8 @@ export const TUNING = {
      */
     priest: {
       baseHp: 60,
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       damage: 0,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
@@ -830,7 +842,8 @@ export const TUNING = {
      */
     mortarMage: {
       baseHp: 60,
-      levelHpStep: 0.12,
+      levelHpStep: 0.06,
+      levelHpCap: 1.5,
       damage: 22,
       levelDamageStep: 0.05,
       levelDamageCap: 2,
