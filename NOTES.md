@@ -2886,6 +2886,8 @@ Planned in plan mode from "2026-12-03: Combos by element" sections 1 and 2 and t
 - **Sim, 5 seeds, Open field** (before in brackets, the P1a figures): 1 bot median wave 5, 0/5 (same); 4 bots median wave 10, 3/5 wins, median win 9.3 min, 13 ultimates a run (wave 9, 2/5, 9.3 min, 9); 8 bots 5/5, 11.5 min, 33 ultimates (5/5, 10.9, 34); level 3 at minute 3.2 and 3.8 (3.0 and 3.3). Within seed noise; targets are paused.
 - `tests/e2e/combos.spec.ts`: the combo-ready cue spec failed once in a batch and passed alone (a 1.5 s poll for the cue); the other three passed.
 
+- **Docker check passed (JCCJ, 2026-12-07).** Stage C1 is closed.
+
 ### Hand checks (JCCJ decides when)
 
 - **C1** (2026-12-07): two of the same hero fusing in play (the cue, the popup, the fuse flash); Steam burst as a ring and Dust devil as a zone with the old look-test shapes; the placeholder look of the four signatures (V1c does the real ones).
