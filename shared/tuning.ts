@@ -1412,6 +1412,35 @@ export const TUNING = {
       rock: '#8b847c',
       road: '#9a8058',
       citadel: '#4f9d5a',
+      /** Stage P1b (point 13): one gold square with a dark outline for every crate kind. */
+      crateColor: '#ffd23f',
+      crateEdge: '#1a1a1a',
+      cratePx: 4,
+      /** One ring pings when a crate appears: its life (s) and the radius it grows to (px). */
+      pingSec: 1.2,
+      pingPx: 12,
+      /** Stage P1b (points 10 and 11): the citadel's disc pulses this red while hits continue, and a downed hero is this red cross. */
+      hitColor: '#ff3b30',
+      crossColor: '#ff3b30',
+      crossPx: 4,
+      pulseSec: 0.6,
+    },
+    /**
+     * Stage P1b (NOTES.md 2026-12-07, "Stage P1b planning"; JCCJ 2026-12-06 points 10 to 12): the
+     * citadel's and downed heroes' alerts. The horn sounds at most every `hornGapSec` while hits
+     * continue, with a more urgent one below 50% and a critical one below 25% (a stronger tier
+     * sounds at once). The heartbeat runs the last `heartbeatSec` of a bleed-out, from one beat
+     * every `beatSlowSec` to one every `beatFastSec`.
+     */
+    alerts: {
+      hornGapSec: 4,
+      hornUrgentFrac: 0.5,
+      hornCriticalFrac: 0.25,
+      heartbeatSec: 5,
+      beatSlowSec: 1,
+      beatFastSec: 0.35,
+      /** How long the citadel bar's red flash and shake last after a hit (s). */
+      barFlashSec: 0.45,
     },
     /** Stage 2f.2: the pick screen's hero preview (CSS px, seconds, metres). */
     preview: {
@@ -1980,6 +2009,64 @@ export const TUNING = {
           gap: 150,
         },
         downed: { src: 'sine', f0: 520, f1: 260, dur: 0.6, attack: 0.01, gain: 0.3, cap: 2, gap: 200 },
+        // Stage P1b (JCCJ 2026-12-06 points 10 to 12), placeholders until JCCJ names sounds.
+        'downed.self': { src: 'sine', f0: 420, f1: 110, dur: 0.9, attack: 0.01, gain: 0.5, cap: 1, gap: 400 },
+        'citadel.horn': {
+          src: 'sawtooth',
+          f0: 110,
+          f1: 100,
+          dur: 0.7,
+          attack: 0.05,
+          gain: 0.3,
+          filter: 600,
+          cap: 1,
+          gap: 1000,
+        },
+        'citadel.hornUrgent': {
+          src: 'sawtooth',
+          f0: 130,
+          f1: 120,
+          dur: 0.5,
+          attack: 0.03,
+          gain: 0.38,
+          filter: 800,
+          notes: [0, 0],
+          cap: 1,
+          gap: 1000,
+        },
+        'citadel.hornCritical': {
+          src: 'sawtooth',
+          f0: 160,
+          f1: 150,
+          dur: 0.6,
+          attack: 0.02,
+          gain: 0.45,
+          filter: 1000,
+          notes: [0, 0, 0],
+          cap: 1,
+          gap: 1000,
+        },
+        heartbeat: { src: 'sine', f0: 70, f1: 45, dur: 0.18, attack: 0.01, gain: 0.55, cap: 1, gap: 150 },
+        'heartbeat.mate': {
+          src: 'sine',
+          f0: 70,
+          f1: 45,
+          dur: 0.18,
+          attack: 0.01,
+          gain: 0.2,
+          cap: 2,
+          gap: 150,
+        },
+        'bleedout.toll': {
+          src: 'sine',
+          f0: 180,
+          f1: 90,
+          dur: 1.4,
+          attack: 0.01,
+          gain: 0.45,
+          cap: 1,
+          gap: 500,
+        },
         revived: {
           src: 'sine',
           f0: 520,

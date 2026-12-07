@@ -87,6 +87,22 @@ export class CitadelBar {
     if (text !== null) setText(this.cue, text);
   }
 
+  /**
+   * Stage P1b (point 10): the bar flashes red on a hit, with a small shake when `shake` is on
+   * (the camera-shake setting). The CSS animation restarts on each call.
+   */
+  flash(shake: boolean): void {
+    const r = this.root;
+    r.classList.remove('hit', 'hit-shake');
+    void r.offsetWidth;
+    r.classList.add('hit');
+    if (shake) r.classList.add('hit-shake');
+    this.flashes++;
+  }
+
+  /** Times the bar flashed (read by the debug view). */
+  flashes = 0;
+
   placeArrow(a: EdgeArrow | null): void {
     const on = a !== null;
     if (on !== this.arrowOn) {

@@ -1557,3 +1557,95 @@ dialog.menu::backdrop {
   font-size: 12px;
   opacity: 0.9;
 }
+
+/* Stage P1b: the citadel bar flashes red on a hit (the shake keeps its centring). */
+#citadel-bar.hit {
+  animation: citadel-flash 0.45s ease-out;
+}
+#citadel-bar.hit.hit-shake {
+  animation:
+    citadel-flash 0.45s ease-out,
+    citadel-shake 0.3s linear;
+}
+@keyframes citadel-flash {
+  0% {
+    background: rgba(179, 38, 30, 0.85);
+    border-color: var(--danger);
+  }
+  100% {
+    background: var(--panel);
+    border-color: var(--line);
+  }
+}
+@keyframes citadel-shake {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+  20% {
+    transform: translateX(calc(-50% - 4px));
+  }
+  40% {
+    transform: translateX(calc(-50% + 4px));
+  }
+  60% {
+    transform: translateX(calc(-50% - 3px));
+  }
+  80% {
+    transform: translateX(calc(-50% + 2px));
+  }
+}
+/* Stage P1b: a downed teammate's marker on the screen edge, in their colour. */
+.downed-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.downed-marker[hidden] {
+  display: none;
+}
+.dm-arrow {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 0;
+  height: 0;
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+  border-left: 18px solid var(--c, #fff);
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.9));
+  transform-origin: 9px 9px;
+}
+.dm-sec {
+  position: absolute;
+  left: -12px;
+  top: -9px;
+  width: 24px;
+  text-align: center;
+  font:
+    700 13px/18px system-ui,
+    sans-serif;
+  color: #fff;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000;
+}
+/* Stage P1b: my own screen drains to grey while I am downed. */
+#game-canvas {
+  transition: filter 0.4s;
+}
+.downed-self #game-canvas {
+  filter: grayscale(1) brightness(0.85);
+}
+/* Stage P1b: a downed team row is grey with a red cross. */
+.team li.downed {
+  filter: grayscale(0.85);
+}
+.team li.downed .st::before {
+  content: '✚ ';
+  color: var(--danger);
+}

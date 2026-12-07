@@ -86,6 +86,16 @@ export interface DebugView {
   result: string;
   /** Stage 3a: Citadel mode as drawn: on, health share, the castle or the ruin, the arrow, the brazier. */
   citadel: { on: boolean; frac: number; model: '' | 'castle' | 'ruin'; arrow: boolean };
+  /** Stage P1b: the alerts (bar flashes and horns by tier, the grey screen, markers, heartbeats, crate icons). */
+  alerts: {
+    barFlashes: number;
+    horns: [number, number, number];
+    greyed: boolean;
+    markers: number;
+    heartbeats: number;
+    crateIcons: number;
+    pings: number;
+  };
   /** Stage 3c: the map drawn and its wall pieces (0 on Open field). */
   /** Stage 3j: `roads`, the enemy roads are drawn (Citadel mode). */
   arena: { map: string; wallPieces: number; roads?: boolean };
@@ -181,6 +191,15 @@ const view: DebugView = {
   boss: null,
   result: '',
   citadel: { on: false, frac: 1, model: '', arrow: false },
+  alerts: {
+    barFlashes: 0,
+    horns: [0, 0, 0],
+    greyed: false,
+    markers: 0,
+    heartbeats: 0,
+    crateIcons: 0,
+    pings: 0,
+  },
   arena: { map: 'field', wallPieces: 0 },
   minimap: { shown: true, builds: 0, rocks: 0 },
   brazierLit: true,

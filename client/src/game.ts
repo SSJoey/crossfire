@@ -86,6 +86,8 @@ import { WallsView } from './render/mapWalls';
 import { RowsView } from './render/rows';
 import { EnemyDots } from './render/overview';
 import { Minimap, type MinimapCtx, type MinimapFrame } from './hud/minimap';
+import { beatDue, citadelHorn, CrateTracker, type HornTier } from './hud/alerts';
+import { DownedMarkers } from './hud/downedMarkers';
 import { RoadView } from './render/road';
 import { obstaclesFor } from '@crossfire/shared/rules/citadel';
 import type { Solid } from '@crossfire/shared/rules/obstacles';
@@ -157,6 +159,9 @@ interface HeroEntry {
   ultT: number;
   flurryX: number;
   flurryZ: number;
+  /** Stage P1b: the bleed-out left (s, synced) and when my client last played its heartbeat. */
+  bleedOut: number;
+  beatAt: number;
 }
 
 interface EnemyEntry {
@@ -295,6 +300,12 @@ export class Game {
   private citadelFrac = 1;
   private citadelLastHits = -1;
   private citadelHitAt = -1;
+  /** Stage P1b: the last horn's time and tier, the downed markers and the crates' minimap places. */
+  private hornAt = -1;
+  private hornTier: HornTier = 0;
+  private readonly downedMarkers = new DownedMarkers();
+  private readonly crateTracker = new CrateTracker();
+  private cratesPrimed = false;
   /** Stage 3b: the synced overcharge cooldowns (by element), the counters seen last, the ring of fire, the G cue. */
   private readonly ocCdNow = [0, 0, 0, 0];
   private readonly ocSeen = [-1, -1, -1, -1];
@@ -608,7 +619,13 @@ export class Game {
     this.controls.onDebugCrate = (kind) => this.room.send(MSG.debugCrate, { kind });
     this.powerUps = new PowerUps(this.stage, this.particles, this.canvas);
     this.root.insertBefore(this.powerUps.tags, this.hud.root);
-    this.root.append(this.bossBar.root, this.citadelBar.root, this.citadelBar.arrow, this.citadelBar.cue);
+    this.root.append(
+      this.bossBar.root,
+      this.citadelBar.root,
+      this.citadelBar.arrow,
+      this.citadelBar.cue,
+      ...this.downedMarkers.roots,
+    );
     this.citadelView = new CitadelView(models.citadel);
     this.stage.scene.add(this.citadelView.group);
     this.stage.addShadowCasters(this.citadelView.shadowCasters());
@@ -952,6 +969,12 @@ export class Game {
     this.citadelView.reset();
     this.citadelLastHits = -1;
     this.citadelHitAt = -1;
+    this.hornAt = -1;
+    this.hornTier = 0;
+    this.crateTracker.reset();
+    this.cratesPrimed = false;
+    this.downedMarkers.hideFrom(0);
+    this.root.classList.remove('downed-self');
     this.citadelFrac = 1;
     this.ocSeen.fill(-1);
     this.galeSeen = -1;
@@ -1087,6 +1110,8 @@ export class Game {
       ultT: h.ultT,
       flurryX: h.flurryX,
       flurryZ: h.flurryZ,
+      bleedOut: 0,
+      beatAt: -1,
     };
   }
 
@@ -1126,10 +1151,13 @@ export class Game {
       }
       // Stage 1g.2: a teammate (or I) went down or got back up: a team cue.
       if (s.phase === 'running') {
-        if (e.status === 'standing' && h.status === 'downed') this.sfx.play('downed');
+        if (e.status === 'standing' && h.status === 'downed')
+          this.sfx.play(id === myId ? 'downed.self' : 'downed');
+        else if (e.status === 'downed' && h.status === 'dead') this.sfx.play('bleedout.toll');
         else if (e.status !== 'standing' && h.status === 'standing') this.sfx.play('revived');
       }
       e.hp = h.hp;
+      e.bleedOut = h.status === 'downed' ? h.bleedOut : 0;
       const pl = s.players.get(id);
       e.name = h.name;
       e.color = playerColor(pl?.color ?? 0);
@@ -1281,6 +1309,7 @@ export class Game {
       if (this.citadelLastHits >= 0 && cit) {
         this.citadelHitAt = this.clock;
         this.citadelView.hitFlash(s.citadelHitAngle, this.particles, this.fxScale, Math.random);
+        this.onCitadelHit();
       }
       this.citadelLastHits = s.citadelHits;
     }
@@ -2212,6 +2241,7 @@ export class Game {
     cv.aimX = this.aim.x;
     cv.aimZ = this.aim.z;
     this.projectHold();
+    this.updateAlerts(myId, paused);
 
     // Name tags over every hero and flare (after the camera moved).
     this.tags.begin();
@@ -2332,6 +2362,60 @@ export class Game {
   };
 
   /** Where the hold point is on the canvas, for the Playwright tests (read-only). */
+  /** Stage P1b (point 10): a hit on the citadel: the bar flashes and shakes, and the horn may sound. */
+  private onCitadelHit(): void {
+    this.citadelBar.flash(this.stage.shakeOn);
+    debugView().alerts.barFlashes = this.citadelBar.flashes;
+    const tier = citadelHorn(this.citadelFrac, this.hornAt, this.hornTier, this.clock);
+    if (tier === 0) return;
+    this.hornAt = this.clock;
+    this.hornTier = tier;
+    const name = tier === 3 ? 'citadel.hornCritical' : tier === 2 ? 'citadel.hornUrgent' : 'citadel.horn';
+    this.sfx.play(name);
+    debugView().alerts.horns[tier - 1]!++;
+  }
+
+  /**
+   * Stage P1b (points 11 and 12), every frame: the grey screen while I am downed, an edge marker
+   * for each downed teammate off screen, and each downed hero's heartbeat in its last 5 s.
+   */
+  private updateAlerts(myId: string, paused: boolean): void {
+    const w = this.canvas.clientWidth;
+    const ht = this.canvas.clientHeight;
+    const dv = debugView().alerts;
+    const grey = this.phase === 'running' && this.heroes.get(myId)?.status === 'downed';
+    this.root.classList.toggle('downed-self', grey);
+    dv.greyed = grey;
+    let n = 0;
+    for (const [id, e] of this.heroes) {
+      if (e.status !== 'downed' || !e.drawn || this.phase !== 'running') continue;
+      const secs = Math.max(0, Math.ceil(e.bleedOut - 1e-9));
+      if (!paused && beatDue(e.bleedOut, e.beatAt, this.clock)) {
+        e.beatAt = this.clock;
+        if (id === myId) this.sfx.play('heartbeat');
+        else this.sfx.play('heartbeat.mate', e.drawX, e.drawZ);
+        dv.heartbeats++;
+      }
+      if (id === myId || n >= this.downedMarkers.els.length) continue;
+      this.holdNdc.set(e.drawX, 0, e.drawZ).project(this.stage.camera);
+      const behind = this.holdNdc.z > 1;
+      const sx = ((behind ? -this.holdNdc.x : this.holdNdc.x) + 1) * 0.5 * w;
+      const sy = (1 - (behind ? -this.holdNdc.y : this.holdNdc.y)) * 0.5 * ht;
+      const arrow = edgeArrow(
+        behind ? sx + (sx - w / 2) * 1e3 : sx,
+        behind ? sy + (sy - ht / 2) * 1e3 : sy,
+        w,
+        ht,
+        TUNING.client.citadel.arrowMargin,
+      );
+      if (!arrow) continue;
+      this.downedMarkers.place(n, arrow, e.color, secs);
+      n++;
+    }
+    this.downedMarkers.hideFrom(n);
+    dv.markers = n;
+  }
+
   private projectHold(): void {
     this.holdNdc.set(0, 0, 0).project(this.stage.camera);
     const h = debugView().holdScreen;
@@ -2398,7 +2482,12 @@ export class Game {
 
   /** Stage 3l: the minimap's units, about 10 times a second (the objects are reused). */
   private drawMinimap(myId: string): void {
-    if (!this.minimapOn || !this.mmStatic || !this.mmUnits || this.phase !== 'running') return;
+    if (!this.minimapOn || !this.mmStatic || !this.mmUnits || this.phase !== 'running') {
+      // Off or not running: the next draw starts afresh, so crates already there don't ping.
+      this.crateTracker.reset();
+      this.cratesPrimed = false;
+      return;
+    }
     const f = this.mmFrame;
     let nh = 0;
     for (const [id, h] of this.heroes) {
@@ -2423,6 +2512,30 @@ export class Game {
     f.enemyCount = ne;
     f.flareCount = this.flares.fill(f.flares);
     f.citadelFrac = this.citadelFrac;
+    f.citadelHit = this.citadelOnNow && markerActive(this.citadelHitAt, this.clock);
+    f.timeSec = this.clock;
+    // Stage P1b (point 13): the crates and the ping of a new one.
+    const ct = this.crateTracker;
+    ct.update(this.room.state.crates, this.clock, !this.cratesPrimed);
+    this.cratesPrimed = true;
+    const crates = (f.crates ??= []);
+    for (let i = 0; i < ct.count; i++) {
+      const o = (crates[i] ??= { x: 0, z: 0 });
+      o.x = ct.xs[i]!;
+      o.z = ct.zs[i]!;
+    }
+    f.crateCount = ct.count;
+    const pings = (f.pings ??= []);
+    for (let i = 0; i < ct.pingCount; i++) {
+      const o = (pings[i] ??= { x: 0, z: 0, age: 0 });
+      o.x = ct.pingX[i]!;
+      o.z = ct.pingZ[i]!;
+      o.age = ct.pingAge[i]!;
+    }
+    f.pingCount = ct.pingCount;
+    const da = debugView().alerts;
+    da.crateIcons = ct.count;
+    da.pings = ct.pingCount;
     this.minimap.draw(this.mmStatic, this.mmUnits, f);
     const dv = debugView().minimap;
     dv.builds = this.minimap.builds;

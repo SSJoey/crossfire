@@ -35,6 +35,14 @@ export const SOUND_NAMES = [
   'crate',
   'fuse',
   'downed',
+  // Stage P1b: the downed player's own sting, the citadel horns, the heartbeat and the toll.
+  'downed.self',
+  'citadel.horn',
+  'citadel.hornUrgent',
+  'citadel.hornCritical',
+  'heartbeat',
+  'heartbeat.mate',
+  'bleedout.toll',
   'revived',
   'levelUp',
   // Stage 2e.2: one placeholder per ultimate, plus the Meteor's impact.

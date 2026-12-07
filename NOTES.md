@@ -122,6 +122,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **H4b** (2026-12-04): Rampart's look and rise, the pathing round it and sealing (gates, Coil lanes) in a real run; whether the boss gets round before it falls; Flurry's streaks and return ring; Flurry's camera when strikes happen at the bottom edge of the screen; both on all three maps by eye; fps on Low with several walls up.
 - **H4v** (2026-12-05): each of the eight ultimates at High, Medium and Low, on all three maps; the Meteor flash at 0.5; the edge of each says where it works; frozen skeletons (and the boss's frost) read; Freeze's frost strength and Inferno's flames; the Meteor's light column at the game camera; Rampart's sink; the Jet stream slot pulse; two and four effects at once; fps on the host laptop.
 - **P1a** (2026-12-07): reviving by standing in a real fight (is the 2 m too easy to trigger by accident?); the bigger numbers at Small / Medium / Large on Low; the HUD switches and H; the role labels on the lobby and host pages; the XP text in the thinner HUD band.
+- **P1b** (2026-12-07): the horn's feel and the three horns; the bar's flash and shake; the heartbeat for the downed player and for teammates at 8 to 30 m, and the toll; the grey screen; edge markers with several downed; the red cross and gold crate squares at 180 px, and the ping.
 - **Mid-run join and the kick fix** (2026-12-05): join mid-wave from a second laptop, with the citadel on and off; the hero pick card; a Wi-Fi off and on during a run (no kick).
 - **2f** (2026-11-18): the look of the cards and the panel; the preview's framing, turn and attack beat per hero; fps on Low with the preview running in the lobby; whether "I'm ready" below the panel is fine at 1366 × 768.
 - **2g** (2026-11-18): is endless too long for a game night? 8 bots last about 61 min in the sim; the knobs are `growthPerWave` and `bossHpMulPerBoss`. The boss-wave banner in a real run.
@@ -2812,3 +2813,36 @@ Points 1 to 6 of "2026-12-06: Playtest feedback". P1b (points 10 to 13) is next.
 - `npm test`: 2602 tests, all passing apart from `integration/run1e`, the known flake (passes alone). Typecheck, ESLint and Prettier clean.
 - **Sim, 5 seeds, Open field** (baseline H4a in brackets): 1 bot median wave 5, 0/5 (same); 4 bots 2/5 wins, median win 9.3 min, 9 ultimates a run (3/5, 9.5 min, 13); 8 bots 5/5, 10.9 min, 34 ultimates (5/5, 10.7, 33); level 3 at minute 3.0 to 3.3 (about 3). Four-bot wins moved by one seed of five and its ultimates are lower; sim targets are paused, so nothing fails.
 - `npm test` after the last fixes: all green but the known `run1e` flake. Playwright: 87 specs (86 passed in the full run; the one failure, `2a` controls-list collapse, was my CSS hiding the "? Controls" tab, fixed: only H hides the controls list; both specs re-run green). Docker check pending.
+
+## 2026-12-07: Stage P1b planning and build notes (Phase 4: alerts and crates on the minimap)
+
+Points 10 to 13 of "2026-12-06: Playtest feedback". Planned in plan mode, then built.
+
+### JCCJ's answers (2026-12-07)
+
+- The quiet heartbeat for teammates fades with distance. The toll and the falling sting are team-wide.
+- The citadel bar's shake follows the camera-shake setting. No new alert-sound switch (M and the volume only).
+- The citadel model's pulse, the pillar of light over a body and the ring over the head are **V1**, not P1b (as in the execution plan).
+
+### Implementation choices and deviations
+
+- **Client only.** No server, message or input change, so the guard and `tests/regression/` are untouched. Pure logic is in `client/src/hud/alerts.ts` (`hornTier`, `citadelHorn`, `heartbeatInterval`, `beatDue`, `pulse`, `CrateTracker`); numbers in `TUNING.client.alerts` and `TUNING.client.minimap`.
+- **Horn:** three sounds (`citadel.horn`, `.hornUrgent` below 50%, `.hornCritical` below 25%), at most one every 4 s while hits continue; a stronger tier sounds at once.
+- **Citadel bar:** a red flash on each hit and a small shake (CSS animation restarted by `CitadelBar.flash`). The minimap's citadel disc pulses red while `markerActive` (1.5 s after a hit). The old screen-edge arrow is unchanged.
+- **Downed hero:** the minimap dot keeps the player's colour (dimmed) with a pulsing red cross over it (the plan said "in the player's colour"; the red cross reads as downed at 180 px, and the dot still says who); an edge marker per off-screen downed teammate in their colour with the seconds (`downedMarkers.ts`, the same projection as the citadel's arrow); the team row greyed with a red cross; my own screen grey (`downed-self` on the game root) **only while the run is running** (a solo player's downing ends the run at once).
+- **Sounds (placeholders, synthesized):** `downed.self` (heavier, only for the downed player; `downed` stays for the others), `heartbeat` (loud, mine), `heartbeat.mate` (quiet, positional), `bleedout.toll` (team-wide, on downed → dead). The heartbeat runs the last 5 s of the bleed-out, from one beat a second to one every 0.35 s.
+- **Deviation:** the teammate's heartbeat uses the standard positional fade (full within 8 m, silent from 30 m, `TUNING.client.sound.near` and `far`), not a separate 25 m rule.
+- **The alerts are not hidden by the HUD switches or H** (the same default as the citadel arrow in P1a).
+- **Crates on the minimap:** one gold square with a dark outline for every kind, drawn from the synced `crates` map each minimap update (so a magnet-pulled crate moves as it flies), one expanding ring when a crate appears (not for crates already there when the minimap starts or is switched on), gone on pick-up. Follows the minimap switch, both cameras.
+- Debug view: `alerts` (bar flashes, horns by tier, grey, markers, heartbeats, crate icons, pings).
+
+### Results
+
+- Tests first: `tests/unit/client/p1b.test.ts` (horn limits and tiers, heartbeat timing, same seconds in the team list and indicator, crate tracker, minimap drawing), `tests/e2e/p1b.spec.ts` (downed: grey screen, team row, heartbeat, back in colour on death; citadel hit flashes the bar and sounds a horn; crate icons match the crates).
+- `npm test`: 2624 passed, 3 skipped. Typecheck, ESLint and Prettier clean. Playwright: `p1b` (2), `minimap3l`, `citadel3a`, `p1a`, `2a` pass.
+- **Not run:** the sim and the load test (nothing server-side changed). **Not covered by a test:** the edge marker's look and placement (DOM, hand check), the sounds' mix.
+- Docker check passed (JCCJ, 2026-12-07).
+
+### Hand checks (JCCJ decides when)
+
+- **P1b** (2026-12-07): the horn's feel (is 4 s right; are the three horns told apart); the bar's flash and shake; the heartbeat's audibility for the downed player and for teammates at 8 to 30 m, and the toll; the grey screen's readability; edge markers with several downed; the red cross and crate squares at 180 px, and the ping; the placeholder sounds (JCCJ names real ones).

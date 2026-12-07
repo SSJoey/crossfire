@@ -1,5 +1,6 @@
 import type { MapLayout } from '@crossfire/shared/rules/maps';
 import { TUNING } from '@crossfire/shared/tuning';
+import { pulse } from './alerts';
 
 /**
  * Stage 3l (NOTES.md 2026-12-01, "JCCJ's decisions for 3l" 5 and "Stage 3l planning"): the
@@ -49,6 +50,15 @@ export interface MinimapFrame {
   flareCount?: number;
   /** The citadel's health, 0–1 (1 with no citadel). */
   citadelFrac: number;
+  /** Stage P1b (point 10): hits on the citadel continue, so its disc pulses red. */
+  citadelHit?: boolean;
+  /** Stage P1b: the client clock (s), for the pulses. */
+  timeSec?: number;
+  /** Stage P1b (point 13): crate places and the pings of new ones (`age` 0..1). */
+  crates?: { x: number; z: number }[];
+  crateCount?: number;
+  pings?: { x: number; z: number; age: number }[];
+  pingCount?: number;
 }
 
 /** How far from the centre the minimap reaches (m): the wall (or the ring) plus a margin. */
@@ -178,6 +188,13 @@ export class Minimap {
     ctx.globalAlpha = m.citadel ? 0.35 + 0.65 * Math.max(0, Math.min(1, f.citadelFrac)) : 0.5;
     this.disc(ctx, 0, 0, Math.max(2, m.ring.holdRadius * k));
     ctx.globalAlpha = 1;
+    // Stage P1b: red while hits on the citadel continue.
+    if (f.citadelHit) {
+      ctx.fillStyle = MM.hitColor;
+      ctx.globalAlpha = 0.25 + 0.6 * pulse(f.timeSec ?? 0, MM.pulseSec);
+      this.disc(ctx, 0, 0, Math.max(2, m.ring.holdRadius * k));
+      ctx.globalAlpha = 1;
+    }
     // Flares under the units.
     const nf = f.flareCount ?? f.flares.length;
     for (let i = 0; i < nf; i++) {
@@ -189,6 +206,36 @@ export class Minimap {
       ctx.arc(p.px, p.py, MM.flarePx, 0, TAU);
       ctx.stroke();
     }
+    // Stage P1b: crates (a gold square, dark outline) and the ping of a new one, under the units.
+    const nc = f.crateCount ?? f.crates?.length ?? 0;
+    const half = MM.cratePx / 2;
+    for (let i = 0; i < nc; i++) {
+      const c = f.crates![i]!;
+      const p = this.at(c.x, c.z);
+      ctx.fillStyle = MM.crateColor;
+      ctx.fillRect(p.px - half, p.py - half, MM.cratePx, MM.cratePx);
+      ctx.strokeStyle = MM.crateEdge;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.px - half, p.py - half);
+      ctx.lineTo(p.px + half, p.py - half);
+      ctx.lineTo(p.px + half, p.py + half);
+      ctx.lineTo(p.px - half, p.py + half);
+      ctx.lineTo(p.px - half, p.py - half);
+      ctx.stroke();
+    }
+    const np = f.pingCount ?? f.pings?.length ?? 0;
+    for (let i = 0; i < np; i++) {
+      const g = f.pings![i]!;
+      const p = this.at(g.x, g.z);
+      ctx.strokeStyle = MM.crateColor;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 1 - g.age;
+      ctx.beginPath();
+      ctx.arc(p.px, p.py, half + (MM.pingPx - half) * g.age, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     ctx.fillStyle = MM.enemyColor;
     const ne = f.enemyCount ?? f.enemies.length;
     for (let i = 0; i < ne; i++) {
@@ -209,6 +256,7 @@ export class Minimap {
       ctx.strokeStyle = MM.heroEdge;
       ctx.lineWidth = 1;
       ctx.stroke();
+      if (!h.standing) this.cross(ctx, p.px, p.py, f.timeSec ?? 0);
     }
     ctx.globalAlpha = 1;
     // My hero last, on top, with a gold edge.
@@ -223,6 +271,21 @@ export class Minimap {
       ctx.strokeStyle = MM.meEdge;
       ctx.lineWidth = 1.5;
       ctx.stroke();
+      if (!h.standing) this.cross(ctx, p.px, p.py, f.timeSec ?? 0);
     }
+  }
+
+  /** Stage P1b (point 11): a pulsing red cross over a downed hero's dot. */
+  private cross(ctx: MinimapCtx, px: number, py: number, timeSec: number): void {
+    const r = MM.crossPx * (1 + 0.5 * pulse(timeSec, MM.pulseSec));
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = MM.crossColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px - r, py);
+    ctx.lineTo(px + r, py);
+    ctx.moveTo(px, py - r);
+    ctx.lineTo(px, py + r);
+    ctx.stroke();
   }
 }
