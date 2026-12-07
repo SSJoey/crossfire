@@ -58,6 +58,7 @@ describe('stage 3h: the load mix has every kind but the boss', () => {
       assassin: n,
       revenant: n,
       priest: n,
+      mortarMage: n,
     });
   });
 });

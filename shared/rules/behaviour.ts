@@ -90,10 +90,10 @@ export interface HuntHero {
 /**
  * Which kinds go for a reviver, and which also go for an unattended body. Stage 3h: the
  * shieldbearer hunts like a brute, the archer like a mage; the assassin keeps its own pick.
- * Stage 3i: the revenant hunts like a brute; the bone priest (no attack) never hunts.
+ * Stage 3i: the revenant hunts like a brute; the bone priest (no attack) never hunts. Stage M1: nor does the Mortar Mage.
  */
 function huntsRevivers(kind: EnemyKind): boolean {
-  return kind !== 'boss' && kind !== 'assassin' && kind !== 'priest';
+  return kind !== 'boss' && kind !== 'assassin' && kind !== 'priest' && kind !== 'mortarMage';
 }
 function huntsBodies(kind: EnemyKind): boolean {
   return kind === 'rusher' || kind === 'brute' || kind === 'shield' || kind === 'revenant';

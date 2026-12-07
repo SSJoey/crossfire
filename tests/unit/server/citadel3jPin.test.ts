@@ -26,13 +26,16 @@
  *
  * Re-pinned in stage C2 (2026-12-07): the combos' numbers change the bots' fights. Before: field
  * 84511164 / 4 / 145; gates unchanged.
+ *
+ * Re-pinned in stage M1 (2026-12-07): the Mortar Mage joins the wave table (spawn order and fights
+ * change). Before: field 581517631 / 4 / 151, gates 485026849 / 4 / 120.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const AT_3L: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 581517631, wave: 4, kills: 151 },
-  gates: { hash: 485026849, wave: 4, kills: 120 },
+  field: { hash: 615763692, wave: 4, kills: 148 },
+  gates: { hash: 6520583, wave: 4, kills: 123 },
 };
 
 describe('Citadel mode on the 3j maps (pinned at 3l)', () => {

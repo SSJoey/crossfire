@@ -186,11 +186,14 @@ describe('the wave table (JCCJ 2026-11-29: swapped in from wave 2; stage 3i: rev
 
   it('each row at 1 player', () => {
     rows.forEach(([rusher, brute, shield, ranged, archer, assassin, revenant, priest, boss], i) => {
+      // Stage M1: from wave 4 one Mage per player is a Mortar Mage (the table's Mage column).
+      const mortarMage = i >= 3 ? 1 : 0;
       expect(waveCounts(i + 1, 1), `wave ${i + 1}`).toEqual({
         rusher,
         brute,
         shield,
-        ranged,
+        ranged: ranged - mortarMage,
+        mortarMage,
         archer,
         assassin,
         revenant,
@@ -215,7 +218,8 @@ describe('the wave table (JCCJ 2026-11-29: swapped in from wave 2; stage 3i: rev
       rusher: 74,
       brute: 22,
       shield: 5,
-      ranged: 18,
+      ranged: 13,
+      mortarMage: 5,
       archer: 5,
       assassin: 9,
       revenant: 5,
@@ -227,7 +231,8 @@ describe('the wave table (JCCJ 2026-11-29: swapped in from wave 2; stage 3i: rev
       rusher: 122,
       brute: 44,
       shield: 18,
-      ranged: 27,
+      ranged: 18,
+      mortarMage: 9,
       archer: 18,
       assassin: 27,
       revenant: 18,
@@ -241,7 +246,8 @@ describe('the wave table (JCCJ 2026-11-29: swapped in from wave 2; stage 3i: rev
       rusher: 33,
       brute: 12,
       shield: 5,
-      ranged: 10,
+      ranged: 7,
+      mortarMage: 3,
       archer: 5,
       assassin: 6,
       revenant: 4,

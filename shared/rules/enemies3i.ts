@@ -21,9 +21,9 @@ export function lethalOutcome(
   return kind === 'revenant' && !rose && !collapsed ? 'collapse' : 'final';
 }
 
-/** Kinds that keep their distance and hold behind anchors: the shooters and the bone priest. */
+/** Kinds that keep their distance and hold behind anchors: the shooters, the bone priest and (stage M1) the Mortar Mage. */
 export function keepsDistance(kind: EnemyKind): boolean {
-  return isShooter(kind) || kind === 'priest';
+  return isShooter(kind) || kind === 'priest' || kind === 'mortarMage';
 }
 
 /** Kinds a bone priest's pulse heals: every kind but the boss. */

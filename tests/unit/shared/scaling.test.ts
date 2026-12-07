@@ -28,6 +28,8 @@ describe('wave scaling', () => {
  * retune, JCCJ 2026-11-16; every wave × 1.3, JCCJ 2026-11-19, undone 2026-11-29; stage 3h's kinds
  * swapped in from wave 2, JCCJ 2026-11-29; stage 3i's revenants from wave 3 and priests from wave
  * 5, JCCJ 2026-11-30): [rusher, brute, ranged, boss, shield, archer, assassin, revenant, priest].
+ * Stage M1: the `ranged` column is the whole Mage column; from wave 4 one per player of it is a
+ * Mortar Mage (`mortarOf`).
  */
 const TABLE: [number, number, number, number, number, number, number, number, number][] = [
   [10, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -41,7 +43,9 @@ const TABLE: [number, number, number, number, number, number, number, number, nu
   [28, 10, 8, 0, 4, 4, 5, 3, 2],
   [14, 5, 3, 1, 2, 2, 3, 2, 2],
 ];
+const mortarOf = (wave: number) => (wave >= 4 ? 1 : 0);
 const NONE = {
+  mortarMage: 0,
   rusher: 0,
   brute: 0,
   ranged: 0,
@@ -65,7 +69,8 @@ describe('the 10-wave table (stage 1e)', () => {
     expect(waveCounts(wave, 1)).toEqual({
       rusher: row[0],
       brute: row[1],
-      ranged: row[2],
+      ranged: row[2] - mortarOf(wave),
+      mortarMage: mortarOf(wave),
       boss: row[3],
       shield: row[4],
       archer: row[5],
@@ -84,7 +89,8 @@ describe('the 10-wave table (stage 1e)', () => {
         // Rounded up, without the float error of a fractional factor (stage 2d).
         expect(c.rusher).toBe(Math.ceil(+(row[0] * f).toFixed(6)));
         expect(c.brute).toBe(Math.ceil(+(row[1] * f).toFixed(6)));
-        expect(c.ranged).toBe(Math.ceil(+(row[2] * f).toFixed(6)));
+        expect(c.ranged).toBe(Math.ceil(+((row[2] - mortarOf(w)) * f).toFixed(6)));
+        expect(c.mortarMage).toBe(Math.ceil(+(mortarOf(w) * f).toFixed(6)));
         expect(c.boss).toBe(row[3]);
         expect(c.shield).toBe(Math.ceil(+(row[4] * f).toFixed(6)));
         expect(c.archer).toBe(Math.ceil(+(row[5] * f).toFixed(6)));
@@ -98,7 +104,8 @@ describe('the 10-wave table (stage 1e)', () => {
     expect(waveCounts(5, 4)).toEqual({
       rusher: 74,
       brute: 22,
-      ranged: 18,
+      ranged: 13,
+      mortarMage: 5,
       boss: 0,
       shield: 5,
       archer: 5,
@@ -109,7 +116,8 @@ describe('the 10-wave table (stage 1e)', () => {
     expect(waveCounts(10, 8)).toEqual({
       rusher: 122,
       brute: 44,
-      ranged: 27,
+      ranged: 18,
+      mortarMage: 9,
       boss: 1,
       shield: 18,
       archer: 18,

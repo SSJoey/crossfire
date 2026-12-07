@@ -24,7 +24,17 @@ export function loadTuning(base: Tuning, enemyCap: unknown): Tuning {
   t.waves.enemyCap = cap;
   const n = base.loadTest.waveBase / 10;
   t.waves.table = [
-    { rusher: 3 * n, brute: n, ranged: n, shield: n, archer: n, assassin: n, revenant: n, priest: n },
+    {
+      rusher: 3 * n,
+      brute: n,
+      ranged: n,
+      shield: n,
+      archer: n,
+      assassin: n,
+      revenant: n,
+      priest: n,
+      mortarMage: n,
+    },
   ];
   t.waves.spawnIntervalSec = 1 / base.tickHz;
   return t;

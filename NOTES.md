@@ -2920,3 +2920,39 @@ Planned in plan mode from "2026-12-03: Combos by element" section 2 and open poi
 ### Hand checks (JCCJ decides when)
 
 - **C2** (2026-12-07): each signature in play with two of the same hero: Conflagration's death bursts chaining, Landslide's stun and +30%, Deluge's slow and heal, Hurricane's pull and the 4 m throw-out (the looks are V1c); a cross-element combo's feel at its new rate; Landslide + Rockfall + Freeze stacking on one enemy.
+
+## 2026-12-07: Stage M1 build notes (Phase 4: the Mortar Mage, server only)
+
+Planned in plan mode from "2026-12-03: The Mortar Mage" (all its open points were settled); JCCJ approved the plan. Server, shared rules, waves and bots only; the look, tint, sound and lab match are M2 (V1c).
+
+### JCCJ's answers (2026-12-07)
+
+- **Endless:** a quarter of the Mage column, rounded up, taken out of the Mages (`TUNING.waves.endless.mortarFrac` 0.25). In `waveCounts` the column is the row's Mages plus Mortar Mages; each share is multiplied by the growth and the player factor and rounded up on its own (wave 11 at 1 player: 7 Mages and 3 Mortar Mages, 10 before).
+
+### What was built
+
+- **Kind and numbers:** `mortarMage` is `ENEMY_KINDS` index 9 (the unknown index tests moved to 10); `TUNING.enemies.mortarMage` holds the table's numbers (HP 60, speed 1.6, keep 16 m, back off inside 12 m, reach 18 m, 5 s fire rate, 0.5 s cast, lob: 1.5 s delay, 2.5 m radius, 22 damage, mark gap 2.5 m, pool 16, 25% speed for the cast and 1.5 s after; walk-in: 3 enemies alive, 8 m). XP 3.
+- **Rules** (`shared/rules/enemies4m.ts`, pure): `lobSpot` (the standing hero's spot in reach covering the most standing heroes, ties to the one nearest the caster, never within 2.5 m of a live mark, else the nearest hero in reach), `lobDamage` (22 with the usual +5% a level, capped x2: 25.3 on wave 4, 30.8 on wave 9), `lobSlowMul`, `walksIn`. `keepsDistance` includes it, `isShooter` does not; `huntTarget` skips it.
+- **Waves:** one per player on waves 4 to 10 out of the Mage column (`ranged` 4,4,4,5,5,8,3 became 3,3,3,4,4,7,2 plus 1), so every row keeps its 1-player total. At 4 and 8 players that is 5 and 9 Mortar Mages (each kind rounds up on its own, so a wave can be 1 enemy larger than before at 4 players).
+- **Sim** (`world.ts`): it uses the existing `casting` state (the client already plays the Mage's cast pose), so stun, blind and freeze cancel it and root does not, with no new disruption code. `startLob` locks the spot (stored on the enemy: `lobX`, `lobZ`) and starts the cooldown; the mark is placed when the cast ends. A full pool or no standing hero in reach starts nothing and no cooldown. The 25% window is `lobSlowT`; it continues if the cast is cancelled. With 3 or fewer enemies alive and the wave all spawned it keeps 8 m instead of 16 and never backs off. It skips the formation rule and never hunts. Its marks are in their own pool, `World.lobs` (16 slots, ids from 1 << 20); `stepLobs` counts them down and `lobImpact` hits every standing, non-away hero in the disc through `hitHero` (Fortress, Bulwark, flak and the shield apply; downed heroes and enemies are untouched; a reviving hero is hit). The hit uses the level stored on the mark, so it lands whatever happens to its caster.
+- **Sync, no new message:** `HoldRoom` puts the lobs into the same `ults` map as Meteor's marks with `kind: 'lob'` and `remaining`. **The client ignores `lob` for now** (a guard in `game.ts`), so until M2 the marks are invisible; the Mortar Mage wears the Mage model (`MODEL_FILES.enemies.mortarMage` is the Mage's file, so the assets test now expects one file fewer than kinds; M2 gives it its own tinted file).
+- **Bots:** melee bots chase it to ring + 18 m (`BOT.chaseOutMortar`; the priest keeps 12); a bot inside a live mark's disc plus 1.2 m walks straight out (`BotView.lobs`, read from the synced `ults`). The load room mix gains one per 3 rushers (damage 0 as for every kind, so it still lobs).
+
+### Deviations and honest gaps
+
+- **Tests first, with one exception:** the shared and server tests came first; the bot tests (`brain4m.test.ts`) were written right after the bot code, not before it.
+- **Not tested one by one:** the lob passing a Wind wall, a Rampart pillar and the citadel. By construction a lob is a mark in its own pool, not a bolt, so none of them is consulted; the tests cover an arena obstacle in the way and a Fortress dome (the dome's damage factor applies, it does not stop the lob).
+- **Not measured:** the damage the bots take from lobs. The sim summary has no such number and the CLI takes no tuning override; the sim results below are the whole effect.
+- **Pending marks can stack:** the no-stacking rule reads placed marks, so two Mortar Mages casting in the same half second can still choose the same spot. Left as is (one cast is 0.5 s).
+- **Bastion's reflect** does not apply to a lob (no attacker is passed, since the caster may be dead).
+
+### Results
+
+- **Tests:** shared 20 and server 25 new tests, 4 bot tests; the wave-table tests (`scaling`, `endless`, `enemies3h`, `enemies3i`, `loadtest`) updated to the new columns; the unknown-index tests moved to 10. Two determinism pins re-pinned on purpose (the new kind changes the spawn order): `normal3j` (field 797375595 / 6 / 233 -> 825845849 / 6 / 237; gates 423240221 / 5 / 234 -> 878377136 / 5 / 237) and `citadel3jPin` (field 581517631 / 4 / 151 -> 615763692 / 4 / 148; gates 485026849 / 4 / 120 -> 6520583 / 4 / 123). Full Vitest: 2711 passed, 3 skipped, 1 failed: `integration/run1e`, the known flake (3 of 3 passed alone). Lint, Prettier and both typechecks clean; `tests/e2e/combos.spec.ts` 3/3.
+- **Sim, 5 seeds, Open field** (before = the C2 baseline run at the start of this session): 1 bot median wave 6, 0/5 (5, 0/5); 4 bots median wave 9, 2/5 wins, median win 9.7 min, 9 ultimates a run (10, 4/5, 8.8 min, 13); 8 bots median wave 10, 5/5, median win 12.0 min, 36 ultimates (5/5, 11.0, 31); level 3 at minute 3.2 and 3.9 (3.1, 3.7). The artillery costs the 4-bot team two wins and about a minute; targets stay paused.
+- **Load test, Three gates, Citadel, 8 turrets, 8 bots, cap 120:** 3 minutes: p95 tick 3.65 + patch 0.8 ms, worst window 5 ms. 15 minutes: p95 2.6 + 0.75 = 3.4 ms, 0 of 78 windows over 10 ms (worst 5.5 ms), live heap 100.7 -> 99.4 MB, 100% of samples at 114+ enemies, 8 of 8 bots, 43.9 kB/s per client. Passed.
+
+### Still open
+
+- **Docker check** (`bash tools/docker-check.sh`, JCCJ).
+- **Hand checks** (JCCJ decides when; the marks are invisible until M2, so watch the HP and the bots): a Mortar Mage holding 16 m out and lobbing every 5 s (heroes lose about 25 HP a hit on wave 4); backing off when a hero closes under 12 m; the walk-in when 3 or fewer enemies are left; bots stepping out of marks; wave 4 to 10 counts at 4 and 8 players (5 and 9); the Mage model standing in for it.

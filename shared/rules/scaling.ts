@@ -48,16 +48,26 @@ export function waveCounts(
   }
   const f = playerFactor(players, waves) * grow;
   const n = (v: number | undefined) => Math.ceil(Math.round((v ?? 0) * f * 1e6) / 1e6);
+  // Stage M1: past the table a quarter of the row's Mage column (both kinds, rounded up after the
+  // factor) are Mortar Mages, out of the Mages, so the column's total holds.
+  let ranged = row?.ranged;
+  let mortar = row?.mortarMage;
+  if (valid && !waves.table[wave - 1] && row) {
+    const col = (row.ranged ?? 0) + (row.mortarMage ?? 0);
+    mortar = col * waves.endless.mortarFrac;
+    ranged = col - mortar;
+  }
   return {
     rusher: n(row?.rusher),
     brute: n(row?.brute),
-    ranged: n(row?.ranged),
+    ranged: n(ranged),
     boss: row ? boss : 0,
     shield: n(row?.shield),
     archer: n(row?.archer),
     assassin: n(row?.assassin),
     revenant: n(row?.revenant),
     priest: n(row?.priest),
+    mortarMage: n(mortar),
   };
 }
 

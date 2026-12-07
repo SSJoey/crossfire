@@ -194,12 +194,15 @@ export class Bot {
     // Stage H4b: risen pillars, in arc order within a cast (one cast per caster at a time).
     const pillars: Pillar[] = [];
     let seq = 0;
+    const lobs: { x: number; z: number }[] = [];
     s.ults?.forEach((u) => {
+      if (u.kind === 'lob') lobs.push({ x: u.x, z: u.z });
       if (u.kind !== 'pillar' || !u.solid) return;
       const r = TUNING.ultimates.rampart.pillarRadius;
       pillars.push({ x: u.x, z: u.z, r, kind: 'pillar', group: u.group, seq: seq++ });
     });
     v.pillars = pillars;
+    v.lobs = lobs;
     const { chasing, ...c } = decide(v, TUNING);
     v.chasing = chasing;
     // Q is cast in one input (no preview), like a quick tap-and-release (stage 1e.3).

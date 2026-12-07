@@ -56,6 +56,8 @@ export interface BotView {
   map?: MapId;
   /** Stage H4b: Rampart's risen pillars. */
   pillars?: readonly Pillar[];
+  /** Stage M1: the Mortar Mages' live marks (a 2.5 m disc each, landing soon). */
+  lobs?: readonly { x: number; z: number }[];
 }
 
 export interface BotControls {
@@ -126,6 +128,10 @@ const BOT = {
    * 3i: bone priests (10 m) too.
    */
   chaseOutArcher: 12,
+  /** Stage M1: a Mortar Mage holds 16 m out (its reach is 18), so the chase goes further still. */
+  chaseOutMortar: 18,
+  /** Stage M1: a bot steps out of a mark's disc and this far past its edge (m). */
+  lobMargin: 1.2,
   /** Melee bots stop this share of their reach short of the enemy. */
   meleeStand: 0.7,
   /** Enemies a Q, Stone skin, Gust dash or Charge needs (the boss counts as `bossWeight`). */
@@ -463,6 +469,18 @@ export function decide(v: BotView, t: Tuning): BotControls {
     return out;
   }
 
+  // Stage M1: a Mortar Mage's mark about to land: walk straight out of its disc, nothing else.
+  if (v.lobs?.length) {
+    const lobR = t.enemies.mortarMage.lob.radius + BOT.lobMargin;
+    for (const m of v.lobs) {
+      const d = Math.hypot(me.x - m.x, me.z - m.z);
+      if (d > lobR) continue;
+      out.moveX = d > 1e-6 ? (me.x - m.x) / d : 1;
+      out.moveZ = d > 1e-6 ? (me.z - m.z) / d : 0;
+      return out;
+    }
+  }
+
   // Nearest downed or dead teammate close enough to the ring.
   let body: BotUnit | null = null;
   let bodyD = Infinity;
@@ -497,7 +515,8 @@ export function decide(v: BotView, t: Tuning): BotControls {
     const healthy = me.maxHp > 0 && me.hp / me.maxHp > gate;
     // Stage 3h: archers too, a little further out; stage 3i: bone priests (10 m) as far as archers.
     const far = foe.kind === 'archer' || foe.kind === 'priest';
-    const chaseLeash = ringOf(v, t).radius + (far ? BOT.chaseOutArcher : BOT.chaseOut);
+    const chaseOut = foe.kind === 'mortarMage' ? BOT.chaseOutMortar : far ? BOT.chaseOutArcher : BOT.chaseOut;
+    const chaseLeash = ringOf(v, t).radius + chaseOut;
     if (tgt) chase = { tgt, tgtD, leash, reach };
     // Stage 3i: bone priests hang back like mages, so they are chased like them.
     else if (keepsDistance(foe.kind) && healthy && Math.hypot(foe.x, foe.z) <= chaseLeash) {

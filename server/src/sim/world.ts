@@ -153,6 +153,7 @@ import {
   priestHeal,
   priestHeals,
 } from '@crossfire/shared/rules/enemies3i';
+import { lobDamage, lobSlowMul, lobSpot, walksIn, type LobSpot } from '@crossfire/shared/rules/enemies4m';
 import { CorpsePool } from './corpses';
 import { acceptSeq, isStale } from '@crossfire/shared/rules/validation';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
@@ -299,6 +300,9 @@ export class World {
   private burstDepth = 0;
   /** Stage 2e: Meteor marks and Fortress domes. */
   readonly ults: UltPool;
+  /** Stage M1: the Mortar Mages' lob marks (their own pool; ids start at 1 << 20). */
+  readonly lobs: UltPool;
+  private readonly lobAt: LobSpot = { x: 0, z: 0 };
   /** Stage 1f: end-screen rows of heroes removed during this run (players who left). */
   private readonly departed: PlayerStats[] = [];
   /** How the run ended (stage 1e); null while it runs. */
@@ -451,6 +455,7 @@ export class World {
     this.walls = new WallPool(this.t.heroes.zephyr.utility.cap);
     this.trails = new TrailPool(this.t.lobby.maxPlayers * 2);
     this.ults = new UltPool(this.t.ultimates.cap);
+    this.lobs = new UltPool(this.t.enemies.mortarMage.lob.poolCap, 1 << 20);
     this.projectiles = new ProjectilePool(PROJECTILE_CAP);
     this.zones = new ZonePool(this.t.zones.cap);
     this.combos = new ComboPool(this.t.combos.cap, this.t.waves.enemyCap);
@@ -699,6 +704,7 @@ export class World {
     this.bursts.length = 0;
     this.fx.length = 0;
     this.ults.clear();
+    this.lobs.clear();
     this.departed.length = 0;
     this.crateTimer = this.t.pickups.firstCrateSec;
     this.peakHeroes = Math.max(1, this.heroes.size);
@@ -742,6 +748,7 @@ export class World {
     this.bursts.length = 0;
     this.fx.length = 0;
     this.ults.clear();
+    this.lobs.clear();
   }
 
   /** Applies a validated input. Returns false if it is out of order or the hero is unknown. */
@@ -783,6 +790,7 @@ export class World {
     this.stepCrates(dt);
     this.rebuildGrid();
     this.stepUlts(dt);
+    this.stepLobs(dt);
     this.stepZones(dt);
     this.stepCombos(dt);
     this.stepCitadelPowers(dt);
@@ -2108,6 +2116,60 @@ export class World {
     if (rose) this.clearPillarSpots();
   }
 
+  /** Stage M1: lob marks count down and land (a mark placed lands whatever happens to its caster). */
+  private stepLobs(dt: number): void {
+    for (let i = this.lobs.count - 1; i >= 0; i--) {
+      const u = this.lobs.items[i]!;
+      u.remaining -= dt;
+      if (u.remaining > 1e-9) continue;
+      this.lobImpact(u);
+      this.lobs.release(i);
+    }
+  }
+
+  /**
+   * A lob lands: every standing hero within its radius takes the hit through `hitHero` (so the
+   * dome, Bulwark, flak and the shield apply). Downed and away heroes and enemies are untouched.
+   */
+  private lobImpact(u: SimUlt): void {
+    const L = this.t.enemies.mortarMage.lob;
+    const dmg = lobDamage(u.seq, this.t);
+    for (const h of this.heroList) {
+      if (h.status !== 'standing' || h.away) continue;
+      if (!inDisc(h.x - u.x, h.z - u.z, L.radius)) continue;
+      this.hitHero(h, dmg);
+    }
+  }
+
+  /**
+   * A Mortar Mage starts a cast if its cooldown is up (the caller checks), the pool has room and a
+   * standing hero is in reach: the spot is locked now. False starts nothing (no cooldown).
+   */
+  private startLob(e: SimEnemy): boolean {
+    const M = this.t.enemies.mortarMage;
+    if (this.lobs.count >= M.lob.poolCap) return false;
+    if (
+      !lobSpot(
+        this.lobAt,
+        e.x,
+        e.z,
+        this.heroList,
+        this.heroList.length,
+        this.lobs.items,
+        this.lobs.count,
+        this.t,
+      )
+    )
+      return false;
+    e.lobX = this.lobAt.x;
+    e.lobZ = this.lobAt.z;
+    e.state = 'casting';
+    e.timer = M.swingWindupSec;
+    e.swingCd = M.swingIntervalSec;
+    e.lobSlowT = M.swingWindupSec + M.lob.slowAfterSec;
+    return true;
+  }
+
   /** Meteor lands: damage and an outward knockback in its radius, through obstacles. */
   private meteorImpact(x: number, z: number, ownerId: string): void {
     const m = this.t.ultimates.meteor;
@@ -3066,8 +3128,8 @@ export class World {
   private roadEnd(e: SimEnemy): number {
     const E = this.t.enemies;
     if (keepsDistance(e.kind)) {
-      const r = e.kind === 'archer' ? E.archer : e.kind === 'priest' ? E.priest : E.ranged;
-      return Math.max(r.keepDist, isShooter(e.kind) ? r.attackReach : 0);
+      const r = standoffOf(E, e.kind);
+      return Math.max(r.keepDist, isShooter(e.kind) || e.kind === 'mortarMage' ? r.attackReach : 0);
     }
     return E[e.kind].attackReach * e.scale;
   }
@@ -3148,6 +3210,7 @@ export class World {
       e.blockT = Math.max(0, e.blockT - dt);
       e.pickT = Math.max(0, e.pickT - dt);
       e.dashCd = Math.max(0, e.dashCd - dt);
+      e.lobSlowT = Math.max(0, e.lobSlowT - dt);
       e.tauntT = Math.max(0, e.tauntT - dt);
       if (e.tauntT <= 0) e.tauntId = null;
       e.aggroT = Math.max(0, e.aggroT - dt);
@@ -3294,7 +3357,7 @@ export class World {
           e.kind === 'shield'
             ? turnToward(e.facing, want, ((E.shield.turnDegPerSec * Math.PI) / 180) * dt)
             : want;
-      const speed = e.speed * (1 - enemySlow(e));
+      const speed = e.speed * (1 - enemySlow(e)) * lobSlowMul(e.lobSlowT, this.t);
 
       if (stunned) {
         // A stun cancels a swing or a cast in progress (stage 3h: an aim, a tell or a dash too).
@@ -3322,7 +3385,17 @@ export class World {
       } else if (e.state === 'casting') {
         e.timer -= dt;
         if (e.timer <= 1e-9) {
-          if ((target || onCitadel) && dist > 1e-6) {
+          if (e.kind === 'mortarMage') {
+            // Stage M1: the mark goes down where the cast locked; it lands whatever happens next.
+            const u = this.lobs.spawn(
+              'lob',
+              e.lobX,
+              e.lobZ,
+              this.t.enemies.mortarMage.lob.delaySec,
+              String(e.uid),
+            );
+            if (u) u.seq = e.level;
+          } else if ((target || onCitadel) && dist > 1e-6) {
             const r = E.ranged;
             this.enemyBolts.spawn(
               e.x,
@@ -3410,12 +3483,21 @@ export class World {
         if (keepsDistance(e.kind)) {
           // Stage 3h: the archer aims (a locked line) where the mage casts. Stage 3i: the bone
           // priest moves like them but never attacks.
-          const r = e.kind === 'archer' ? E.archer : e.kind === 'priest' ? E.priest : E.ranged;
-          if (isShooter(e.kind) && dist <= r.attackReach && e.swingCd <= 1e-9) {
+          const r = standoffOf(E, e.kind);
+          const mortar = e.kind === 'mortarMage';
+          // Stage M1: the Mortar Mage's own cast (the spot covering the most heroes within reach);
+          // with few enemies left it drops its standoff and walks in.
+          const walkIn =
+            mortar && walksIn(this.enemies.count, this.waves.spawned >= this.waves.total, this.t);
+          const keep = walkIn ? E.mortarMage.walkIn.dist : r.keepDist;
+          const back = walkIn ? 0 : r.backOffDist;
+          if (mortar && e.swingCd <= 1e-9 && this.startLob(e)) {
+            // The cast has begun.
+          } else if (isShooter(e.kind) && dist <= r.attackReach && e.swingCd <= 1e-9) {
             e.state = e.kind === 'archer' ? 'aiming' : 'casting';
             e.timer = r.swingWindupSec;
             e.swingCd = r.swingIntervalSec;
-          } else if (!rooted && dist < Infinity && this.formationFor(e, target, r.keepDist)) {
+          } else if (!rooted && dist < Infinity && !mortar && this.formationFor(e, target, r.keepDist)) {
             // Stage 3g: holds beyond the nearest brute (from its target); stops when there.
             const fx = this.formSpot.x - e.x;
             const fz = this.formSpot.z - e.z;
@@ -3426,7 +3508,7 @@ export class World {
             }
           } else if (!rooted) {
             // Keeps its distance: in to `keepDist`, back off inside `backOffDist`.
-            const s = dist > r.keepDist ? speed : dist < r.backOffDist ? -speed : 0;
+            const s = dist > keep ? speed : dist < back ? -speed : 0;
             vx = dirX * s;
             vz = dirZ * s;
           }
@@ -4141,6 +4223,17 @@ export class World {
       citadelDamage: this.citadelOn ? Math.round(this.citadelDmgTotal) : undefined,
     });
   }
+}
+
+/** The tuning block of a kind that keeps its distance (mage, archer, priest, Mortar Mage). */
+function standoffOf(E: Tuning['enemies'], kind: EnemyKind) {
+  return kind === 'archer'
+    ? E.archer
+    : kind === 'priest'
+      ? E.priest
+      : kind === 'mortarMage'
+        ? E.mortarMage
+        : E.ranged;
 }
 
 function statsRow(h: SimHero, left = false): PlayerStats {

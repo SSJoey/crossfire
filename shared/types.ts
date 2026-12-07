@@ -15,7 +15,7 @@ export type WaveState = 'spawning' | 'break' | 'done';
 /**
  * Enemy types (stage 1e). `EnemyState.kind` syncs the index into this list. Stage 3h appends the
  * shieldbearer, archer and assassin, stage 3i the revenant and the bone priest (at the end, so the
- * older indices stay put).
+ * older indices stay put). Stage M1 appends the Mortar Mage (index 9).
  */
 export const ENEMY_KINDS = [
   'rusher',
@@ -27,6 +27,7 @@ export const ENEMY_KINDS = [
   'assassin',
   'revenant',
   'priest',
+  'mortarMage',
 ] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 /**

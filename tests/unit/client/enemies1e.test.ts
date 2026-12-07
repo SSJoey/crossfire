@@ -26,7 +26,7 @@ describe('enemy kinds on the client (1e.2)', () => {
   });
 
   it('treats an unknown index as a rusher (never crashes on a bad patch)', () => {
-    expect(kindAt(9)).toBe('rusher');
+    expect(kindAt(10)).toBe('rusher');
     expect(kindAt(255)).toBe('rusher');
     expect(kindAt(-1)).toBe('rusher');
     expect(kindAt(Number.NaN)).toBe('rusher');

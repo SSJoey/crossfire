@@ -58,6 +58,7 @@ export function xpOff(t: Tuning): Tuning {
     assassin: 0,
     revenant: 0,
     priest: 0,
+    mortarMage: 0,
   };
   t.xp.combo = 0;
   t.xp.perHealHp = 0;

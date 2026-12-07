@@ -1509,8 +1509,9 @@ export class HoldRoom extends Room<{ state: HoldState }> {
 
     // Stage 2e: Meteor marks and Fortress domes (fixed in place; only the time left changes).
     this.seen.clear();
-    for (let i = 0; i < w.ults.count; i++) {
-      const u = w.ults.items[i]!;
+    // Stage M1: the Mortar Mages' lob marks ride the same list (`kind: 'lob'`, their own id range).
+    for (let i = 0; i < w.ults.count + w.lobs.count; i++) {
+      const u = i < w.ults.count ? w.ults.items[i]! : w.lobs.items[i - w.ults.count]!;
       this.seen.add(u.uid);
       let s = this.ultStates.get(u.uid);
       if (!s) {

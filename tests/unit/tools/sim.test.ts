@@ -205,7 +205,14 @@ describe('simulateRun', () => {
   it('endless: plays past the table and stops at the wave limit (stage 2g)', () => {
     const t = small();
     t.waves.table = [{ rusher: 1 }, { rusher: 1, boss: 1 }];
-    t.waves.endless = { bossEvery: 2, baseWave: 1, bossWave: 2, growthPerWave: 0, bossHpMulPerBoss: 1 };
+    t.waves.endless = {
+      bossEvery: 2,
+      baseWave: 1,
+      bossWave: 2,
+      growthPerWave: 0,
+      bossHpMulPerBoss: 1,
+      mortarFrac: 0.25,
+    };
     t.enemies.boss.baseHp = 1;
     t.enemies.boss.summon.atHpFrac = [];
     t.enemies.rusher.baseHp = 1;

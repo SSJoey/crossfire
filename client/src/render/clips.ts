@@ -19,6 +19,8 @@ export const MODEL_FILES = {
     // Stage 3i: the revenant (Warrior, one blade, tinted) and the bone priest (Mage, tinted).
     revenant: 'Skeleton_Revenant.glb',
     priest: 'Skeleton_Priest.glb',
+    // Stage M1: the plain Mage's file until M2 gives the Mortar Mage its own (tinted) one.
+    mortarMage: 'Skeleton_Mage.glb',
   } satisfies Record<EnemyKind, string>,
   /** Stage 3h: the archer's arrow in flight (static). */
   enemyArrow: 'Skeleton_Arrow.glb',

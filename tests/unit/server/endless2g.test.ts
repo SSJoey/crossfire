@@ -15,7 +15,14 @@ import { DT, TICK_MS, input, quietTuning } from './sim1d';
 function shortTuning(): Tuning {
   const t = quietTuning();
   t.waves.table = [{ rusher: 1 }, { rusher: 1, boss: 1 }];
-  t.waves.endless = { bossEvery: 2, baseWave: 1, bossWave: 2, growthPerWave: 0.08, bossHpMulPerBoss: 1.25 };
+  t.waves.endless = {
+    bossEvery: 2,
+    baseWave: 1,
+    bossWave: 2,
+    growthPerWave: 0.08,
+    bossHpMulPerBoss: 1.25,
+    mortarFrac: 0.25,
+  };
   for (const k of ['rusher', 'brute', 'ranged', 'boss'] as const) t.enemies[k].damage = 0;
   t.enemies.boss.slam.damage = 0;
   t.enemies.boss.summon.atHpFrac = [];

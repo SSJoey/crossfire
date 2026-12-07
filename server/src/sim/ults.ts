@@ -1,9 +1,10 @@
 /**
  * Placed ultimates (stage 2e, NOTES.md 2026-11-17): Ember's Meteor mark (lands when it runs out)
  * Bastion's Fortress dome (fixed in place until it runs out) and, stage H4b, each pillar of
- * Quarry's Rampart.
+ * Quarry's Rampart. Stage M1: a Mortar Mage's lob mark (its own pool, `World.lobs`; it lands when it
+ * runs out, `ownerId` is the caster's uid as a string).
  */
-export type UltKind = 'meteor' | 'fortress' | 'pillar';
+export type UltKind = 'meteor' | 'fortress' | 'pillar' | 'lob';
 
 export interface SimUlt {
   /** Stable id for the client. */
@@ -31,7 +32,12 @@ export class UltPool {
   count = 0;
   private nextUid = 1;
 
-  constructor(readonly capacity: number) {
+  /** `uidBase`: where this pool's ids start (two pools synced into one map need different ranges). */
+  constructor(
+    readonly capacity: number,
+    uidBase = 1,
+  ) {
+    this.nextUid = uidBase;
     this.items = Array.from({ length: capacity }, blank);
   }
 

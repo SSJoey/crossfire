@@ -16,7 +16,7 @@ const OUT = join(import.meta.dirname, '../../../client/public/models');
 // Stage 2c.2: all eight heroes have a file (the client loads only the playable ones until 2c.3).
 const HERO_FILES = HERO_IDS.map((id) => MODEL_FILES.heroes[id]);
 /** One skeleton file per enemy kind (stage 1e.2). */
-const ENEMY_FILES = ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]);
+const ENEMY_FILES = [...new Set(ENEMY_KINDS.map((k) => MODEL_FILES.enemies[k]))];
 /** Every character file: the eight heroes and the nine skeleton kinds (stage 3i). */
 const CHARACTERS = [...HERO_FILES, ...ENEMY_FILES];
 /** Every file the client loads. */
@@ -230,7 +230,9 @@ describe('KayKit asset pipeline output', () => {
         attached: [{ part: 'Skeleton_Staff', bone: 'handslot.r' }],
       },
     };
-    expect(new Set(ENEMY_FILES).size).toBe(ENEMY_KINDS.length);
+    expected.mortarMage = expected.ranged!;
+    // Stage M1: the Mortar Mage shares the Mage's file until M2 (its own tinted one).
+    expect(ENEMY_FILES.length).toBe(ENEMY_KINDS.length - 1);
     for (const k of ENEMY_KINDS) {
       const m = manifest.models[MODEL_FILES.enemies[k]]!;
       expect(m.source, k).toBe(expected[k]!.source);

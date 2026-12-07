@@ -22,12 +22,14 @@ describe('the endless tuning', () => {
       bossWave: 10,
       growthPerWave: 0.08,
       bossHpMulPerBoss: 1.25,
+      mortarFrac: 0.25,
     });
     expect(GAME_MODES).toEqual(['waves', 'endless']);
   });
 });
 
 const NONE = {
+  mortarMage: 0,
   rusher: 0,
   brute: 0,
   ranged: 0,
@@ -63,7 +65,9 @@ describe('waveCounts in endless', () => {
       expect(waveCounts(wave, p, W, 'endless'), `wave ${wave}, ${p}p`).toEqual({
         rusher: up(ROW9.rusher! * g * f),
         brute: up(ROW9.brute! * g * f),
-        ranged: up(ROW9.ranged! * g * f),
+        // Stage M1: a quarter of the Mage column (Mages + Mortar Mages) are Mortar Mages.
+        ranged: up((ROW9.ranged! + ROW9.mortarMage!) * 0.75 * g * f),
+        mortarMage: up((ROW9.ranged! + ROW9.mortarMage!) * 0.25 * g * f),
         shield: up(ROW9.shield! * g * f),
         archer: up(ROW9.archer! * g * f),
         assassin: up(ROW9.assassin! * g * f),
@@ -76,11 +80,12 @@ describe('waveCounts in endless', () => {
 
   it('pinned: wave 11 at 1 player', () => {
     // Row 9 × 1.16 (stage 3i's row, JCCJ 2026-11-30): 28 → 32.48, 10 → 11.6, 8 → 9.28, 4 → 4.64,
-    // 5 → 5.8, 3 → 3.48, 2 → 2.32.
+    // 5 → 5.8, 3 → 3.48, 2 → 2.32. Stage M1: the 8 Mages are 6 Mages (6.96 → 7) and 2 Mortar Mages (2.32 → 3).
     expect(waveCounts(11, 1, W, 'endless')).toEqual({
       rusher: 33,
       brute: 12,
-      ranged: 10,
+      ranged: 7,
+      mortarMage: 3,
       boss: 0,
       shield: 5,
       archer: 5,
@@ -101,7 +106,8 @@ describe('waveCounts in endless', () => {
       expect(waveCounts(wave, p, W, 'endless'), `wave ${wave}, ${p}p`).toEqual({
         rusher: up(ROW10.rusher! * g * f),
         brute: up(ROW10.brute! * g * f),
-        ranged: up(ROW10.ranged! * g * f),
+        ranged: up((ROW10.ranged! + ROW10.mortarMage!) * 0.75 * g * f),
+        mortarMage: up((ROW10.ranged! + ROW10.mortarMage!) * 0.25 * g * f),
         shield: up(ROW10.shield! * g * f),
         archer: up(ROW10.archer! * g * f),
         assassin: up(ROW10.assassin! * g * f),

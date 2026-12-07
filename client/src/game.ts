@@ -469,6 +469,7 @@ export class Game {
     assassin: 0,
     revenant: 0,
     priest: 0,
+    mortarMage: 0,
   };
   private readonly seenBefore = new Set<string>();
   private readonly aimTargets: (AimTarget & { e: EnemyEntry | null })[] = [];
@@ -1405,6 +1406,8 @@ export class Game {
       this.ults.release(id);
     });
     s.ults.forEach((u, id) => {
+      // Stage M1: a Mortar Mage's lob mark has no look until M2.
+      if (u.kind === 'lob') return;
       const known = this.ults.get(id);
       const v = known ?? this.ults.acquire(id);
       if (!v) return;

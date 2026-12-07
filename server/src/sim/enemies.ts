@@ -126,6 +126,10 @@ export interface SimEnemy {
   healCd: number;
   raiseCd: number;
   channelT: number;
+  /** Stage M1, Mortar Mage: the spot its cast locked, and the slow window's time left (s). */
+  lobX: number;
+  lobZ: number;
+  lobSlowT: number;
 }
 
 /** The slow an enemy moves with: Wind wall, Stone ward, Deluge and (the boss) Freeze, the strongest. */
@@ -224,6 +228,9 @@ function blank(): SimEnemy {
     healCd: 0,
     raiseCd: 0,
     channelT: 0,
+    lobX: 0,
+    lobZ: 0,
+    lobSlowT: 0,
   };
 }
 
@@ -327,6 +334,9 @@ export class EnemyPool {
     e.healCd = 0;
     e.raiseCd = 0;
     e.channelT = 0;
+    e.lobX = 0;
+    e.lobZ = 0;
+    e.lobSlowT = 0;
     return e;
   }
 

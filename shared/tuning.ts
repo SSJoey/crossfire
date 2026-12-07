@@ -2,6 +2,8 @@
  * Every tunable number in the game. These are starting values for playtesting
  * (look-test values unless NOTES.md says otherwise). Change numbers only here.
  */
+import type { EnemyKind } from './types';
+
 /** One row of the wave table: how many of each enemy type (missing = 0). */
 export interface WaveRow {
   rusher?: number;
@@ -15,6 +17,8 @@ export interface WaveRow {
   /** Stage 3i. */
   revenant?: number;
   priest?: number;
+  /** Stage M1. */
+  mortarMage?: number;
 }
 
 export const TUNING = {
@@ -492,6 +496,7 @@ export const TUNING = {
       assassin: 2,
       revenant: 3,
       priest: 3,
+      mortarMage: 3,
     },
     combo: 5,
     perHealHp: 0.05,
@@ -813,6 +818,39 @@ export const TUNING = {
       channelSec: 0.6,
       corpseCap: 64,
     },
+    /**
+     * Stage M1 (NOTES.md 2026-12-03, "The Mortar Mage"): artillery. The Skeleton Mage file (a tint
+     * and glow come in M2). Holds at `keepDist` from the nearest standing hero, backs off inside
+     * `backOffDist`, and every `swingIntervalSec` locks the spot covering the most standing heroes
+     * (within `attackReach`), casts for `swingWindupSec`, then places a mark that lands `lob.delaySec`
+     * later: `damage` (with the usual level step) to every standing hero within `lob.radius`. It
+     * moves at `lob.slowMul` of its speed during the cast and for `lob.slowAfterSec` after, never
+     * places a mark within `lob.markGap` of a live one, and with `walkIn.aliveMax` or fewer enemies
+     * left (the wave all spawned) walks in to `walkIn.dist`. `lob.poolCap` marks at once.
+     */
+    mortarMage: {
+      baseHp: 60,
+      levelHpStep: 0.12,
+      damage: 22,
+      levelDamageStep: 0.05,
+      levelDamageCap: 2,
+      speed: 1.6,
+      levelSpeedStep: 0.02,
+      levelSpeedCap: 1.4,
+      levelScaleStep: 0.015,
+      levelScaleCap: 1.3,
+      radius: 0.45,
+      attackReach: 18,
+      hitReach: 18,
+      swingIntervalSec: 5,
+      swingWindupSec: 0.5,
+      spawnSec: 0.6,
+      scale: 1,
+      keepDist: 16,
+      backOffDist: 12,
+      lob: { radius: 2.5, delaySec: 1.5, markGap: 2.5, poolCap: 16, slowMul: 0.25, slowAfterSec: 1.5 },
+      walkIn: { aliveMax: 3, dist: 8 },
+    },
     /** Stage 3g (NOTES.md 2026-11-29, "Stage 3g planning"): how today's enemies behave. */
     behaviour: {
       /**
@@ -844,18 +882,81 @@ export const TUNING = {
      * row keeping its 1-player total.
      * Stage 3i (JCCJ, 2026-11-30): revenants from wave 3 (in rushers' places) and bone priests from
      * wave 5 (in mages' places), each row keeping its 1-player total.
+     * Stage M1 (JCCJ, 2026-12-03): one Mortar Mage per player on waves 4 to 10, out of the Mage
+     * column, so each row keeps its total.
      */
     table: [
       { rusher: 10 },
       { rusher: 11, brute: 1, shield: 1, assassin: 1 },
       { rusher: 10, ranged: 4, archer: 1, assassin: 1, revenant: 1 },
-      { rusher: 14, brute: 4, shield: 1, ranged: 4, archer: 1, assassin: 2, revenant: 1 },
-      { rusher: 17, brute: 5, shield: 1, ranged: 4, archer: 1, assassin: 2, revenant: 1, priest: 1 },
-      { rusher: 18, brute: 5, shield: 2, ranged: 4, archer: 2, assassin: 3, revenant: 2, priest: 1 },
-      { rusher: 21, brute: 6, shield: 2, ranged: 5, archer: 2, assassin: 3, revenant: 2, priest: 1 },
-      { rusher: 22, brute: 7, shield: 3, ranged: 5, archer: 3, assassin: 4, revenant: 3, priest: 2 },
-      { rusher: 28, brute: 10, shield: 4, ranged: 8, archer: 4, assassin: 5, revenant: 3, priest: 2 },
-      { rusher: 14, brute: 5, shield: 2, ranged: 3, archer: 2, assassin: 3, revenant: 2, priest: 2, boss: 1 },
+      { rusher: 14, brute: 4, shield: 1, ranged: 3, mortarMage: 1, archer: 1, assassin: 2, revenant: 1 },
+      {
+        rusher: 17,
+        brute: 5,
+        shield: 1,
+        ranged: 3,
+        mortarMage: 1,
+        archer: 1,
+        assassin: 2,
+        revenant: 1,
+        priest: 1,
+      },
+      {
+        rusher: 18,
+        brute: 5,
+        shield: 2,
+        ranged: 3,
+        mortarMage: 1,
+        archer: 2,
+        assassin: 3,
+        revenant: 2,
+        priest: 1,
+      },
+      {
+        rusher: 21,
+        brute: 6,
+        shield: 2,
+        ranged: 4,
+        mortarMage: 1,
+        archer: 2,
+        assassin: 3,
+        revenant: 2,
+        priest: 1,
+      },
+      {
+        rusher: 22,
+        brute: 7,
+        shield: 3,
+        ranged: 4,
+        mortarMage: 1,
+        archer: 3,
+        assassin: 4,
+        revenant: 3,
+        priest: 2,
+      },
+      {
+        rusher: 28,
+        brute: 10,
+        shield: 4,
+        ranged: 7,
+        mortarMage: 1,
+        archer: 4,
+        assassin: 5,
+        revenant: 3,
+        priest: 2,
+      },
+      {
+        rusher: 14,
+        brute: 5,
+        shield: 2,
+        ranged: 2,
+        mortarMage: 1,
+        archer: 2,
+        assassin: 3,
+        revenant: 2,
+        priest: 2,
+        boss: 1,
+      },
     ] as WaveRow[],
     /** Extra share of a wave per player beyond the first. 0.5 → 1.0 (1e.3 bot runs) → 1.1 (2d retune). */
     perExtraPlayer: 1.1,
@@ -872,7 +973,15 @@ export const TUNING = {
      * `growthPerWave` per wave past that row), then × the player factor. One boss per boss wave,
      * its HP × `bossHpMulPerBoss` per earlier boss on top of its level growth. Starting values.
      */
-    endless: { bossEvery: 10, baseWave: 9, bossWave: 10, growthPerWave: 0.08, bossHpMulPerBoss: 1.25 },
+    endless: {
+      bossEvery: 10,
+      baseWave: 9,
+      bossWave: 10,
+      growthPerWave: 0.08,
+      bossHpMulPerBoss: 1.25,
+      /** Stage M1: a quarter of the row's Mage column (Mages and Mortar Mages), rounded up, are Mortar Mages. */
+      mortarFrac: 0.25,
+    },
     /** Divided by the player factor (`spawnInterval`, slice 1e.3). */
     spawnIntervalSec: 0.3,
     /** 21–26 → 27–32 m with the 20 m ring (stage 2b): still 7–12 m past the edge. */
@@ -1615,6 +1724,7 @@ export const TUNING = {
         assassin: 1.7,
         revenant: 1.7,
         priest: 1.7,
+        mortarMage: 1.7,
       },
       /** Eye glow (the `Glow` material's emissive), per kind; null keeps the model's own. */
       eyes: {
@@ -1629,10 +1739,9 @@ export const TUNING = {
         // Stage 3i: ghostly green, violet.
         revenant: 0x6cff9a,
         priest: 0xd08cff,
-      } as Record<
-        'rusher' | 'brute' | 'ranged' | 'boss' | 'shield' | 'archer' | 'assassin' | 'revenant' | 'priest',
-        number | null
-      >,
+        // Stage M1: a fiery orange-red (M2 adds the charcoal tint).
+        mortarMage: 0xff4a1a,
+      } as Record<EnemyKind, number | null>,
       /**
        * Stage 3h: the archer's aim line, a thin ground strip along its locked facing, `boltRange`
        * long, brightening over the aim; the assassin's dash tell, the same strip `dash.range` long.
@@ -1644,10 +1753,7 @@ export const TUNING = {
        * the assassin's dark red; stage 3i: the revenant's ghostly green and the priest's pale violet.
        */
       tints: { assassin: 0x8a2a2a, revenant: 0x8fd8a8, priest: 0xc8b4e8 } as Partial<
-        Record<
-          'rusher' | 'brute' | 'ranged' | 'boss' | 'shield' | 'archer' | 'assassin' | 'revenant' | 'priest',
-          number
-        >
+        Record<EnemyKind, number>
       >,
       /** Stage 3i: the bone priest's ring, growing to its heal radius while `ENEMY_FX.channel` shows. */
       priestRing: { color: 0xc89cff, opacity: 0.55, width: 0.25 },

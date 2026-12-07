@@ -28,13 +28,17 @@
  *
  * Re-pinned in stage C2 (2026-12-07): the combos' numbers and the four signatures' effects change
  * the bots' fights. Before: field 910879848 / 6 / 240, gates 268029076 / 6 / 261.
+ *
+ * Re-pinned in stage M1 (2026-12-07): the Mortar Mage joins the wave table from wave 4 (one per
+ * player, out of the Mages), which changes the spawn order and the fights. Before: field
+ * 797375595 / 6 / 233, gates 423240221 / 5 / 234.
  */
 import { describe, expect, it } from 'vitest';
 import { simulateRun } from '../../../tools/sim/runner';
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
-  field: { hash: 797375595, wave: 6, kills: 233 },
-  gates: { hash: 423240221, wave: 5, kills: 234 },
+  field: { hash: 825845849, wave: 6, kills: 237 },
+  gates: { hash: 878377136, wave: 5, kills: 237 },
 };
 /** H2 had the Open-field run end wiped; since H3 both last the 3 minutes. */
 const RESULT: Record<'field' | 'gates', string> = { field: 'timeout', gates: 'timeout' };
