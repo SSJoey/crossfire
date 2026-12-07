@@ -48,6 +48,9 @@ export const SOUND_NAMES = [
   // Stage 2e.2: one placeholder per ultimate, plus the Meteor's impact.
   'ult.meteor',
   'ult.meteorHit',
+  // Stage M2: the Mortar Mage's lob leaves its staff and lands.
+  'lob.cast',
+  'lob.hit',
   'ult.inferno',
   'ult.fortress',
   'ult.rampart',

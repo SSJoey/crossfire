@@ -107,6 +107,7 @@ import { isFreshCast, lookOpacity, particleCount } from './render/qLooks/timelin
 import { castBeat, ZoneLook } from './render/qLooks/zoneLook';
 import { WallMesh } from './render/walls';
 import { UltMesh } from './render/ults';
+import { LobMesh, lobShake, nearestCaster } from './render/lobs';
 import { FX } from '@crossfire/shared/rules/fx';
 import { arrivalSec } from './render/ultLooks/timeline';
 import { UltLooks } from './render/ultLooks/ultLooks';
@@ -214,6 +215,15 @@ interface ZoneEntry {
 interface UltEntry {
   mesh: UltMesh;
   kind: string;
+  x: number;
+  z: number;
+  remaining: number;
+  /** When `remaining` arrived (ms). */
+  at: number;
+}
+
+interface LobEntry {
+  mesh: LobMesh;
   x: number;
   z: number;
   remaining: number;
@@ -433,6 +443,9 @@ export class Game {
   private readonly zones: ViewRegistry<ZoneEntry>;
   private readonly walls: ViewRegistry<WallEntry>;
   private readonly ults: ViewRegistry<UltEntry>;
+  /** Stage M2: the Mortar Mages' lob marks, in their own pool (the ultimates' is shared with Meteors). */
+  private readonly lobs: ViewRegistry<LobEntry>;
+  private readonly lobCasters: EnemyEntry[] = [];
   private readonly combos: ViewRegistry<ComboEntry>;
   private readonly particles = new Particles(Math.max(...Object.values(TUNING.client.combo.particles)), null);
   /** Hit, death, spawn and hurt bursts (stage 1g.1). */
@@ -797,6 +810,18 @@ export class Game {
         onHide: (v) => v.mesh.hide(),
       },
     );
+    this.lobs = new ViewRegistry<LobEntry>(
+      () => {
+        const mesh = new LobMesh(this.lookTex);
+        this.stage.scene.add(mesh.group);
+        return { mesh, x: 0, z: 0, remaining: 0, at: 0 };
+      },
+      {
+        max: TUNING.enemies.mortarMage.lob.poolCap,
+        onShow: () => {},
+        onHide: (v) => v.mesh.hide(),
+      },
+    );
     this.walls = new ViewRegistry<WallEntry>(
       () => {
         const wall = new WallMesh();
@@ -986,6 +1011,7 @@ export class Game {
     this.zones.releaseAll();
     this.walls.releaseAll();
     this.ults.releaseAll();
+    this.lobs.releaseAll();
     this.ultEl.hidden = true;
     this.repairEl.hidden = true;
     this.myLevel = 1;
@@ -1405,9 +1431,28 @@ export class Game {
       }
       this.ults.release(id);
     });
+    // Stage M2: a lob only goes by landing while the run runs, as a Meteor mark does.
+    this.lobs.forEachActive((v, id) => {
+      if (s.ults.get(id)) return;
+      if (s.phase === 'running') this.lobImpact(v.x, v.z);
+      this.lobs.release(id);
+    });
     s.ults.forEach((u, id) => {
-      // Stage M1: a Mortar Mage's lob mark has no look until M2.
-      if (u.kind === 'lob') return;
+      if (u.kind === 'lob') {
+        const known = this.lobs.get(id);
+        const l = known ?? this.lobs.acquire(id);
+        if (!l) return;
+        if (!known) {
+          const from = this.lobCaster(u.x, u.z);
+          l.mesh.show(u.x, u.z, from ? from.x : null, from ? from.z : null);
+          l.x = u.x;
+          l.z = u.z;
+          this.sfx.play('lob.cast', from ? from.x : u.x, from ? from.z : u.z);
+        }
+        l.remaining = u.remaining;
+        l.at = now;
+        return;
+      }
       const known = this.ults.get(id);
       const v = known ?? this.ults.acquire(id);
       if (!v) return;
@@ -1497,6 +1542,7 @@ export class Game {
       else if (u.kind === 'pillar') dbg.ults.pillar++;
       else dbg.ults.meteor++;
     });
+    dbg.lobs = this.lobs.activeCount;
     dbg.pillars = this.pillarKey ? this.pillarKey.split(',').length : 0;
     dbg.shieldBubble = this.heroes.get(myId)?.unit.shieldShown ?? false;
     dbg.combos = this.combos.activeCount;
@@ -1616,6 +1662,54 @@ export class Game {
   }
 
   /** Stage 2e.2: the Meteor lands (its look: stage H4v). */
+  /** Stage M2: the nearest live Mortar Mage to a new mark, which is the one that cast it. */
+  private lobCaster(x: number, z: number): { x: number; z: number } | null {
+    const mortars = this.lobCasters;
+    mortars.length = 0;
+    this.enemies.forEachActive((e) => {
+      if (ENEMY_KINDS[e.kind] === 'mortarMage') mortars.push(e);
+    });
+    return nearestCaster(mortars, x, z);
+  }
+
+  /** Stage M2: a lob lands: rings, a spray, the thud, and a shake for a hero inside the blast. */
+  private lobImpact(x: number, z: number): void {
+    const I = TUNING.client.lob.impact;
+    const R = TUNING.enemies.mortarMage.lob.radius;
+    this.pulses.fire(x, z, Q.white, 0.3, R * 0.6, I.ringLife * 0.7);
+    this.pulses.fire(x, z, TUNING.client.lob.color, 0.4, R, I.ringLife);
+    const n = Math.max(1, Math.round(I.sparks * this.fxScale));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 2 + Math.random() * 4;
+      this.particles.emit(
+        x,
+        0.3,
+        z,
+        Math.cos(a) * v,
+        2 + Math.random() * 3,
+        Math.sin(a) * v,
+        0.6,
+        i % 2 ? Q.fire : Q.brightFire,
+        0.6,
+        9,
+        1,
+      );
+    }
+    const d = Math.max(1, Math.round(I.dust * this.fxScale));
+    for (let i = 0; i < d; i++) {
+      const a = Math.random() * Math.PI * 2;
+      this.particles.emit(x, 0.2, z, Math.cos(a) * 2, 0.8, Math.sin(a) * 2, 0.9, Q.dust, 1.1, -0.2, 1.5);
+    }
+    this.sfx.play('lob.hit', x, z);
+    const me = this.heroes.get(this.room.sessionId);
+    if (me) {
+      const amp = lobShake(me.drawX, me.drawZ, x, z);
+      if (amp > 0) this.stage.shake(amp);
+    }
+    debugView().lobsLanded++;
+  }
+
   private meteorImpact(x: number, z: number): void {
     this.ultLooks.meteorImpact(x, z);
     this.sfx.play('ult.meteorHit', x, z);
@@ -2162,6 +2256,10 @@ export class Game {
     this.walls.forEachActive((w) => {
       if (paused) w.at = now;
       w.wall.update(dt, w.remaining - (now - w.at) / 1000);
+    });
+    this.lobs.forEachActive((l) => {
+      if (paused) l.at = now;
+      l.mesh.update(l.remaining - (now - l.at) / 1000, this.clock, dt, this.particles, this.qScale);
     });
     this.ults.forEachActive((u) => {
       if (paused) u.at = now;

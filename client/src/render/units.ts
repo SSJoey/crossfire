@@ -11,6 +11,7 @@ import { AuraRing } from './auras';
 import { CRATE_ANIM, HERO_ANIM, HERO_CLIP, SKELETON_CLIP } from './clips';
 import { slamFrac, summonCrossed, telegraphFrac, walkTimeScale } from './enemyView';
 import { statusGlow } from './fx';
+import { tellGlow } from './lobs';
 
 interface PlayOptions {
   once?: boolean;
@@ -568,6 +569,8 @@ export class EnemyUnit {
   /** Stage 3i: the bone priest's ring and its time since the channel bit came on (s). */
   private readonly ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
   private ringT = 0;
+  /** Stage M2: seconds since a Mortar Mage last cast (its glow fades over the slow window). */
+  private sinceCast = Infinity;
   /** Stage 3i: a collapsed revenant has started its rise clip. */
   private rising = false;
   private prevFx = 0;
@@ -598,11 +601,12 @@ export class EnemyUnit {
     this.markRing.scale.setScalar(this.markR);
     this.markFill = groundMesh(unitDiscGeo, k.telegraph.color, 0.04);
     this.holder.add(this.glow, this.markRing, this.markFill);
-    if (kind === 'ranged') {
+    if (kind === 'ranged' || kind === 'mortarMage') {
       this.cast = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: glow,
-          color: k.castGlow.color,
+          // Stage M2: the Mortar Mage's is red (the Mage's is violet).
+          color: kind === 'mortarMage' ? TUNING.client.lob.tellColor : k.castGlow.color,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           toneMapped: false,
@@ -666,6 +670,7 @@ export class EnemyUnit {
     this.dieT = 0;
     this.state = 'spawning';
     this.stateT = 0;
+    this.sinceCast = Infinity;
     this.prevHp = 0;
     this.hitCd = 0;
     this.speed = 0;
@@ -782,11 +787,16 @@ export class EnemyUnit {
 
     // Ranged wind-up: a growing glow at the staff, so the bolt can be dodged.
     if (this.cast) {
-      const on = state === 'casting';
+      // Stage M2: a Mortar Mage's glow stays through its slow window, fading (`tellGlow`).
+      const mortar = this.kind === 'mortarMage';
+      this.sinceCast = state === 'casting' ? 0 : this.sinceCast + dt;
+      const glow = mortar ? tellGlow(state, this.sinceCast) : state === 'casting' ? 1 : 0;
+      const on = glow > 0;
       this.cast.visible = on;
       if (on) {
-        const f = Math.min(1, this.stateT / kt.swingWindupSec);
-        this.cast.scale.setScalar(k.castGlow.size * (0.4 + 0.6 * f));
+        const f = state === 'casting' ? Math.min(1, this.stateT / kt.swingWindupSec) : 1;
+        this.cast.material.opacity = glow;
+        this.cast.scale.setScalar(k.castGlow.size * (0.4 + 0.6 * f) * (mortar ? 0.6 + 0.4 * glow : 1));
         this.cast.position.set(
           Math.sin(facing) * 0.45 * scale,
           k.castGlow.height * scale,

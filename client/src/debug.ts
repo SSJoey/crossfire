@@ -31,6 +31,9 @@ export interface DebugView {
   /** Stage 2e.2: placed ultimates drawn, Meteors seen landing, ultimate toasts shown. */
   ults: { meteor: number; fortress: number; pillar: number };
   meteorsLanded: number;
+  /** Stage M2: lob marks drawn now, and lobs seen landing. */
+  lobs: number;
+  lobsLanded: number;
   /** Stage H4v: the most of each ultimate-look part seen at once, and the placed ones' parts. */
   ultSeen: Record<string, number>;
   ultParts: string[];
@@ -162,6 +165,8 @@ const view: DebugView = {
   walls: 0,
   ults: { meteor: 0, fortress: 0, pillar: 0 },
   meteorsLanded: 0,
+  lobs: 0,
+  lobsLanded: 0,
   ultSeen: {},
   ultParts: [],
   meteorMarks: 0,

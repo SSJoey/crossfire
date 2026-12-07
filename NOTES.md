@@ -2956,3 +2956,35 @@ Planned in plan mode from "2026-12-03: The Mortar Mage" (all its open points wer
 
 - **Docker check:** passed (JCCJ, 2026-12-07; reported as "docker checks passed", covering C2 and M1).
 - **Hand checks** (JCCJ decides when; the marks are invisible until M2, so watch the HP and the bots): a Mortar Mage holding 16 m out and lobbing every 5 s (heroes lose about 25 HP a hit on wave 4); backing off when a hero closes under 12 m; the walk-in when 3 or fewer enemies are left; bots stepping out of marks; wave 4 to 10 counts at 4 and 8 players (5 and 9); the Mage model standing in for it.
+
+## 2026-12-08: Stage M2 build notes (Phase 4: the Mortar Mage's look, client only)
+
+Planned in plan mode from "2026-12-03: The Mortar Mage", section Client; JCCJ approved the plan. No server, rule or wire change.
+
+### What was built
+
+- **Tint, no new file:** `TUNING.client.enemies.tints.mortarMage` is `0x6b6058` (charcoal); the eye glow `0xff4a1a` was already there. The Mortar Mage's model is its own load of `Skeleton_Mage.glb` (GLTFLoader gives each load its own materials), so the tint leaves the ranged Mage alone and the model set stays under the 3.5 MB test (a new file would have cost about 126 KB; the set is at 3.49 MB).
+- **Mark** (`client/src/render/lobs.ts`, `LobMesh`): a red ring at the blast radius (2.5 m) with a fill closing over the lob's 1.5 s (`lobFill`). Its own pool of 16 (`TUNING.enemies.mortarMage.lob.poolCap`) in `game.ts`, apart from the Meteor pool. Colours and sizes are in `TUNING.client.lob`.
+- **Arc:** a glowing shell with a short trail flies from the caster to the mark over the mark's life (`lobArcPoint`, a parabola; 5 m peak). The caster's place is not synced, so the client takes the nearest live Mortar Mage within 22 m when the mark first shows (`nearestCaster`); with none, the shell falls from 14 m.
+- **Landing:** as Meteor's marks: the mark leaves `ults` while the phase is `running`. A white and a red ring, sparks and dust (scaled by the tier), the sound, and a camera shake only for my hero inside the blast, stronger at the centre (`lobShake`).
+- **Caster tell:** the Mage's cast glow, red for the Mortar Mage, on while it casts and fading over the 1.5 s slow window after (`tellGlow`, timed client-side from the end of the cast; a cancelled cast gets the window too).
+- **Sound:** synthesized `lob.cast` (rising whistle at the mark's first sight, from the caster) and `lob.hit` (thud and noise).
+- **Debug view:** `lobs` (marks drawn) and `lobsLanded`.
+
+### Deviations and honest gaps
+
+- **Tests first, in one pass:** `tests/unit/client/mortar4m.test.ts` was written before the code, but I did not run it red before writing `lobs.ts`.
+- **No Playwright check for the lobs:** the debug room has no way to spawn an enemy or skip to wave 4, and adding one would be a server change outside M2. The lob look is covered by unit tests (the pure functions, `LobMesh`, the tint, the recipes); the landing detection in `game.ts` has no unit test of its own. The existing smoke, ults and sound specs pass.
+- **Lab not matched:** the Effects Lab v8 is not in the repo; the look follows the Client section of the 2026-12-03 entry.
+- **Overview and the minimap:** nothing added (the entry lists none). Marks are 2.5 m rings on the ground; check they read in Overview on the hand check.
+- **The cast sound** plays when the mark first shows (the end of the 0.5 s cast), not at its start.
+
+### Results
+
+- Full Vitest: 2727 passed, 3 skipped, 0 failed (the run1e flake did not appear). Lint, Prettier and both typechecks clean. Playwright `smoke`, `ults2e`, `sound`: 9/9.
+- Not measured: fps on Low with 8 players and 9 Mortar Mages. For JCCJ's hand check or the Docker check.
+
+### Still open
+
+- **Docker check** (JCCJ).
+- **Hand checks** (JCCJ decides when): the red mark closing over 1.5 s and matching the blast; the shell leaving the right Mortar Mage; the landing puff and thud; the shake only inside the blast; the red glow through the slow window; the charcoal body with the orange eyes beside a Mage and a priest; the mark readable in Overview; fps on Low at wave 4 with 8 players. Plus the open M1, C2, V and H hand checks.

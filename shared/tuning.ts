@@ -1604,6 +1604,34 @@ export const TUNING = {
      * (r0 → r1 m over `life` s), sparks and a camera shake on the cast. Rings follow each
      * ultimate's reach in `TUNING.ultimates`.
      */
+    /**
+     * Stage M2: the Mortar Mage's lob (NOTES.md "2026-12-03: The Mortar Mage", Client). A red mark
+     * (red = an enemy attack is coming; not Meteor's orange or the combo gold) closing over the lob's
+     * delay, a shell arcing from the caster, a landing puff, and a shake for a hero inside the blast.
+     */
+    lob: {
+      color: 0xff3a2a,
+      ringOpacity: 0.8,
+      fillOpacity: 0.32,
+      /** Ring pulse (rad/s). */
+      pulse: 10,
+      shellColor: 0xff7a3a,
+      shellSize: 0.7,
+      /** The shell leaves the caster's staff at this height and peaks `arcHeight` above the straight line (m). */
+      shellStartHeight: 1.5,
+      arcHeight: 5,
+      /** With no caster to find, the shell falls from this height (m). */
+      dropHeight: 14,
+      /** A caster further than this from the mark did not cast it (m); about `reach` plus a step. */
+      casterMax: 22,
+      trail: 2,
+      /** Landing: a white and a red ring, and sparks (counts × the tier's scale). */
+      impact: { ringLife: 0.45, sparks: 14, dust: 8 },
+      /** Camera shake for a hero at the centre of the blast, less towards the edge. */
+      shake: 0.3,
+      /** The caster's red glow while it casts and through the slow window. */
+      tellColor: 0xff3a1a,
+    },
     ult: {
       /** The "Ana: Meteor" toast stays this long (s), like the level toast. */
       toastSec: 2.5,
@@ -1739,7 +1767,7 @@ export const TUNING = {
         // Stage 3i: ghostly green, violet.
         revenant: 0x6cff9a,
         priest: 0xd08cff,
-        // Stage M1: a fiery orange-red (M2 adds the charcoal tint).
+        // Stage M1: a fiery orange-red; stage M2: with the charcoal tint (`tints`).
         mortarMage: 0xff4a1a,
       } as Record<EnemyKind, number | null>,
       /**
@@ -1752,7 +1780,7 @@ export const TUNING = {
        * Body tints, per kind (each tinted kind has its own file, so its own materials). Stage 3h:
        * the assassin's dark red; stage 3i: the revenant's ghostly green and the priest's pale violet.
        */
-      tints: { assassin: 0x8a2a2a, revenant: 0x8fd8a8, priest: 0xc8b4e8 } as Partial<
+      tints: { assassin: 0x8a2a2a, revenant: 0x8fd8a8, priest: 0xc8b4e8, mortarMage: 0x6b6058 } as Partial<
         Record<EnemyKind, number>
       >,
       /** Stage 3i: the bone priest's ring, growing to its heal radius while `ENEMY_FX.channel` shows. */
@@ -2227,6 +2255,29 @@ export const TUNING = {
           gain: 0.22,
           cap: 2,
           gap: 200,
+        },
+        /** Stage M2: a Mortar Mage's lob leaves its staff: a short rising whistle. */
+        'lob.cast': {
+          src: 'sine',
+          f0: 500,
+          f1: 1400,
+          dur: 0.4,
+          attack: 0.02,
+          gain: 0.14,
+          cap: 3,
+          gap: 120,
+        },
+        /** Stage M2: the lob lands: a low thud with a burst of noise. */
+        'lob.hit': {
+          src: 'noise',
+          f0: 500,
+          f1: 70,
+          dur: 0.45,
+          attack: 0.004,
+          gain: 0.34,
+          filter: 500,
+          cap: 4,
+          gap: 80,
         },
         /** The Meteor lands: a deep noise boom. */
         'ult.meteorHit': {
