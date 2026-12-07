@@ -32,7 +32,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Enemy HP ×1.3 instead of more enemies:** rusher 55, brute 195, ranged 39 (rounded); the boss stays 3500. The wave rows are back to before the waves ×1.3 of 2026-11-19 (10 · 12/2 · … · 19/7/7 + boss). **The enemy cap stays at 120 alive,** so bigger teams get longer waves, not denser ones. The earlier retunes (waves 4–10 ×1.2, `perExtraPlayer` 1.1, enemy damage ×1.4) are already in `shared/tuning.ts`. _(2026-11-29 · Enemy HP × 1.3 instead of waves × 1.3; 2026-11-19 · Every wave × 1.3; 2026-11-16 · Slice 2d.1 build notes › The retune)_
 - **Winning:** in the 10-wave mode, killing the boss wins even with escorts still alive. A boss kill and a wipe in the same tick count as a win. _(2026-11-11 · Stage 1e planning)_
 - **Enemies:** ranged = Skeleton Mage, with a slow bolt you can dodge (it counts as an enemy hit and is blocked by obstacles and Wind wall). The boss is the "Bone King": a swing, a telegraphed slam, and summons at 66% and 33% HP; immune to stun, blind, root and knockback. Each enemy keeps a speed of ±10% for life. Enemy level = the wave number. A 2 s spawn telegraph. _(2026-11-10 · Enemy speed variation; 2026-11-11 · Stage 1e planning; Slice 1e.2 planning)_
-- **Combos keep their rule for all 8 heroes** (different elements and different owners; the two styles set the shape). A player disconnecting changes nothing. _(2026-11-10 · Stage 1c planning › Answers 3; 2026-11-13 · Phase 2 plan › Spec: the four new heroes)_
+- **Combos are element-based (C1, 2026-12-07):** any two zones of different owners fuse, the same element twice included (a signature); the element pair picks the combo and its fixed shape (Steam burst a burst, Squall a line, the other eight 5 s zones), never the heroes' styles. A player disconnecting changes nothing. _(2026-12-03 · Combos by element; 2026-12-07 · Stage C1 build notes; replaces 2026-11-10 · Stage 1c planning › Answers 3)_
 - **Map v2:** a 20 m ring, spawns at 27–32 m, and 6 columns plus 4 rocks, placed by hand. Obstacles block movement, hero bolts, gun shots and enemy bolts. Melee hits, the slam, mortar shells, zones, combos and Spike line pass through. Dashes and blinks stop at an obstacle. Aim assist needs a clear line of sight. _(2026-11-14 · Stage 2b planning; 2026-11-15 · Stage 2c planning › JCCJ's answers 6)_
 - **Wind wall** blocks enemy bolts only, not melee hits or the slam. _(2026-11-13 · Phase 2 planning session › JCCJ's answers; 2026-11-15 · Stage 2c planning)_
 - **Spectate:** a dead player follows a standing teammate (click or Tab cycles). Downed players keep their own view. _(2026-11-12 · Stage 1f planning 5)_
@@ -2859,3 +2859,33 @@ Planned in plan mode. Nothing built.
   - **V1b:** the citadel's red hit pulse, the pillar of light over a downed hero, the combined indicator above the head (outer red ring draining with the seconds, green revive ring filling inside it; the red ring is not in the lab). It replaces the ground arc; the logic is `client/src/hud/reviveIndicator.ts`.
   - **V1c:** the ten combo looks (after C1 and C2), then the Mortar Mage's mark, lob, caster tell and tint (after M1).
 - V1a and V1b don't depend on C1 to M1; when to plan them is JCCJ's call.
+
+## 2026-12-07: Stage C1 build notes (Phase 4: combos by element)
+
+Planned in plan mode from "2026-12-03: Combos by element" sections 1 and 2 and the execution plan; JCCJ approved the plan.
+
+### JCCJ's answers (2026-12-07)
+
+- **Tidal pool's push is accepted as it is:** it runs on the cast, before a zone can fuse (the open question from H3). A Tide combo can find its enemies already thrown out. Pinned by a test.
+- **The four signatures are ids and shape only in C1:** 5 s zones at the generic `TUNING.combos.dps.other` rate, effect `'none'`. C2 gives them their numbers and extras.
+
+### Implementation choices and deviations
+
+- **Ten combos.** `COMBO_IDS` gains `conflagration`, `landslide`, `deluge` and `hurricaneCombo` (name Hurricane; Gale's Q stays Cyclone). `ComboDef` gets a fixed `shape` and `ComboEffect` gets `'none'`. Colours and "what" lines for the four are placeholders for V1c.
+- **Rules.** `comboFor` has no same-element exception; `comboShape(id)` reads the combo's own shape (it no longer takes the heroes' styles); `canFuse` only rejects the same uid, the same owner and fused zones, plus the window and distance. `SimZone.style` is gone (nothing else read it).
+- **Shapes changed for two old pairs:** Steam burst is now always a ring burst (was a line for two ranged heroes) and Dust devil a zone (was a burst for two melee heroes); Squall is now always a line.
+- **Client:** the combo-ready cue no longer skips a zone of my own element, so a teammate's same-element zone shows "Q now: Conflagration" and so on. The renderer already draws any kind from its shape and colours.
+- **Comments** that called the old ultimate "Hurricane" (`client/src/game.ts`, `client/src/net/state.ts`, `server/src/sim/world.ts`) now say Flurry. A test pins that no combo id other than `hurricaneCombo` mentions hurricane or cyclone. No sound recipe names a combo, so nothing else was left over.
+- **Bots:** `server/src/bots/brain.ts` has no combo logic; they fuse by chance when their Qs land together. Nothing changed.
+- **Standing decision replaced:** "Combos keep their rule for all 8 heroes" (above).
+- **Tests that assumed same-element zones never fuse** (two Embers' stacking, two Rockfalls) now set `combos.windowSec` to 0 or -1 so they test the zones alone.
+
+### Results
+
+- Tests first: `tests/unit/shared/combos.test.ts`, `tests/unit/server/combos.test.ts` and `tests/unit/client/combo.test.ts` rewritten for ten pairs and fixed shapes; the integration and e2e combo specs updated for Steam burst's burst shape.
+- **Sim, 5 seeds, Open field** (before in brackets, the P1a figures): 1 bot median wave 5, 0/5 (same); 4 bots median wave 10, 3/5 wins, median win 9.3 min, 13 ultimates a run (wave 9, 2/5, 9.3 min, 9); 8 bots 5/5, 11.5 min, 33 ultimates (5/5, 10.9, 34); level 3 at minute 3.2 and 3.8 (3.0 and 3.3). Within seed noise; targets are paused.
+- `tests/e2e/combos.spec.ts`: the combo-ready cue spec failed once in a batch and passed alone (a 1.5 s poll for the cue); the other three passed.
+
+### Hand checks (JCCJ decides when)
+
+- **C1** (2026-12-07): two of the same hero fusing in play (the cue, the popup, the fuse flash); Steam burst as a ring and Dust devil as a zone with the old look-test shapes; the placeholder look of the four signatures (V1c does the real ones).

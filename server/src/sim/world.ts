@@ -1484,7 +1484,7 @@ export class World {
         h.canRevive = false;
         h.dashT = 0;
         h.stoneSkinT = Math.max(0, h.stoneSkinT - dt);
-        // Going down ends Tidal guard (stage 2c) and a Inferno or Hurricane (stage 2e).
+        // Going down ends Tidal guard (stage 2c) and an Inferno or Flurry (stage 2e).
         h.shield = 0;
         h.shieldT = 0;
         h.ultT = 0;
@@ -1604,7 +1604,6 @@ export class World {
       ownerName: h.name,
       element,
       zone: def.zoneId,
-      style: def.style,
       x: p.x,
       z: p.z,
       durationSec: zt.durationSec,
@@ -1673,7 +1672,7 @@ export class World {
     const kind = comboFor(older.element, newer.element);
     if (kind === null) return;
     const ct = this.t.combos;
-    const shape = comboShape(older.style, newer.style);
+    const shape = comboShape(kind);
     const cx = (older.x + newer.x) / 2;
     const cz = (older.z + newer.z) / 2;
     const dir = this.tmp;

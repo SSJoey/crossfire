@@ -61,7 +61,7 @@ async function pickAndStart(picks: [string, string][]) {
 const AIM = { aimX: 0, aimZ: 5 };
 
 describe('combos through real inputs (1c)', () => {
-  it('Ember + Tide on one spot: a synced Steam burst line, and a combo line in the log', async () => {
+  it('Ember + Tide on one spot: a synced Steam burst (burst shape), and a combo line in the log', async () => {
     const { room, code, players } = await pickAndStart([
       ['Ann', 'ember'],
       ['Bo', 'tide'],
@@ -76,7 +76,7 @@ describe('combos through real inputs (1c)', () => {
     bo.send(MSG.input, input(1, { cast: 'q', ...AIM }));
     await until(() => room.state.combos.size === 1, 3000, 'combo');
     const c = [...room.state.combos.values()][0]!;
-    expect(c).toMatchObject({ kind: 'steam', shape: 'line', nameA: 'Ann', nameB: 'Bo' });
+    expect(c).toMatchObject({ kind: 'steam', shape: 'burst', nameA: 'Ann', nameB: 'Bo' });
     expect(c.dirZ).toBeGreaterThan(0.9); // out from the hold point through (0, ~5)
     expect([...room.state.zones.values()].every((zn) => zn.fused)).toBe(true);
 
@@ -85,7 +85,7 @@ describe('combos through real inputs (1c)', () => {
 
     await until(() => lines(code).some((l) => l.ev === 'combo'), 5000, 'combo log line');
     const line = lines(code).find((l) => l.ev === 'combo')!;
-    expect(line).toMatchObject({ ev: 'combo', combo: 'steam', shape: 'line', names: ['Ann', 'Bo'] });
+    expect(line).toMatchObject({ ev: 'combo', combo: 'steam', shape: 'burst', names: ['Ann', 'Bo'] });
   });
 
   it('a combo shows the blinded bit on the enemies it covers', async () => {

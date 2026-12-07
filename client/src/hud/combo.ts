@@ -43,13 +43,13 @@ export interface CueResult {
 }
 
 /**
- * A zone I could combo with right now: another player's, another element, not fused, under the
+ * A zone I could combo with right now: another player's (any element), not fused, under the
  * fuse window old, its centre within my cast range; and only while I am standing, my Q is ready
  * and the run is not paused.
  */
 export function isCueZone(z: CueZone, me: CueMe): boolean {
   if (!me.standing || !me.qReady || me.paused) return false;
-  if (z.fused || z.owner === me.id || z.element === me.element) return false;
+  if (z.fused || z.owner === me.id) return false;
   const age = TUNING.zones.durationSec - z.remaining;
   if (!(age < TUNING.combos.windowSec)) return false;
   const r = TUNING.zones.castRange;

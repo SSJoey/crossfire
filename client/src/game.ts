@@ -155,7 +155,7 @@ interface HeroEntry {
   drawn: boolean;
   /** Stage 2d.2: last synced level (the pips; a rise is a level-up moment). */
   level: number;
-  /** Stage 2e.2: Inferno or Hurricane time left (synced). */
+  /** Stage 2e.2: Inferno or Flurry time left (synced). */
   ultT: number;
   flurryX: number;
   flurryZ: number;

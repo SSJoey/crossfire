@@ -1,4 +1,4 @@
-import type { AttackStyle, Element, ZoneId } from '@crossfire/shared/heroes';
+import type { Element, ZoneId } from '@crossfire/shared/heroes';
 import type { FuseZone } from '@crossfire/shared/rules/combos';
 
 /**
@@ -11,9 +11,8 @@ export interface SimZone extends FuseZone {
   ownerId: string;
   ownerName: string;
   element: Element;
-  /** The effect (stage 2c): the caster's `HeroDef.zoneId`. Combos read only `element` and `style`. */
+  /** The effect (stage 2c): the caster's `HeroDef.zoneId`. Combos read only `element` (and the owner). */
   zone: ZoneId;
-  style: AttackStyle;
   x: number;
   z: number;
   /** Seconds left. */
@@ -38,7 +37,6 @@ function blank(): SimZone {
     ownerName: '',
     element: 'fire',
     zone: 'fire',
-    style: 'ranged',
     x: 0,
     z: 0,
     remaining: 0,
@@ -56,7 +54,6 @@ export interface ZoneCast {
   ownerName: string;
   element: Element;
   zone: ZoneId;
-  style: AttackStyle;
   x: number;
   z: number;
   durationSec: number;
@@ -83,7 +80,6 @@ export class ZonePool {
     zn.ownerName = c.ownerName;
     zn.element = c.element;
     zn.zone = c.zone;
-    zn.style = c.style;
     zn.x = c.x;
     zn.z = c.z;
     zn.remaining = c.durationSec;

@@ -35,6 +35,11 @@ describe('combo table', () => {
     ['earth', 'water', 'mud', 'Mud'],
     ['air', 'water', 'squall', 'Squall'],
     ['air', 'earth', 'dustDevil', 'Dust devil'],
+    // Signatures (C1): the same element twice.
+    ['fire', 'fire', 'conflagration', 'Conflagration'],
+    ['earth', 'earth', 'landslide', 'Landslide'],
+    ['water', 'water', 'deluge', 'Deluge'],
+    ['air', 'air', 'hurricaneCombo', 'Hurricane'],
   ];
 
   for (const [a, b, id, name] of pairs) {
@@ -45,72 +50,51 @@ describe('combo table', () => {
     });
   }
 
-  it('there are exactly six combos and every element pair has one', () => {
-    expect(COMBO_IDS.length).toBe(6);
+  it('there are exactly ten combos and every element pair, same element included, has its own', () => {
+    expect(COMBO_IDS.length).toBe(10);
     const seen = new Set<string>();
-    for (const a of ELEMENT_IDS) for (const b of ELEMENT_IDS) if (a !== b) seen.add(comboFor(a, b)!);
-    expect(seen.size).toBe(6);
+    for (const a of ELEMENT_IDS) for (const b of ELEMENT_IDS) seen.add(comboFor(a, b)!);
+    expect(seen.size).toBe(10);
+    expect(seen.has('null')).toBe(false);
   });
 
-  it('two zones of the same element never make a combo', () => {
-    for (const el of ELEMENT_IDS) expect(comboFor(el, el)).toBeNull();
-  });
-
-  it('effects follow the look test', () => {
+  it('effects follow the look test; signatures have none of their own until C2', () => {
     expect(COMBOS.steam.effect).toBe('blind');
     expect(COMBOS.magma.effect).toBe('burn');
     expect(COMBOS.firestorm.effect).toBe('storm');
     expect(COMBOS.mud.effect).toBe('root');
     expect(COMBOS.squall.effect).toBe('push');
     expect(COMBOS.dustDevil.effect).toBe('pull');
+    for (const id of ['conflagration', 'landslide', 'deluge', 'hurricaneCombo'] as const)
+      expect(COMBOS[id].effect).toBe('none');
+  });
+
+  it('only Hurricane (the combo) uses the name; no other id mentions hurricane or cyclone', () => {
+    for (const id of COMBO_IDS) {
+      if (id !== 'hurricaneCombo') expect(id.toLowerCase()).not.toMatch(/hurricane|cyclone/);
+    }
+    expect(COMBOS.hurricaneCombo.name).toBe('Hurricane');
   });
 });
 
-describe('combo shapes', () => {
-  it('ranged + ranged = line, melee + melee = burst, mixed = zone', () => {
-    expect(comboShape('ranged', 'ranged')).toBe('line');
-    expect(comboShape('melee', 'melee')).toBe('burst');
-    expect(comboShape('ranged', 'melee')).toBe('zone');
-    expect(comboShape('melee', 'ranged')).toBe('zone');
-  });
-
-  it('the six Phase 1 hero pairs: Steam = line, Dust devil = burst, the rest = zone', () => {
-    const want: Record<string, string> = {
-      steam: 'line',
-      dustDevil: 'burst',
-      magma: 'zone',
-      firestorm: 'zone',
-      mud: 'zone',
-      squall: 'zone',
-    };
-    const phase1 = HERO_IDS.slice(0, 4);
-    for (const a of phase1) {
-      for (const b of phase1) {
-        const ha = HEROES[a];
-        const hb = HEROES[b];
-        const id = comboFor(ha.element, hb.element);
-        if (id === null) continue;
-        expect(comboShape(ha.style, hb.style), `${a}+${b}`).toBe(want[id]);
-      }
+describe('combo shapes (fixed per element pair, never from the heroes)', () => {
+  it('Steam burst = burst, Squall = line, every other combo = zone', () => {
+    for (const id of COMBO_IDS) {
+      const want = id === 'steam' ? 'burst' : id === 'squall' ? 'line' : 'zone';
+      expect(comboShape(id), id).toBe(want);
     }
   });
 
-  it('all 8 heroes (stage 2c): different elements fuse; the two styles set the shape', () => {
-    let pairs = 0;
+  it('every pair of the 8 heroes fuses (different owners), whatever their styles', () => {
     for (const a of HERO_IDS) {
       for (const b of HERO_IDS) {
-        const ha = HEROES[a];
-        const hb = HEROES[b];
-        const id = comboFor(ha.element, hb.element);
-        expect(id === null, `${a}+${b}`).toBe(ha.element === hb.element);
-        if (id === null) continue;
-        pairs++;
-        const want = ha.style !== hb.style ? 'zone' : ha.style === 'ranged' ? 'line' : 'burst';
-        expect(comboShape(ha.style, hb.style), `${a}+${b}`).toBe(want);
+        const id = comboFor(HEROES[a].element, HEROES[b].element);
+        expect(id, `${a}+${b}`).not.toBeNull();
+        expect(comboShape(id!), `${a}+${b}`).toBe(
+          comboShape(comboFor(HEROES[b].element, HEROES[a].element)!),
+        );
       }
     }
-    // 8 × 8 ordered pairs, minus the 16 same-element ones.
-    expect(pairs).toBe(48);
   });
 });
 
@@ -139,8 +123,12 @@ describe('canFuse: the 1.6 s window, overlap and who may fuse', () => {
     expect(canFuse(older(), zone(2, 'a', 'water', 0, 8, 0), 10.5)).toBe(false);
   });
 
-  it('two same-element zones from different players never fuse', () => {
-    expect(canFuse(older(), zone(2, 'b', 'fire', 0, 8, 0), 10.5)).toBe(false);
+  it('two same-element zones from different players fuse (a signature, C1)', () => {
+    expect(canFuse(older(), zone(2, 'b', 'fire', 0, 8, 0), 10.5)).toBe(true);
+  });
+
+  it('two same-element zones from the same player never fuse', () => {
+    expect(canFuse(older(), zone(2, 'a', 'fire', 0, 8, 0), 10.5)).toBe(false);
   });
 
   it('a zone already fused cannot fuse again (either side)', () => {
@@ -178,17 +166,18 @@ describe('pickPartner', () => {
   it('skips ineligible zones and returns -1 when none is left', () => {
     const zs = [
       zone(1, 'a', 'water', 0, 8, 10),
-      zone(2, 'b', 'fire', 0, 8, 10),
+      zone(2, 'a', 'fire', 0, 8, 10),
       zone(3, 'c', 'water', 30, 8, 10),
+      zone(4, 'd', 'air', 0, 8, 8),
     ];
     const n = zone(9, 'a', 'fire', 0, 8, 10.5);
-    expect(pickPartner(zs, zs.length, n, 10.5)).toBe(-1); // own zone, same element, too far
+    expect(pickPartner(zs, zs.length, n, 10.5)).toBe(-1); // own zones, too far, too old
   });
 
   it('only looks at items[0..count)', () => {
     const zs = [zone(1, 'b', 'fire', 0, 8, 10), zone(2, 'c', 'water', 0, 8, 10)];
     expect(pickPartner(zs, 1, zone(9, 'a', 'water', 0, 8, 10.5), 10.5)).toBe(0);
-    expect(pickPartner(zs, 1, zone(9, 'a', 'fire', 0, 8, 10.5), 10.5)).toBe(-1);
+    expect(pickPartner(zs, 1, zone(9, 'b', 'fire', 0, 8, 10.5), 10.5)).toBe(-1); // b's own zone is the only one counted
   });
 
   it('never picks the new zone itself', () => {

@@ -144,14 +144,14 @@ test('the combo-ready cue: Tide sees it on Ember’s fresh zone, Ember never on 
   await expect(bo.locator('#hud-qcombo')).toHaveText('');
 });
 
-test('Ember + Tide fuse a Steam burst line; both players see the popup', async ({ browser }) => {
+test('Ember + Tide fuse a Steam burst; both players see the popup', async ({ browser }) => {
   const pair = await startPair(browser);
   const { ann, bo } = pair;
   await fuse(pair);
   for (const p of [ann, bo]) {
     await expect(p.locator('#hud-combo-pop')).toBeVisible();
     await expect(p.locator('#hud-combo-pop .cn')).toHaveText('Steam burst');
-    await expect.poll(async () => (await debugState(p)).lastCombo).toEqual({ kind: 'steam', shape: 'line' });
+    await expect.poll(async () => (await debugState(p)).lastCombo).toEqual({ kind: 'steam', shape: 'burst' });
   }
   // The older zone's owner comes first. Bo casts 0.4 s after Ann, but on a loaded machine the
   // releases can land in either order, so either is right as long as both pages agree.

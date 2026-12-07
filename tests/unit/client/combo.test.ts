@@ -47,9 +47,10 @@ describe('combo-ready cue (1c.2)', () => {
     expect(c.combo).toBe('steam');
   });
 
-  it('my own zone, the same element and a fused zone are never cues', () => {
+  it("my own zone and a fused zone are never cues; a teammate's zone of my element is (signature, C1)", () => {
     expect(isCueZone(zone('1', 'fire', 0.5, 2, 0, 'me'), me())).toBe(false);
-    expect(isCueZone(zone('1', 'water', 0.5), me())).toBe(false);
+    expect(isCueZone(zone('1', 'water', 0.5), me())).toBe(true);
+    expect(comboCue([zone('1', 'water', 0.5)], 1, me()).combo).toBe('deluge');
     expect(isCueZone(zone('1', 'fire', 0.5, 2, 0, 'other', true), me())).toBe(false);
   });
 
@@ -87,14 +88,13 @@ describe('combo-ready cue (1c.2)', () => {
   });
 
   it('only the first `n` zones count (the array is a reused pool)', () => {
-    const zs = [zone('1', 'water', 0.2), zone('2', 'fire', 0.2)];
+    const zs = [zone('1', 'water', 0.2, 2, 0, 'me'), zone('2', 'fire', 0.2)];
     expect(comboCue(zs, 1, me()).index).toBe(-1);
   });
 
-  it('names the right combo for all six pairs', () => {
+  it('names the right combo for all ten pairs', () => {
     for (const a of ELEMENT_IDS)
       for (const b of ELEMENT_IDS) {
-        if (a === b) continue;
         const c = comboCue([zone('1', a, 0.2)], 1, me({ element: b }));
         expect(c.combo).toBe(comboFor(a, b));
       }

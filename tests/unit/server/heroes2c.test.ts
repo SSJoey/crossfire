@@ -172,13 +172,15 @@ describe('Quarry (earth, ranged)', () => {
   });
 
   it('two Rockfalls on one enemy do not stack', () => {
+    const t = rockfallTuning();
+    t.combos.windowSec = -1; // C1: two Quarries' zones would fuse; this test is about the zones' stacking
     const s = new Sim(
       [
         ['q', 'quarry'],
         ['e', 'ember'],
         ['r', 'quarry'],
       ],
-      rockfallTuning(),
+      t,
     );
     s.w.setAssist('e', false);
     const e = s.pin(s.foe(10, 9));

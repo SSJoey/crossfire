@@ -114,14 +114,19 @@ class Sim {
 
 const dist = (e: SimEnemy, x: number, z: number) => Math.hypot(e.x - x, e.z - z);
 
-describe('all six pairs fire with the right shape', () => {
+describe('all ten pairs fire with their fixed shape', () => {
   const cases: [HeroId, HeroId, string, string][] = [
-    ['ember', 'tide', 'steam', 'line'],
+    ['ember', 'tide', 'steam', 'burst'],
     ['bastion', 'ember', 'magma', 'zone'],
     ['gale', 'ember', 'firestorm', 'zone'],
     ['bastion', 'tide', 'mud', 'zone'],
-    ['gale', 'tide', 'squall', 'zone'],
-    ['gale', 'bastion', 'dustDevil', 'burst'],
+    ['gale', 'tide', 'squall', 'line'],
+    ['gale', 'bastion', 'dustDevil', 'zone'],
+    // The signatures (C1): the same element twice, a 5 s zone, ids and shape only.
+    ['ember', 'ember', 'conflagration', 'zone'],
+    ['bastion', 'bastion', 'landslide', 'zone'],
+    ['tide', 'tide', 'deluge', 'zone'],
+    ['gale', 'gale', 'hurricaneCombo', 'zone'],
   ];
   for (const [ha, hb, kind, shape] of cases) {
     it(`${ha} + ${hb} = ${kind} (${shape})`, () => {
@@ -149,13 +154,13 @@ describe('all six pairs fire with the right shape', () => {
     expect(s.w.events.filter((e) => e.type === 'comboFired')).toEqual([]);
     s.tick({ b: Q_HERE });
     expect(s.w.events.filter((e) => e.type === 'comboFired')).toEqual([
-      { type: 'comboFired', combo: 'steam', shape: 'line', names: ['a', 'b'] },
+      { type: 'comboFired', combo: 'steam', shape: 'burst', names: ['a', 'b'] },
     ]);
   });
 
   it('the line points from the hold point out through the fuse centre', () => {
     const s = new Sim([
-      ['a', 'ember'],
+      ['a', 'gale'],
       ['b', 'tide'],
     ]);
     s.fuse();
@@ -166,8 +171,8 @@ describe('all six pairs fire with the right shape', () => {
 
   it('combos age out: line 3.6 s, burst 0.9 s, zone 5 s', () => {
     for (const [ha, hb, life] of [
-      ['ember', 'tide', C.line.lifeSec],
-      ['gale', 'bastion', C.burst.lifeSec],
+      ['gale', 'tide', C.line.lifeSec],
+      ['ember', 'tide', C.burst.lifeSec],
       ['bastion', 'ember', C.zone.lifeSec],
     ] as const) {
       const s = new Sim([
@@ -198,7 +203,7 @@ describe('combo effects', () => {
     const c = s.hero('c');
     c.x = CX + 1; // the walker's target, 1 m from the swinger
     c.z = CZ + 1;
-    // On the line's axis, 4 m out from the centre (outside both 3 m source zones), 2.6 m from c.
+    // 4 m out from the centre (outside both 3 m source zones), 2.6 m from c.
     const d = Math.hypot(CX, CZ);
     const walker = s.foe(CX + (4 * CX) / d, CZ + (4 * CZ) / d);
     walker.speed = 2;
@@ -211,7 +216,8 @@ describe('combo effects', () => {
     const w0 = { x: walker.x, z: walker.z };
     s.run(2);
     expect(walker.blindT).toBeGreaterThan(0);
-    expect(Math.hypot(walker.x - w0.x, walker.z - w0.z)).toBeLessThan(0.01);
+    // The burst's ring reaches 4 m out after about 0.3 s, so the walker covers under 0.6 m before it is blind.
+    expect(Math.hypot(walker.x - w0.x, walker.z - w0.z)).toBeLessThan(0.6);
     expect(swinger.state).toBe('moving');
     expect(c.hp).toBe(c.maxHp);
   });
@@ -250,9 +256,11 @@ describe('combo effects', () => {
       ['a', 'gale'],
       ['b', 'tide'],
     ]);
-    const e = s.foe(CX + 2, CZ);
+    const d = Math.hypot(CX, CZ);
+    const e = s.foe(CX + (2 * CX) / d, CZ + (2 * CZ) / d); // on the line's axis
     s.fuse();
     expect(s.combo().kind).toBe('squall');
+    expect(s.combo().shape).toBe('line');
     s.run(1);
     expect(dist(e, CX, CZ)).toBeGreaterThan(4);
   });
@@ -306,10 +314,10 @@ describe('combo effects', () => {
     expect(Math.abs(s.combo().x - (CX + 2))).toBeLessThan(0.5);
   });
 
-  it('the Dust devil burst hits each enemy once: 40 damage in total', () => {
+  it('the Steam burst hits each enemy once: 40 damage in total', () => {
     const s = new Sim([
-      ['a', 'gale'],
-      ['b', 'bastion'],
+      ['a', 'ember'],
+      ['b', 'tide'],
     ]);
     const e = s.pin(s.foe(CX + 4, CZ));
     s.fuse();
@@ -362,14 +370,40 @@ describe('the 1.6 s window', () => {
 });
 
 describe('who can fuse', () => {
-  it('two same-element zones never combo (two Embers)', () => {
+  it('two same-element zones from different players fuse into the signature (two Embers)', () => {
     const s = new Sim([
       ['a', 'ember'],
       ['b', 'ember'],
     ]);
     s.fuse();
-    expect(s.w.combos.count).toBe(0);
-    expect(s.w.zones.count).toBe(2);
+    expect(s.w.combos.count).toBe(1);
+    expect(s.combo().kind).toBe('conflagration');
+    expect(s.combo().shape).toBe('zone');
+  });
+
+  it('a signature has no effect of its own yet: only the generic rate, no blind, root or pull', () => {
+    const s = new Sim([
+      ['a', 'ember'],
+      ['b', 'ember'],
+    ]);
+    const e = s.pin(s.foe(CX + 4.5, CZ)); // outside the 3 m source zones, inside the 5.2 m disc
+    s.fuse();
+    s.run(2);
+    expect(10_000 - e.hp).toBeCloseTo(C.dps.other * 2.05, 1);
+    expect(e.blindT).toBe(0);
+    expect(e.rootT).toBe(0);
+  });
+
+  it("Tidal pool's push still runs on the cast, before the zone can fuse (accepted, C1)", () => {
+    const s = new Sim([
+      ['a', 'ember'],
+      ['b', 'tide'],
+    ]);
+    const e = s.foe(CX + 1.5, CZ); // inside Tide's 3 m pool
+    s.tick({ a: Q_HERE });
+    s.tick({ b: Q_HERE });
+    expect(s.combo().kind).toBe('steam');
+    expect(Math.hypot(e.kvx, e.kvz)).toBeGreaterThan(0);
   });
 
   it('a player cannot combo with themselves (fire, debug-switch to Tide, water)', () => {
@@ -428,10 +462,11 @@ describe('who can fuse', () => {
       ['b', 'ember'],
       ['c', 'tide'],
     ]);
+    const far = { cast: 'q', aimX: CX + 6.5, aimZ: CZ } as const; // 6.5 m from a's zone: too far to fuse
     s.tick({ a: Q_HERE });
-    s.tick({ b: Q_HERE }); // two fire zones from different players: they don't fuse
+    s.tick({ b: far });
     expect(s.w.combos.count).toBe(0);
-    s.tick({ c: Q_HERE }); // water: both fire zones are eligible
+    s.tick({ c: { cast: 'q', aimX: CX + 3.25, aimZ: CZ } }); // 3.25 m from both: both are eligible
     expect(s.w.combos.count).toBe(1);
     expect(s.combo().nameA).toBe('a');
     const bZone = s.w.zones.items.slice(0, s.w.zones.count).find((z) => z.ownerId === 'b')!;

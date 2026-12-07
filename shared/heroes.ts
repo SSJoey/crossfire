@@ -306,20 +306,39 @@ export function dashKit(id: HeroId, t: Tuning = TUNING): DashKit | null {
 }
 
 /**
- * The six combos (stage 1c; look test). When two different players' zones of different elements
- * overlap within the window, they fuse: the element pair picks the combo (its effect), the two
- * heroes' attack styles pick the shape (shared/rules/combos.ts). Names and colours are art; every
- * number lives in `TUNING.combos`.
+ * The ten combos (stage 1c; element-based since stage C1). When two different players' zones
+ * overlap within the window, they fuse: the element pair picks the combo (its effect) and its fixed
+ * shape (shared/rules/combos.ts), whatever the heroes' attack styles. Six pairs are cross-element;
+ * four are signatures (the same element twice). Names and colours are art; every number lives in
+ * `TUNING.combos`.
  */
-export const COMBO_IDS = ['steam', 'magma', 'firestorm', 'mud', 'squall', 'dustDevil'] as const;
+export const COMBO_IDS = [
+  'steam',
+  'magma',
+  'firestorm',
+  'mud',
+  'squall',
+  'dustDevil',
+  'conflagration',
+  'landslide',
+  'deluge',
+  'hurricaneCombo',
+] as const;
 export type ComboId = (typeof COMBO_IDS)[number];
-/** blind: no walking, no swings. burn/storm: damage (storm's zone also drifts). root: no walking. */
-export type ComboEffect = 'blind' | 'burn' | 'storm' | 'root' | 'push' | 'pull';
+/**
+ * blind: no walking, no swings. burn/storm: damage (storm's zone also drifts). root: no walking.
+ * none: only the generic rate (the signatures until stage C2 gives them their numbers and extras).
+ */
+export type ComboEffect = 'blind' | 'burn' | 'storm' | 'root' | 'push' | 'pull' | 'none';
+/** Same three shapes as `ComboShape` in shared/rules/combos.ts. */
+export type ComboShapeId = 'line' | 'burst' | 'zone';
 
 export interface ComboDef {
   id: ComboId;
   name: string;
   effect: ComboEffect;
+  /** Fixed per pair (C1): Steam burst is a burst, Squall a line, the rest 5 s zones. */
+  shape: ComboShapeId;
   elements: readonly [Element, Element];
   /** Two effect colours (look test). */
   colors: readonly [number, number];
@@ -332,6 +351,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
     id: 'steam',
     name: 'Steam burst',
     effect: 'blind',
+    shape: 'burst',
     elements: ['fire', 'water'],
     colors: [0xffffff, 0xa8dcff],
     what: 'enemies miss',
@@ -340,6 +360,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
     id: 'magma',
     name: 'Magma',
     effect: 'burn',
+    shape: 'zone',
     elements: ['earth', 'fire'],
     colors: [0xff4a10, 0xffb020],
     what: 'burns the ground',
@@ -348,6 +369,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
     id: 'firestorm',
     name: 'Firestorm',
     effect: 'storm',
+    shape: 'zone',
     elements: ['air', 'fire'],
     colors: [0xff7a2b, 0xfff0b0],
     what: 'hunts the horde',
@@ -356,6 +378,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
     id: 'mud',
     name: 'Mud',
     effect: 'root',
+    shape: 'zone',
     elements: ['earth', 'water'],
     colors: [0x8a6438, 0x5a86b0],
     what: 'roots them',
@@ -364,6 +387,7 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
     id: 'squall',
     name: 'Squall',
     effect: 'push',
+    shape: 'line',
     elements: ['air', 'water'],
     colors: [0x8fd8ff, 0xffffff],
     what: 'blasts them back',
@@ -372,9 +396,46 @@ export const COMBOS: Readonly<Record<ComboId, ComboDef>> = {
     id: 'dustDevil',
     name: 'Dust devil',
     effect: 'pull',
+    shape: 'zone',
     elements: ['air', 'earth'],
     colors: [0xd9b87a, 0xf5e6c0],
     what: 'drags them in',
+  },
+  conflagration: {
+    id: 'conflagration',
+    name: 'Conflagration',
+    effect: 'none',
+    shape: 'zone',
+    elements: ['fire', 'fire'],
+    colors: [0xff3a1a, 0xfff0d0],
+    what: 'sets everything ablaze',
+  },
+  landslide: {
+    id: 'landslide',
+    name: 'Landslide',
+    effect: 'none',
+    shape: 'zone',
+    elements: ['earth', 'earth'],
+    colors: [0xb08a50, 0x6b4a28],
+    what: 'buries them',
+  },
+  deluge: {
+    id: 'deluge',
+    name: 'Deluge',
+    effect: 'none',
+    shape: 'zone',
+    elements: ['water', 'water'],
+    colors: [0x3ac8e8, 0xd8f6ff],
+    what: 'floods the field',
+  },
+  hurricaneCombo: {
+    id: 'hurricaneCombo',
+    name: 'Hurricane',
+    effect: 'none',
+    shape: 'zone',
+    elements: ['air', 'air'],
+    colors: [0xdff3ff, 0x8fb8e8],
+    what: 'a storm of its own',
   },
 };
 

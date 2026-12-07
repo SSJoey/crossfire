@@ -1,10 +1,10 @@
-import { COMBOS, COMBO_IDS, type AttackStyle, type ComboId, type Element } from '../heroes';
+import { COMBOS, COMBO_IDS, type ComboId, type Element } from '../heroes';
 import { TUNING } from '../tuning';
 import type { Pos } from './movement';
 
 /**
  * Combo rules (stage 1c). Pure: the server sim and the client cue both use them.
- * The element pair picks the combo; the two heroes' attack styles pick the shape.
+ * The element pair picks the combo and its fixed shape (stage C1); the heroes' styles play no part.
  */
 export const COMBO_SHAPES = ['line', 'burst', 'zone'] as const;
 export type ComboShape = (typeof COMBO_SHAPES)[number];
@@ -13,9 +13,8 @@ type ComboTuning = typeof TUNING.combos;
 
 const EPS = 1e-9;
 
-/** The combo two elements fuse into, in either order; null for the same element. */
+/** The combo two elements fuse into, in either order; the same element twice is a signature. */
 export function comboFor(a: Element, b: Element): ComboId | null {
-  if (a === b) return null;
   for (const id of COMBO_IDS) {
     const [x, y] = COMBOS[id].elements;
     if ((x === a && y === b) || (x === b && y === a)) return id;
@@ -23,11 +22,9 @@ export function comboFor(a: Element, b: Element): ComboId | null {
   return null;
 }
 
-/** ranged + ranged = line, melee + melee = burst, mixed = zone. */
-export function comboShape(a: AttackStyle, b: AttackStyle): ComboShape {
-  if (a === 'ranged' && b === 'ranged') return 'line';
-  if (a === 'melee' && b === 'melee') return 'burst';
-  return 'zone';
+/** A combo's fixed shape: Steam burst = burst, Squall = line, every other combo = a 5 s zone. */
+export function comboShape(id: ComboId): ComboShape {
+  return COMBOS[id].shape;
 }
 
 /** What the fuse rule needs to know about a zone. */
@@ -44,7 +41,7 @@ export interface FuseZone {
 
 /**
  * True if the new zone may fuse with an older one: two different zones, neither fused, different
- * owners and elements, centres within `fuseDistance`, the older one at most `windowSec` old.
+ * owners (any elements, the same one included), centres within `fuseDistance`, the older one at most `windowSec` old.
  */
 export function canFuse(
   older: FuseZone,
@@ -53,7 +50,7 @@ export function canFuse(
   t: ComboTuning = TUNING.combos,
 ): boolean {
   if (older.uid === newer.uid || older.fused || newer.fused) return false;
-  if (older.ownerId === newer.ownerId || older.element === newer.element) return false;
+  if (older.ownerId === newer.ownerId) return false;
   if (nowSec - older.castAtSec > t.windowSec + EPS) return false;
   const dx = older.x - newer.x;
   const dz = older.z - newer.z;

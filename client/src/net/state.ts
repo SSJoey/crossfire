@@ -56,7 +56,7 @@ export interface HeroView {
   /** Stage 2d: the hero's level (1..3) and its total XP (server-computed). */
   level: number;
   xp: number;
-  /** Stage 2e: the ultimate's cooldown left (s), and Inferno or Hurricane time left (s). */
+  /** Stage 2e: the ultimate's cooldown left (s), and Inferno or Flurry time left (s). */
   uCd: number;
   ultT: number;
   /** Stage H4b: Flurry's return point. */

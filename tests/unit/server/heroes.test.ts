@@ -479,10 +479,15 @@ describe('melee basic attack', () => {
 
 describe('duplicate heroes side by side', () => {
   it('two Embers: both fire zones on one enemy stack', () => {
-    const s = new Sim([
-      ['a', 'ember'],
-      ['b', 'ember'],
-    ]);
+    const t = quietTuning();
+    t.combos.windowSec = 0; // C1: two Embers would fuse; this test is about the zones' stacking
+    const s = new Sim(
+      [
+        ['a', 'ember'],
+        ['b', 'ember'],
+      ],
+      t,
+    );
     s.hero('b').x = 11;
     const e = s.foe(10, 8);
     s.tick('a', { cast: 'q', aimX: 10, aimZ: 8 });
