@@ -123,7 +123,8 @@ export const ARMED_IDS: readonly ArmedId[] = ['', 'gun', 'mortar', 'magnet', 'ro
 export const PULL_KINDS = { none: 0, hero: 1, crate: 2, enemy: 3 } as const;
 export type PullKind = (typeof PULL_KINDS)[keyof typeof PULL_KINDS];
 /** Stage 3d: a synced bolt's look (`BoltState.look`). */
-export const BOLT_LOOKS = { bolt: 0, rocket: 1, turret: 2 } as const;
+/** Stage V1a: `citadel` is a Firebolt, so it doesn't get a hero's bold look. */
+export const BOLT_LOOKS = { bolt: 0, rocket: 1, turret: 2, citadel: 3 } as const;
 
 /**
  * Bits of `HeroState.auras` (stage 1d.3): the ally auras a hero stands in. Each kind counts once.

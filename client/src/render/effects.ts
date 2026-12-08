@@ -3,6 +3,10 @@ import { ELEMENT_COLOR, type Element } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 
 const WHITE = new THREE.Color(0xffffff);
+const B = TUNING.client.bolts;
+/** Quarry's stone (stage V1a), shared by every pooled bolt. */
+const stoneGeo = new THREE.DodecahedronGeometry(1, 0);
+const stoneMat = new THREE.MeshLambertMaterial({ color: 0x8e7d64, flatShading: true });
 
 /** A bolt: an additive glow sprite with a short trail in its element colour. Pooled. */
 export class BoltSprite {
@@ -11,6 +15,12 @@ export class BoltSprite {
   private readonly core: THREE.Sprite;
   /** Stage 3h: an archer's arrow mesh (made on first use), pointed along the bolt. */
   private arrow: THREE.Object3D | null = null;
+  /** Stage V1a: the wide halo and (made on first use) Quarry's stone, on a bold bolt only. */
+  private readonly halo: THREE.Sprite;
+  private stone: THREE.Mesh | null = null;
+  /** A ranged hero's basic bolt (stage V1a): drawn big, with a trail. */
+  bold = false;
+  element: Element = 'fire';
 
   constructor(glow: THREE.Texture) {
     const core = new THREE.Sprite(
@@ -35,20 +45,75 @@ export class BoltSprite {
     );
     this.trail.scale.setScalar(0.9);
     this.core = core;
-    this.group.add(core, this.trail);
+    this.halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glow,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+        opacity: B.haloOpacity,
+      }),
+    );
+    this.halo.visible = false;
+    this.group.add(core, this.trail, this.halo);
     this.group.visible = false;
   }
 
-  /** Colours a newly shown bolt: trail in the element colour, a paler core. */
+  /** The parts, for tests: `glow` is the old trail sprite. */
+  get parts(): { core: THREE.Sprite; glow: THREE.Sprite; halo: THREE.Sprite } {
+    return { core: this.core, glow: this.trail, halo: this.halo };
+  }
+
+  get stoneShown(): boolean {
+    return this.stone?.visible ?? false;
+  }
+
+  /** Stage V1a: a ranged hero's basic bolt: white core, element glow, halo; Quarry's a stone. */
   setElement(el: Element): void {
+    const k = B[el];
+    this.bold = true;
+    this.element = el;
+    this.core.material.color.setHex(0xffffff);
+    this.core.scale.setScalar(k.size * B.coreScale);
+    this.trail.material.color.setHex(k.color);
+    this.trail.scale.setScalar(k.size);
+    this.halo.material.color.setHex(k.color);
+    this.halo.scale.setScalar(k.size * B.haloScale);
+    this.halo.visible = true;
+    if (el === 'earth' && !this.stone) {
+      this.stone = new THREE.Mesh(stoneGeo, stoneMat);
+      this.stone.scale.setScalar(k.size * B.stoneScale);
+      this.group.add(this.stone);
+    }
+    if (this.stone) this.stone.visible = el === 'earth';
+  }
+
+  /** The small element bolt: the citadel's Firebolt (stage V1a; every bolt looked so before). */
+  setPlain(el: Element): void {
+    this.unbold();
     this.trail.material.color.setHex(ELEMENT_COLOR[el]);
     this.core.material.color.setHex(ELEMENT_COLOR[el]).lerp(WHITE, 0.6);
     this.core.scale.setScalar(0.55);
     this.trail.scale.setScalar(0.9);
   }
 
+  /** A bold bolt's halo pulse and tumbling stone; `t` in seconds. */
+  animate(t: number): void {
+    if (!this.bold) return;
+    this.halo.material.opacity = B.haloOpacity + B.haloPulse * Math.sin(t * B.haloRate);
+    if (this.stone?.visible) this.stone.rotation.set(t * 9, 0, t * 7);
+  }
+
+  /** A pooled sprite taking another look drops the bold parts. */
+  private unbold(): void {
+    this.bold = false;
+    this.halo.visible = false;
+    if (this.stone) this.stone.visible = false;
+  }
+
   /** A gun shot (stage 1d.2, look test): small and yellow, whatever the hero's element. */
   setGun(): void {
+    this.unbold();
     const k = TUNING.client.pickups;
     this.core.material.color.setHex(k.gunCore);
     this.trail.material.color.setHex(k.gunTrail);
@@ -58,6 +123,7 @@ export class BoltSprite {
 
   /** Stage 3d: a rocket: a big pale core and a grey smoke trail. */
   setRocket(): void {
+    this.unbold();
     const k = TUNING.client.pickups;
     this.core.material.color.setHex(k.rocketCore);
     this.trail.material.color.setHex(k.rocketTrail);
@@ -67,6 +133,7 @@ export class BoltSprite {
 
   /** Stage 3d: a sentry turret's bolt: small and ice blue, whoever placed it. */
   setTurret(): void {
+    this.unbold();
     const k = TUNING.client.pickups;
     this.core.material.color.setHex(k.turretCore);
     this.trail.material.color.setHex(k.turretTrail);
@@ -76,6 +143,7 @@ export class BoltSprite {
 
   /** A ranged skeleton's bolt (stage 1e.2): violet, unlike every hero element. */
   setEnemy(): void {
+    this.unbold();
     const k = TUNING.client.enemies.bolt;
     this.core.visible = true;
     if (this.arrow) this.arrow.visible = false;
@@ -90,6 +158,7 @@ export class BoltSprite {
    * `arrow.length`) instead of the orb, with a faint trail.
    */
   setArrow(src: THREE.Object3D): void {
+    this.unbold();
     if (!this.arrow) {
       const a = src.clone();
       const box = new THREE.Box3().setFromObject(a);
@@ -113,7 +182,9 @@ export class BoltSprite {
 
   place(x: number, z: number, dirX: number, dirZ: number): void {
     this.group.position.set(x, 1.1, z);
-    this.trail.position.set(-dirX * 0.35, 0, -dirZ * 0.35);
+    // A bold bolt's glow sits on its core; the others' trails behind it.
+    const back = this.bold ? 0 : 0.35;
+    this.trail.position.set(-dirX * back, 0, -dirZ * back);
     if (this.arrow?.visible) this.arrow.rotation.y = Math.atan2(dirX, dirZ);
   }
 }

@@ -64,6 +64,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Sound:** synthesized with Web Audio. **Since 2026-11-26 no sound plays from a file;** JCCJ names each sound to bring back from the Kenney CC0 packs, one at a time. The stage 3e machinery stays: files load when the lobby shows, and synthesis is the fallback for any file that fails. My own sounds play at full volume, others fade with distance, and team cues always play. Volume 70% by default; M mutes. _(2026-11-12 · Slice 1g.2 planning; 2026-11-22 · Stage 3e planning; 2026-11-26 · Synthesized sounds only)_
 - **Settings panel:** graphics tier, camera (Close / Overview; V in game), aim assist (the server needs it), auto-fire (the trackpad workaround), camera shake, damage numbers, the minimap (3l), volume and mute. Saved per browser. _(2026-11-12 · Stage 1f planning 4; Slice 1g.2 planning; 2026-11-18 · Stage 2h, first answers; 2026-11-25 · Stage 3f planning)_
 - **Camera (3f):** Close (today's) or Overview: it looks at the hold point, fits the ring + 2 m (or the farthest drawn hero + 2 m, up to 42 m) in the band above the kit bar, zooming out fast and back in slowly. Sounds and spectate use my followed hero in both. Client only. **Since 2026-12-01 Overview fits 75% of the ring plus its margin** (about 25% closer, every map; a farther hero still widens it). **3l, Overview only:** the flare ×3, hero colour rings ×2 and glowing, a red dot under each enemy; the camera's far plane moves back with it. **3l, both modes:** a 180 px minimap in the bottom right, above the controls list (or its tab): wall, rows, roads, citadel, heroes (white edge; mine larger, gold edge), enemies (red) and flares, turned like the screen, about 10 updates a second; a Settings switch, on by default. _(2026-11-25 · Stage 3f planning; Stage 3f build notes; 2026-12-01 · Stage 3l planning; Stage 3l build notes)_
+- **V1a looks (2026-12-08):** the four ranged heroes' basic bolts are bold (white core, element glow, pulsing halo, denser trail; Quarry's a stone); the citadel's Firebolts keep the old small look, and enemy bolts stay as they were. Heals show green rising plus signs (`0x4dff6e`) for **Healing rain, Wellspring, Mending wave, High tide and Deluge only**, over a hero only while it gains health (rain and Deluge also scatter them). Spike line's spikes rise at once, with no warning lane. _(2026-12-08 · Stage V1a planning and build notes)_
 - **Game-night tip:** after an update, players reload the page. _(2026-11-10 · After slice 1b.2)_
 
 ### Operations and security
@@ -121,6 +122,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **2e** (2026-11-18): each ultimate's look and sound; whether Meteor's 1.5 s mark reads in time; the toast with 8 players. (Its Hurricane, Rampage and Earthquake checks lapsed with those ultimates; see H4b below.)
 - **H4b** (2026-12-04): Rampart's look and rise, the pathing round it and sealing (gates, Coil lanes) in a real run; whether the boss gets round before it falls; Flurry's streaks and return ring; Flurry's camera when strikes happen at the bottom edge of the screen; both on all three maps by eye; fps on Low with several walls up.
 - **H4v** (2026-12-05): each of the eight ultimates at High, Medium and Low, on all three maps; the Meteor flash at 0.5; the edge of each says where it works; frozen skeletons (and the boss's frost) read; Freeze's frost strength and Inferno's flames; the Meteor's light column at the game camera; Rampart's sink; the Jet stream slot pulse; two and four effects at once; fps on the host laptop.
+- **V1a** (2026-12-08): the four bold bolts in a real fight, beside the lab (Quarry's stone covers most of its own glow and its tan halo is faint on the brown ground); the trails with 8 players; Firebolts told apart from Ember's; the green pluses (readable on grass, not too many with Wellspring on a whole team); Spike line's look, sinking and my own small shake; fps on Low with 8 players firing (not measured).
 - **P1a** (2026-12-07): reviving by standing in a real fight (is the 2 m too easy to trigger by accident?); the bigger numbers at Small / Medium / Large on Low; the HUD switches and H; the role labels on the lobby and host pages; the XP text in the thinner HUD band.
 - **P1b** (2026-12-07): the horn's feel and the three horns; the bar's flash and shake; the heartbeat for the downed player and for teammates at 8 to 30 m, and the toll; the grey screen; edge markers with several downed; the red cross and gold crate squares at 180 px, and the ping.
 - **Mid-run join and the kick fix** (2026-12-05): join mid-wave from a second laptop, with the citadel on and off; the hero pick card; a Wi-Fi off and on during a run (no kick).
@@ -3012,3 +3014,41 @@ JCCJ: enemies felt like their HP grew too much towards the end of the 10 waves. 
 
 - **Docker check:** passed (JCCJ, 2026-12-08).
 - **Hand check** (JCCJ decides when): do waves 7 to 10 feel right now? Say which way if not.
+
+## 2026-12-08: Stage V1a planning and build notes (Phase 4: bold bolts, heal pluses, Spike line)
+
+Points 7 to 9 of "2026-12-06: Playtest feedback". Planned in plan mode against the Effects Lab artifact; JCCJ approved the plan. Tests first (run red).
+
+### JCCJ's answers (2026-12-08)
+
+- **Spike line:** spikes at once, no 0.5 s warning lane (the lab has one, but the damage and stun are instant).
+- **Pluses:** the five listed heals only (Healing rain, Wellspring, Mending wave, High tide, Deluge), not every heal.
+- **Citadel Firebolts:** keep the old look.
+
+### What was built
+
+- **Bolts:** `BoltSprite.setElement` is the bold look; `setPlain` is the old one (Firebolts). Trails in `client/src/render/boltTrails.ts`, scaled by tier. Numbers in `TUNING.client.bolts`.
+- **Firebolts:** `BOLT_LOOKS.citadel = 3`, chosen by `boltLookOf` (`server/src/sim/projectiles.ts`). The only server change; no new message or route.
+- **Pluses:** `client/src/render/healPluses.ts`. A heal is a standing hero's HP rising with the same max HP (so not a revive or a level-up), in Wellspring (the synced aura bit), a rain, a Deluge, or within 6 m of a Tide whose E fired in the same patch. The rain zone's own pluses and High tide's changed colour and size; their rings and lights did not. `TUNING.client.healPlus`.
+- **Spike line:** `client/src/render/spikeLine.ts`, one instanced mesh, 8 lines; the old earth chips stay, plus dust per cluster and a small shake for my own cast. `TUNING.client.spikeLine`.
+
+### Defaults taken
+
+- Enemy bolts stay violet (the playtest entry says "red", and also that they don't change).
+- Quarry's third bolt is not drawn bigger (the client can't know which one splashes) and has no lobbed arc.
+- Zephyr's ricochet bolt is bold too.
+- A self-heal (Bloodfire, Lifetide) inside a heal area can raise a plus, since the client sees only HP.
+- Not in V1a: Wind wall's gold boosted bolts, the lab's other aura looks.
+
+### Results
+
+- Full Vitest 2750 passed, 3 skipped, 0 failed; lint, Prettier and both typechecks clean.
+- Playwright: `v1a` (new, 4), `heroes2c`, `crates3d`, `qLooks`, `ultLooks`, `citadel3b`, `smoke` passed. Not the full suite.
+- Found in review and fixed (test first): with two heal areas down, every scattered plus could go to one of them.
+- Screenshots checked on High and Low (bolts slowed for the picture): Tide's and Zephyr's read clearly, Quarry's stone more than its glow; spikes and pluses show. Ember's in-flight look was not caught.
+- **Not run:** the sim (no rule change), the load test, the fps check on Low with 8 players firing.
+
+### Still open
+
+- **Docker check.**
+- **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1a.

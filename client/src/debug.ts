@@ -52,6 +52,10 @@ export interface DebugView {
   walls: number;
   shieldBubble: boolean;
   spikeBursts: number;
+  /** Stage V1a: the most bold bolts drawn at once, plus signs and Spike lines since the page opened. */
+  boldBolts: number;
+  healPluses: number;
+  spikeLines: number;
   /** The Q preview is showing. */
   qPreview: boolean;
   /** The run is paused (stage 1b.3). */
@@ -175,6 +179,9 @@ const view: DebugView = {
   repairToasts: 0,
   shieldBubble: false,
   spikeBursts: 0,
+  boldBolts: 0,
+  healPluses: 0,
+  spikeLines: 0,
   qPreview: false,
   paused: false,
   combos: 0,

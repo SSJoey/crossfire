@@ -33,7 +33,6 @@ import {
 import { nextColor } from '@crossfire/shared/rules/players';
 import { TUNING } from '@crossfire/shared/tuning';
 import {
-  BOLT_LOOKS,
   CLOSE,
   ENEMY_KINDS,
   isGameMode,
@@ -53,6 +52,7 @@ import { round1, round2 } from '../log/format';
 import { logDir, MatchLog } from '../log/MatchLog';
 import { kBps, memoryMB, socketBytesWritten, TickStats } from '../log/perf';
 import { enemyFx } from '../sim/enemies';
+import { boltLookOf } from '../sim/projectiles';
 import { FixedTicker } from '../sim/tick';
 import { numbersMessage } from '../sim/numbers';
 import { type SimHero } from '../sim/heroes';
@@ -1303,7 +1303,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         s.dirZ = p.dirZ;
         s.element = elementIndex(HEROES[p.kit].element);
         s.gun = p.gun;
-        s.look = p.rocket ? BOLT_LOOKS.rocket : p.turret ? BOLT_LOOKS.turret : BOLT_LOOKS.bolt;
+        s.look = boltLookOf(p);
         this.boltStates.set(p.uid, s);
         this.state.bolts.set(String(p.uid), s);
       }

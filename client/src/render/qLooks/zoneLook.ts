@@ -171,14 +171,14 @@ export class ZoneLook {
       const s = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: tex?.plus ?? null,
-          color: Q.heal,
+          color: TUNING.client.healPlus.color,
           transparent: true,
           depthWrite: false,
           toneMapped: false,
           blending: THREE.AdditiveBlending,
         }),
       );
-      s.scale.setScalar(0.5);
+      s.scale.setScalar(TUNING.client.healPlus.size);
       this.plus.add(s);
     }
     this.plus.name = 'plus';

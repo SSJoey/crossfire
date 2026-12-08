@@ -1,3 +1,4 @@
+import { BOLT_LOOKS } from '@crossfire/shared/types';
 import type { HeroId } from '@crossfire/shared/heroes';
 
 export interface SimProjectile {
@@ -74,6 +75,13 @@ function blank(): SimProjectile {
 }
 
 /** Fixed-size pool of bolts (points). Active ones are items[0..count). */
+/** Stage V1a: the look a projectile syncs (`BOLT_LOOKS`). */
+export function boltLookOf(p: SimProjectile): number {
+  if (p.rocket) return BOLT_LOOKS.rocket;
+  if (p.turret) return BOLT_LOOKS.turret;
+  return p.citadel ? BOLT_LOOKS.citadel : BOLT_LOOKS.bolt;
+}
+
 export class ProjectilePool {
   readonly items: SimProjectile[];
   count = 0;

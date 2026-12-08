@@ -106,7 +106,7 @@ export const BoltState = schema(
     element: t.uint8().default(0),
     /** A gun shot (stage 1d). */
     gun: t.boolean().default(false),
-    /** Stage 3d: the look: 0 a bolt or gun shot, 1 a rocket, 2 a sentry turret's bolt (`BOLT_LOOKS`). */
+    /** Stage 3d: the look: 0 a bolt or gun shot, 1 a rocket, 2 a sentry turret's bolt, 3 a Firebolt (`BOLT_LOOKS`). */
     look: t.uint8().default(0),
   },
   'BoltState',

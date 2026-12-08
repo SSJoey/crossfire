@@ -98,6 +98,9 @@ import { attackSound, endSound } from './sound/recipes';
 import { HitFx, hpDropped } from './render/hitFx';
 import { EffectCues } from './render/h3Fx';
 import { emitSpikeLine, emitZone } from './render/zoneFx';
+import { emitBoltTrail } from './render/boltTrails';
+import { HealPluses, healSeen, inHealArea } from './render/healPluses';
+import { SpikeLines } from './render/spikeLine';
 import { Q } from './render/palette';
 import { LookLights } from './render/qLooks/lights';
 import { Bolts, Marks, Waves } from './render/qLooks/marks';
@@ -146,6 +149,8 @@ interface HeroEntry {
   dashing: boolean;
   /** Last synced HP (steroids show when an R raises it). */
   hp: number;
+  /** Stage V1a: last synced max HP (a level-up's rise is not a heal). */
+  maxHp: number;
   /** Stage 1f.2: the name tag's text and colour, and where the hero was drawn this frame. */
   name: string;
   color: number;
@@ -337,6 +342,12 @@ export class Game {
   private readonly lookLights = new LookLights();
   private readonly marks: Marks;
   private readonly strikes = new Bolts();
+  /** Stage V1a: the green plus signs, the Spike lines, and this patch's heal places. */
+  private readonly healPluses: HealPluses;
+  private readonly spikeLines = new SpikeLines((x, z) => this.spikeErupt(x, z));
+  private readonly rainSpots: { x: number; z: number }[] = [];
+  private readonly delugeSpots: { x: number; z: number }[] = [];
+  private readonly mendSpots: { x: number; z: number }[] = [];
   private readonly waves: Waves;
   /** The Q looks' particle factor on this tier (the spec's, not `fxScale`). */
   private qScale = 1;
@@ -609,6 +620,8 @@ export class Game {
       shake: (a) => this.stage.shake(a),
     });
     this.stage.scene.add(this.ultLooks.group);
+    this.healPluses = new HealPluses(this.lookTex.plus);
+    this.stage.scene.add(this.healPluses.group, this.spikeLines.mesh);
     this.stage.scene.add(this.lookLights.group, this.marks.group, this.strikes.group, this.waves.group);
     debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
     this.controls = new Controls(this.canvas, this.debug);
@@ -1020,6 +1033,10 @@ export class Game {
     this.particles.clear();
     this.cues.clear();
     this.ultLooks.clear();
+    this.healPluses.clear();
+    this.spikeLines.clear();
+    this.rainSpots.length = 0;
+    this.delugeSpots.length = 0;
     this.showFlash();
     this.freezeCast.at = -Infinity;
     this.strikes.clear();
@@ -1127,6 +1144,7 @@ export class Game {
       lastZ: h.z,
       dashing: false,
       hp: h.hp,
+      maxHp: h.maxHp,
       name: h.name,
       color: 0,
       dim: false,
@@ -1147,6 +1165,7 @@ export class Game {
     const myId = this.room.sessionId;
     this.myName = s.heroes.get(myId)?.name ?? s.players.get(myId)?.name ?? '';
     this.onPauseChange(s, now);
+    this.findHealPlaces(s);
 
     s.heroes.forEach((h, id) => {
       let e = this.heroes.get(id);
@@ -1176,6 +1195,7 @@ export class Game {
         if (id === myId) this.sfx.play('heroHurt');
         else this.sfx.play('heroHurt', h.x, h.z);
       }
+      if (s.phase === 'running' && healSeen(e, h)) this.onHealed(id, h);
       // Stage 1g.2: a teammate (or I) went down or got back up: a team cue.
       if (s.phase === 'running') {
         if (e.status === 'standing' && h.status === 'downed')
@@ -1184,6 +1204,7 @@ export class Game {
         else if (e.status !== 'standing' && h.status === 'standing') this.sfx.play('revived');
       }
       e.hp = h.hp;
+      e.maxHp = h.maxHp;
       e.bleedOut = h.status === 'downed' ? h.bleedOut : 0;
       const pl = s.players.get(id);
       e.name = h.name;
@@ -1277,7 +1298,8 @@ export class Game {
         } else if (b.gun) {
           v.sprite.setGun();
           this.gunBolts++;
-        } else v.sprite.setElement(elementAt(b.element));
+        } else if (b.look === BOLT_LOOKS.citadel) v.sprite.setPlain(elementAt(b.element));
+        else v.sprite.setElement(elementAt(b.element));
       }
       v.lx = b.x;
       v.lz = b.z;
@@ -1896,6 +1918,40 @@ export class Game {
   }
 
   /** Something a hero just did: its animation, and the placeholder effect for an E. */
+  /**
+   * Stage V1a: where this patch can heal: rains not yet fused, Deluges, and Mending waves cast
+   * now (found before the hero loop, so a hero listed before Tide counts too).
+   */
+  private findHealPlaces(s: RoomState): void {
+    this.rainSpots.length = 0;
+    this.delugeSpots.length = 0;
+    this.mendSpots.length = 0;
+    s.zones.forEach((z) => {
+      if (z.zone === 'rain' && !z.fused) this.rainSpots.push(z);
+    });
+    s.combos.forEach((c) => {
+      if (c.kind === 'deluge') this.delugeSpots.push(c);
+    });
+    s.heroes.forEach((h, id) => {
+      const e = this.heroes.get(id);
+      if (e && h.hero === 'tide' && h.act === 'e' && h.actSeq !== e.lastActSeq) this.mendSpots.push(h);
+    });
+  }
+
+  /** Stage V1a: a hero's health rose: pluses if one of the heals that show them did it. */
+  private onHealed(id: string, h: HeroView): void {
+    const r = TUNING.heroes.tide.utility.radius;
+    if (this.mendSpots.some((c) => (h.x - c.x) ** 2 + (h.z - c.z) ** 2 <= r * r))
+      this.healPluses.burst(h.x, h.z);
+    else if (inHealArea(h, this.rainSpots, this.delugeSpots)) this.healPluses.hero(id, h.x, h.z);
+  }
+
+  /** Stage V1a: dust where a station of a Spike line breaks the ground. */
+  private spikeErupt(x: number, z: number): void {
+    const n = Math.max(1, Math.round(TUNING.client.spikeLine.dust * this.qScale));
+    particleBurst(this.particles, x, z, Q.dust, n, 2.6, 0.7, 0.7, 1, 4, Math.random);
+  }
+
   private onAct(e: HeroEntry, h: HeroView, mine: boolean): void {
     if (!isHeroAct(h.act)) return;
     const act = h.act;
@@ -1943,6 +1999,8 @@ export class Game {
     } else if (h.hero === 'quarry') {
       // Spike line (2c.3): earth chips burst up along the aim, from Quarry out to its length.
       emitSpikeLine(this.particles, h.x, h.z, h.facing, Math.random);
+      this.spikeLines.fire(h.x, h.z, h.facing);
+      if (mine) this.stage.shake(TUNING.client.spikeLine.shake);
       debugView().spikeBursts++;
     } else if (h.hero === 'surge') {
       this.pulses.fire(h.x, h.z, ELEMENT_COLOR.water, 0.3, 1.5, 0.5);
@@ -2169,9 +2227,18 @@ export class Game {
     this.enemies.update(dt);
     this.enemies.forEachDying((e) => e.unit.updateDying(dt));
 
+    let bold = 0;
     this.bolts.forEachActive((b) => {
-      if (b.buf.sample(renderTime, this.sample)) b.sprite.place(this.sample.x, this.sample.z, b.dirX, b.dirZ);
+      if (!b.buf.sample(renderTime, this.sample)) return;
+      const { x, z } = this.sample;
+      b.sprite.place(x, z, b.dirX, b.dirZ);
+      if (!b.sprite.bold) return;
+      bold++;
+      if (paused) return;
+      b.sprite.animate(this.clock);
+      emitBoltTrail(this.particles, b.sprite.element, x, z, this.clock, dt, this.qScale, Math.random);
     });
+    debugView().boldBolts = Math.max(debugView().boldBolts, bold);
     this.enemyBolts.forEachActive((b) => {
       if (b.buf.sample(renderTime, this.sample)) b.sprite.place(this.sample.x, this.sample.z, b.dirX, b.dirZ);
     });
@@ -2244,6 +2311,16 @@ export class Game {
     this.marks.end();
     this.lookLights.end(paused ? 0 : dt);
     this.strikes.update(paused ? 0 : dt);
+    // Stage V1a: a rain and a Deluge scatter pluses over their ground.
+    const healDt = paused ? 0 : dt;
+    for (const c of this.rainSpots)
+      this.healPluses.area(c.x, c.z, TUNING.zones.radius, this.clock, healDt, Math.random);
+    for (const c of this.delugeSpots)
+      this.healPluses.area(c.x, c.z, TUNING.combos.zone.radius, this.clock, healDt, Math.random);
+    this.healPluses.update(healDt);
+    this.spikeLines.update(healDt);
+    debugView().healPluses = this.healPluses.spawned;
+    debugView().spikeLines = this.spikeLines.fired;
     this.waves.update(paused ? 0 : dt);
     this.cues.step(this.particles, paused ? 0 : dt, this.fxScale, Math.random);
     this.particles.setViewHeight(this.canvas.height);

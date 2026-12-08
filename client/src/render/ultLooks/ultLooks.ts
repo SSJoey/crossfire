@@ -238,7 +238,11 @@ export class UltLooks {
     const ally = () => ({ ...item(), x: 0, z: 0 });
     this.swirls = pool(16, ally);
     this.arrivals = pool(16, ally);
-    this.pluses = pool(48, () => ({ ...item(), s: add(sprite(tex?.plus, Q.heal, 0.5)), y: 0 }));
+    this.pluses = pool(48, () => ({
+      ...item(),
+      s: add(sprite(tex?.plus, TUNING.client.healPlus.color, TUNING.client.healPlus.size)),
+      y: 0,
+    }));
     this.sparks = pool(24, () => ({ ...item(), s: add(sprite(tex?.glow, Q.star, 1.6)) }));
     this.slashes = pool(24, () => ({ ...item(), s: add(sprite(tex?.slash, Q.white, 1)) }));
     const stone = new THREE.MeshLambertMaterial({ color: C.pillarColor });

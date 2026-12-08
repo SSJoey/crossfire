@@ -1994,6 +1994,76 @@ export const TUNING = {
       spikeColor: 0xb08a5a,
       spikePerMetre: 3,
     },
+    /**
+     * Stage V1a: the ranged heroes' basic bolts (Effects Lab, bold): a glow of `size` in `color`
+     * (about 1.45 × the old look), a white core, a pulsing halo and a denser trail. One element
+     * each: Ember, Quarry, Tide, Zephyr.
+     */
+    bolts: {
+      fire: { size: 0.87, color: 0xff7a2b },
+      earth: { size: 0.75, color: 0xcaa66a },
+      water: { size: 0.87, color: 0x49b1ff },
+      air: { size: 0.8, color: 0xcdf7ff },
+      coreScale: 0.45,
+      haloScale: 2.3,
+      haloOpacity: 0.32,
+      haloPulse: 0.12,
+      /** Radians a second. */
+      haloRate: 40,
+      /** Quarry's stone: its size × the bolt's. */
+      stoneScale: 0.4,
+      /** Trail particles a second at High: the glow in the bolt's colour, and the element's own. */
+      trailGlowPerSec: 54,
+      trailPerSec: 60,
+    },
+    /**
+     * Stage V1a: the green rising plus on a heal (Effects Lab). Over a hero gaining health in
+     * Healing rain, Deluge or Wellspring (one every `heroGapSec`), `burst` at once for Mending
+     * wave, `areaPerSec` scattered over a rain or a Deluge. High tide and the rain zone's own
+     * pluses use the colour and size too.
+     */
+    healPlus: {
+      color: 0x4dff6e,
+      size: 0.62,
+      lifeSec: 1.1,
+      rise: 1.1,
+      /** Where one starts (m up), and how far from the hero's centre. */
+      height: 1.4,
+      spread: 0.35,
+      heroGapSec: 0.55,
+      burst: 2,
+      areaPerSec: 5,
+      cap: 64,
+    },
+    /**
+     * Stage V1a: Quarry's Spike line (Effects Lab, without its warning lane: the damage is
+     * instant). `stations` clusters along the line from `firstFrac` to `lastFrac` of its length,
+     * one every `stepSec`, each up in `riseSec` from `depth` below, all sinking from `sinkAt`.
+     */
+    spikeLine: {
+      stations: 10,
+      firstFrac: 0.1,
+      lastFrac: 0.95,
+      stepSec: 0.045,
+      riseSec: 0.12,
+      sinkAt: 1.2,
+      sinkSec: 0.6,
+      depth: 2,
+      color: 0x9c8866,
+      radius: 0.3,
+      height: 1.9,
+      /** One cluster: along the line, across it, and its scale. */
+      cones: [
+        [0, 0, 1],
+        [0.38, 0.35, 0.65],
+        [-0.36, -0.3, 0.6],
+      ] as [number, number, number][],
+      /** Lines at once (a Quarry per hero slot). */
+      pool: 8,
+      dust: 8,
+      /** My own cast only. */
+      shake: 0.15,
+    },
     /** Stage 1g.1: hit, death, spawn and hurt bursts. Particle counts, and the most bursts per frame. */
     hitFx: {
       enemyHit: 4,
