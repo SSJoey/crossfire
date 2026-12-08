@@ -3050,5 +3050,5 @@ Points 7 to 9 of "2026-12-06: Playtest feedback". Planned in plan mode against t
 
 ### Still open
 
-- **Docker check.**
+- **Docker check:** passed (JCCJ, 2026-12-08).
 - **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1a.
