@@ -2377,7 +2377,7 @@ Planned in plan mode. Scope: the eight Q zone looks from "Visual effects directi
 
 ### Still open
 
-- **Docker check** (`bash tools/docker-check.sh`).
+- **Docker check:** passed (2026-12-04).
 - **Hand checks:** each Q at High, Medium and Low; the eight told apart in one second; the edge shows where it works; two and four zones at once; frame rate on the host laptop on Medium (if it costs too much: lights on High only); the Storm cloud's strength; Gale's bright edge and funnel; stars readable over a stunned skeleton.
 - **Next:** H4 (ultimates), on JCCJ's call.
 
@@ -2818,7 +2818,7 @@ Points 1 to 6 of "2026-12-06: Playtest feedback". P1b (points 10 to 13) is next.
 - Tests first: `tests/unit/shared/revive.test.ts` (rewritten), `tests/unit/server/reviveStanding.test.ts`, `tests/unit/client/p1a.test.ts`, `tests/e2e/p1a.spec.ts`; about 30 older tests lost their `revive` input or `holdingRevive`.
 - `npm test`: 2602 tests, all passing apart from `integration/run1e`, the known flake (passes alone). Typecheck, ESLint and Prettier clean.
 - **Sim, 5 seeds, Open field** (baseline H4a in brackets): 1 bot median wave 5, 0/5 (same); 4 bots 2/5 wins, median win 9.3 min, 9 ultimates a run (3/5, 9.5 min, 13); 8 bots 5/5, 10.9 min, 34 ultimates (5/5, 10.7, 33); level 3 at minute 3.0 to 3.3 (about 3). Four-bot wins moved by one seed of five and its ultimates are lower; sim targets are paused, so nothing fails.
-- `npm test` after the last fixes: all green but the known `run1e` flake. Playwright: 87 specs (86 passed in the full run; the one failure, `2a` controls-list collapse, was my CSS hiding the "? Controls" tab, fixed: only H hides the controls list; both specs re-run green). Docker check pending.
+- `npm test` after the last fixes: all green but the known `run1e` flake. Playwright: 87 specs (86 passed in the full run; the one failure, `2a` controls-list collapse, was my CSS hiding the "? Controls" tab, fixed: only H hides the controls list; both specs re-run green). Docker check passed (JCCJ).
 
 ## 2026-12-07: Stage P1b planning and build notes (Phase 4: alerts and crates on the minimap)
 
@@ -3097,7 +3097,7 @@ Points 2 and 10 to 12's field visuals of "2026-12-06: Playtest feedback". Planne
 
 ### Still open
 
-- **Docker check** (JCCJ).
+- **Docker check:** passed (JCCJ, 2026-12-08).
 - **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1b.
 
 ## 2026-12-08: Stage V1c planning and build notes (Phase 4: the ten combo looks)
@@ -3146,5 +3146,5 @@ The last part of V1 (its Mortar Mage half was built as M2). Section 5 of "2026-1
 
 ### Still open
 
-- **Docker check** (JCCJ).
+- **Docker check:** passed (JCCJ, 2026-12-08).
 - **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1c.
