@@ -149,7 +149,7 @@ export function enemyFx(e: SimEnemy): number {
     (e.burnT > 0 || e.heated ? ENEMY_FX.burning : 0) |
     (e.blindT > 0 ? ENEMY_FX.blinded : 0) |
     (e.rootT > 0 ? ENEMY_FX.rooted : 0) |
-    (e.vulnT > 1e-9 || e.freezeVulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
+    (e.vulnT > 1e-9 || e.freezeVulnT > 1e-9 || e.comboVulnT > 1e-9 ? ENEMY_FX.vulnerable : 0) |
     (e.blockT > 1e-9 ? ENEMY_FX.blocked : 0) |
     (e.channelT > 1e-9 ? ENEMY_FX.channel : 0) |
     (e.freezeT > 1e-9 || e.freezeSlowT > 1e-9 ? ENEMY_FX.frozen : 0)

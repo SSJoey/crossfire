@@ -9,6 +9,47 @@ const TAU = Math.PI * 2;
 const STARS = 120;
 const CHEVRONS = 60;
 const GLOWS = 80;
+const FEET = 120;
+const HEROES_MAX = 8;
+/** Stage V1c: Landslide's amber weak point and Deluge's green under a hero. */
+const WEAK = 0xffb030;
+const DRAG = 0x3a8aff;
+const MUD_RING = 0x5a3a1a;
+const feetGeo = new THREE.RingGeometry(0.42, 0.62, 24).rotateX(-Math.PI / 2);
+const at = new THREE.Matrix4();
+
+/** Flat rings on the ground, one draw call. */
+class RingPool {
+  readonly mesh: THREE.InstancedMesh;
+  used = 0;
+
+  constructor(parent: THREE.Group, count: number, color: number, y: number, dark = false) {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      toneMapped: false,
+      blending: dark ? THREE.NormalBlending : THREE.AdditiveBlending,
+    });
+    this.mesh = new THREE.InstancedMesh(feetGeo, mat, count);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.position.y = y;
+    parent.add(this.mesh);
+  }
+
+  add(x: number, z: number, scale = 1): void {
+    if (this.used >= this.mesh.instanceMatrix.count) return;
+    at.makeScale(scale, 1, scale).setPosition(x, 0, z);
+    this.mesh.setMatrixAt(this.used++, at);
+  }
+
+  end(): void {
+    this.mesh.count = this.used;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
 
 function spriteMat(map: THREE.Texture | undefined, color: number): THREE.SpriteMaterial {
   return new THREE.SpriteMaterial({
@@ -60,6 +101,12 @@ export class Marks {
   private readonly red: SpritePool;
   private readonly orange: SpritePool;
   private readonly blue: SpritePool;
+  private readonly white: SpritePool;
+  private readonly dot: SpritePool;
+  private readonly weakRing: SpritePool;
+  private readonly mudRings: RingPool;
+  private readonly dragRings: RingPool;
+  private readonly healRings: RingPool;
 
   constructor(tex: LookTextures | null) {
     this.star = new SpritePool(this.group, STARS, 0.3, () => spriteMat(tex?.glow, Q.star));
@@ -77,10 +124,18 @@ export class Marks {
     this.red = new SpritePool(this.group, GLOWS, 1.3, soft(Q.red));
     this.orange = new SpritePool(this.group, GLOWS, 1.3, soft(Q.fire));
     this.blue = new SpritePool(this.group, 4, 3.2, soft(Q.water));
+    this.white = new SpritePool(this.group, GLOWS, 1.3, soft(Q.white));
+    this.dot = new SpritePool(this.group, GLOWS, 0.28, () => spriteMat(tex?.glow, WEAK));
+    this.weakRing = new SpritePool(this.group, GLOWS, 0.42, () => spriteMat(tex?.ring, WEAK));
+    this.mudRings = new RingPool(this.group, FEET, MUD_RING, 0.12, true);
+    this.dragRings = new RingPool(this.group, FEET, DRAG, 0.125);
+    this.healRings = new RingPool(this.group, HEROES_MAX, TUNING.client.healPlus.color, 0.13);
   }
 
   begin(): void {
     this.star.used = this.chev.used = this.red.used = this.orange.used = this.blue.used = 0;
+    this.white.used = this.dot.used = this.weakRing.used = 0;
+    this.mudRings.used = this.dragRings.used = this.healRings.used = 0;
   }
 
   /** Three stars circling a head. */
@@ -96,9 +151,37 @@ export class Marks {
   }
 
   glow(x: number, z: number, color: number): void {
-    (color === Q.red ? this.red : color === Q.water ? this.blue : this.orange)
-      .take()
-      ?.position.set(x, 0.9, z);
+    const pool =
+      color === Q.red
+        ? this.red
+        : color === Q.water
+          ? this.blue
+          : color === Q.white
+            ? this.white
+            : this.orange;
+    pool.take()?.position.set(x, 0.9, z);
+  }
+
+  /** Stage V1c: a brown ring at a rooted enemy's feet. */
+  mud(x: number, z: number): void {
+    this.mudRings.add(x, z);
+  }
+
+  /** The amber weak point over an enemy that takes more damage inside a Landslide. */
+  weak(x: number, z: number, clock: number): void {
+    const y = 2.3 + 0.06 * Math.sin(clock * 4 + x);
+    this.dot.take()?.position.set(x, y, z);
+    this.weakRing.take()?.position.set(x, y, z);
+  }
+
+  /** A blue drag at a slowed enemy's feet, in a Deluge. */
+  drag(x: number, z: number): void {
+    this.dragRings.add(x, z);
+  }
+
+  /** The green ring under a hero a Deluge heals. */
+  healRing(x: number, z: number): void {
+    this.healRings.add(x, z, 1.4);
   }
 
   end(): void {
@@ -107,6 +190,23 @@ export class Marks {
     this.red.hideRest();
     this.orange.hideRest();
     this.blue.hideRest();
+    this.white.hideRest();
+    this.dot.hideRest();
+    this.weakRing.hideRest();
+    this.mudRings.end();
+    this.dragRings.end();
+    this.healRings.end();
+  }
+
+  /** Stage V1c's marks drawn this frame. */
+  comboCounts(): { white: number; mud: number; weak: number; drag: number; heal: number } {
+    return {
+      white: this.white.used,
+      mud: this.mudRings.used,
+      weak: this.dot.used,
+      drag: this.dragRings.used,
+      heal: this.healRings.used,
+    };
   }
 
   counts(): { stars: number; chevrons: number; glows: number } {

@@ -63,6 +63,10 @@ export interface DebugView {
   /** Combos on the ground, and the last one that fused (stage 1c.2). */
   combos: number;
   lastCombo: { kind: string; shape: string } | null;
+  /** Stage V1c: each live combo's look as `kind:part+part`, the most marks seen, Hurricane's throws. */
+  comboParts: string[];
+  comboMarks: { white: number; mud: number; weak: number; drag: number; heal: number };
+  hurricaneThrows: number;
   /** The combo my Q would fuse right now, or ''. */
   cue: string;
   /** Where the hold point is on the canvas (CSS px from its top left). */
@@ -188,6 +192,9 @@ const view: DebugView = {
   paused: false,
   combos: 0,
   lastCombo: null,
+  comboParts: [],
+  comboMarks: { white: 0, mud: 0, weak: 0, drag: 0, heal: 0 },
+  hurricaneThrows: 0,
   cue: '',
   holdScreen: { x: 0, y: 0 },
   meScreen: { x: 0, y: 0 },

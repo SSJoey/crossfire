@@ -79,7 +79,11 @@ import { Predictor } from './net/prediction';
 import type { EnemyStateName, HeroView, RoomState } from './net/state';
 import type { Models } from './render/assets';
 import { farthestDrawn, fitRadiusFor, type CameraMode } from './render/camera';
-import { ComboMesh, emitCombo, emitFuse, particleBurst } from './render/combos';
+import { inComboDisc } from '@crossfire/shared/rules/combos';
+import { ComboLook } from './render/comboLooks/comboLook';
+import { emitComboLook } from './render/comboLooks/emit';
+import { comboMark, hurricaneThrew, MARK, type ComboSpot } from './render/comboLooks/rules';
+import { emitFuse, particleBurst } from './render/combos';
 import { emitBrazier } from './render/env';
 import { CitadelView } from './render/citadel';
 import { WallsView } from './render/mapWalls';
@@ -250,7 +254,7 @@ function zoneIdOf(raw: string, el: Element): ZoneId {
 }
 
 interface ComboEntry {
-  mesh: ComboMesh;
+  look: ComboLook;
   /** The centre moves (Firestorm drifts): interpolated like an enemy. */
   buf: SnapshotBuffer;
   dirX: number;
@@ -488,6 +492,13 @@ export class Game {
   private readonly holdNdc = new THREE.Vector3();
   /** Combos already on the ground when I first saw the run get no popup (a mid-run join). */
   private combosPrimed = false;
+  /** Stage V1c: the fused zones this frame, for the marks (a fixed pool). */
+  private readonly comboSpots: ComboSpot[] = Array.from({ length: TUNING.combos.cap }, () => ({
+    kind: 'steam',
+    x: 0,
+    z: 0,
+  }));
+  private comboSpotCount = 0;
   private clock = 0;
   private readonly seenNow = new Set<string>();
   /** Enemies drawn this frame per kind (debug view), reused. */
@@ -861,14 +872,13 @@ export class Game {
     );
     for (let i = 0; i < TUNING.zones.cap; i++)
       this.cueZones.push({ id: '', x: 0, z: 0, element: 'fire', owner: '', fused: false, remaining: 0 });
-    const comboTex = { glow: this.stage.glow, ring: ringGlowTexture(), zone: zoneTex };
     let comboLayer = 0;
     this.combos = new ViewRegistry<ComboEntry>(
       () => {
-        const mesh = new ComboMesh(comboTex, comboLayer++);
-        this.stage.scene.add(mesh.group);
+        const look = new ComboLook(this.lookTex, comboLayer++);
+        this.stage.scene.add(look.group);
         return {
-          mesh,
+          look,
           buf: new SnapshotBuffer(TUNING.client.snapshotBuffer),
           dirX: 0,
           dirZ: 1,
@@ -879,7 +889,7 @@ export class Game {
       {
         max: TUNING.combos.cap,
         onShow: (v) => v.buf.clear(),
-        onHide: (v) => v.mesh.hide(),
+        onHide: (v) => v.look.hide(),
       },
     );
     for (let i = 0; i < enemyMax; i++) this.aimTargets.push({ x: 0, z: 0, targetable: false, e: null });
@@ -1513,7 +1523,7 @@ export class Game {
       const v = this.combos.acquire(id);
       if (!v) return;
       if (fresh) {
-        v.mesh.show(c.kind, c.shape);
+        v.look.show(c.kind);
         if (this.combosPrimed) this.onFuse(s, c.kind, c.x, c.z, c.nameA, c.nameB);
         lastCombo = { kind: c.kind, shape: c.shape };
       }
@@ -1523,8 +1533,10 @@ export class Game {
       v.remaining = c.remaining;
       v.at = now;
     });
-    this.combos.forEachActive((_v, id) => {
-      if (!s.combos.get(id)) this.combos.release(id);
+    this.combos.forEachActive((v, id) => {
+      if (s.combos.get(id)) return;
+      if (hurricaneThrew(v.look.kind, v.remaining, s.phase)) this.hurricaneThrow(v.look.x, v.look.z);
+      this.combos.release(id);
     });
     if (s.phase === 'running') this.combosPrimed = true;
     this.powerUps.onPatch(s, now);
@@ -2198,6 +2210,18 @@ export class Game {
     kinds.rusher = kinds.brute = kinds.ranged = kinds.boss = 0;
     this.enemyDots.begin();
     this.marks.begin();
+    // Stage V1c: where the fused zones are (as drawn last frame), and Deluge's ring under heroes.
+    this.comboSpotCount = 0;
+    this.combos.forEachActive(this.addComboSpot);
+    for (const h of this.heroes.values()) {
+      if (!h.drawn || h.status !== 'standing') continue;
+      for (let i = 0; i < this.comboSpotCount; i++) {
+        const c = this.comboSpots[i]!;
+        if (c.kind !== 'deluge' || !inComboDisc(Math.hypot(h.drawX - c.x, h.drawZ - c.z))) continue;
+        this.marks.healRing(h.drawX, h.drawZ);
+        break;
+      }
+    }
     // Inferno's ring of fire and Flurry's halo and return ring, while they run (stage H4v).
     this.ultLooks.begin();
     for (const h of this.heroes.values()) {
@@ -2304,9 +2328,15 @@ export class Game {
     this.combos.forEachActive((c) => {
       if (paused) c.at = now;
       if (!c.buf.sample(renderTime, this.sample)) return;
+      const { x, z } = this.sample;
       const left = c.remaining - (now - c.at) / 1000;
-      c.mesh.update(dt, this.sample.x, this.sample.z, c.dirX, c.dirZ, left);
-      emitCombo(this.particles, c.mesh, dt, Math.random);
+      const step = paused ? 0 : dt;
+      const kind = c.look.kind;
+      c.look.update(x, z, c.dirX, c.dirZ, left, step, this.clock);
+      emitComboLook(this.particles, kind, x, z, c.dirX, c.dirZ, left, step, this.qScale, Math.random);
+      const light = TUNING.client.comboLooks.lights[kind] ?? 0;
+      const age = TUNING.combos.zone.lifeSec - left;
+      if (light > 0 && left > 0) this.lookLights.long(x, 1.5, z, COMBOS[kind].colors[0], light, age);
     });
     if (!this.citadelOnNow) emitBrazier(this.particles, dt, this.fxScale, Math.random);
     this.citadelView.update(
@@ -2481,6 +2511,11 @@ export class Game {
     lk.waves = this.waves.fired;
     lk.parts.length = 0;
     this.zones.forEachActive((z) => lk.parts.push(`${z.zone}:${z.look.parts().join('+')}`));
+    dbg.comboParts.length = 0;
+    this.combos.forEachActive((c) => dbg.comboParts.push(`${c.look.kind}:${c.look.parts().join('+')}`));
+    const cmk = this.marks.comboCounts();
+    for (const k of Object.keys(cmk) as (keyof typeof cmk)[])
+      dbg.comboMarks[k] = Math.max(dbg.comboMarks[k], cmk[k]);
     const seen = dbg.ultSeen;
     for (const [k, n] of Object.entries(this.ultLooks.counts()))
       seen[k] = Math.max(seen[k] ?? 0, n as number);
@@ -2527,18 +2562,57 @@ export class Game {
   private markEnemy(e: EnemyEntry): number {
     // A frozen skeleton has its ice instead of stars.
     if (e.fx & ENEMY_FX.stunned && !(e.fx & ENEMY_FX.frozen)) this.marks.stars(e.x, e.z, this.clock);
-    if (e.fx & ENEMY_FX.vulnerable) this.marks.chevron(e.x, e.z);
     this.markAt.x = e.x;
     this.markAt.z = e.z;
     this.markAt.glow = 0;
     this.markAt.turn = 0;
     this.zones.forEachActive(this.insideZone);
+    this.markCombo(e);
     if (this.markAt.glow === 0 && this.ultLooks.inInferno(e.x, e.z)) this.markAt.glow = Q.fire;
     if (this.markAt.glow !== 0) this.marks.glow(e.x, e.z, this.markAt.glow);
     return this.markAt.turn;
   }
 
   private readonly markAt = { x: 0, z: 0, glow: 0, turn: 0 };
+
+  /**
+   * Stage V1c: what the combos put on one enemy. Inside a Landslide the amber weak point stands in
+   * for Rockfall's chevron.
+   */
+  private markCombo(e: EnemyEntry): void {
+    const boss = e.unit.kind === 'boss';
+    const m = comboMark(e.fx, e.x, e.z, this.comboSpots, this.comboSpotCount, boss);
+    if (m & MARK.weak) this.marks.weak(e.x, e.z, this.clock);
+    else if (e.fx & ENEMY_FX.vulnerable) this.marks.chevron(e.x, e.z);
+    if (m & MARK.white) this.marks.glow(e.x, e.z, Q.white);
+    if (m & MARK.mud) this.marks.mud(e.x, e.z);
+    if (m & MARK.drag) this.marks.drag(e.x, e.z);
+    // One coloured glow per enemy: a Q zone's (set above) wins.
+    if (m & MARK.red) this.markAt.glow ||= Q.red;
+    if (m & MARK.orange) this.markAt.glow ||= Q.fire;
+    if (m & MARK.turn) this.markAt.turn = this.clock * TUNING.client.comboLooks.enemyTurn;
+  }
+
+  private readonly addComboSpot = (c: ComboEntry): void => {
+    // A line and a burst put nothing on units by position.
+    if (COMBOS[c.look.kind].shape !== 'zone') return;
+    const spot = this.comboSpots[this.comboSpotCount];
+    if (!spot) return;
+    spot.kind = c.look.kind;
+    spot.x = c.look.x;
+    spot.z = c.look.z;
+    this.comboSpotCount++;
+  };
+
+  /** Stage V1c: a Hurricane ends and throws everything out. */
+  private hurricaneThrow(x: number, z: number): void {
+    const R = TUNING.combos.zone.radius;
+    this.pulses.fire(x, z, Q.air, 1, R * 1.15, 0.5);
+    const n = particleCount(40, this.qScale);
+    particleBurst(this.particles, x, z, Q.white, n, 7, 0.5, 0.5, 0.6, 2, Math.random);
+    this.stage.shake(TUNING.client.comboLooks.throwShake);
+    debugView().hurricaneThrows++;
+  }
 
   /** One function for every enemy and zone, so the frame loop allocates nothing. */
   private readonly insideZone = (z: ZoneEntry): void => {

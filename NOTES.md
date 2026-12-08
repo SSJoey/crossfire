@@ -66,6 +66,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Camera (3f):** Close (today's) or Overview: it looks at the hold point, fits the ring + 2 m (or the farthest drawn hero + 2 m, up to 42 m) in the band above the kit bar, zooming out fast and back in slowly. Sounds and spectate use my followed hero in both. Client only. **Since 2026-12-01 Overview fits 75% of the ring plus its margin** (about 25% closer, every map; a farther hero still widens it). **3l, Overview only:** the flare ×3, hero colour rings ×2 and glowing, a red dot under each enemy; the camera's far plane moves back with it. **3l, both modes:** a 180 px minimap in the bottom right, above the controls list (or its tab): wall, rows, roads, citadel, heroes (white edge; mine larger, gold edge), enemies (red) and flares, turned like the screen, about 10 updates a second; a Settings switch, on by default. _(2026-11-25 · Stage 3f planning; Stage 3f build notes; 2026-12-01 · Stage 3l planning; Stage 3l build notes)_
 - **V1a looks (2026-12-08):** the four ranged heroes' basic bolts are bold (white core, element glow, pulsing halo, denser trail; Quarry's a stone); the citadel's Firebolts keep the old small look, and enemy bolts stay as they were. Heals show green rising plus signs (`0x4dff6e`) for **Healing rain, Wellspring, Mending wave, High tide and Deluge only**, over a hero only while it gains health (rain and Deluge also scatter them). Spike line's spikes rise at once, with no warning lane. _(2026-12-08 · Stage V1a planning and build notes)_
 - **V1b looks (2026-12-08):** over a downed hero, a ring of 24 green dots (the revive) inside a solid red arc (the bleed-out) with the seconds, at one on-screen size above the name tag in both cameras; a green 2 m circle on the ground (it replaces the red ring and the gold arc); a pillar of light in the player's colour. A full death keeps the dots, the circle and a dimmer pillar. A hit on the citadel glows red on that side. None of these hide with H. _(2026-12-08 · Stage V1b planning and build notes)_
+- **V1c combo looks (2026-12-08):** each of the ten combos has its own look, with its edge on the real hit area (5.2 m disc, 13 × 3.2 m lane, Steam's growing ring); the four signatures have an extra halo, and Conflagration and Hurricane stand far taller. Statuses show on units (white = blinded, brown ring = rooted, amber weak point = Landslide's +30%, blue drag = slowed in Deluge, green ring = hero in Deluge); no "+30%" text. Landslide's bonus now sets the synced `vulnerable` bit. None of it hides with H. _(2026-12-08 · Stage V1c planning and build notes)_
 - **Game-night tip:** after an update, players reload the page. _(2026-11-10 · After slice 1b.2)_
 
 ### Operations and security
@@ -125,6 +126,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **H4v** (2026-12-05): each of the eight ultimates at High, Medium and Low, on all three maps; the Meteor flash at 0.5; the edge of each says where it works; frozen skeletons (and the boss's frost) read; Freeze's frost strength and Inferno's flames; the Meteor's light column at the game camera; Rampart's sink; the Jet stream slot pulse; two and four effects at once; fps on the host laptop.
 - **V1a** (2026-12-08): the four bold bolts in a real fight, beside the lab (Quarry's stone covers most of its own glow and its tan halo is faint on the brown ground); the trails with 8 players; Firebolts told apart from Ember's; the green pluses (readable on grass, not too many with Wellspring on a whole team); Spike line's look, sinking and my own small shake; fps on Low with 8 players firing (not measured).
 - **V1b** (2026-12-08): the ring, circle and pillar in a real fight with several heroes down (do rings overlap; is the ring's size right on your laptops); the pillar in Overview and across The Coil; dead against downed told apart; the dots filling during a revive and dimming on a paused full death; the citadel's red glow under a crowd and in Overview; all of it on Low and Medium; fps on Low with 8 players firing (not measured).
+- **V1c** (2026-12-08): all ten combo looks on your laptops, in Close and Overview; Steam's burst and Hurricane's throw (ring, burst, shake) in motion; Squall's lane (faint in screenshots); brightness on High, above all Conflagration and Landslide with a crowd; units still readable inside a combo; two or three combos at once; fps on Low (not measured).
 - **P1a** (2026-12-07): reviving by standing in a real fight (is the 2 m too easy to trigger by accident?); the bigger numbers at Small / Medium / Large on Low; the HUD switches and H; the role labels on the lobby and host pages; the XP text in the thinner HUD band.
 - **P1b** (2026-12-07): the horn's feel and the three horns; the bar's flash and shake; the heartbeat for the downed player and for teammates at 8 to 30 m, and the toll; the grey screen; edge markers with several downed; the red cross and gold crate squares at 180 px, and the ping.
 - **Mid-run join and the kick fix** (2026-12-05): join mid-wave from a second laptop, with the citadel on and off; the hero pick card; a Wi-Fi off and on during a run (no kick).
@@ -3097,3 +3099,52 @@ Points 2 and 10 to 12's field visuals of "2026-12-06: Playtest feedback". Planne
 
 - **Docker check** (JCCJ).
 - **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1b.
+
+## 2026-12-08: Stage V1c planning and build notes (Phase 4: the ten combo looks)
+
+The last part of V1 (its Mortar Mage half was built as M2). Section 5 of "2026-12-03: Combos by element", matched against the Effects Lab's Combos group (its "Cyclone" is the game's Hurricane). Planned in plan mode; JCCJ approved the plan. Tests first (run red). No rule or number of the game changed.
+
+### JCCJ's answers (2026-12-08)
+
+- Landslide's mark comes from the server: its +30% also sets the existing `vulnerable` bit.
+- No "+30% DAMAGE TAKEN" text on the field.
+
+### What was built
+
+- `client/src/render/comboLooks/`: `comboLook.ts` (one pooled look with every part built once), `emit.ts` (particles by tier), `rules.ts` (which marks an enemy gets; when Hurricane has thrown). `TUNING.client.comboLooks`.
+- `qLooks/marks.ts`: pools for the white glow, the amber weak point, and the mud, drag and heal rings.
+- Server: one line in `enemyFx`. No new message, route or guard change.
+- The old flat shapes (`ComboMesh`, `emitCombo`, `emitPerSec`, `ringSparks`) are gone. The cue, popup, fuse flash and shake are unchanged.
+
+### Defaults taken
+
+- The four signatures' colours and popup lines (placeholders since C1) are kept as final.
+- Not copied from the lab: enemies lifting off, slowed animation clips, per-second damage numbers.
+- Hurricane's end shake (0.18) is felt by everyone.
+- Fire combos hold one of the four fixed look lights (off on Low); no light was added.
+
+### Changed from the plan, after screenshots
+
+- Mud's pool, and the dark ground of Magma and Conflagration, are solid discs: with the scorch texture they barely showed.
+- Squall's lane has a plain brighter fill; the weak-point marks are smaller (they swamped a crowd).
+- Conflagration, the signature halo and the fire combos' lights are dimmer than first built.
+
+### Known
+
+- Short of the plan: of the four signatures only Conflagration and Hurricane are taller. Landslide (jumping rocks) and Deluge are told apart by the halo alone.
+- Inside a Landslide, enemies also take the violet `vulnerable` tint (it comes with the bit), as Rockfall's and Freeze's targets do.
+- One coloured glow per enemy: a Q zone's glow wins over a combo's.
+- The ground decals pass under the raised hold platform, as the Q zones do.
+
+### Results
+
+- Full Vitest 2785 passed, 3 skipped, 0 failed; typecheck, lint and Prettier clean.
+- Playwright: `v1c` (new, 10), `combos`, `v1a`, `qLooks`, `smoke`: 34 passed. Not the full suite. One earlier run missed Landslide's fuse; it then passed 4 of 4.
+- `tests/integration/run1e.test.ts` ("sawEnemyBolt") failed once in the full run; it also fails now and then on the tree without V1c (1 in 6).
+- Screenshots, paused in software rendering: on Low all ten drew (Steam late in its burst). On High only Magma, Firestorm, Dust devil, Conflagration and a late Steam were caught, with no page errors; several were greyscale (the watcher was downed). The final Conflagration brightness on High is not settled by these pictures. The last dimming of Conflagration and the halo, and Squall's brighter fill, were not re-shot on Low.
+- **Not run:** the sim and the load test (only a sync bit changed); an fps check on Low (headless numbers don't count).
+
+### Still open
+
+- **Docker check** (JCCJ).
+- **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1c.

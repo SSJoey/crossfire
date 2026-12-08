@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { HeroId } from '@crossfire/shared/heroes';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
-import type { InputMessage } from '@crossfire/shared/types';
-import { enemySlow, type SimEnemy } from '../../../server/src/sim/enemies';
+import { ENEMY_FX, type InputMessage } from '@crossfire/shared/types';
+import { enemyFx, enemySlow, type SimEnemy } from '../../../server/src/sim/enemies';
 import { World } from '../../../server/src/sim/world';
 import { auraOff } from '../helpers';
 
@@ -692,6 +692,21 @@ describe('Landslide: stun 2 s once, +30% damage taken like Rockfall', () => {
     const hp2 = e.hp;
     hit(s, e, 100);
     expect(hp2 - e.hp).toBeCloseTo(100, 5);
+  });
+
+  it('sets the vulnerable bit while the bonus holds, for the weak-point mark (V1c)', () => {
+    const s = new Sim([
+      ['a', 'bastion'],
+      ['b', 'bastion'],
+    ]);
+    const e = s.foe(CX + 4.5, CZ);
+    expect(enemyFx(e) & ENEMY_FX.vulnerable).toBe(0);
+    s.fuse();
+    s.run(0.2);
+    expect(enemyFx(e) & ENEMY_FX.vulnerable).toBe(ENEMY_FX.vulnerable);
+    e.x = CX + 20;
+    s.run(0.6);
+    expect(enemyFx(e) & ENEMY_FX.vulnerable).toBe(0);
   });
 
   it('adds to Rockfall and Freeze (no cap, no multiplying)', () => {

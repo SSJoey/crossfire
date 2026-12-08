@@ -1739,12 +1739,39 @@ export const TUNING = {
       /** Combo particles alive at once, per graphics tier. */
       /** Raised from 3000 / 2000 / 800 in 1g.1: zones, hits and the brazier share the pool. */
       particles: { high: 4000, medium: 2500, low: 1000 },
-      /** Particles per second from one line or zone shape. */
-      emitPerSec: 120,
       /** Particles in the fuse flash, in the combo's first and second colour. */
       fuseBurst: [60, 40] as [number, number],
-      /** Sparks per frame along a growing burst ring. */
-      ringSparks: 6,
+    },
+    /** Stage V1c: the ten combo looks (the Effects Lab's Combos group). Art pacing, not game rules. */
+    comboLooks: {
+      /** Particles a second on High; Medium and Low scale them as the Q looks do. */
+      perSec: {
+        steam: 170,
+        magma: 40,
+        firestorm: 90,
+        mud: 22,
+        squall: 130,
+        dustDevil: 100,
+        conflagration: 110,
+        landslide: 40,
+        deluge: 150,
+        hurricaneCombo: 120,
+      },
+      /** The funnels of Firestorm and Dust devil, Hurricane's tower, Conflagration's column (m). */
+      funnelHeight: 3.6,
+      towerHeight: 7.5,
+      columnHeight: 9,
+      /** Turns of a funnel (rad/s). */
+      spin: 4,
+      /** Held light of the fire combos (0 on the others; the lights are off on Low). */
+      lights: { magma: 22, firestorm: 24, conflagration: 18 } as Partial<Record<string, number>>,
+      /** Landslide: the cracked ring runs out this often (s). */
+      pulseSec: 0.8,
+      /** Hurricane gone with this little time left (s) has thrown: its ring, burst and shake (m). */
+      throwSec: 0.2,
+      throwShake: 0.18,
+      /** Enemies inside Hurricane turn this fast, for the eye only (rad/s). */
+      enemyTurn: 3,
     },
     /** Power-up visuals (stage 1d.2; look-test values). Art pacing, not game rules. */
     pickups: {

@@ -229,7 +229,7 @@ export const ENEMY_FX = {
   blinded: 8,
   /** Mud (stage 1c). */
   rooted: 16,
-  /** Rockfall (stage 2c): takes more damage. */
+  /** Rockfall (stage 2c), Freeze, and Landslide (V1c): takes more damage. */
   vulnerable: 32,
   /** Stage 3h: a shieldbearer just stopped a projectile (the spark). */
   blocked: 64,
