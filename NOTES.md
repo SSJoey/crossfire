@@ -3010,4 +3010,5 @@ JCCJ: enemies felt like their HP grew too much towards the end of the 10 waves. 
 
 ### Still open
 
-- **Docker check** (JCCJ) and a hand check: do waves 7 to 10 feel right now? Say which way if not.
+- **Docker check:** passed (JCCJ, 2026-12-08).
+- **Hand check** (JCCJ decides when): do waves 7 to 10 feel right now? Say which way if not.
