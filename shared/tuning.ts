@@ -1036,6 +1036,35 @@ export const TUNING = {
    * rule. Angles in degrees, from +x toward +z.
    */
   maps: {
+    /**
+     * Stage 6a (NOTES.md 2026-12-08, "Plateau planning"): the Plateau, one layout with the citadel
+     * on or off. The raised ground is a disc and three ramps; each ramp runs from its foot along
+     * the cliff (`footSpanDeg` back from its angle, centreline at `legR`), turns once and climbs in
+     * radially to `topR`. Drawn 2 m high in 6b; the physics is flat.
+     */
+    plateau: {
+      radius: 16,
+      rampAnglesDeg: [270, 30, 150],
+      footSpanDeg: 32,
+      legR: 20.6,
+      topR: 14,
+      rampWidth: 3.6,
+      /** The foot's first metres have no cliff at the sides; the road reaches it from this far out. */
+      footOpen: 1.5,
+      footApproach: 2,
+      cliffCircleR: 0.5,
+      cliffSpacing: 0.5,
+      /** The drain edge (past the ramp feet) and the map edge. */
+      ringRadius: 24,
+      mapRadius: 50,
+      /** Each road starts here, at its foot's angle. */
+      spawnRadius: 47,
+      /** An enemy pushed or pulled off the edge is stunned this long (s). */
+      fallStunSec: 3,
+      /** Routing: points on the ground ring round the whole plateau. */
+      routeRingR: 25,
+      routeRingStepDeg: 20,
+    },
     gates: {
       /** Centre to the middle of each straight edge (m). */
       apothem: 26,
@@ -1532,6 +1561,8 @@ export const TUNING = {
      * dark (A), lane 24 light (B); lane 44 and the radials keep `citadel.road`'s colour; drawn
      * `width` m wide (the other maps keep 2.6). The rows' rocks: `rock` (height, colour). Art values.
      */
+    /** Stage 6a: the Plateau's flat placeholder look (6b draws its height). Art values. */
+    plateau: { ground: 0xb38a5a, groundOpacity: 0.55, edge: 0x4a3018, edgeRadius: 0.45, y: 0.018 },
     coil: {
       road: { colorA: 0x6e5a3e, colorB: 0xc4ad84, width: 1.6 },
       rock: { height: 0.7, color: 0x77706a },

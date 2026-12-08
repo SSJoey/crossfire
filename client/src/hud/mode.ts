@@ -35,7 +35,12 @@ export function asMap(map: string): MapId {
   return isMapId(map) ? map : 'field';
 }
 
-const MAP_NAMES: Record<MapId, string> = { field: 'Open field', gates: 'Three gates', coil: 'The Coil' };
+const MAP_NAMES: Record<MapId, string> = {
+  field: 'Open field',
+  gates: 'Three gates',
+  coil: 'The Coil',
+  plateau: 'Plateau',
+};
 
 /** Stage 3c: the map's name on the host page and in the lobby. */
 export function mapName(map: string): string {

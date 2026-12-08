@@ -118,6 +118,8 @@ export function resolveGrab(
   cz: number,
   heroes: ArrayLike<Grabber>,
   radius: number = TUNING.pickups.grabRadius,
+  /** Stage 6a: heroes a cliff keeps from the crate at (cx, cz). */
+  blocked?: (cx: number, cz: number, h: Grabber) => boolean,
 ): number {
   let best = -1;
   let bestD2 = radius * radius + 1e-9;
@@ -125,7 +127,7 @@ export function resolveGrab(
     const h = heroes[i]!;
     if (h.status !== 'standing' || h.away || slotFull(h)) continue;
     const d2 = (h.x - cx) ** 2 + (h.z - cz) ** 2;
-    if (d2 < bestD2 - 1e-12) {
+    if (d2 < bestD2 - 1e-12 && !blocked?.(cx, cz, h)) {
       bestD2 = d2;
       best = i;
     }

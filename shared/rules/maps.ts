@@ -20,6 +20,7 @@ import {
   type PathNetwork,
   type RoadSpec,
 } from './paths';
+import { cliffSolids, plateauRamps } from './plateau';
 
 /** A gate: the edge normal (out), the tangent, and the two mouths enemies are routed through. */
 export interface Gate {
@@ -92,6 +93,8 @@ interface Cached {
   gatesC?: MapLayout;
   /** Stage 3k: The Coil (Citadel mode only, one layout). */
   coil?: MapLayout;
+  /** Stage 6a: the Plateau (one layout with the citadel on or off). */
+  plateau?: MapLayout;
 }
 
 const cache = new WeakMap<Tuning, Cached>();
@@ -108,6 +111,7 @@ export function mapLayout(id: MapId = 'field', t: Tuning = TUNING, citadel = fal
     cache.set(t, c);
   }
   if (id === 'coil') return (c.coil ??= buildCoil(t));
+  if (id === 'plateau') return (c.plateau ??= buildPlateau(t));
   if (citadel) {
     if (id === 'gates') return (c.gatesC ??= withRoads(buildGates(t, t.citadel.scale), t));
     if (!c.fieldC || c.fieldC.src !== t.arena.obstacles || c.fieldC.ring !== t.ring)
@@ -308,6 +312,42 @@ function buildCoil(t: Tuning): MapLayout {
     barriers,
     wall: shape,
     gates: Object.freeze(gates),
+  };
+}
+
+/**
+ * Stage 6a: the Plateau. Its solids are the cliff's circles; each road starts out at its foot's
+ * angle, enters the ramp at its mouth and climbs to the citadel.
+ */
+function buildPlateau(t: Tuning): MapLayout {
+  const P = t.maps.plateau;
+  const hold = t.ring.holdRadius;
+  const chains = plateauRamps(t).map((r, i) => {
+    const a = P.rampAnglesDeg[i]! * RAD;
+    const f = a - P.footSpanDeg * RAD;
+    return [
+      { x: Math.cos(f) * P.spawnRadius, z: Math.sin(f) * P.spawnRadius },
+      r.approach,
+      r.mouth,
+      r.turn,
+      r.top,
+      { x: Math.cos(a) * hold, z: Math.sin(a) * hold },
+    ];
+  });
+  return {
+    id: 'plateau',
+    citadel: true,
+    ring: Object.freeze({ ...t.ring, radius: P.ringRadius, mapRadius: P.mapRadius }),
+    spawnMin: P.spawnRadius - 2,
+    spawnMax: P.spawnRadius + 2,
+    sides: Object.freeze(P.rampAnglesDeg.map((d) => d * RAD)),
+    network: chainNetwork(chains),
+    obstacles: cliffSolids(t),
+    walls: [],
+    props: Object.freeze([]),
+    barriers: NONE,
+    wall: null,
+    gates: [],
   };
 }
 
@@ -515,7 +555,8 @@ export function shotSolids(m: MapLayout): readonly Solid[] {
 export function shotList(list: readonly Solid[]): readonly Solid[] {
   let s = shots.get(list);
   if (!s) {
-    const f = list.filter((o) => o.kind !== 'barrier');
+    // Stage 6a: nor do the Plateau's cliffs.
+    const f = list.filter((o) => o.kind !== 'barrier' && o.kind !== 'cliff');
     s = f.length === list.length ? list : Object.freeze(f);
     shots.set(list, s);
   }

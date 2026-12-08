@@ -67,6 +67,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **V1a looks (2026-12-08):** the four ranged heroes' basic bolts are bold (white core, element glow, pulsing halo, denser trail; Quarry's a stone); the citadel's Firebolts keep the old small look, and enemy bolts stay as they were. Heals show green rising plus signs (`0x4dff6e`) for **Healing rain, Wellspring, Mending wave, High tide and Deluge only**, over a hero only while it gains health (rain and Deluge also scatter them). Spike line's spikes rise at once, with no warning lane. _(2026-12-08 · Stage V1a planning and build notes)_
 - **V1b looks (2026-12-08):** over a downed hero, a ring of 24 green dots (the revive) inside a solid red arc (the bleed-out) with the seconds, at one on-screen size above the name tag in both cameras; a green 2 m circle on the ground (it replaces the red ring and the gold arc); a pillar of light in the player's colour. A full death keeps the dots, the circle and a dimmer pillar. A hit on the citadel glows red on that side. None of these hide with H. _(2026-12-08 · Stage V1b planning and build notes)_
 - **V1c combo looks (2026-12-08):** each of the ten combos has its own look, with its edge on the real hit area (5.2 m disc, 13 × 3.2 m lane, Steam's growing ring); the four signatures have an extra halo, and Conflagration and Hurricane stand far taller. Statuses show on units (white = blinded, brown ring = rooted, amber weak point = Landslide's +30%, blue drag = slowed in Deluge, green ring = hero in Deluge); no "+30%" text. Landslide's bonus now sets the synced `vulnerable` bit. None of it hides with H. _(2026-12-08 · Stage V1c planning and build notes)_
+- **Plateau (6a, 2026-12-09):** a fourth map, citadel on or off. One-way cliffs: shots, zones, combos, auras and heals cross them; melee, revives, crate pick-ups, body contact, the 3 m pull and downed hunting don't. Enemies fall only when pushed or pulled (3 s stun; never the boss) and walk back to a ramp; heroes may drop off, dashes and blinks included; nothing climbs but by a ramp. _(2026-12-08 · Plateau planning; 2026-12-09 · Stage 6a build notes)_
 - **Game-night tip:** after an update, players reload the page. _(2026-11-10 · After slice 1b.2)_
 
 ### Operations and security
@@ -126,6 +127,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **H4v** (2026-12-05): each of the eight ultimates at High, Medium and Low, on all three maps; the Meteor flash at 0.5; the edge of each says where it works; frozen skeletons (and the boss's frost) read; Freeze's frost strength and Inferno's flames; the Meteor's light column at the game camera; Rampart's sink; the Jet stream slot pulse; two and four effects at once; fps on the host laptop.
 - **V1a** (2026-12-08): the four bold bolts in a real fight, beside the lab (Quarry's stone covers most of its own glow and its tan halo is faint on the brown ground); the trails with 8 players; Firebolts told apart from Ember's; the green pluses (readable on grass, not too many with Wellspring on a whole team); Spike line's look, sinking and my own small shake; fps on Low with 8 players firing (not measured).
 - **V1b** (2026-12-08): the ring, circle and pillar in a real fight with several heroes down (do rings overlap; is the ring's size right on your laptops); the pillar in Overview and across The Coil; dead against downed told apart; the dots filling during a revive and dimming on a paused full death; the citadel's red glow under a crowd and in Overview; all of it on Low and Medium; fps on Low with 8 players firing (not measured).
+- **6a** (2026-12-09; the flat placeholder look): a run on the Plateau with the citadel on and off: do the cliff line and ramps read while flat; dropping off and walking back; pushing skeletons off (is 3 s right); the crowd on a 3.6 m ramp; skeletons near a ramp's foot (the sims jammed there before the fix); ranged skeletons shooting from below; do bots look sensible at the edges.
 - **V1c** (2026-12-08): all ten combo looks on your laptops, in Close and Overview; Steam's burst and Hurricane's throw (ring, burst, shake) in motion; Squall's lane (faint in screenshots); brightness on High, above all Conflagration and Landslide with a crowd; units still readable inside a combo; two or three combos at once; fps on Low (not measured).
 - **P1a** (2026-12-07): reviving by standing in a real fight (is the 2 m too easy to trigger by accident?); the bigger numbers at Small / Medium / Large on Low; the HUD switches and H; the role labels on the lobby and host pages; the XP text in the thinner HUD band.
 - **P1b** (2026-12-07): the horn's feel and the three horns; the bar's flash and shake; the heartbeat for the downed player and for teammates at 8 to 30 m, and the toll; the grey screen; edge markers with several downed; the red cross and gold crate squares at 180 px, and the ping.
@@ -3148,3 +3150,72 @@ The last part of V1 (its Mortar Mage half was built as M2). Section 5 of "2026-1
 
 - **Docker check:** passed (JCCJ, 2026-12-08).
 - **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1c.
+
+## 2026-12-08: Plateau planning (stage 6 of the execution plan), split into 6a and 6b
+
+Planned in plan mode from "2026-12-06: Maps and modes shortlist" and the "Crossfire Map Sketches" artifact. **6a** = the rules, enemies, bots and a flat placeholder look. **6b** = the drawn height (its own session).
+
+### JCCJ's answers (2026-12-08)
+
+1. **Across the cliff:** shots, zones, combos, auras and heals cross both ways (enemy bolts and lobs too). Melee, revive, crate pick-up and body contact do not.
+2. Enemies never jump down after a hero; they fall only when pushed or pulled.
+3. Works with the citadel on and off from the start.
+4. Two stages, 6a and 6b.
+5. The drain starts past the ramp feet (about 24 m).
+6. Every ability push, throw and pull can move a body off the edge (the boss slam on heroes too); crowd jostling never does.
+7. Drawn height 2 m (6b).
+8. The 3 m pull and downed hunting stop at a cliff; a real hit still takes aggro (then 3l's 3 s rule).
+
+Already decided (shortlist and sketch): height drawn, not simulated; a fallen enemy is stunned 3 s and walks back to a ramp; heroes may drop off (no stun, no damage), dashes and blinks included; nothing gets up except by a ramp; the boss can't be pushed.
+
+### Defaults in the approved plan
+
+- Geometry (`TUNING.maps.plateau`, one layout for citadel on and off): plateau radius 16 m; ramps at 270/30/150°; each foot leg spans 32° with its centreline at 20.6 m, then turns once and climbs in radially; ramps 3.6 m wide (sketch 3.2); at least 2 m of ground between a foot leg and the cliff; drain 24 m; spawns near 47 m; map edge 50 m; enemy speed ×1.0.
+- Flame step from below never lands on top. Flurry may strike both levels.
+- A magnet can't drag a body up; a crate flies across.
+- The boss slam and the assassin's dash stay on their own level; the dash stops at the edge.
+- Priest heal and raise count as ranged (they cross).
+- Crates may drop on either level, clear of cliff edges.
+- Ranged skeletons on a ramp hold no formation.
+- With the citadel on, a ranged skeleton in reach may shoot it from the ramp or the ground.
+- Bots walk off an edge only to reach a downed teammate below.
+- Rampart keeps its rules (it may seal a ramp).
+
+## 2026-12-09: Stage 6a build notes (the Plateau: rules, enemies, bots, placeholder look)
+
+### Implementation choices and deviations
+
+- `shared/rules/plateau.ts` is new. Up or down is read from the position: no new synced state, no new message, no route.
+- The cliffs are circles (r 0.5, 0.5 apart) just inside the raised region's outline, in the map's own solid list; bodies above and shots leave them out.
+- **A ramp's first 1.5 m has no cliff at its sides either** (`footOpen`): with sides closed from the very end, the boss could not get in. A body can step on or off there.
+- Routing across a cliff picks one of about 33 fixed points (`rampRoute`); no pathfinding.
+- A pushed enemy keeps its knockback after it falls.
+- Melee aim assist: when its pick is across a cliff, that swing gets no assist.
+- A ranged skeleton in shooting reach across a cliff stands and shoots; one that wants to get nearer takes the ramp.
+- Rejoining a road never picks one across a cliff.
+- Updated older tests: `maps3c` (four map ids), `aggro3l` (typed to its three maps).
+
+### Found by the sim (fixed, with tests)
+
+The first sims left many runs unfinished at 30 minutes. Mages and priests in reach of the citadel never took the ramp; a body beside a ramp's foot jammed on the cliff's end; a melee bot opposite it stood swinging; the last Mortar Mage walked into the cliff. After the fixes all 30 runs finish.
+
+### Results
+
+- Full Vitest: 2829 passed, 3 skipped; typecheck, lint and Prettier clean. The pinned runs on the other maps did not move. Two later full runs each had one failure; the one named was the known `integration/run1e` flake.
+- Browser suite on mains: 103 passed, 3 failed in the full run; the new `plateau6a` smoke passes. Alone, `v1c` Steam passed; `map2b`'s column walk and `ultLooks` Meteor (High) failed again, and **both also fail on the last commit without 6a**. They are not fixed.
+- Sim, 5 seeds each (median wave, wins, median win):
+
+  | Bots | Citadel on                       | Citadel off            |
+  | ---- | -------------------------------- | ---------------------- |
+  | 1    | wave 6, 0/5, citadel fell 5 of 5 | wave 8, 0/5            |
+  | 4    | wave 10, 5/5, 11.9 min           | wave 10, 5/5, 11.1 min |
+  | 8    | wave 10, 5/5, 16.1 min           | wave 10, 5/5, 14.7 min |
+
+- Load, 3 min, 8 bots, 114+ enemies: citadel on p95 tick + patch 7.6 ms, worst window 8.2 ms; off 7.4 ms, worst 8.0 ms. Inside 10 ms, with less room than The Coil had (worst 5.2 ms).
+- **Not measured** (the plan asked): how often ranged skeletons shoot the citadel from below, and how many enemies fall in a run.
+
+### Still open
+
+- **Docker check** (JCCJ).
+- **Hand checks** (JCCJ decides when): see "Deferred hand checks", 6a.
+- **6b:** the drawn height (2 m), raised units and effects, mouse aim on the raised ground, camera, tags and numbers, minimap polish, a falling cue.

@@ -217,7 +217,7 @@ export interface BandedSolids {
 
 const bands = new WeakMap<readonly Solid[], BandedSolids>();
 
-const BANDED = new Set(['wall', 'tower', 'barrier']);
+const BANDED = new Set(['wall', 'tower', 'barrier', 'cliff']);
 
 export function bandSolids(all: readonly Solid[]): BandedSolids {
   let b = bands.get(all);

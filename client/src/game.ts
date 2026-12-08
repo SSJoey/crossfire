@@ -95,6 +95,8 @@ import { DownedMarkers } from './hud/downedMarkers';
 import { RoadView } from './render/road';
 import { obstaclesFor } from '@crossfire/shared/rules/citadel';
 import type { Solid } from '@crossfire/shared/rules/obstacles';
+import { upList } from '@crossfire/shared/rules/plateau';
+import { PlateauView } from './render/plateau';
 import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { asMap } from './hud/mode';
 import type { Sfx } from './sound/audio';
@@ -423,6 +425,8 @@ export class Game {
   private readonly roads = new RoadView();
   /** Stage 3l: The Coil's rock rows, the Overview enemy dots, and the minimap. */
   private readonly rowsView = new RowsView();
+  /** Stage 6a: the Plateau's ground and cliff line. */
+  private readonly plateauView = new PlateauView();
   private readonly enemyDots = new EnemyDots();
   private readonly minimap = new Minimap();
   private minimapOn = true;
@@ -678,7 +682,7 @@ export class Game {
     this.wallsView = new WallsView(models.walls);
     this.stage.scene.add(this.wallsView.group);
     this.stage.scene.add(this.roads.group);
-    this.stage.scene.add(this.rowsView.group, this.enemyDots.mesh);
+    this.stage.scene.add(this.rowsView.group, this.plateauView.group, this.enemyDots.mesh);
     this.initMinimap();
     this.turretsView = new Turrets(models.sentry);
     this.arrowModel = models.arrow;
@@ -2413,7 +2417,8 @@ export class Game {
               TUNING.aim.assistCone,
               this.aimTargets,
               n,
-              this.solids,
+              // Stage 6a: cliffs don't block shots or the assist.
+              upList(this.solids),
             )
           : -1;
       const tgt = i >= 0 ? this.aimTargets[i] : undefined;
@@ -2876,6 +2881,7 @@ export class Game {
     this.stage.removeShadowCasters(this.rowsView.shadowCasters());
     this.rowsView.setLayout(m);
     this.stage.addShadowCasters(this.rowsView.shadowCasters());
+    this.plateauView.setLayout(m);
     this.minimap.setLayout(m);
     this.solids = obstaclesFor(this.citadelOnNow, TUNING, m);
     this.pillarKey = '';

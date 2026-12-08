@@ -3,7 +3,7 @@ import { auraCooldownRate } from '@crossfire/shared/rules/auras';
 import { blinkTarget, dashStep } from '@crossfire/shared/rules/abilities';
 import { ampSpeed } from '@crossfire/shared/rules/pickups';
 import { HERO_RADIUS } from '@crossfire/shared/heroes';
-import { constrainToArena, stepHero, type Pos } from '@crossfire/shared/rules/movement';
+import { stepHero, type Pos } from '@crossfire/shared/rules/movement';
 import type { Solid } from '@crossfire/shared/rules/obstacles';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { CastId } from '@crossfire/shared/types';
@@ -269,13 +269,9 @@ export class Predictor {
         this.o.obstacles,
       );
     } else {
-      const len = Math.hypot(moveX, moveZ);
-      if (len > 1e-6 && t > 0) {
-        const k = (this.speed * t) / Math.max(1, len);
-        out.x += moveX * k;
-        out.z += moveZ * k;
-        constrainToArena(out, this.o.ring, HERO_RADIUS, this.o.obstacles);
-      }
+      // The same step as a tick's (stage 6a: the cliffs' one-way rule included).
+      if (Math.hypot(moveX, moveZ) > 1e-6 && t > 0)
+        stepHero(out, moveX, moveZ, this.speed, t, this.o.ring, HERO_RADIUS, this.o.obstacles);
     }
     out.x += this.offsetX;
     out.z += this.offsetZ;

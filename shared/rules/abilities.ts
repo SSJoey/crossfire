@@ -3,6 +3,7 @@ import { TUNING, type Tuning } from '../tuning';
 import type { HeroStatus } from '../types';
 import { constrainToArena, type Pos } from './movement';
 import { segmentBlocked, type Solid } from './obstacles';
+import { cliffStep, hasCliffs, isUp, levelList } from './plateau';
 
 /** A cast (Q or E) needs a standing hero whose cooldown has run out. */
 export function canCast(status: HeroStatus, cooldown: number): boolean {
@@ -41,6 +42,8 @@ export function blinkTarget(
 ): void {
   clampCast(hx, hz, ax, az, range, out);
   const t = segmentBlocked(hx, hz, out.x, out.z, radius, outerWalls(obstacles));
+  // Stage 6a: from below, a blink never lands on the Plateau.
+  const noClimb = hasCliffs(obstacles) && !isUp(hx, hz);
   const reach = t >= 0 ? t : 1;
   const dx = (out.x - hx) * reach;
   const dz = (out.z - hz) * reach;
@@ -50,7 +53,8 @@ export function blinkTarget(
     const k = 1 - back / len;
     out.x = hx + dx * k;
     out.z = hz + dz * k;
-    if (standable(out, ring, radius, obstacles)) return;
+    if (noClimb && isUp(out.x, out.z)) continue;
+    if (standable(out, ring, radius, levelList(obstacles, out.x, out.z))) return;
   }
   out.x = hx;
   out.z = hz;
@@ -96,9 +100,12 @@ export function dashStep(
   radius = HERO_RADIUS,
   obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): boolean {
+  const x0 = p.x;
+  const z0 = p.z;
   const nx = p.x + dirX * speed * dt;
   const nz = p.z + dirZ * speed * dt;
-  const t = segmentBlocked(p.x, p.z, nx, nz, radius, obstacles);
+  // Stage 6a: from the Plateau's top a dash carries over the edge; from below the cliff stops it.
+  const t = segmentBlocked(p.x, p.z, nx, nz, radius, levelList(obstacles, p.x, p.z));
   if (t >= 0) {
     p.x += (nx - p.x) * t;
     p.z += (nz - p.z) * t;
@@ -106,6 +113,7 @@ export function dashStep(
     p.x = nx;
     p.z = nz;
   }
+  if (hasCliffs(obstacles)) cliffStep(p, x0, z0, true);
   constrainToArena(p, ring, radius, obstacles);
   return t >= 0;
 }

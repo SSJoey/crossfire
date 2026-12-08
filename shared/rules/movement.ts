@@ -1,6 +1,7 @@
 import { HERO_RADIUS } from '../heroes';
 import { TUNING } from '../tuning';
 import { pushOutOfObstacles, type Solid } from './obstacles';
+import { cliffStep, hasCliffs, levelList } from './plateau';
 
 export interface Pos {
   x: number;
@@ -21,12 +22,16 @@ export function stepHero(
   radius = HERO_RADIUS,
   obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): void {
+  const x0 = p.x;
+  const z0 = p.z;
   const len = Math.hypot(moveX, moveZ);
   if (len > 1e-6) {
     const k = (speed * dt) / Math.max(1, len);
     p.x += moveX * k;
     p.z += moveZ * k;
   }
+  // Stage 6a: a hero may walk off the Plateau's edge, never back up it.
+  if (hasCliffs(obstacles)) cliffStep(p, x0, z0, true);
   constrainToArena(p, ring, radius, obstacles);
 }
 
@@ -40,7 +45,7 @@ export function constrainToArena(
   radius = HERO_RADIUS,
   obstacles: readonly Solid[] = TUNING.arena.obstacles,
 ): void {
-  pushOutOfObstacles(p, radius, obstacles);
+  pushOutOfObstacles(p, radius, levelList(obstacles, p.x, p.z));
   const d = Math.hypot(p.x, p.z);
   if (d > ring.mapRadius) {
     p.x *= ring.mapRadius / d;

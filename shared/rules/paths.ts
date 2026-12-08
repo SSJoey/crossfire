@@ -9,6 +9,7 @@
  * last bend, as before 3j). Built once per layout; the per-tick helpers allocate nothing.
  */
 import type { Pos } from './movement';
+import { cliffBetween } from './plateau';
 
 /**
  * Stage 3k: a road's drawing class: a plain road, the dark shade, the light shade, or a
@@ -315,7 +316,13 @@ function segDist2(ax: number, az: number, bx: number, bz: number, px: number, pz
  * 3l: with `rows` (The Coil's row radii), only a road that starts in the same band as (x, z), so
  * an enemy never heads for a road across a rock row.
  */
-export function nearestRoad(net: PathNetwork, x: number, z: number, rows: readonly number[] = []): number {
+export function nearestRoad(
+  net: PathNetwork,
+  x: number,
+  z: number,
+  rows: readonly number[] = [],
+  cliffs = false,
+): number {
   let best = -1;
   let bd = Infinity;
   const band = rows.length > 0 ? bandOf(Math.sqrt(x * x + z * z), rows) : 0;
@@ -324,6 +331,8 @@ export function nearestRoad(net: PathNetwork, x: number, z: number, rows: readon
     const b = net.to[r]!;
     if (!(net.d[b]! < net.d[a]!)) continue;
     if (rows.length > 0 && bandOf(Math.hypot(net.x[a]!, net.z[a]!), rows) !== band) continue;
+    // Stage 6a: never a road across a cliff.
+    if (cliffs && cliffBetween(x, z, net.x[b]!, net.z[b]!)) continue;
     const ax = net.x[a]!;
     const az = net.z[a]!;
     const dx = net.x[b]! - ax;

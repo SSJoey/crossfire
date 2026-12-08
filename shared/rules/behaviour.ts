@@ -103,7 +103,12 @@ function huntsBodies(kind: EnemyKind): boolean {
  * The body hero `i` is reviving: the nearest non-standing hero within the revive radius (the
  * revive rule's own pick, ties to the later one), or -1. -1 unless `i` stands and can revive.
  */
-function bodyOf(i: number, heroes: readonly HuntHero[], t: Tuning): number {
+function bodyOf(
+  i: number,
+  heroes: readonly HuntHero[],
+  t: Tuning,
+  blocked?: (a: { x: number; z: number }, b: { x: number; z: number }) => boolean,
+): number {
   const h = heroes[i]!;
   if (h.status !== 'standing' || !h.canRevive) return -1;
   let best = -1;
@@ -112,13 +117,16 @@ function bodyOf(i: number, heroes: readonly HuntHero[], t: Tuning): number {
     const b = heroes[j]!;
     if (b.status === 'standing') continue;
     const d2 = (b.x - h.x) ** 2 + (b.z - h.z) ** 2;
-    if (d2 <= bestD2) {
+    if (d2 <= bestD2 && !blocked?.(h, b)) {
       bestD2 = d2;
       best = j;
     }
   }
   return best;
 }
+
+/** Scratch: the hunting enemy's spot, for `blocked`. */
+const hunter = { x: 0, z: 0 };
 
 /**
  * The hero an enemy at (ex, ez) hunts, as an index into `heroes`, or -1. A standing hero reviving
@@ -132,19 +140,23 @@ export function huntTarget(
   kind: EnemyKind,
   heroes: readonly HuntHero[],
   t: Tuning = TUNING,
+  /** Stage 6a: true when a cliff lies between two points (no hunting or reviving across it). */
+  blocked?: (a: { x: number; z: number }, b: { x: number; z: number }) => boolean,
 ): number {
   if (!huntsRevivers(kind)) return -1;
   const r2 = t.enemies.behaviour.hunt.radius ** 2;
   let best = -1;
   let bd = Infinity;
+  hunter.x = ex;
+  hunter.z = ez;
   for (let i = 0; i < heroes.length; i++) {
-    const j = bodyOf(i, heroes, t);
+    const j = bodyOf(i, heroes, t, blocked);
     if (j < 0) continue;
     const b = heroes[j]!;
     if (b.status !== 'downed' || (b.x - ex) ** 2 + (b.z - ez) ** 2 > r2) continue;
     const h = heroes[i]!;
     const d2 = (h.x - ex) ** 2 + (h.z - ez) ** 2;
-    if (d2 < bd) {
+    if (d2 < bd && !blocked?.(hunter, h)) {
       bd = d2;
       best = i;
     }
@@ -154,7 +166,7 @@ export function huntTarget(
     const b = heroes[j]!;
     if (b.status !== 'downed') continue;
     const d2 = (b.x - ex) ** 2 + (b.z - ez) ** 2;
-    if (d2 <= r2 && d2 < bd) {
+    if (d2 <= r2 && d2 < bd && !blocked?.(hunter, b)) {
       bd = d2;
       best = j;
     }

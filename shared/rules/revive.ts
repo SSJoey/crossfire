@@ -45,7 +45,13 @@ export function reviveTargetOf(i: number): number {
  * - Dead: every standing hero must be helping this body; progress pauses otherwise.
  * Mutates the heroes in place.
  */
-export function stepRevive(heroes: readonly ReviveHero[], dt: number, t = TUNING.revive): void {
+export function stepRevive(
+  heroes: readonly ReviveHero[],
+  dt: number,
+  t = TUNING.revive,
+  /** Stage 6a: true when a cliff lies between helper and body (no revive across it). */
+  blocked?: (a: ReviveHero, b: ReviveHero) => boolean,
+): void {
   const n = heroes.length;
   if (targetOf.length < n) targetOf = new Array<number>(n);
   const r2 = t.radius * t.radius;
@@ -65,7 +71,7 @@ export function stepRevive(heroes: readonly ReviveHero[], dt: number, t = TUNING
       const dx = b.x - h.x;
       const dz = b.z - h.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 <= bestD2) {
+      if (d2 <= bestD2 && !blocked?.(h, b)) {
         bestD2 = d2;
         best = j;
       }

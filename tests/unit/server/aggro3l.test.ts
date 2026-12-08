@@ -78,7 +78,7 @@ class SimAggro {
  * wide, so its spot is in the inner open ground, with the heroes lined up along z.
  */
 const SPOT: Record<
-  MapId,
+  'field' | 'gates' | 'coil',
   { x: number; z: number; ax: number; az: number; far: [string, HeroId, number, number] }
 > = {
   field: { x: 10, z: 0, ax: 1, az: 0, far: ['far', 'bastion', 0, -12] },
@@ -86,7 +86,7 @@ const SPOT: Record<
   coil: { x: -6, z: 0, ax: 0, az: 1, far: ['far', 'bastion', 6, 6] },
 };
 
-for (const map of ['field', 'gates', 'coil'] as MapId[]) {
+for (const map of ['field', 'gates', 'coil'] as const) {
   const P = SPOT[map];
   /** The point `d` m from the spot along its axis. */
   const off = (d: number): [number, number] => [P.x + P.ax * d, P.z + P.az * d];

@@ -5,6 +5,7 @@ import { canCastUlt } from '@crossfire/shared/rules/ultimates';
 import { canOvercharge } from '@crossfire/shared/rules/citadel';
 import { gateRoute, mapLayout, rowGapRoute, type MapLayout } from '@crossfire/shared/rules/maps';
 import { segmentBlocked, steerAround, type Solid } from '@crossfire/shared/rules/obstacles';
+import { atFoot, cliffBetween, hasCliffs, isUp, levelList, rampRoute } from '@crossfire/shared/rules/plateau';
 import type { Tuning } from '@crossfire/shared/tuning';
 import { isShooter, shieldBlocks } from '@crossfire/shared/rules/enemies3h';
 import { keepsDistance } from '@crossfire/shared/rules/enemies3i';
@@ -87,7 +88,33 @@ function ringOf(v: BotView, t: Tuning): Tuning['ring'] {
 
 /** True when a hero circle moving from (x0, z0) to (x1, z1) would hit an obstacle (stage 2b). */
 function pathBlocked(v: BotView, x0: number, z0: number, x1: number, z1: number, t: Tuning): boolean {
-  return segmentBlocked(x0, z0, x1, z1, HERO_RADIUS, solidsOf(v, t)) >= 0;
+  return segmentBlocked(x0, z0, x1, z1, HERO_RADIUS, levelList(solidsOf(v, t), x0, z0, t)) >= 0;
+}
+
+/**
+ * Stage 6a: a bot above doesn't step off the Plateau by accident: a move that would leave the edge
+ * turns along it (or stops).
+ */
+function guardEdge(v: BotView, me: BotUnit, out: BotControls, t: Tuning): void {
+  if (!hasCliffs(layoutOf(v, t).obstacles) || !isUp(me.x, me.z, t)) return;
+  const safe = (dx: number, dz: number): boolean => {
+    const x = me.x + dx * BOT.edgeLook;
+    const z = me.z + dz * BOT.edgeLook;
+    return isUp(x, z, t) || atFoot(x, z, t);
+  };
+  const len = Math.hypot(out.moveX, out.moveZ);
+  if (len < 1e-6 || safe(out.moveX / len, out.moveZ / len)) return;
+  for (let k = 1; k <= 5; k++) {
+    for (const s of [1, -1]) {
+      const a = Math.atan2(out.moveZ, out.moveX) + (s * k * Math.PI) / 10;
+      if (!safe(Math.cos(a), Math.sin(a))) continue;
+      out.moveX = Math.cos(a) * len;
+      out.moveZ = Math.sin(a) * len;
+      return;
+    }
+  }
+  out.moveX = 0;
+  out.moveZ = 0;
 }
 
 /** The map's solids and any risen Rampart. */
@@ -98,6 +125,8 @@ function solidsOf(v: BotView, t: Tuning): readonly Solid[] {
 
 /** Bot behaviour constants. They shape test traffic, not the game, so they live here. */
 const BOT = {
+  /** Stage 6a: how far ahead a bot above checks for the Plateau's edge (m). */
+  edgeLook: 0.8,
   /** Stage 3l: a move is checked against The Coil's rock rows this far ahead (m). */
   rowLookAhead: 10,
   /** Stay within this share of the ring radius. */
@@ -262,6 +291,8 @@ function dashCast(v: BotView, me: BotUnit, t: Tuning): { cast: 'e'; x: number; z
   const ex = me.x + ((p.e.x - me.x) / d) * k.distance;
   const ez = me.z + ((p.e.z - me.z) / d) * k.distance;
   if (Math.hypot(ex, ez) >= ringOf(v, t).radius || pathBlocked(v, me.x, me.z, ex, ez, t)) return null;
+  // Stage 6a: never a dash off the Plateau.
+  if (hasCliffs(layoutOf(v, t).obstacles) && isUp(me.x, me.z, t) && !isUp(ex, ez, t)) return null;
   return { cast: 'e', x: p.e.x, z: p.e.z };
 }
 
@@ -466,6 +497,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
     if (d > slamR) continue;
     out.moveX = d > 1e-6 ? (me.x - e.x) / d : 1;
     out.moveZ = d > 1e-6 ? (me.z - e.z) / d : 0;
+    guardEdge(v, me, out, t);
     return out;
   }
 
@@ -477,6 +509,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
       if (d > lobR) continue;
       out.moveX = d > 1e-6 ? (me.x - m.x) / d : 1;
       out.moveZ = d > 1e-6 ? (me.z - m.z) / d : 0;
+      guardEdge(v, me, out, t);
       return out;
     }
   }
@@ -528,8 +561,16 @@ export function decide(v: BotView, t: Tuning): BotControls {
   let mx = 0;
   let mz = 0;
   const r = Math.hypot(me.x, me.z);
+  const cliffs = hasCliffs(layoutOf(v, t).obstacles);
+  /** Stage 6a: where the move is headed, when it has a goal (for the way round by a ramp). */
+  let goal: { x: number; z: number } | null = null;
   if (body) {
-    if (bodyD > t.revive.radius * BOT.reviveStand) {
+    goal = body;
+    // Stage 6a: a body just across a cliff is not reached yet.
+    if (
+      bodyD > t.revive.radius * BOT.reviveStand ||
+      (cliffs && cliffBetween(me.x, me.z, body.x, body.z, t))
+    ) {
       mx = (body.x - me.x) / bodyD;
       mz = (body.z - me.z) / bodyD;
     }
@@ -552,6 +593,12 @@ export function decide(v: BotView, t: Tuning): BotControls {
       gx *= leash / gr;
       gz *= leash / gr;
     }
+    // Stage 6a: across a cliff there is no standing spot yet: walk round to the enemy itself.
+    if (cliffs && cliffBetween(me.x, me.z, tgt.x, tgt.z, t)) {
+      gx = tgt.x;
+      gz = tgt.z;
+    }
+    goal = { x: gx, z: gz };
     const dx = gx - me.x;
     const dz = gz - me.z;
     const d = Math.hypot(dx, dz);
@@ -562,6 +609,7 @@ export function decide(v: BotView, t: Tuning): BotControls {
   } else if (r > ringOf(v, t).radius * BOT.homeShare) {
     mx = -me.x / r;
     mz = -me.z / r;
+    goal = { x: 0, z: 0 };
     // Stage 3c: outside the wall, home is through the nearest gate.
     if (gateRoute(layoutOf(v, t), me.x, me.z, HERO_RADIUS, 0, 0, tmp, t)) {
       const dx = tmp.x - me.x;
@@ -635,6 +683,17 @@ export function decide(v: BotView, t: Tuning): BotControls {
       }
     }
   }
+  // Stage 6a: across a cliff, by a ramp; only a body below is worth jumping down for.
+  const drop = cliffs && body !== null && isUp(me.x, me.z, t) && !isUp(body.x, body.z, t);
+  if (pace > 1e-6 && cliffs && goal && !drop && rampRoute(me.x, me.z, goal.x, goal.z, tmp, t, HERO_RADIUS)) {
+    const wx = tmp.x - me.x;
+    const wz = tmp.z - me.z;
+    const wd = Math.hypot(wx, wz);
+    if (wd > 1e-6) {
+      mx = (wx / wd) * pace;
+      mz = (wz / wd) * pace;
+    }
+  }
   // Stage H4b: and a Rampart in the way is walked round, like the enemies do.
   if (pace > 1e-6 && v.pillars?.length) {
     const ahead = Math.min(BOT.rowLookAhead, chase ? chase.tgtD : body ? bodyD : BOT.rowLookAhead);
@@ -652,11 +711,13 @@ export function decide(v: BotView, t: Tuning): BotControls {
   }
   // Walk around an obstacle on the way, like the enemies (stage 2b).
   if (pace > 1e-6) {
-    steerAround(me.x, me.z, mx / pace, mz / pace, HERO_RADIUS, t.arena.steerLookAhead, solidsOf(v, t), tmp);
+    const solids = drop ? [] : levelList(solidsOf(v, t), me.x, me.z, t);
+    steerAround(me.x, me.z, mx / pace, mz / pace, HERO_RADIUS, t.arena.steerLookAhead, solids, tmp);
     mx = tmp.x * pace;
     mz = tmp.z * pace;
   }
   out.moveX = mx;
   out.moveZ = mz;
+  if (!drop) guardEdge(v, me, out, t);
   return out;
 }

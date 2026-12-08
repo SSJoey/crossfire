@@ -1,3 +1,4 @@
+import { cliffSolids, plateauRamps } from '@crossfire/shared/rules/plateau';
 import type { MapLayout } from '@crossfire/shared/rules/maps';
 import { TUNING } from '@crossfire/shared/tuning';
 import { pulse } from './alerts';
@@ -141,6 +142,27 @@ export class Minimap {
     ctx.fill();
   }
 
+  /** Stage 6a: the disc and its ramps, in the rock shade (6b polishes it). */
+  private drawPlateau(ctx: MinimapCtx, k: number): void {
+    const P = TUNING.maps.plateau;
+    ctx.fillStyle = MM.road;
+    ctx.strokeStyle = MM.road;
+    this.disc(ctx, 0, 0, P.radius * k);
+    ctx.lineWidth = P.rampWidth * k;
+    ctx.beginPath();
+    for (const r of plateauRamps()) {
+      const a = this.at(r.along.x, r.along.z, this.p);
+      ctx.moveTo(a.px, a.py);
+      for (const q of [r.turn, r.top]) {
+        const b = this.at(q.x, q.z, this.q);
+        ctx.lineTo(b.px, b.py);
+      }
+    }
+    ctx.stroke();
+    ctx.fillStyle = MM.rock;
+    for (const o of cliffSolids()) this.disc(ctx, o.x, o.z, Math.max(0.7, o.r * k));
+  }
+
   private drawStatic(ctx: MinimapCtx, m: MapLayout): void {
     const S = this.size;
     const k = S / 2 / this.extent;
@@ -155,6 +177,8 @@ export class Minimap {
     ctx.beginPath();
     ctx.arc(S / 2, S / 2, (m.wall ? m.wall.apothem : m.ring.radius) * k, 0, TAU);
     ctx.fill();
+    // Stage 6a: the Plateau's raised ground.
+    if (m.id === 'plateau') this.drawPlateau(ctx, k);
     // The roads.
     const net = m.network;
     if (net) {

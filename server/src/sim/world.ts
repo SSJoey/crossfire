@@ -85,6 +85,16 @@ import {
   type Solid,
 } from '@crossfire/shared/rules/obstacles';
 import {
+  CLIFF_STEP,
+  cliffBetween,
+  cliffStep,
+  hasCliffs,
+  isUp,
+  levelList,
+  rampRoute,
+  upList,
+} from '@crossfire/shared/rules/plateau';
+import {
   CITADEL_ID,
   canOvercharge,
   citadelMaxHp,
@@ -381,6 +391,15 @@ export class World {
   /** Stage 3l: The Coil's rows, banded (the threat check), and their radii (rejoining a lane). */
   private rowBands: BandedSolids;
   private rowRadii: readonly number[];
+  /** Stage 6a: this run's map has cliffs (the Plateau): touch stops at them, pushes go over. */
+  private cliffs = false;
+  /** Stage 6a: true when a cliff lies between two points on this map. */
+  private readonly across = (a: Pos, b: Pos): boolean =>
+    this.cliffs && cliffBetween(a.x, a.z, b.x, b.z, this.t);
+  private readonly cliffGrab = (x: number, z: number, h: object): boolean => {
+    const o = h as Pos;
+    return this.cliffs && cliffBetween(x, z, o.x, o.z, this.t);
+  };
   /** Stage 3l: what stops a slam's knockback: the wall, and The Coil's rows. */
   private knockStops: readonly Solid[];
   private readonly citadelObs: Solid;
@@ -658,7 +677,8 @@ export class World {
     // Stage 3k made The Coil Citadel-only; since 2026-12-02 it runs with the citadel on or off,
     // and its skeletons walk the lanes either way.
     this.layout = mapLayout(map, this.t, citadel);
-    this.roadsOn = citadel || map === 'coil';
+    // Stage 6a: the Plateau's roads are walked with the citadel off too, as The Coil's.
+    this.roadsOn = citadel || map === 'coil' || map === 'plateau';
     // Stage 3k: the traffic per link (The Coil's junctions), and every enemy's speed there.
     const links = this.layout.network?.linkCount ?? 0;
     if (this.traffic.length !== links) this.traffic = new Int32Array(links);
@@ -669,6 +689,7 @@ export class World {
     // Stage 3a: the citadel's health is set once from the team size (stage 3j: repaired at wave ends).
     this.citadelOn = citadel;
     this.obstacles = obstaclesFor(citadel, this.t, this.layout);
+    this.cliffs = hasCliffs(this.layout.obstacles);
     this.baseObstacles = this.obstacles;
     this.enemySolids = this.layout.obstacles;
     this.pillars = [];
@@ -805,7 +826,7 @@ export class World {
     this.drainBursts();
     this.removeDeadEnemies();
     this.downDepletedHeroes();
-    stepRevive(this.heroList, dt, this.t.revive);
+    stepRevive(this.heroList, dt, this.t.revive, this.across);
     // Stage 3d: magnet pulls after the revives, so a stand-up or a bleed-out ends one this tick.
     this.stepPulls(dt);
     // Stage 3b: the tiers as they stand at the end of the tick (a down or a stand-up shows at once).
@@ -849,7 +870,7 @@ export class World {
       const c = this.crates.items[i]!;
       // Stage 3d: a crate on its way to a magnet is nobody else's.
       if (c.flying !== '') continue;
-      const k = resolveGrab(c.x, c.z, this.heroList, p.grabRadius);
+      const k = resolveGrab(c.x, c.z, this.heroList, p.grabRadius, this.cliffGrab);
       if (k < 0) continue;
       const h = this.heroList[k]!;
       h.crate = c.kind;
@@ -1158,7 +1179,10 @@ export class World {
         }
         q.x = o.x;
         q.z = o.z;
-        const r = pullStep(q, h.x, h.z, h.radius + o.radius, o.radius, m.pullSpeed, dt, this.obstacles);
+        const solids = levelList(this.obstacles, q.x, q.z, this.t);
+        const r = pullStep(q, h.x, h.z, h.radius + o.radius, o.radius, m.pullSpeed, dt, solids);
+        // Stage 6a: dragged down a cliff, never up it.
+        if (this.cliffs) cliffStep(q, o.x, o.z, true, this.t);
         o.x = q.x;
         o.z = q.z;
         h.pullX = q.x;
@@ -1174,7 +1198,8 @@ export class World {
         const c = this.crates.items[ci]!;
         q.x = c.x;
         q.z = c.z;
-        const r = pullStep(q, h.x, h.z, h.radius, 0, m.pullSpeed, dt, this.obstacles);
+        // Stage 6a: a crate flies across a cliff.
+        const r = pullStep(q, h.x, h.z, h.radius, 0, m.pullSpeed, dt, upList(this.obstacles));
         c.x = q.x;
         c.z = q.z;
         h.pullX = q.x;
@@ -1203,7 +1228,10 @@ export class World {
         e.kvz = 0;
         q.x = e.x;
         q.z = e.z;
-        const r = pullStep(q, h.x, h.z, h.radius + e.radius, e.radius, m.pullSpeed, dt, this.obstacles);
+        const solids = levelList(this.obstacles, q.x, q.z, this.t);
+        const r = pullStep(q, h.x, h.z, h.radius + e.radius, e.radius, m.pullSpeed, dt, solids);
+        if (this.cliffs && cliffStep(q, e.x, e.z, e.kind !== 'boss', this.t) === CLIFF_STEP.fell)
+          this.fall(e);
         e.x = q.x;
         e.z = q.z;
         h.pullX = q.x;
@@ -2001,11 +2029,11 @@ export class World {
     const z0 = p.z;
     const out = this.layout.wall !== null && outsideWall(this.layout, x0, z0);
     const good = () =>
-      !this.overlaps(p.x, p.z, radius, this.enemySolids) &&
-      !this.overlaps(p.x, p.z, radius, this.baseObstacles) &&
+      !this.overlaps(p.x, p.z, radius, levelList(this.enemySolids, p.x, p.z, this.t)) &&
+      !this.overlaps(p.x, p.z, radius, levelList(this.baseObstacles, p.x, p.z, this.t)) &&
       Math.hypot(p.x, p.z) >= this.t.ring.holdRadius + radius - 1e-6 &&
       (this.layout.wall === null || outsideWall(this.layout, p.x, p.z) === out);
-    pushOutOfObstacles(p, radius, this.obstacles);
+    pushOutOfObstacles(p, radius, levelList(this.obstacles, x0, z0, this.t));
     if (good()) return;
     for (let d = 0.2; d <= 8; d += 0.2) {
       for (let k = 0; k < 24; k++) {
@@ -2087,7 +2115,12 @@ export class World {
     // Beside it, on the near side; blinkTarget keeps it out of solids and inside outer walls.
     const ax = d > 1e-6 ? e.x - (dx / d) * gap : e.x + gap;
     const az = d > 1e-6 ? e.z - (dz / d) * gap : e.z;
-    blinkTarget(h.x, h.z, ax, az, Infinity, this.tmp, this.layout.ring, h.radius, this.obstacles);
+    if (this.cliffs) {
+      // Stage 6a: Flurry strikes on either level (it returns to the cast point).
+      this.tmp.x = ax;
+      this.tmp.z = az;
+      constrainToArena(this.tmp, this.layout.ring, h.radius, this.obstacles);
+    } else blinkTarget(h.x, h.z, ax, az, Infinity, this.tmp, this.layout.ring, h.radius, this.obstacles);
     h.x = this.tmp.x;
     h.z = this.tmp.z;
     h.facing = Math.atan2(e.x - h.x, e.z - h.z);
@@ -2241,7 +2274,7 @@ export class World {
       if (!e.targetable || e.hp <= 0 || e.dashHitId === h.dashId) continue;
       const rx = e.x - px;
       const rz = e.z - pz;
-      if (!inStrip(rx, rz, dx, dz, stepLen, u.pathWidth, e.radius)) continue;
+      if (!inStrip(rx, rz, dx, dz, stepLen, u.pathWidth, e.radius) || this.across(h, e)) continue;
       e.dashHitId = h.dashId;
       if (charge) {
         this.damageEnemy(e, charge.damage, h.id);
@@ -2326,7 +2359,7 @@ export class World {
           this.enemies.count,
           this.shotObstacles,
         );
-        if (i >= 0) {
+        if (i >= 0 && !this.across(h, this.enemies.items[i]!)) {
           const e = this.enemies.items[i]!;
           const dx = e.x - h.x;
           const dz = e.z - h.z;
@@ -2336,7 +2369,14 @@ export class World {
       const fx = Math.sin(h.facing);
       const fz = Math.cos(h.facing);
       const items = this.enemies.items;
-      const n = meleeHits(h.x, h.z, fx, fz, melee.reach, items, this.enemies.count, this.hitBuf, m);
+      let n = meleeHits(h.x, h.z, fx, fz, melee.reach, items, this.enemies.count, this.hitBuf, m);
+      // Stage 6a: a swing doesn't reach across a cliff.
+      if (this.cliffs) {
+        let kept = 0;
+        for (let k = 0; k < n; k++)
+          if (!this.across(h, items[this.hitBuf[k]!]!)) this.hitBuf[kept++] = this.hitBuf[k]!;
+        n = kept;
+      }
       // Shred (stage H2): the swing's nearest enemy is its target; the stacks add to its damage
       // (the other enemies hit take the plain damage). It multiplies, outside the team bonuses.
       let shredIdx = -1;
@@ -2427,8 +2467,12 @@ export class World {
             const d = Math.sqrt(d2);
             if (d > 1e-6) {
               const step = Math.min(d, zt.air.pullSpeed * dt);
+              const x0 = e.x;
+              const z0 = e.z;
               e.x += (dx / d) * step;
               e.z += (dz / d) * step;
+              if (this.cliffs && cliffStep(e, x0, z0, e.kind !== 'boss', this.t) === CLIFF_STEP.fell)
+                this.fall(e);
             }
             break;
           }
@@ -2833,7 +2877,7 @@ export class World {
     if (e.kind === 'assassin') return this.assassinTarget(e);
     // Stage 3g: hunting the downed (a reviver first, else the body), in both modes.
     if (this.anyDowned) {
-      const i = huntTarget(e.x, e.z, e.kind, this.heroList, this.t);
+      const i = huntTarget(e.x, e.z, e.kind, this.heroList, this.t, this.across);
       if (i >= 0) return this.heroList[i]!;
     }
     // The Coil with the citadel off: the citadel's targeting while on a road (null: walk it), the
@@ -2852,7 +2896,7 @@ export class World {
         (h.x - e.x) ** 2 + (h.z - e.z) ** 2 <= C.aggroLeash * C.aggroLeash
       ) {
         // The zone renews the aggro and stops the clock (the priest's too: only taking is exempt).
-        if (inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows)) {
+        if (inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows) && !this.across(e, h)) {
           if (threatened) e.aggroT = C.aggroSec;
           e.outT = 0;
         }
@@ -2869,7 +2913,8 @@ export class World {
       if (
         h.status !== 'standing' ||
         h.away ||
-        !inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows)
+        !inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows) ||
+        this.across(e, h)
       )
         continue;
       const d = (h.x - e.x) ** 2 + (h.z - e.z) ** 2;
@@ -3142,6 +3187,9 @@ export class World {
     // Stage 3k: away from the wall's band of radii, the same solids without the wall circles.
     const bandL = bandSolids(this.enemySolids);
     const bandA = bandSolids(this.obstacles);
+    // Stage 6a: above, the cliffs don't count.
+    const upL = bandSolids(upList(this.enemySolids));
+    const upA = bandSolids(upList(this.obstacles));
     // Stage 3c: a walled map routes enemies through its gates and keeps them on their side.
     const walled = this.layout.wall !== null;
     // Stage 3j: the roads (Citadel mode only).
@@ -3235,7 +3283,7 @@ export class World {
       // stage 3k: the nearest inward road, coming from its start (no U-turn back along it).
       // Stage 3l: on The Coil, a road in its own lane (never across a rock row).
       if (onCitadel && wasOnHero && net) {
-        const r = nearestRoad(net, e.x, e.z, this.rowRadii);
+        const r = nearestRoad(net, e.x, e.z, this.rowRadii, this.cliffs);
         e.prev = r < 0 ? -1 : net.from[r]!;
         e.node = r < 0 || isEnd(net, net.to[r]!) ? -1 : net.to[r]!;
       }
@@ -3328,6 +3376,37 @@ export class World {
           dirX = wx / wd;
           dirZ = wz / wd;
           if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
+        }
+      }
+      // Stage 6a: across a cliff, by a ramp. A melee kind can't reach across; a kind that keeps
+      // its distance shoots over the edge when in reach.
+      if (this.cliffs && (target || onCitadel)) {
+        const ranged = keepsDistance(e.kind);
+        if (!ranged && target && this.across(e, target)) dist = Infinity;
+        // Still on its road only while out of the citadel's reach (as above); else straight in.
+        const onRoad = !target && net !== null && e.node >= 0 && dist > this.roadEnd(e);
+        const cx = target ? target.x : onRoad ? net.x[e.node]! : 0;
+        const cz = target ? target.z : onRoad ? net.z[e.node]! : 0;
+        // A ranged that is about to shoot, or close enough to stand, keeps facing its target;
+        // one that wants to get nearer takes the ramp.
+        const stand = ranged ? standoffOf(E, e.kind) : null;
+        // The last Mortar Mages walk in (stage M1), so their standoff is the shorter one.
+        const keepAt =
+          e.kind === 'mortarMage' &&
+          walksIn(this.enemies.count, this.waves.spawned >= this.waves.total, this.t)
+            ? E.mortarMage.walkIn.dist
+            : (stand?.keepDist ?? 0);
+        const walks =
+          !stand || (dist > keepAt && !(isShooter(e.kind) && dist <= stand.attackReach && e.swingCd <= 1e-9));
+        if (e.state === 'moving' && walks && rampRoute(e.x, e.z, cx, cz, this.way, this.t, e.radius)) {
+          const wx = this.way.x - e.x;
+          const wz = this.way.z - e.z;
+          const wd = Math.hypot(wx, wz);
+          if (wd > 1e-6) {
+            dirX = wx / wd;
+            dirZ = wz / wd;
+            if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
+          }
         }
       }
       // Stage H4b: a Rampart in the way is walked round (heroes, road points and the citadel
@@ -3553,7 +3632,12 @@ export class World {
           vz / walk,
           e.radius,
           this.t.arena.steerLookAhead,
-          solidsAround(bandA, e.x, e.z, e.radius + this.t.arena.steerLookAhead + 0.5),
+          solidsAround(
+            this.cliffs && isUp(e.x, e.z, this.t) ? upA : bandA,
+            e.x,
+            e.z,
+            e.radius + this.t.arena.steerLookAhead + 0.5,
+          ),
           this.tmp,
           onCitadel ? this.citadelObs : undefined,
         );
@@ -3571,7 +3655,7 @@ export class World {
         const dz = e.z - o.z;
         const min = e.radius + o.radius;
         const d2 = dx * dx + dz * dz;
-        if (d2 < min * min && d2 > 1e-8) {
+        if (d2 < min * min && d2 > 1e-8 && !this.across(e, o)) {
           const d = Math.sqrt(d2);
           const f = (min - d) * 5;
           vx += (dx / d) * f;
@@ -3585,7 +3669,7 @@ export class World {
         const dz = e.z - h.z;
         const min = e.radius + h.radius;
         const d2 = dx * dx + dz * dz;
-        if (d2 < min * min && d2 > 1e-8) {
+        if (d2 < min * min && d2 > 1e-8 && !this.across(e, h)) {
           const d = Math.sqrt(d2);
           const f = (min - d) * 8;
           vx += (dx / d) * f;
@@ -3595,6 +3679,8 @@ export class World {
       const x0 = e.x;
       const z0 = e.z;
       const wasOut = walled && outsideWall(this.layout, x0, z0);
+      const kx = e.kvx * dt;
+      const kz = e.kvz * dt;
       e.x += (vx + e.kvx) * dt;
       e.z += (vz + e.kvz) * dt;
       e.kvx *= decay;
@@ -3603,7 +3689,20 @@ export class World {
       if (Math.abs(e.kvz) < 1e-4) e.kvz = 0;
       // Never left inside an obstacle: covers walking, the air pull and every knockback (stage 2b).
       // Tick budget stage (2026-12-07): the cell's solids, and no second pass after a pass that moved nothing.
-      const pushed = pushOutOfObstacles(e, e.radius, solidsAround(bandL, e.x, e.z, e.radius + PUSH_SLACK));
+      // Stage 6a: only a push carries it over the edge (never its own walk or the crowd's, and
+      // never the boss); nothing climbs. An assassin's dash ends at the edge.
+      let solidsL = bandL;
+      let wasDown = false;
+      if (this.cliffs) {
+        wasDown = !isUp(x0, z0, this.t);
+        const shoved = e.kind !== 'boss' && (kx !== 0 || kz !== 0) && !isUp(x0 + kx, z0 + kz, this.t);
+        const step = cliffStep(e, x0, z0, shoved, this.t);
+        if (step === CLIFF_STEP.fell) this.fall(e);
+        else if (step === CLIFF_STEP.held && e.state === 'dashing') e.dashLeft = 0;
+        if (isUp(e.x, e.z, this.t)) solidsL = upL;
+      }
+      const pushed = pushOutOfObstacles(e, e.radius, solidsAround(solidsL, e.x, e.z, e.radius + PUSH_SLACK));
+      if (wasDown) cliffStep(e, x0, z0, false, this.t);
       if (walled) {
         // Stage 3c: overlapping wall circles take a second pass; a step that changed sides outside
         // a gate (a hard knockback, a crowd's push) is undone, with its knockback.
@@ -3716,6 +3815,9 @@ export class World {
     // the loop's other way dragged rangeds past their own point, and a brute behind them at a
     // gate held them at the gate's edge for good. On the last straight (off the road) it holds.
     if (this.map === 'coil' && !target && e.node >= 0) return false;
+    // Stage 6a: on a ramp a ranged walks on (holding there would jam it).
+    const top = this.t.maps.plateau.radius;
+    if (this.cliffs && isUp(e.x, e.z, this.t) && e.x * e.x + e.z * e.z > top * top) return false;
     const n = this.grid.query(e.x, e.z, F.radius);
     let best: SimEnemy | null = null;
     let bd = F.radius * F.radius;
@@ -3723,6 +3825,7 @@ export class World {
       const o = items[this.grid.result[q]!]!;
       if (!isAnchor(o.kind) || o.hp <= 0 || !o.targetable) continue;
       if (walled && outsideWall(this.layout, o.x, o.z) !== eOut) continue;
+      if (this.across(e, o)) continue;
       const d2 = (o.x - e.x) ** 2 + (o.z - e.z) ** 2;
       if (d2 <= bd) {
         bd = d2;
@@ -3733,6 +3836,11 @@ export class World {
     return target
       ? formationSpot(target.x, target.z, best.x, best.z, keepDist, this.formSpot, this.t)
       : formationSpot(0, 0, best.x, best.z, keepDist - citadelReachDist(0, this.t), this.formSpot, this.t);
+  }
+
+  /** Stage 6a: an enemy that went off the Plateau's edge lands stunned. */
+  private fall(e: SimEnemy): void {
+    e.stunT = Math.max(e.stunT, this.t.maps.plateau.fallStunSec);
   }
 
   /** An enemy's damage factor under Sapping bolts (stage H2): 1 unless it was hit by a bolt lately. */
@@ -3785,7 +3893,8 @@ export class World {
       const dx = h.x - e.x;
       const dz = h.z - e.z;
       const d = Math.hypot(dx, dz);
-      if (d > s.radius) continue;
+      // Stage 6a: the slam stays on the boss's level.
+      if (d > s.radius || this.across(e, h)) continue;
       this.hitHero(h, s.damage * this.sapOf(e), e);
       const ux = d > 1e-6 ? dx / d : Math.sin(e.facing);
       const uz = d > 1e-6 ? dz / d : Math.cos(e.facing);
@@ -3796,8 +3905,16 @@ export class World {
         const f = segmentBlocked(h.x, h.z, h.x + ux * k, h.z + uz * k, h.radius, this.knockStops);
         if (f >= 0) k *= f;
       }
+      // Stage 6a: below, the knockback stops at the cliff; above, it throws a hero off.
+      if (this.cliffs && !isUp(h.x, h.z, this.t)) {
+        const f = segmentBlocked(h.x, h.z, h.x + ux * k, h.z + uz * k, h.radius, this.obstacles);
+        if (f >= 0) k *= f;
+      }
+      const x0 = h.x;
+      const z0 = h.z;
       h.x += ux * k;
       h.z += uz * k;
+      if (this.cliffs) cliffStep(h, x0, z0, true, this.t);
       // Out of obstacles, off the hold platform, inside the map (stage 2b).
       constrainToArena(h, this.layout.ring, h.radius, this.obstacles);
     }
@@ -3829,7 +3946,12 @@ export class World {
       );
       if (!m) break;
       this.coilSpawn(m);
-      pushOutOfObstacles(m, m.radius, this.enemySolids);
+      pushOutOfObstacles(m, m.radius, levelList(this.enemySolids, e.x, e.z, this.t));
+      // Stage 6a: nor on the other side of a cliff.
+      if (this.across(e, m)) {
+        m.x = e.x;
+        m.z = e.z;
+      }
       // Stage 3c: a summon never rises on the other side of the wall from the boss.
       if (this.layout.wall && outsideWall(this.layout, m.x, m.z) !== outsideWall(this.layout, e.x, e.z)) {
         m.x = e.x;
