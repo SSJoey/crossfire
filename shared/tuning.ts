@@ -1511,6 +1511,21 @@ export const TUNING = {
       road: { width: 2.6, color: 0x9a8058, opacity: 0.85, y: 0.025 },
       /** Stage 3j: the repair toast at a wave's end stays this long (s). */
       repairToastSec: 2.5,
+      /**
+       * Stage V1b (point 10): a red glow on the side that was hit, a curved patch `arc` rad wide at
+       * `radius` m from the centre, `height` m tall, fading over `sec`. A hit within `sameSide` rad
+       * of a live glow refreshes it; `cap` glows at most. Art values.
+       */
+      hitPulse: {
+        color: 0xff2a1a,
+        opacity: 0.75,
+        sec: 0.35,
+        radius: 2.1,
+        height: 3,
+        arc: 1.3,
+        sameSide: 0.6,
+        cap: 4,
+      },
     },
     /**
      * Stage 3k: The Coil's roads in shades, so a team can call "the dark road". Stage 3l: lane 34
@@ -1583,6 +1598,44 @@ export const TUNING = {
       beatFastSec: 0.35,
       /** How long the citadel bar's red flash and shake last after a hit (s). */
       barFlashSec: 0.45,
+    },
+    /**
+     * Stage V1b (NOTES.md 2026-12-08, "Stage V1b"; JCCJ 2026-12-06 points 2, 11, 12), over a
+     * downed or dead hero: a ring of `dots` dots (the revive; the Effects Lab's "Revive by
+     * standing") inside a red arc (the bleed-out, redrawn in `arcSteps` steps) with the seconds,
+     * on a sprite that keeps one size on screen in both cameras (`screenScale`, about a tenth of
+     * the view's height) and is lifted `lift` of itself above the name tag; a circle of the revive
+     * radius on the ground; and a pillar of light in the player's colour (in Overview
+     * × `overviewScale` wide and × `overviewHeight` tall: seen from above, height shows short). Colours in the sprite
+     * are CSS (it is drawn on a canvas of `px` pixels); `ringRadius`, `dotRadius` and the arc's
+     * are shares of that canvas. Art values.
+     */
+    downed: {
+      screenScale: 0.08,
+      lift: 0.32,
+      px: 128,
+      dots: 24,
+      ringRadius: 0.31,
+      dotRadius: 0.032,
+      dotActiveRadius: 0.043,
+      litColor: '#7dff9c',
+      emptyColor: '#8a8a8a',
+      emptyAlpha: 0.8,
+      pausedAlpha: 0.5,
+      arcColor: '#ff3a2a',
+      arcRadius: 0.43,
+      arcWidth: 0.05,
+      arcSteps: 120,
+      backColor: 'rgba(0, 0, 0, 0.45)',
+      circle: { color: 0x7dff9c, width: 0.12, y: 0.06, faint: 0.22, bright: 0.55 },
+      pillar: {
+        radius: 0.45,
+        height: 14,
+        opacity: 0.35,
+        deadOpacity: 0.16,
+        overviewScale: 3,
+        overviewHeight: 4,
+      },
     },
     /** Stage 2f.2: the pick screen's hero preview (CSS px, seconds, metres). */
     preview: {

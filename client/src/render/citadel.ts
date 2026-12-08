@@ -4,6 +4,12 @@ import { TUNING } from '@crossfire/shared/tuning';
 import type { Emitter } from './zoneFx';
 
 const C = TUNING.client.citadel;
+const P = C.hitPulse;
+
+/** The smallest angle between two directions (rad). */
+function angleGap(a: number, b: number): number {
+  return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+}
 
 /** Damage level for the look: 0 whole, 1 damaged, 2 heavily damaged, 3 fallen (stage 3a). */
 export function citadelDamageLevel(frac: number): 0 | 1 | 2 | 3 {
@@ -26,6 +32,12 @@ export class CitadelView {
   private level = -1;
   private sparkAcc = 0;
   private ringAcc = 0;
+  /** Stage V1b: the red glows on the hit sides, with each one's angle and time left. */
+  readonly pulses: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  private readonly pulseAt: number[] = [];
+  private readonly pulseLeft: number[] = [];
+  /** Glows started since the page opened (a refreshed one is not counted again). */
+  pulseCount = 0;
 
   constructor(models: { castle: THREE.Group; ruin: THREE.Group }) {
     this.castle = models.castle.clone(true);
@@ -45,14 +57,72 @@ export class CitadelView {
     this.group.add(this.castle, this.ruin);
     this.group.visible = false;
     this.group.name = 'citadel';
+    this.buildPulses();
+  }
+
+  private buildPulses(): void {
+    // Centred on local +z, fading to nothing at the top (vertex colours under additive blending).
+    const geo = new THREE.CylinderGeometry(P.radius, P.radius, P.height, 16, 4, true, -P.arc / 2, P.arc);
+    geo.translate(0, P.height / 2, 0);
+    const pos = geo.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) col.fill(1 - pos.getY(i) / P.height, i * 3, i * 3 + 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    for (let i = 0; i < P.cap; i++) {
+      const m = new THREE.Mesh(
+        geo,
+        new THREE.MeshBasicMaterial({
+          color: P.color,
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        }),
+      );
+      m.visible = false;
+      this.group.add(m);
+      this.pulses.push(m);
+      this.pulseAt.push(0);
+      this.pulseLeft.push(0);
+    }
+  }
+
+  /** A glow on the side at `angle`: a live one there is refreshed, else a free or the oldest. */
+  private glow(angle: number): void {
+    let i = this.pulses.findIndex((m, j) => m.visible && angleGap(this.pulseAt[j]!, angle) <= P.sameSide);
+    if (i < 0) {
+      this.pulseCount++;
+      i = 0;
+      for (let j = 1; j < this.pulses.length; j++) if (this.pulseLeft[j]! < this.pulseLeft[i]!) i = j;
+    }
+    const m = this.pulses[i]!;
+    this.pulseAt[i] = angle;
+    this.pulseLeft[i] = P.sec;
+    // The patch is centred on +z; a turn of π/2 − angle faces it along (cos angle, sin angle).
+    m.rotation.y = Math.PI / 2 - angle;
+    m.material.opacity = P.opacity;
+    m.visible = true;
+  }
+
+  private fadePulses(dt: number): void {
+    for (let i = 0; i < this.pulses.length; i++) {
+      const m = this.pulses[i]!;
+      if (!m.visible) continue;
+      this.pulseLeft[i] = Math.max(0, this.pulseLeft[i]! - dt);
+      m.material.opacity = P.opacity * (this.pulseLeft[i]! / P.sec);
+      if (this.pulseLeft[i] === 0) m.visible = false;
+    }
   }
 
   /** Meshes for the graphics tier's shadow switch. */
   shadowCasters(): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
-    this.group.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) out.push(o);
-    });
+    for (const model of [this.castle, this.ruin])
+      model.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) out.push(o);
+      });
     return out;
   }
 
@@ -60,6 +130,7 @@ export class CitadelView {
   update(on: boolean, frac: number, dt: number, p: Emitter, fxScale: number, rng: () => number): void {
     this.group.visible = on;
     if (!on) return;
+    if (dt > 0) this.fadePulses(dt);
     const level = citadelDamageLevel(frac);
     if (level !== this.level) {
       this.level = level;
@@ -91,9 +162,10 @@ export class CitadelView {
     }
   }
 
-  /** A short burst on the side a hit came from (`angle` = atan2(z, x) from the centre). */
+  /** A red glow and a short burst on the side a hit came from (`angle` = atan2(z, x) from the centre). */
   hitFlash(angle: number, p: Emitter, fxScale: number, rng: () => number): void {
     if (!this.group.visible) return;
+    this.glow(angle);
     const r = TUNING.ring.holdRadius;
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
@@ -221,5 +293,9 @@ export class CitadelView {
     this.sparkAcc = 0;
     this.ringAcc = 0;
     this.group.visible = false;
+    for (let i = 0; i < this.pulses.length; i++) {
+      this.pulses[i]!.visible = false;
+      this.pulseLeft[i] = 0;
+    }
   }
 }

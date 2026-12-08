@@ -92,7 +92,9 @@ export interface DebugView {
   boss: number | null;
   result: string;
   /** Stage 3a: Citadel mode as drawn: on, health share, the castle or the ruin, the arrow, the brazier. */
-  citadel: { on: boolean; frac: number; model: '' | 'castle' | 'ruin'; arrow: boolean };
+  citadel: { on: boolean; frac: number; model: '' | 'castle' | 'ruin'; arrow: boolean; pulses: number };
+  /** Stage V1b: bodies with an indicator, their pillars, and the indicator's canvas redraws. */
+  downed: { shown: number; pillars: number; redraws: number };
   /** Stage P1b: the alerts (bar flashes and horns by tier, the grey screen, markers, heartbeats, crate icons). */
   alerts: {
     barFlashes: number;
@@ -202,7 +204,8 @@ const view: DebugView = {
   enemyBolts: 0,
   boss: null,
   result: '',
-  citadel: { on: false, frac: 1, model: '', arrow: false },
+  citadel: { on: false, frac: 1, model: '', arrow: false, pulses: 0 },
+  downed: { shown: 0, pillars: 0, redraws: 0 },
   alerts: {
     barFlashes: 0,
     horns: [0, 0, 0],

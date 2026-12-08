@@ -12,8 +12,8 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 
 ### Play
 
-- **Full death:** a bled-out hero stays dead until every standing player stands within the revive radius and holds F together for 5 s (letting go pauses the timer, it doesn't reset it). The hero comes back at 50% HP. When nobody is standing, the run ends. This replaces the brief's "the dead spectate and return at the intermission". _(2026-11-02 · Stage 1a planning › Deviation from the brief: full death)_
-- **Downed:** one teammate holds F for 3 s and the hero comes back at 50% HP. Enemies never damage downed heroes; since stage 3g they hunt them (a reviver first, else they stand over the body; 8 m). The bleed-out keeps running during a revive, and if both finish in the same tick the revive wins. A reviver works on the nearest body. _(2026-11-02 · Stage 1a planning › Game rules; Slice 1a.1 build notes › Implementation choices; 2026-11-29 · Stage 3g planning)_
+- **Full death:** a bled-out hero stays dead until every standing player stands within the revive radius together for 5 s (since P1a by standing, no key; stepping out pauses the timer, it doesn't reset it). The hero comes back at 50% HP. When nobody is standing, the run ends. This replaces the brief's "the dead spectate and return at the intermission". _(2026-11-02 · Stage 1a planning › Deviation from the brief: full death; 2026-12-07 · Stage P1a build notes)_
+- **Downed:** one teammate stands within 2 m for 3 s (since P1a, no key) and the hero comes back at 50% HP. **Progress resets when nobody is near** (JCCJ 2026-12-08; unlike a full death). Enemies never damage downed heroes; since stage 3g they hunt them (a reviver first, else they stand over the body; 8 m). The bleed-out keeps running during a revive, and if both finish in the same tick the revive wins. A reviver works on the nearest body. _(2026-11-02 · Stage 1a planning › Game rules; Slice 1a.1 build notes › Implementation choices; 2026-11-29 · Stage 3g planning; 2026-12-07 · Stage P1a build notes; 2026-12-08 · Stage V1b planning and build notes)_
 - **Joining:** players can only join a room the host page has opened. A run starts when every player is ready. **Since 2026-12-05 people can join a running game** (paused too, not on the end screen): they pick a hero and appear at once at the team's lowest level; a new highest hero count raises citadel health and the crate cap; leaving and rejoining has no rule. _(2026-11-02 · Stage 1a planning › Defaults; Slice 1a.1 build notes; 2026-12-05 · Joining a run in progress)_
 - **Host:** the host is a loopback connection, with no tokens. The host page is a control screen, and the host plays from a second tab. _(2026-11-02 · Stage 1a planning › Lobby and host)_
 - **Pause:** Esc opens a menu (Pause for everyone / Leave game / Back). A pause freezes everything, and only the host page resumes. A player can pause again 10 s after their own last pause was resumed; the host page has no cooldown. Bots never pause. _(2026-11-10 · Pause added as slice 1b.3; Slice 1b.3 planning; 2026-11-13 · Phase 2 planning session › JCCJ's answers)_
@@ -65,6 +65,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **Settings panel:** graphics tier, camera (Close / Overview; V in game), aim assist (the server needs it), auto-fire (the trackpad workaround), camera shake, damage numbers, the minimap (3l), volume and mute. Saved per browser. _(2026-11-12 · Stage 1f planning 4; Slice 1g.2 planning; 2026-11-18 · Stage 2h, first answers; 2026-11-25 · Stage 3f planning)_
 - **Camera (3f):** Close (today's) or Overview: it looks at the hold point, fits the ring + 2 m (or the farthest drawn hero + 2 m, up to 42 m) in the band above the kit bar, zooming out fast and back in slowly. Sounds and spectate use my followed hero in both. Client only. **Since 2026-12-01 Overview fits 75% of the ring plus its margin** (about 25% closer, every map; a farther hero still widens it). **3l, Overview only:** the flare ×3, hero colour rings ×2 and glowing, a red dot under each enemy; the camera's far plane moves back with it. **3l, both modes:** a 180 px minimap in the bottom right, above the controls list (or its tab): wall, rows, roads, citadel, heroes (white edge; mine larger, gold edge), enemies (red) and flares, turned like the screen, about 10 updates a second; a Settings switch, on by default. _(2026-11-25 · Stage 3f planning; Stage 3f build notes; 2026-12-01 · Stage 3l planning; Stage 3l build notes)_
 - **V1a looks (2026-12-08):** the four ranged heroes' basic bolts are bold (white core, element glow, pulsing halo, denser trail; Quarry's a stone); the citadel's Firebolts keep the old small look, and enemy bolts stay as they were. Heals show green rising plus signs (`0x4dff6e`) for **Healing rain, Wellspring, Mending wave, High tide and Deluge only**, over a hero only while it gains health (rain and Deluge also scatter them). Spike line's spikes rise at once, with no warning lane. _(2026-12-08 · Stage V1a planning and build notes)_
+- **V1b looks (2026-12-08):** over a downed hero, a ring of 24 green dots (the revive) inside a solid red arc (the bleed-out) with the seconds, at one on-screen size above the name tag in both cameras; a green 2 m circle on the ground (it replaces the red ring and the gold arc); a pillar of light in the player's colour. A full death keeps the dots, the circle and a dimmer pillar. A hit on the citadel glows red on that side. None of these hide with H. _(2026-12-08 · Stage V1b planning and build notes)_
 - **Game-night tip:** after an update, players reload the page. _(2026-11-10 · After slice 1b.2)_
 
 ### Operations and security
@@ -123,6 +124,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **H4b** (2026-12-04): Rampart's look and rise, the pathing round it and sealing (gates, Coil lanes) in a real run; whether the boss gets round before it falls; Flurry's streaks and return ring; Flurry's camera when strikes happen at the bottom edge of the screen; both on all three maps by eye; fps on Low with several walls up.
 - **H4v** (2026-12-05): each of the eight ultimates at High, Medium and Low, on all three maps; the Meteor flash at 0.5; the edge of each says where it works; frozen skeletons (and the boss's frost) read; Freeze's frost strength and Inferno's flames; the Meteor's light column at the game camera; Rampart's sink; the Jet stream slot pulse; two and four effects at once; fps on the host laptop.
 - **V1a** (2026-12-08): the four bold bolts in a real fight, beside the lab (Quarry's stone covers most of its own glow and its tan halo is faint on the brown ground); the trails with 8 players; Firebolts told apart from Ember's; the green pluses (readable on grass, not too many with Wellspring on a whole team); Spike line's look, sinking and my own small shake; fps on Low with 8 players firing (not measured).
+- **V1b** (2026-12-08): the ring, circle and pillar in a real fight with several heroes down (do rings overlap; is the ring's size right on your laptops); the pillar in Overview and across The Coil; dead against downed told apart; the dots filling during a revive and dimming on a paused full death; the citadel's red glow under a crowd and in Overview; all of it on Low and Medium; fps on Low with 8 players firing (not measured).
 - **P1a** (2026-12-07): reviving by standing in a real fight (is the 2 m too easy to trigger by accident?); the bigger numbers at Small / Medium / Large on Low; the HUD switches and H; the role labels on the lobby and host pages; the XP text in the thinner HUD band.
 - **P1b** (2026-12-07): the horn's feel and the three horns; the bar's flash and shake; the heartbeat for the downed player and for teammates at 8 to 30 m, and the toll; the grey screen; edge markers with several downed; the red cross and gold crate squares at 180 px, and the ping.
 - **Mid-run join and the kick fix** (2026-12-05): join mid-wave from a second laptop, with the citadel on and off; the hero pick card; a Wi-Fi off and on during a run (no kick).
@@ -3052,3 +3054,46 @@ Points 7 to 9 of "2026-12-06: Playtest feedback". Planned in plan mode against t
 
 - **Docker check:** passed (JCCJ, 2026-12-08).
 - **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1a.
+
+## 2026-12-08: Stage V1b planning and build notes (Phase 4: citadel pulse, downed pillar, indicator)
+
+Points 2 and 10 to 12's field visuals of "2026-12-06: Playtest feedback". Planned in plan mode against the Effects Lab ("Revive by standing"); JCCJ approved the plan. Tests first (run red). Client only: no server, rule, message or guard change.
+
+### JCCJ's answers (2026-12-08)
+
+- **A downed hero's revive resets** when nobody is near. The code was right. This replaces "walking out of the 2 m pauses the timer" (2026-12-06 point 1, and "Stage P1 planning") for downed heroes; P1a's note "the pause on leaving is unchanged" holds only for a full death, which still pauses.
+- The red bleed-out ring is a **solid arc** round the green dots, with the seconds in the middle.
+- On the ground, a **green 2 m circle** replaces the red pulsing ring and the gold arc.
+- A fully dead body gets the **green ring and a dimmer pillar** (no arc, no seconds).
+
+### What was built
+
+- `client/src/render/downed.ts`: `downedLook`, `reviveState` (who is helping, as `stepRevive` decides) and `DownedLooks`, 8 pre-built sets. One canvas per set, redrawn only on a change. `TUNING.client.downed`.
+- `CitadelView.hitFlash` also lights a red curved glow on the hit side (4 at most; a hit near a live one refreshes it). `TUNING.client.citadel.hitPulse`. The sparks stay.
+- `HeroUnit` lost its down ring, revive arc and the `reviveProgress` argument.
+
+### Changed from the plan, after screenshots
+
+- **No "×2 in Overview":** at ×2 the ring was about 17 px and hidden behind the name tag, and in Close the tag covered its lower part. The ring now keeps one size on screen (about a tenth of the view's height), lifted above the tag in screen space.
+- **Pillar in Overview:** × 3 wide and × 4 tall; at its Close size it could hardly be seen.
+- The lab's ring sits at 2.15 m and has no name tag, arc or dark backing disc; ours has a disc behind it so it reads on grass.
+
+### Defaults taken
+
+- Not hidden by H or the HUD switches. Shown only while the run is running. The lab's "revived" burst is not built.
+
+### Known
+
+- The downed player's own screen: the "You're down" panel sits over their own ring (the panel shows the same seconds and a revive bar), and the screen is grey. Left as it is.
+
+### Results
+
+- Full Vitest 2767 passed, 3 skipped, 0 failed; typecheck, lint and Prettier clean.
+- Playwright: `v1b` (new, 2), `p1a`, `p1b`, `citadel3a`, `citadel3b`, `camera3f`, `smoke`: 13 passed. Not the full suite.
+- Screenshots: the citadel glow on High and Low (slowed for the picture); the downed look on High in Close and Overview, with the grey filter and the panel removed. Not seen: a revive filling the dots, the final look on Low.
+- **Not run:** the sim and the load test (nothing server-side changed); the fps check on Low with 8 players firing (only a headless browser here).
+
+### Still open
+
+- **Docker check** (JCCJ).
+- **Hand checks** (JCCJ decides when): see "Deferred hand checks", V1b.

@@ -100,20 +100,6 @@ function flatRing(inner: number, outer: number, mat: THREE.Material, segments = 
   return m;
 }
 
-const ARC_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const ARC_FRAG = /* glsl */ `
-uniform float progress;
-uniform vec3 color;
-varying vec2 vUv;
-void main() {
-  vec2 p = vUv - 0.5;
-  float a = atan(p.x, p.y) / 6.2831853 + 0.5;
-  if (a > progress) discard;
-  gl_FragColor = vec4(color, 0.95);
-}`;
-
 /** Shared hero ring geometry and materials. */
 const youMat = new THREE.MeshBasicMaterial({
   color: 0xf2c14e,
@@ -165,10 +151,6 @@ export class HeroUnit {
   /** Stage 1f.2: the player-colour ring (every hero). */
   private readonly colorRing: THREE.Mesh;
   private readonly colorMat: THREE.MeshBasicMaterial;
-  private readonly downRing: THREE.Mesh;
-  private readonly downMat: THREE.MeshBasicMaterial;
-  private readonly arc: THREE.Mesh;
-  private readonly arcMat: THREE.ShaderMaterial;
   private status: HeroStatus = 'standing';
   private readonly last = new THREE.Vector2();
   private speed = 0;
@@ -211,25 +193,6 @@ export class HeroUnit {
       toneMapped: false,
     });
     this.colorRing = flatRing(rk.colorInner, rk.colorOuter, this.colorMat);
-    this.downMat = new THREE.MeshBasicMaterial({
-      color: 0xff3a2a,
-      transparent: true,
-      opacity: 0.8,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.downRing = flatRing(0.9, 1.05, this.downMat);
-    this.downRing.visible = false;
-    this.arcMat = new THREE.ShaderMaterial({
-      uniforms: { progress: { value: 0 }, color: { value: new THREE.Color(0xf2c14e) } },
-      vertexShader: ARC_VERT,
-      fragmentShader: ARC_FRAG,
-      transparent: true,
-      depthWrite: false,
-    });
-    this.arc = flatRing(1.1, 1.3, this.arcMat, 64);
-    this.arc.position.y = 0.05;
-    this.arc.visible = false;
     const color = ELEMENT_COLOR[HEROES[hero].element];
     this.aura = new THREE.Mesh(auraGeo, glowMat(glow, color, 0.75));
     this.aura.rotation.x = -Math.PI / 2;
@@ -299,8 +262,6 @@ export class HeroUnit {
       this.aura,
       this.colorRing,
       this.youRing,
-      this.downRing,
-      this.arc,
       this.shell,
       this.flakShell,
       this.guardShell,
@@ -424,7 +385,7 @@ export class HeroUnit {
     setCastShadow(this.model, on);
   }
 
-  update(dt: number, x: number, z: number, facing: number, status: HeroStatus, reviveProgress: number): void {
+  update(dt: number, x: number, z: number, facing: number, status: HeroStatus): void {
     this.time += dt;
     if (this.hasPos && dt > 0) {
       const v = Math.hypot(x - this.last.x, z - this.last.y) / dt;
@@ -471,14 +432,6 @@ export class HeroUnit {
       this.anim.play(HERO_CLIP.lieIdle, { fade: 0.2 });
     }
 
-    const down = status !== 'standing';
-    this.downRing.visible = down;
-    if (down) {
-      this.downMat.opacity = 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(this.time * 6));
-      this.downMat.color.setHex(status === 'dead' ? 0x9a1a14 : 0xff3a2a);
-    }
-    this.arc.visible = down && reviveProgress > 0;
-    this.arcMat.uniforms.progress!.value = reviveProgress;
     this.anim.update(dt);
   }
 

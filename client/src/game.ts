@@ -101,6 +101,7 @@ import { emitSpikeLine, emitZone } from './render/zoneFx';
 import { emitBoltTrail } from './render/boltTrails';
 import { HealPluses, healSeen, inHealArea } from './render/healPluses';
 import { SpikeLines } from './render/spikeLine';
+import { DownedLooks, downedLook, reviveState, type ReviveBody } from './render/downed';
 import { Q } from './render/palette';
 import { LookLights } from './render/qLooks/lights';
 import { Bolts, Marks, Waves } from './render/qLooks/marks';
@@ -319,6 +320,13 @@ export class Game {
   private hornAt = -1;
   private hornTier: HornTier = 0;
   private readonly downedMarkers = new DownedMarkers();
+  /** Stage V1b: the indicator, circle and pillar over each body, and the reused list it reads. */
+  private readonly downedLooks = new DownedLooks(() => {
+    const px = TUNING.client.downed.px;
+    const canvas = Object.assign(document.createElement('canvas'), { width: px, height: px });
+    return { canvas, ctx: canvas.getContext('2d')! };
+  });
+  private readonly reviveBodies: (ReviveBody & { e: HeroEntry | null })[] = [];
   private readonly crateTracker = new CrateTracker();
   private cratesPrimed = false;
   /** Stage 3b: the synced overcharge cooldowns (by element), the counters seen last, the ring of fire, the G cue. */
@@ -654,7 +662,7 @@ export class Game {
       ...this.downedMarkers.roots,
     );
     this.citadelView = new CitadelView(models.citadel);
-    this.stage.scene.add(this.citadelView.group);
+    this.stage.scene.add(this.citadelView.group, this.downedLooks.group);
     this.stage.addShadowCasters(this.citadelView.shadowCasters());
     this.wallsView = new WallsView(models.walls);
     this.stage.scene.add(this.wallsView.group);
@@ -1013,6 +1021,7 @@ export class Game {
     this.crateTracker.reset();
     this.cratesPrimed = false;
     this.downedMarkers.hideFrom(0);
+    this.downedLooks.clear();
     this.root.classList.remove('downed-self');
     this.citadelFrac = 1;
     this.ocSeen.fill(-1);
@@ -2150,7 +2159,7 @@ export class Game {
         this.predictor.renderPos(this.drawPos, this.sinceSend, this.move.x, this.move.z);
         this.predictor.setFacingFromAim(this.aim.x, this.aim.z);
         h.unit.setDashing(this.predictor.dashing || h.dashing);
-        h.unit.update(dt, this.drawPos.x, this.drawPos.z, this.predictor.facing, h.status, h.reviveProgress);
+        h.unit.update(dt, this.drawPos.x, this.drawPos.z, this.predictor.facing, h.status);
         meX = this.drawPos.x;
         meZ = this.drawPos.z;
         h.drawX = meX;
@@ -2158,7 +2167,7 @@ export class Game {
         h.drawn = true;
       } else if (h.buf.sample(id === myId ? Infinity : renderTime, this.sample)) {
         h.unit.setDashing(h.dashing);
-        h.unit.update(dt, this.sample.x, this.sample.z, this.sample.facing, h.status, h.reviveProgress);
+        h.unit.update(dt, this.sample.x, this.sample.z, this.sample.facing, h.status);
         h.drawX = this.sample.x;
         h.drawZ = this.sample.z;
         h.drawn = true;
@@ -2168,6 +2177,8 @@ export class Game {
         }
       }
     }
+
+    this.updateDownedLooks(overview);
 
     const rings = debugView().auraRings;
     const motifs = debugView().motifs;
@@ -2594,6 +2605,41 @@ export class Game {
     dv.markers = n;
   }
 
+  /** Stage V1b, every frame: the indicator, circle and pillar over each downed or dead hero. */
+  private updateDownedLooks(overview: boolean): void {
+    const list = this.reviveBodies;
+    let n = 0;
+    if (this.phase === 'running') {
+      for (const e of this.heroes.values()) {
+        if (!e.drawn) continue;
+        const b = (list[n] ??= { status: 'standing', x: 0, z: 0, flurry: false, e: null });
+        n++;
+        b.status = e.status;
+        b.x = e.drawX;
+        b.z = e.drawZ;
+        b.flurry = inFlurry(e.unit.hero, e.status, e.ultT);
+        b.e = e;
+      }
+    }
+    list.length = n;
+    const looks = this.downedLooks;
+    let pillars = 0;
+    looks.begin();
+    for (let i = 0; i < n; i++) {
+      const e = list[i]!.e!;
+      if (e.status === 'standing') continue;
+      const r = reviveState(i, list);
+      const k = downedLook(e.status, e.bleedOut, e.reviveProgress, r.helping, r.near);
+      looks.place(e.drawX, e.drawZ, e.color, k, overview);
+      if (k.pillar > 0) pillars++;
+    }
+    looks.end();
+    const dv = debugView().downed;
+    dv.shown = looks.showing;
+    dv.pillars = pillars;
+    dv.redraws = looks.redraws;
+  }
+
   private projectHold(): void {
     this.holdNdc.set(0, 0, 0).project(this.stage.camera);
     const h = debugView().holdScreen;
@@ -2629,6 +2675,7 @@ export class Game {
     dc.on = this.citadelOnNow;
     dc.frac = this.citadelFrac;
     dc.model = this.citadelView.shown();
+    dc.pulses = this.citadelView.pulseCount;
     dc.arrow = arrow !== null;
   }
 
