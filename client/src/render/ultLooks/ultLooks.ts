@@ -1,5 +1,6 @@
 import { TUNING } from '@crossfire/shared/tuning';
 import { groundY } from '../ground';
+import { TerrainEdge } from '../terrainEdge';
 import * as THREE from 'three';
 import { Q } from '../palette';
 import type { LookTextures } from '../qLooks/types';
@@ -152,6 +153,8 @@ interface Inferno {
   group: THREE.Group;
   curtain: THREE.Mesh<THREE.BufferGeometry, Mat>;
   edge: Flat;
+  /** Stage 6b2: the edge over both levels. */
+  terrain: TerrainEdge;
   scorch: Flat;
   heat: Flat;
   tongues: THREE.Group;
@@ -210,6 +213,8 @@ export class UltLooks {
   private readonly frost: Flat;
   private readonly frostSwirl: Flat;
   private readonly frostEdge: Flat;
+  /** Stage 6b2: Freeze's edge over both levels (the ring texture's bright band, drawn solid). */
+  private readonly frostTerrain: TerrainEdge;
   private frostAge = -1;
   /** The frozen (or slowed) boss gets frost on the ground instead of a block. */
   private readonly bossFrost: Flat[] = [];
@@ -286,9 +291,10 @@ export class UltLooks {
         s.position.set(Math.cos(a) * U.inferno.radius, 0.5, Math.sin(a) * U.inferno.radius);
         tongues.add(s);
       }
-      g.add(scorch, heat, curtain, edge, tongues);
+      const terrain = new TerrainEdge();
+      g.add(scorch, heat, curtain, edge, terrain.mesh, tongues);
       g.visible = false;
-      this.infernos.push({ group: g, curtain, edge, scorch, heat, tongues });
+      this.infernos.push({ group: g, curtain, edge, terrain, scorch, heat, tongues });
 
       const f = add(new THREE.Group());
       const mark = flat(tex?.ticks, Q.air, 0.06);
@@ -309,6 +315,8 @@ export class UltLooks {
     this.frost = add(flat(tex?.cracks, Q.ice, 0.05));
     this.frostSwirl = add(flat(tex?.spiral, Q.white, 0.056));
     this.frostEdge = add(flat(tex?.ring, Q.white, 0.072));
+    this.frostTerrain = new TerrainEdge();
+    add(this.frostTerrain.mesh);
 
     for (let i = 0; i < 4; i++) {
       const d = add(flat(tex?.cracks, Q.ice, 0.058));
@@ -489,7 +497,8 @@ export class UltLooks {
     this.infernoN++;
     const rise = infernoRise(age);
     const h = Math.max(0.01, K.inferno.height * rise);
-    v.group.position.set(x, groundY(x, z), z);
+    const gy = groundY(x, z);
+    v.group.position.set(x, gy, z);
     v.curtain.scale.set(U.inferno.radius, h, U.inferno.radius);
     v.curtain.position.y = h / 2;
     v.curtain.rotation.y = age * 1.6;
@@ -497,6 +506,9 @@ export class UltLooks {
     v.scorch.material.opacity = 0.4 * rise;
     v.heat.material.opacity = 0.22 * rise;
     v.edge.material.opacity = C.markOpacity;
+    v.terrain.copy(v.edge.material);
+    const R = U.inferno.radius;
+    v.edge.visible = !v.terrain.circle(x, z, R, 0.04 * R, x, gy, z);
     for (let i = 0; i < v.tongues.children.length; i++) {
       const s = v.tongues.children[i]!;
       s.scale.set(1, Math.max(0.01, (1.4 + 0.6 * Math.sin(this.clock * 11 + i * GOLDEN)) * rise), 1);
@@ -669,6 +681,7 @@ export class UltLooks {
     this.sinks.clear((s) => (s.mesh.visible = false));
     this.frostAge = -1;
     this.frost.visible = this.frostSwirl.visible = this.frostEdge.visible = false;
+    this.frostTerrain.hide();
     this.begin();
     for (const d of this.bossFrost) d.visible = false;
     for (const v of this.infernos) v.group.visible = false;
@@ -798,6 +811,7 @@ export class UltLooks {
       }
       this.frostAge = -1;
       this.frost.visible = this.frostSwirl.visible = this.frostEdge.visible = false;
+      this.frostTerrain.hide();
       return;
     }
     const r = Math.max(0.01, frostRadius(this.frostAge));
@@ -810,6 +824,9 @@ export class UltLooks {
     this.frost.material.opacity = 0.4 * on;
     this.frostSwirl.material.opacity = 0.14 * on;
     this.frostEdge.material.opacity = (this.frostAge < 0.8 ? 0.8 : 0.45) * on;
+    const p = this.frostEdge.position;
+    this.frostTerrain.copy(this.frostEdge.material);
+    this.frostEdge.visible = !this.frostTerrain.circle(p.x, p.z, r, Math.min(0.25, r * 0.08), 0, 0, 0);
   }
 }
 

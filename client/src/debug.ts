@@ -75,6 +75,8 @@ export interface DebugView {
   meScreen: { x: number; y: number };
   /** Stage 6b1: the drawn ground's height under my hero and the camera's look point (m). */
   height: { me: number; look: number };
+  /** Stage 6b2: two-level edges drawn this frame, and skeleton falls landed since the page loaded. */
+  plateau: { terrainEdges: number; falls: number };
   /**
    * Stage 3f: the camera (Close or Overview), Overview's fit radius and distance (m), the HUD
    * band it keeps free (a fraction of the height; 0 in Close), my aim point.
@@ -201,6 +203,7 @@ const view: DebugView = {
   holdScreen: { x: 0, y: 0 },
   meScreen: { x: 0, y: 0 },
   height: { me: 0, look: 0 },
+  plateau: { terrainEdges: 0, falls: 0 },
   camera: { mode: 'close', fitRadius: 0, dist: 0, reserve: 0, aimX: 0, aimZ: 0 },
   crates: 0,
   shells: 0,

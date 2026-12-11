@@ -1,11 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** Stage 6a: the host picks Plateau, the lobby names it, a run starts on it with its roads. */
+/**
+ * Stage 6a: the host picks Plateau, the lobby names it, a run starts on it with its roads. Stage
+ * 6b2: walking to the edge, my aura's edge is drawn over both levels.
+ */
 
 interface CrossfireDebug {
   phase: string;
   arena: { map: string; roads: boolean };
   height: { me: number; look: number };
+  plateau: { terrainEdges: number; falls: number };
 }
 
 async function debugState(page: Page): Promise<CrossfireDebug> {
@@ -49,6 +53,11 @@ test('Plateau: picked on the host page, named in the lobby, played with no page 
   await player.screenshot({ path: 'test-results/plateau-6b1-top.png' });
   // Walk south until the hero drops off the edge: the drawn height falls to the low ground.
   await player.keyboard.down('s');
+  // Stage 6b2: on the way, my aura crosses the cliff and its edge follows both levels.
+  await expect
+    .poll(async () => (await debugState(player)).plateau.terrainEdges, { timeout: 15000, intervals: [100] })
+    .toBeGreaterThan(0);
+  await player.screenshot({ path: 'test-results/plateau-6b2-edge.png' });
   await expect.poll(async () => (await debugState(player)).height.me, { timeout: 15000 }).toBeLessThan(0.05);
   await player.waitForTimeout(1500);
   await player.keyboard.up('s');

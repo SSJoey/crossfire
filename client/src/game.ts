@@ -98,6 +98,7 @@ import type { Solid } from '@crossfire/shared/rules/obstacles';
 import { upList } from '@crossfire/shared/rules/plateau';
 import { PlateauView } from './render/plateau';
 import { groundY, setGroundMap } from './render/ground';
+import { terrainEdgesShown } from './render/terrainEdge';
 import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { asMap } from './hud/mode';
 import type { Sfx } from './sound/audio';
@@ -640,7 +641,13 @@ export class Game {
     const zoneTex = zoneTexture();
     this.preview = new ZonePreview(zoneTex);
     this.particles.setTexture(this.stage.glow);
-    this.stage.scene.add(this.reticle.group, this.preview.mesh, this.pulses.group, this.particles.points);
+    this.stage.scene.add(
+      this.reticle.group,
+      this.preview.mesh,
+      this.preview.edge.mesh,
+      this.pulses.group,
+      this.particles.points,
+    );
     this.lookTex = lookTextures(this.stage.glow, ringGlowTexture());
     this.marks = new Marks(this.lookTex);
     this.waves = new Waves(this.lookTex);
@@ -1734,6 +1741,32 @@ export class Game {
     return nearestCaster(mortars, x, z);
   }
 
+  /** Stage 6b2: a skeleton lands after falling off the Plateau: a dust ring, pebbles, a thud. */
+  private fallLanding(x: number, z: number): void {
+    const F = TUNING.client.plateau.fall;
+    this.pulses.fire(x, z, F.dustColor, F.dustR0, F.dustR1, F.dustSec);
+    const n = Math.max(1, Math.round(F.pebbles * this.fxScale));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 1.2 + Math.random() * 1.8;
+      this.particles.emit(
+        x,
+        0.15,
+        z,
+        Math.cos(a) * v,
+        1.5 + Math.random() * 1.5,
+        Math.sin(a) * v,
+        0.5,
+        Q.rock,
+        0.35,
+        9,
+        1,
+      );
+    }
+    this.sfx.play('plateau.fall', x, z);
+    debugView().plateau.falls++;
+  }
+
   /** Stage M2: a lob lands: rings, a spray, the thud, and a shake for a hero inside the blast. */
   private lobImpact(x: number, z: number): void {
     const I = TUNING.client.lob.impact;
@@ -2267,6 +2300,7 @@ export class Game {
         this.stage.shake(k.shake);
         this.sfx.play('bossSlam', e.x, e.z);
       }
+      if (e.unit.fall.landed) this.fallLanding(e.x, e.z);
       if (e.state === 'telegraph') telegraphs++;
       else kinds[e.unit.kind]++;
       const a = this.aimTargets[n++];
@@ -2752,6 +2786,7 @@ export class Game {
     h.y = ((1 - this.holdNdc.y) / 2) * ht;
     const me = this.heroes.get(this.room.sessionId);
     debugView().height.look = this.stage.lookHeight;
+    debugView().plateau.terrainEdges = terrainEdgesShown();
     if (me?.drawn) {
       debugView().height.me = groundY(me.drawX, me.drawZ);
       this.holdNdc.set(me.drawX, groundY(me.drawX, me.drawZ), me.drawZ).project(this.stage.camera);

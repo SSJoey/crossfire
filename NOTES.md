@@ -3341,3 +3341,55 @@ Built from "Stage 6b planning" and "Plateau look decisions". No `server/` or `sh
 ## 2026-12-11: Stage 6b1 Docker check passed (JCCJ)
 
 JCCJ ran the Docker check for stage 6b1 and every check passed. The hand checks listed in "Stage 6b1 build notes" (with the open 6a ones) are still open.
+
+## 2026-12-11: Stage 6b2 planning (the two-level edge ring, the falling cue, minimap polish; client only)
+
+Planned in plan mode from "Stage 6b planning", "Plateau look decisions" and "Stage 6b1 build notes". No `server/`, `shared/rules/` or wire change; art values in `TUNING.client.plateau`.
+
+### JCCJ's answers (2026-12-11)
+
+1. **The fall is a drop only.** The client animates the height (2 × (1 − t²) over 0.35 s) and a 20° tip outward; the sideways motion is the server's real position. The draft's 2 m drawn slide is not added (deviation from "Plateau look decisions" 5).
+2. **A hero stepping off** gets the same 0.35 s ease-in drop: no tip, no dust, no thud, no stars.
+3. **The two-level edge goes on all six:** Q zones, combos (the lane combos' rectangle too), ultimate discs, lob marks, hero auras and the Q aim preview. Each keeps its flat edge where its path is flat; the terrain edge takes over only when the path crosses a height change. Fills stay flat at the centre's height.
+4. **Minimap:** the disc in the sand top colour, a laterite cliff outline, the ramps in the ramp colour, one chevron per ramp pointing uphill.
+
+### Defaults in the approved plan
+
+- The terrain edge walks the path in 0.1 m steps; a jump of more than 0.05 m between samples is a step (the steepest ramp is 0.162 m per m), found by bisection and drawn as a vertical strip 0.1 m out from the face; elsewhere a 0.14 m band at ground + 0.07.
+- A fall starts when the drawn ground under a unit drops more than 1 m between frames. On a skeleton's landing: a dust ring `0xcbb08a` 0.4 to 1.5 m over 0.45 s, 10 pebbles, a 0.1 s squash to 0.85, a synthesized `plateau.fall` thud; the stun stars come from the existing `stunned` bit.
+
+## 2026-12-11: Stage 6b2 build notes (the two-level edge, the falling cue, minimap polish; client only)
+
+Built from "Stage 6b2 planning". No `server/`, `shared/rules/` or wire change; `shared/tuning.ts` got art values only (`TUNING.client.plateau.edge`, `.fall`, the minimap's four Plateau colours, the `plateau.fall` recipe). Tests first: `tests/unit/client/terrainEdge6b2.test.ts`, `fall6b2.test.ts`, `minimap6b2.test.ts` (new), `tests/e2e/plateau6a.spec.ts` (extended).
+
+### What was built
+
+- **`client/src/render/terrainEdge.ts` (new):** `edgeCircle` and `edgeLane` walk a circle or a lane's rectangle in 0.1 m steps (at most 600 samples) reading `groundY`. A jump of more than 0.05 m between two samples is bisected; at the step a vertical strip is drawn, 0.1 m out from the face along its normal (`stepNormal` in `ground.ts`: the disc's rim, a ramp's side or its turn). Elsewhere a band at the ground + 0.07. A `TerrainEdge` mesh rebuilds only when its centre, size or the map changes (`groundVersion`), and draws only when its path isn't one height (`flatAround` skips the walk for circles wholly on the top or wholly below). The owner hides its flat edge while the terrain edge draws, so other maps and flat spots look exactly as before.
+- **The six owners:** Q zones (`zoneLook.ts`), combos including the lane's rectangle (`comboLook.ts`; growing rings rebuild as they grow), Inferno and Freeze (`ultLooks.ts`), lob marks (`lobs.ts`), hero auras (`units.ts`, a fainter 0.1 m band in the element's colour), the Q aim preview (`effects.ts`, in the element's colour). Fills stay flat at the centre's height.
+- **The fall (`client/src/render/fall.ts`, new):** a drop of more than 1 m in the drawn ground under a unit between frames starts it: drawn height (drop) × (1 − t²) over 0.35 s. Skeletons lean up to 20° away from the Plateau's middle and squash to 0.85 for 0.1 s on landing; `game.ts` then fires a dust ring (`0xcbb08a`, 0.4 to 1.5 m over 0.45 s), 10 pebbles and the synthesized `plateau.fall` thud. Heroes only drop. The stun stars come from the `stunned` bit as before.
+- **Minimap:** the disc in the sand top's colour, the ramps in the ramp's, a laterite outline in three arcs between the ramps, and one pale chevron up each ramp's foot leg, drawn after the roads so they show. The dotted cliff circles are gone.
+- **Debug:** `__crossfire.plateau` = `{ terrainEdges, falls }`.
+
+### Decisions and deviations
+
+- **Ultimates with an edge:** only Inferno and Freeze have a lasting edge ring; the others' rings are one-shot pulses (`Pulses`) and stay flat. Flurry's 0.9 m return ring stays flat.
+- **Freeze's edge** is a soft ring texture; where it crosses, the terrain edge draws it as a solid band (up to 0.25 m) in its colour and opacity.
+- **The combo-ready cue** (the gold ring round a zone I can fuse with) is not one of the six and stays flat.
+- **A small step** (under 1 m, such as a ramp's low side near its foot) snaps as before; it gets a strip in the edge.
+- **Name tags and damage numbers** read the ground's height, not the drawn fall, so for 0.35 s a falling unit's tag is already below. Judge by hand.
+- **The fall's counter** counts since the page loaded.
+
+### Results
+
+- Full Vitest: 2870 passed, 3 skipped (244 files). Typecheck, ESLint and Prettier clean; `npm run build` clean (in the Playwright web server).
+- Playwright: `plateau6a` (with the new aura-edge check), `minimap3l`, `camera3f`, `map2b` (2), `qLooks` (12), `ultLooks` (10), `v1c` (10): 37 passed. The other browser specs were not re-run.
+- Screenshot (`test-results/plateau-6b2-edge.png`): Ember's aura edge runs over the top, drops down the face in two strips and continues below; the minimap shows the new look.
+- **Not seen in a browser:** a skeleton falling (no scripted push in a test), and the zone, combo, lob and Inferno edges on the Plateau (unit-tested only). No load run (client only).
+
+### Hand checks for 6b2 (JCCJ decides when; with the open 6a and 6b1 checks)
+
+- A Q zone, a combo (a ring and Squall's lane), Inferno, Freeze and a lob mark across the cliff and across a ramp's side: the edge over both levels, the strip down the face, nothing flickering.
+- Auras near the edge while walking: the edge's look and cost (fps on Low with 8 heroes near the cliff).
+- The Q preview held over the edge.
+- A skeleton pushed off (Tide's wave, Gale's push, Surge's pull): the drop, the lean, dust, pebbles, thud, then the stars; a hero stepping off: the drop only.
+- The minimap's Plateau: outline, ramps, chevrons readable at 180 px.

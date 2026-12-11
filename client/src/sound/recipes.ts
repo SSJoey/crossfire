@@ -51,6 +51,8 @@ export const SOUND_NAMES = [
   // Stage M2: the Mortar Mage's lob leaves its staff and lands.
   'lob.cast',
   'lob.hit',
+  // Stage 6b2: a skeleton lands after falling off the Plateau.
+  'plateau.fall',
   'ult.inferno',
   'ult.fortress',
   'ult.rampart',

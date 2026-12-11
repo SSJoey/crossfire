@@ -1,4 +1,4 @@
-import { cliffSolids, plateauRamps } from '@crossfire/shared/rules/plateau';
+import { plateauRamps } from '@crossfire/shared/rules/plateau';
 import type { MapLayout } from '@crossfire/shared/rules/maps';
 import { TUNING } from '@crossfire/shared/tuning';
 import { pulse } from './alerts';
@@ -142,12 +142,15 @@ export class Minimap {
     ctx.fill();
   }
 
-  /** Stage 6a: the disc and its ramps, in the rock shade (6b polishes it). */
+  /**
+   * Stage 6a: the disc and its ramps. Stage 6b2 (NOTES.md "Stage 6b2 planning"): in the sand top's
+   * colour, the ramps in the ramp's; the outline and chevrons come after the roads.
+   */
   private drawPlateau(ctx: MinimapCtx, k: number): void {
     const P = TUNING.maps.plateau;
-    ctx.fillStyle = MM.road;
-    ctx.strokeStyle = MM.road;
+    ctx.fillStyle = MM.plateauTop;
     this.disc(ctx, 0, 0, P.radius * k);
+    ctx.strokeStyle = MM.plateauRamp;
     ctx.lineWidth = P.rampWidth * k;
     ctx.beginPath();
     for (const r of plateauRamps()) {
@@ -159,8 +162,39 @@ export class Minimap {
       }
     }
     ctx.stroke();
-    ctx.fillStyle = MM.rock;
-    for (const o of cliffSolids()) this.disc(ctx, o.x, o.z, Math.max(0.7, o.r * k));
+  }
+
+  /** Stage 6b2: the cliff's outline between the ramps, and one chevron up each ramp. */
+  private drawPlateauMarks(ctx: MinimapCtx, k: number): void {
+    const P = TUNING.maps.plateau;
+    const c = this.at(0, 0, this.p);
+    const cx = c.px;
+    const cy = c.py;
+    const angles = P.rampAnglesDeg.map((a) => (a * Math.PI) / 180).sort((a, b) => a - b);
+    const gap = Math.asin(Math.min(1, P.rampWidth / 2 / P.radius));
+    ctx.strokeStyle = MM.plateauCliff;
+    ctx.lineWidth = Math.max(1.5, 0.8 * k);
+    for (let i = 0; i < angles.length; i++) {
+      const a0 = angles[i]! + gap;
+      const a1 = (i + 1 < angles.length ? angles[i + 1]! : angles[0]! + TAU) - gap;
+      ctx.beginPath();
+      ctx.arc(cx, cy, P.radius * k, a0, a1);
+      ctx.stroke();
+    }
+    // Up the foot leg, at its middle: the way the ramp climbs.
+    ctx.strokeStyle = MM.plateauChevron;
+    ctx.lineWidth = Math.max(1, 0.5 * k);
+    const s = Math.max(2.5, P.rampWidth * 0.35 * k);
+    for (const r of plateauRamps()) {
+      const l = r.along;
+      const m = this.at(l.x + (l.dx * l.len) / 2, l.z + (l.dz * l.len) / 2, this.p);
+      // dx, dz on the map are the world's (+x right, +z down).
+      ctx.beginPath();
+      ctx.moveTo(m.px - l.dx * s - l.dz * s, m.py - l.dz * s + l.dx * s);
+      ctx.lineTo(m.px + l.dx * s, m.py + l.dz * s);
+      ctx.lineTo(m.px - l.dx * s + l.dz * s, m.py - l.dz * s - l.dx * s);
+      ctx.stroke();
+    }
   }
 
   private drawStatic(ctx: MinimapCtx, m: MapLayout): void {
@@ -193,6 +227,7 @@ export class Minimap {
       }
       ctx.stroke();
     }
+    if (m.id === 'plateau') this.drawPlateauMarks(ctx, k);
     // The wall and its towers, The Coil's rows, the props.
     ctx.fillStyle = MM.wall;
     for (const o of m.walls) this.disc(ctx, o.x, o.z, Math.max(1, o.r * k));

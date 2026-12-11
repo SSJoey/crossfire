@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundY } from './ground';
+import { TerrainEdge } from './terrainEdge';
 import { TUNING } from '@crossfire/shared/tuning';
 import { Q } from './palette';
 import type { LookTextures } from './qLooks/types';
@@ -116,6 +117,8 @@ function flat(name: string, geo: THREE.BufferGeometry, mat: THREE.MeshBasicMater
 export class LobMesh {
   readonly group = new THREE.Group();
   private readonly ring: Flat;
+  /** Stage 6b2: the mark's edge over both levels where it crosses a cliff or a ramp's side. */
+  private readonly terrain = new TerrainEdge();
   private readonly fill: Flat;
   private readonly shell: THREE.Sprite;
   private fromX: number | null = null;
@@ -138,7 +141,7 @@ export class LobMesh {
     );
     this.shell.name = 'shell';
     this.shell.scale.setScalar(L.shellSize);
-    this.group.add(this.ring, this.fill, this.shell);
+    this.group.add(this.ring, this.terrain.mesh, this.fill, this.shell);
     this.group.visible = false;
   }
 
@@ -176,6 +179,8 @@ export class LobMesh {
     this.fill.scale.setScalar(Math.max(0.01, f) * M.radius);
     this.ring.material.opacity = L.ringOpacity * (0.7 + 0.3 * Math.sin(clock * L.pulse));
     const g = this.group.position;
+    this.terrain.copy(this.ring.material);
+    this.ring.visible = !this.terrain.circle(g.x, g.z, M.radius, 0.06 * M.radius, g.x, g.y, g.z);
     lobArcPoint(this.fromX, this.fromZ, g.x, g.z, f, this.at);
     this.shell.position.set(this.at.x - g.x, this.at.y, this.at.z - g.z);
     this.shell.visible = f < 1;

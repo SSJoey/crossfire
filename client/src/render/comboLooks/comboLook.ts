@@ -5,6 +5,7 @@ import { TUNING } from '@crossfire/shared/tuning';
 import * as THREE from 'three';
 import { comboAge, comboOpacity, linePlacement, type Placement } from '../fx';
 import { Q } from '../palette';
+import { TerrainEdge } from '../terrainEdge';
 import type { LookTextures } from '../qLooks/types';
 import { isSignature } from './rules';
 
@@ -115,6 +116,8 @@ export class ComboLook {
   remaining = 0;
 
   private readonly edge: Mesh;
+  /** Stage 6b2: the edge over both levels where the combo crosses a cliff or a ramp's side. */
+  private readonly terrain = new TerrainEdge();
   private readonly ticks: Mesh;
   private readonly halo: Mesh;
   private readonly scorch: Mesh;
@@ -166,6 +169,7 @@ export class ComboLook {
     this.pulse = flat('pulse', tex?.cracks, Q.earth, base + 0.016);
     this.ticks = flat('ticks', tex?.ticks, Q.white, base + 0.02);
     this.edge = mesh('edge', ringGeo, basic(undefined, Q.white), base + 0.024);
+    this.group.add(this.terrain.mesh);
     this.halo = mesh('halo', haloGeo, basic(undefined, Q.white), base + 0.022);
     this.halo.scale.set(R, 1, R);
     this.lane = mesh('lane', laneGeo, basic(undefined, Q.water), base + 0.006);
@@ -296,7 +300,8 @@ export class ComboLook {
     this.dirX = dirX;
     this.dirZ = dirZ;
     this.remaining = remaining;
-    this.group.position.set(x, groundY(x, z), z);
+    const gy = groundY(x, z);
+    this.group.position.set(x, gy, z);
     const shape = COMBOS[this.kind].shape;
     const on = comboOpacity(shape, remaining);
     const flicker = 0.85 + 0.15 * Math.sin(clock * 7);
@@ -380,6 +385,13 @@ export class ComboLook {
         this.tower.rotation.y += dt * K.spin * 1.5;
         break;
     }
+    this.terrain.copy(this.edge.material);
+    const r = this.edge.scale.x;
+    const drawn =
+      shape === 'line'
+        ? this.terrain.lane(this.place.x, this.place.z, dirX, dirZ, W / 2, LEN / 2, 0.16, x, gy, z)
+        : this.terrain.circle(x, z, r, 0.03 * r, x, gy, z);
+    this.edge.visible = !drawn;
   }
 
   private updateBubbles(clock: number, on: number, size: number): void {

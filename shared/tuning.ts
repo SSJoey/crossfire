@@ -1610,6 +1610,42 @@ export const TUNING = {
       tufts: 40,
       /** Props drawn deterministically from this seed. */
       seed: 0x6b1,
+      /**
+       * Stage 6b2 (NOTES.md "Stage 6b2 planning"): the two-level edge of a hit area. The path is
+       * walked every `step` m (at most `maxSamples` samples); a jump of more than `jump` m between
+       * two samples is a step (the steepest ramp rises 0.162 m per m), drawn as a vertical strip
+       * `faceOut` m out from the face. Elsewhere a `width` m band at the ground + `lift`. An aura
+       * gets a thinner, fainter one (`auraWidth`, `auraOpacity`).
+       */
+      edge: {
+        width: 0.14,
+        lift: 0.07,
+        faceOut: 0.1,
+        step: 0.1,
+        jump: 0.05,
+        maxSamples: 600,
+        maxSteps: 32,
+        auraWidth: 0.1,
+        auraOpacity: 0.55,
+      },
+      /**
+       * Stage 6b2: a unit whose drawn ground drops more than `minDrop` m in one frame falls: drawn
+       * height (drop) × (1 − t²) over `sec` s. A skeleton tips `tipDeg` outward, then lands with a
+       * dust ring (`dustR0` to `dustR1` m over `dustSec` s), `pebbles` pebbles, a squash (height ×
+       * `squash` for `squashSec` s) and the `plateau.fall` thud. A hero only drops.
+       */
+      fall: {
+        sec: 0.35,
+        minDrop: 1,
+        tipDeg: 20,
+        squash: 0.85,
+        squashSec: 0.1,
+        dustColor: 0xcbb08a,
+        dustR0: 0.4,
+        dustR1: 1.5,
+        dustSec: 0.45,
+        pebbles: 10,
+      },
     },
     coil: {
       road: { colorA: 0x6e5a3e, colorB: 0xc4ad84, width: 1.6 },
@@ -1660,6 +1696,11 @@ export const TUNING = {
       crossColor: '#ff3b30',
       crossPx: 4,
       pulseSec: 0.6,
+      /** Stage 6b2: the Plateau's top, its cliff outline, its ramps and the uphill chevrons. */
+      plateauTop: '#c9a46a',
+      plateauCliff: '#8a4a2c',
+      plateauRamp: '#b08a58',
+      plateauChevron: '#ead7a4',
     },
     /**
      * Stage P1b (NOTES.md 2026-12-07, "Stage P1b planning"; JCCJ 2026-12-06 points 10 to 12): the
@@ -2520,6 +2561,18 @@ export const TUNING = {
           filter: 500,
           cap: 4,
           gap: 80,
+        },
+        /** Stage 6b2: a skeleton lands after falling off the Plateau: a short, low thud. */
+        'plateau.fall': {
+          src: 'noise',
+          f0: 260,
+          f1: 60,
+          dur: 0.22,
+          attack: 0.003,
+          gain: 0.26,
+          filter: 320,
+          cap: 3,
+          gap: 60,
         },
         /** The Meteor lands: a deep noise boom. */
         'ult.meteorHit': {

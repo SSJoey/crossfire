@@ -3,6 +3,7 @@ import { groundY } from '../ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import * as THREE from 'three';
 import { Q } from '../palette';
+import { TerrainEdge } from '../terrainEdge';
 import type { Emitter } from '../zoneFx';
 import type { LookTextures } from './types';
 import {
@@ -58,6 +59,8 @@ export class ZoneLook {
   onLand: ((x: number, z: number) => void) | null = null;
 
   private readonly edge: THREE.Mesh<THREE.BufferGeometry, Mat>;
+  /** Stage 6b2: the edge over both levels where the zone crosses a cliff or a ramp's side. */
+  private readonly terrain = new TerrainEdge();
   private readonly ticks: THREE.Mesh<THREE.BufferGeometry, Mat>;
   private readonly tele: THREE.Mesh<THREE.BufferGeometry, Mat>;
   /** Dark ground: normal blending (the additive layers can't darken). */
@@ -184,7 +187,15 @@ export class ZoneLook {
     }
     this.plus.name = 'plus';
 
-    this.group.add(this.edge, this.funnel, this.rocks, this.shadows, this.cloud, this.plus);
+    this.group.add(
+      this.edge,
+      this.terrain.mesh,
+      this.funnel,
+      this.rocks,
+      this.shadows,
+      this.cloud,
+      this.plus,
+    );
     this.group.visible = false;
   }
 
@@ -230,7 +241,8 @@ export class ZoneLook {
     dt: number,
     clock: number,
   ): void {
-    this.group.position.set(x, groundY(x, z), z);
+    const gy = groundY(x, z);
+    this.group.position.set(x, gy, z);
     // A zone met halfway (a reconnect): the rocks already down stay down, silently.
     if (this.fresh) {
       this.fresh = false;
@@ -240,6 +252,8 @@ export class ZoneLook {
     const on = lookOpacity(remaining, fused);
     const flicker = 0.85 + 0.15 * Math.sin(clock * 9) + 0.05 * Math.sin(clock * 24.3);
     this.edge.material.opacity = 0.85 * on;
+    this.terrain.copy(this.edge.material);
+    this.edge.visible = !this.terrain.circle(x, z, R, TUNING.client.plateau.edge.width, x, gy, z);
     this.ticks.material.opacity = 0.6 * on;
     this.ticks.rotation.z = age * 0.25;
     const tele = telegraphRadius(age);

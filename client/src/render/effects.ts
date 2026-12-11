@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundY } from './ground';
+import { TerrainEdge } from './terrainEdge';
 import { ELEMENT_COLOR, type Element } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 
@@ -358,6 +359,8 @@ export class ZoneCue {
 /** Where a held Q will land (clamped to cast range); dim while Q is cooling down. */
 export class ZonePreview {
   readonly mesh: THREE.Mesh;
+  /** Stage 6b2: the preview's edge over both levels where it crosses a cliff or a ramp's side. */
+  readonly edge = new TerrainEdge();
   private readonly mat: THREE.MeshBasicMaterial;
 
   constructor(tex: THREE.Texture) {
@@ -377,10 +380,15 @@ export class ZonePreview {
     this.mesh.position.set(x, groundY(x, z) + 0.06, z);
     this.mat.color.setHex(ELEMENT_COLOR[el]);
     this.mat.opacity = ready ? 0.6 : 0.2;
+    const em = this.edge.mesh.material;
+    em.color.setHex(ELEMENT_COLOR[el]);
+    em.opacity = ready ? 0.9 : 0.35;
+    this.edge.circle(x, z, TUNING.zones.radius, TUNING.client.plateau.edge.width, 0, 0, 0);
   }
 
   hide(): void {
     this.mesh.visible = false;
+    this.edge.hide();
   }
 }
 

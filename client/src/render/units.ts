@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundY } from './ground';
+import { Fall } from './fall';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ELEMENT_COLOR, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { auraAttackInterval } from '@crossfire/shared/rules/auras';
@@ -9,6 +10,8 @@ import type { EnemyStateName } from '../net/state';
 import type { AuraStyle } from '../hud/auras';
 import type { ModelSet } from './assets';
 import { AuraRing } from './auras';
+import { auraRadius } from '../hud/auras';
+import { TerrainEdge } from './terrainEdge';
 import { CRATE_ANIM, HERO_ANIM, HERO_CLIP, SKELETON_CLIP } from './clips';
 import { slamFrac, summonCrossed, telegraphFrac, walkTimeScale } from './enemyView';
 import { statusGlow } from './fx';
@@ -172,6 +175,9 @@ export class HeroUnit {
   private readonly aura: THREE.Mesh;
   /** The aura ring at its full radius (stage 1d.3). */
   private readonly auraRing: AuraRing;
+  /** Stage 6b2: the aura's edge over both levels where it crosses a cliff or a ramp's side. */
+  private readonly auraEdge = new TerrainEdge();
+  private readonly auraR: number;
   /** The ally auras this hero stands in (synced `AURA_BITS`): Gust speeds up its attack clip. */
   private auras = 0;
   private readonly shell: THREE.Mesh;
@@ -188,6 +194,8 @@ export class HeroUnit {
   private flak = false;
   private dashing = false;
   private readonly moveDir = new THREE.Vector2(0, 1);
+  /** Stage 6b2: stepping off the Plateau's edge is drawn as a short drop. */
+  readonly fall = new Fall(false);
 
   constructor(set: ModelSet, hero: HeroId, glow: THREE.Texture) {
     this.hero = hero;
@@ -214,6 +222,9 @@ export class HeroUnit {
     this.aura.rotation.x = -Math.PI / 2;
     this.aura.position.y = 0.035;
     this.auraRing = new AuraRing(hero);
+    this.auraR = auraRadius(hero);
+    this.auraEdge.mesh.material.color.setHex(color);
+    this.auraEdge.mesh.material.opacity = TUNING.client.plateau.edge.auraOpacity;
     // Stone skin: a faint earth-coloured shell around Bastion.
     this.shellMat = new THREE.MeshBasicMaterial({
       color: ELEMENT_COLOR.earth,
@@ -275,6 +286,7 @@ export class HeroUnit {
     // Markers live outside the rotating model so they stay flat and centred.
     this.holder.add(
       this.auraRing.mesh,
+      this.auraEdge.mesh,
       this.aura,
       this.colorRing,
       this.topRing,
@@ -416,13 +428,18 @@ export class HeroUnit {
     this.last.set(x, z);
     this.hasPos = true;
     const gy = groundY(x, z);
-    this.holder.position.set(x, gy, z);
+    this.fall.step(dt, gy);
+    this.holder.position.set(x, gy + this.fall.y, z);
     this.topRing.visible = this.overviewOn && gy > 0.01;
     this.model.rotation.y = facing;
 
     const standing = status === 'standing';
     this.aura.visible = standing;
     this.auraRing.mesh.visible = standing;
+    if (standing) {
+      const p = this.holder.position;
+      this.auraEdge.circle(x, z, this.auraR, TUNING.client.plateau.edge.auraWidth, x, p.y, z);
+    } else this.auraEdge.hide();
     this.auraRing.update(dt);
     this.shell.visible = standing && this.stoneSkin;
     if (this.shell.visible) this.shellMat.opacity = 0.22 + 0.1 * Math.sin(this.time * 5);
@@ -467,6 +484,7 @@ export class HeroUnit {
   reset(): void {
     this.status = 'standing';
     this.hasPos = false;
+    this.fall.reset();
     this.speed = 0;
     this.anim.stopAll();
     this.anim.play(HERO_CLIP.idle, { fade: 0 });
@@ -502,6 +520,9 @@ function groundMesh(
   m.visible = false;
   return m;
 }
+
+const tipAxis = new THREE.Vector3();
+const tipQ = new THREE.Quaternion();
 
 /**
  * A skeleton of one kind (stage 1e.2: rusher, brute, ranged or boss); reused from its kind's pool.
@@ -550,6 +571,8 @@ export class EnemyUnit {
   private prevFx = 0;
   /** Set when a slam lands (the boss leaves `slamming` alive); the game reads and clears it. */
   slamLanded = false;
+  /** Stage 6b2: pushed or pulled off the Plateau's edge, drawn falling (`fall.landed` for the dust). */
+  readonly fall = new Fall(true);
 
   constructor(set: ModelSet, kind: EnemyKind, glow: THREE.Texture) {
     const u = makeUnit(set);
@@ -650,6 +673,7 @@ export class EnemyUnit {
     this.speed = 0;
     this.hasPos = false;
     this.slamLanded = false;
+    this.fall.reset();
     this.prevFx = 0;
     this.ringT = 0;
     this.rising = false;
@@ -724,7 +748,9 @@ export class EnemyUnit {
     const kt = TUNING.enemies[this.kind];
     this.time += dt;
     this.stateT = state === this.state ? this.stateT + dt : 0;
-    this.holder.position.set(x, groundY(x, z), z);
+    const gy = groundY(x, z);
+    this.fall.step(dt, gy);
+    this.holder.position.set(x, gy + this.fall.y, z);
 
     // A telegraphed enemy isn't there yet: only its ground mark shows.
     const marked = state === 'telegraph';
@@ -756,8 +782,16 @@ export class EnemyUnit {
     }
     this.last.set(x, z);
     this.hasPos = true;
-    this.model.rotation.y = facing;
+    this.model.rotation.set(0, facing, 0);
     this.model.scale.setScalar(this.baseScale * scale);
+    if (this.fall.tip !== 0) {
+      // Stage 6b2: lean outward, away from the Plateau's middle (axis = up × out).
+      const d = Math.hypot(x, z) || 1;
+      tipAxis.set(z / d, 0, -x / d);
+      tipQ.setFromAxisAngle(tipAxis, this.fall.tip);
+      this.model.quaternion.premultiply(tipQ);
+    }
+    if (this.fall.squash !== 1) this.model.scale.y *= this.fall.squash;
 
     // Ranged wind-up: a growing glow at the staff, so the bolt can be dodged.
     if (this.cast) {
