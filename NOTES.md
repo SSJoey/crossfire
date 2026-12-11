@@ -3393,3 +3393,7 @@ Built from "Stage 6b2 planning". No `server/`, `shared/rules/` or wire change; `
 - The Q preview held over the edge.
 - A skeleton pushed off (Tide's wave, Gale's push, Surge's pull): the drop, the lean, dust, pebbles, thud, then the stars; a hero stepping off: the drop only.
 - The minimap's Plateau: outline, ramps, chevrons readable at 180 px.
+
+## 2026-12-11: Stage 6b2 Docker check passed (JCCJ)
+
+JCCJ ran the Docker check for stage 6b2 and every check passed. The hand checks listed in "Stage 6b2 build notes" (with the open 6a and 6b1 ones) are still open.
