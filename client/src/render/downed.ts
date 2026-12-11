@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { HeroStatus } from '@crossfire/shared/types';
 import { reviveIndicator } from '../hud/reviveIndicator';
@@ -257,7 +258,7 @@ export class DownedLooks {
     if (!s) return;
     this.showing++;
     s.group.visible = true;
-    s.group.position.set(x, 0, z);
+    s.group.position.set(x, groundY(x, z), z);
     s.circle.material.opacity = k.circle;
     s.pillar.material.opacity = k.pillar;
     s.pillar.material.color.setHex(color);

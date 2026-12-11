@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isUp } from '@crossfire/shared/rules/plateau';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MapLayout } from '@crossfire/shared/rules/maps';
 import type { Obstacle } from '@crossfire/shared/rules/obstacles';
@@ -138,6 +139,25 @@ export function envLayout(
 }
 
 /**
+ * Stage 6b1: nothing is scattered on the Plateau's raised ground (the disc and the ramps, with a
+ * margin for the prop's size): props are placed at ground level and would sink under it.
+ */
+function clearRaised(l: EnvLayout): EnvLayout {
+  const P = TUNING.maps.plateau;
+  const raisedNear = (x: number, z: number, s: number): boolean => {
+    const m = s + 1.5;
+    if (Math.hypot(x, z) <= P.radius + m) return true;
+    return isUp(x, z) || isUp(x + m, z) || isUp(x - m, z) || isUp(x, z + m) || isUp(x, z - m);
+  };
+  return {
+    torches: l.torches.filter((t) => !raisedNear(t.x, t.z, 0.5)),
+    obstacles: l.obstacles,
+    rocks: l.rocks.filter((r) => !raisedNear(r.x, r.z, r.s)),
+    trees: l.trees.filter((t) => !raisedNear(t.x, t.z, t.s * 2)),
+  };
+}
+
+/**
  * Stage 3c: each map's props. Open field is `envLayout()` exactly. Three gates keeps the same kinds
  * of props on its own seed: its interior columns and rocks, a torch just inside each gate tower,
  * pebbles inside the wall, and outer rocks and trees past the spawn band. No prop sits in the wall
@@ -146,7 +166,10 @@ export function envLayout(
 export function envLayoutFor(m: MapLayout): EnvLayout {
   // Stage 3j: the Citadel layout's ×1.5 (1 in normal mode).
   const sc = m.ring.radius / TUNING.ring.radius;
-  if (!m.wall) return envLayout(E.seed, m.props, sc);
+  if (!m.wall) {
+    const lay = envLayout(E.seed, m.props, sc);
+    return m.id === 'plateau' ? clearRaised(lay) : lay;
+  }
   const GE = TUNING.client.gatesEnv;
   const G = TUNING.maps.gates;
   const w = m.wall;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { TUNING } from '@crossfire/shared/tuning';
 
 /**
@@ -73,7 +74,7 @@ export class WallMesh {
     const dx = x2 - x1;
     const dz = z2 - z1;
     const len = Math.hypot(dx, dz);
-    this.mesh.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+    this.mesh.position.set((x1 + x2) / 2, groundY((x1 + x2) / 2, (z1 + z2) / 2), (z1 + z2) / 2);
     // The plane faces +Z; turn it so its width runs along the wall.
     this.mesh.rotation.set(0, -Math.atan2(dz, dx), 0);
     this.mesh.scale.set(Math.max(0.01, len), K.wallHeight, 1);

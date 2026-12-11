@@ -1,4 +1,5 @@
 import { TUNING } from '@crossfire/shared/tuning';
+import { groundY } from './ground';
 import * as THREE from 'three';
 
 const S = TUNING.client.spikeLine;
@@ -126,7 +127,8 @@ export class SpikeLines {
     let n = line * PER_LINE;
     for (let i = 0; i < S.stations; i++) {
       const d = stationDist(i);
-      const y = spikeY(l.t, i);
+      const sy = spikeY(l.t, i);
+      const y = sy + groundY(l.x, l.z);
       // By index: this runs every frame, so no iterators.
       for (let c = 0; c < S.cones.length; c++) {
         const cone = S.cones[c]!;
@@ -136,7 +138,7 @@ export class SpikeLines {
         this.at.position.set(l.x + dx * (d + along) - dz * across, y, l.z + dz * (d + along) + dx * across);
         this.at.rotation.set(0, l.facing, 0);
         // Not yet up: no size, so nothing peeks through.
-        this.at.scale.setScalar(y <= -S.depth ? 0 : scale);
+        this.at.scale.setScalar(sy <= -S.depth ? 0 : scale);
         this.at.updateMatrix();
         this.mesh.setMatrixAt(n++, this.at.matrix);
       }

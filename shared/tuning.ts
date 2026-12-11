@@ -1561,8 +1561,56 @@ export const TUNING = {
      * dark (A), lane 24 light (B); lane 44 and the radials keep `citadel.road`'s colour; drawn
      * `width` m wide (the other maps keep 2.6). The rows' rocks: `rock` (height, colour). Art values.
      */
-    /** Stage 6a: the Plateau's flat placeholder look (6b draws its height). Art values. */
-    plateau: { ground: 0xb38a5a, groundOpacity: 0.55, edge: 0x4a3018, edgeRadius: 0.45, y: 0.018 },
+    /**
+     * Stage 6b1 (NOTES.md "Plateau look decisions", 2026-12-09): the Plateau drawn `height` m up.
+     * The physics is flat. Art values: colours, sizes (m).
+     */
+    plateau: {
+      /** The drawn height of the raised ground (m). */
+      height: 2,
+      /** A ramp's flat landing runs this far either side of its turn (m). */
+      landingHalf: 1.8,
+      /** The steepest rise per metre walked (a test limit for the drawn ramps). */
+      maxSlope: 0.2,
+      /** Overview: the outline round a unit's dot or ring on the raised ground. */
+      outlineColor: 0xf3dfb0,
+      topColor: 0xc9a46a,
+      mottleColor: 0xb8945c,
+      tuftColor: 0x9a8450,
+      /** Cliff face rows, bottom to top: [height fraction, colour]; the last row is the lighter lip. */
+      faceRows: [
+        [0, 0x8a4a2c],
+        [0.28, 0x6a3620],
+        [0.5, 0x8a4a2c],
+        [0.8, 0x7a4026],
+        [0.9, 0x8a4a2c],
+        [0.925, 0xb0683e],
+        [1, 0xb0683e],
+      ] as readonly (readonly [number, number])[],
+      /** The dark band on the low ground at the cliff's foot: width (m) and opacity at the wall. */
+      footWidth: 1.2,
+      footOpacity: 0.5,
+      footColor: 0x2a1c12,
+      lipColor: 0xead7a4,
+      lipWidth: 0.3,
+      /** The lip stops this far (m) either side of a ramp's top. */
+      lipGap: 2.4,
+      rampColor: 0xb08a58,
+      rampRidgeColor: 0x8a6840,
+      /** A ridge every `ridgeEvery` m, `ridgeWidth` m wide. */
+      ridgeEvery: 0.8,
+      ridgeWidth: 0.1,
+      wallColor: 0x8a4a2c,
+      /** A ramp's low side walls start this far from its foot (m): the first metres are open. */
+      wallFrom: 1.5,
+      postColor: 0xd8d0c0,
+      postHeight: 0.45,
+      postSize: 0.3,
+      mottles: 14,
+      tufts: 40,
+      /** Props drawn deterministically from this seed. */
+      seed: 0x6b1,
+    },
     coil: {
       road: { colorA: 0x6e5a3e, colorB: 0xc4ad84, width: 1.6 },
       rock: { height: 0.7, color: 0x77706a },

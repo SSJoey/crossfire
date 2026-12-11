@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from '../ground';
 
 interface Held {
   x: number;
@@ -53,7 +54,7 @@ export class LookLights {
     const slot = a.age >= b.age ? a : b;
     if (age >= slot.age) return;
     slot.x = x;
-    slot.y = y;
+    slot.y = y + groundY(x, z);
     slot.z = z;
     slot.color = color;
     slot.intensity = intensity;
@@ -68,7 +69,7 @@ export class LookLights {
     f.dur = dur;
     f.peak = peak;
     const l = this.lights[2 + i]!;
-    l.position.set(x, y, z);
+    l.position.set(x, y + groundY(x, z), z);
     l.color.setHex(color);
     l.intensity = peak;
   }

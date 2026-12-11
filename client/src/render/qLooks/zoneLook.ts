@@ -1,4 +1,5 @@
 import type { ZoneId } from '@crossfire/shared/heroes';
+import { groundY } from '../ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import * as THREE from 'three';
 import { Q } from '../palette';
@@ -229,7 +230,7 @@ export class ZoneLook {
     dt: number,
     clock: number,
   ): void {
-    this.group.position.set(x, 0, z);
+    this.group.position.set(x, groundY(x, z), z);
     // A zone met halfway (a reconnect): the rocks already down stay down, silently.
     if (this.fresh) {
       this.fresh = false;

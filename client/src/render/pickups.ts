@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import { PICKUP_IDS, type PickupId } from '@crossfire/shared/types';
 import { boxLabel } from '../hud/crate';
@@ -69,7 +70,7 @@ export class CrateMesh {
 
   show(kind: PickupId, x: number, z: number): void {
     this.box.material = this.art.mats[kind];
-    this.group.position.set(x, 0, z);
+    this.group.position.set(x, groundY(x, z), z);
     this.t = 0;
     this.group.visible = true;
   }
@@ -80,7 +81,7 @@ export class CrateMesh {
 
   /** Stage 3d: a magnet pulls the crate along the ground. */
   moveTo(x: number, z: number): void {
-    this.group.position.set(x, 0, z);
+    this.group.position.set(x, groundY(x, z), z);
   }
 
   setShadows(on: boolean): void {
@@ -131,7 +132,7 @@ export class ShellMarker {
   }
 
   show(x: number, z: number): void {
-    this.group.position.set(x, 0, z);
+    this.group.position.set(x, groundY(x, z), z);
     this.fall.visible = false;
     this.group.visible = true;
   }
@@ -182,7 +183,7 @@ export class Flashes {
   fire(x: number, z: number): void {
     const f = this.items[this.next]!;
     this.next = (this.next + 1) % this.items.length;
-    f.s.position.set(x, 1, z);
+    f.s.position.set(x, groundY(x, z) + 1, z);
     f.t = 0;
     f.s.visible = true;
   }

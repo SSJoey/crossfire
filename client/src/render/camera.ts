@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Tuning } from '@crossfire/shared/tuning';
+import { groundY } from './ground';
 
 /**
  * The camera option (stage 3f, NOTES.md 2026-11-25). Close is today's camera: a fixed offset
@@ -90,8 +91,11 @@ export class CameraRig {
   mode: CameraMode = 'close';
   focusX = 0;
   focusZ = 0;
+  /** Stage 6b1: the drawn ground's height under the focus (eased like x and z). */
+  focusY = 0;
   lookX = 0;
   lookZ = 0;
+  lookY = 0;
   /** Distance from the camera to its look point (m). */
   dist: number;
   /** Overview's eased fit radius (m). */
@@ -142,6 +146,7 @@ export class CameraRig {
     const k = 1 - Math.exp(-c.followRate * dt);
     this.focusX += (x - this.focusX) * k;
     this.focusZ += (z - this.focusZ) * k;
+    this.focusY += (groundY(x, z) - this.focusY) * k;
     const goal = this.mode === 'overview' ? 1 : 0;
     if (dt > 0) this.blend += (goal - this.blend) * (1 - Math.exp(-dt / c.overview.switchSec));
     if (Math.abs(goal - this.blend) < 1e-3) this.blend = goal;
@@ -159,6 +164,7 @@ export class CameraRig {
   snap(x: number, z: number, cam: THREE.PerspectiveCamera): void {
     this.focusX = x;
     this.focusZ = z;
+    this.focusY = groundY(x, z);
     this.blend = this.mode === 'overview' ? 1 : 0;
     this.fitRadius = this.fitTarget;
     this.place(cam);
@@ -189,8 +195,10 @@ export class CameraRig {
     const pz = cz + (oz - cz) * b;
     this.lookX = this.focusX * (1 - b);
     this.lookZ = this.focusZ * (1 - b);
-    cam.position.set(px, py, pz);
-    cam.lookAt(this.lookX, 0, this.lookZ);
+    // Stage 6b1: the look point rides the drawn ground (the Plateau's top); Overview looks at the hold point's.
+    this.lookY = this.focusY * (1 - b) + groundY(0, 0) * b;
+    cam.position.set(px, py + this.lookY, pz);
+    cam.lookAt(this.lookX, this.lookY, this.lookZ);
     cam.updateMatrixWorld();
     this.dist = Math.hypot(px - this.lookX, py, pz - this.lookZ);
   }

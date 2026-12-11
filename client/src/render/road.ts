@@ -6,6 +6,7 @@
  * three meshes: the plain roads (connectors included), the dark ones, the light ones. Stage 3l:
  * lane 34 is dark, lane 24 light, and The Coil's roads are drawn 1.6 m wide.
  */
+import { groundY } from './ground';
 import * as THREE from 'three';
 import type { MapLayout } from '@crossfire/shared/rules/maps';
 import { ROAD_DARK, ROAD_LIGHT, type PathNetwork } from '@crossfire/shared/rules/paths';
@@ -105,7 +106,9 @@ export class RoadView {
       const q = roadQuads(net, this.width, c);
       if (q.length > 0) parts.push([q, this.mats[i + 1]!]);
     });
-    for (const [q, mat] of parts) {
+    for (const [flatQ, mat] of parts) {
+      // Stage 6b1: on the Plateau the quads are cut small and follow the drawn ground.
+      const q = m.id === 'plateau' ? liftTriangles(flatQ) : flatQ;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(q, 3));
       const mesh = new THREE.Mesh(geo, mat);
@@ -136,4 +139,48 @@ function roadQuadsExcept(net: PathNetwork, width: number, skip: readonly number[
     o += p.length;
   }
   return out;
+}
+
+/** The longest triangle edge `liftTriangles` leaves (m). */
+const CUT = 1;
+
+/**
+ * Stage 6b1: a triangle list cut into small triangles, each vertex lifted to the drawn ground
+ * under it (`groundY`), so a road climbs a ramp instead of cutting through it.
+ */
+export function liftTriangles(q: Float32Array): Float32Array {
+  const out: number[] = [];
+  const cut = (a: number[], b: number[], c: number[]): void => {
+    const ab = Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!);
+    const bc = Math.hypot(c[0]! - b[0]!, c[2]! - b[2]!);
+    const ca = Math.hypot(a[0]! - c[0]!, a[2]! - c[2]!);
+    const longest = Math.max(ab, bc, ca);
+    if (longest <= CUT) {
+      for (const v of [a, b, c]) out.push(v[0]!, v[1]! + groundY(v[0]!, v[2]!), v[2]!);
+      return;
+    }
+    // Split the longest edge at its middle.
+    const mid = (p: number[], r: number[]): number[] => [
+      (p[0]! + r[0]!) / 2,
+      (p[1]! + r[1]!) / 2,
+      (p[2]! + r[2]!) / 2,
+    ];
+    if (longest === ab) {
+      const m = mid(a, b);
+      cut(a, m, c);
+      cut(m, b, c);
+    } else if (longest === bc) {
+      const m = mid(b, c);
+      cut(a, b, m);
+      cut(a, m, c);
+    } else {
+      const m = mid(c, a);
+      cut(a, b, m);
+      cut(m, b, c);
+    }
+  };
+  for (let i = 0; i + 8 < q.length; i += 9) {
+    cut([q[i]!, q[i + 1]!, q[i + 2]!], [q[i + 3]!, q[i + 4]!, q[i + 5]!], [q[i + 6]!, q[i + 7]!, q[i + 8]!]);
+  }
+  return new Float32Array(out);
 }

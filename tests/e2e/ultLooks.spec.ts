@@ -21,7 +21,10 @@ test.afterEach(async () => {
 /** A run as `hero` at level 3. */
 async function startAs(browser: Browser, hero: string, gfx: string): Promise<[Page, string[]]> {
   const hostPage = await browser.newPage();
-  const player = await browser.newPage();
+  // High (bloom, shadows) in a 1280 x 720 headless page drew a frame every few seconds on a busy
+  // machine: Space reached the server after the first skeletons had downed the hero, and Meteor
+  // and Freeze (High) failed (2026-12-09). The counters need no pixels, so High gets a small page.
+  const player = await browser.newPage(gfx === 'high' ? { viewport: { width: 640, height: 360 } } : {});
   opened.push(hostPage, player);
   const errors: string[] = [];
   player.on('pageerror', (e) => errors.push(e.message));

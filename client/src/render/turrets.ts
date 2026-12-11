@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import { pullLineOn, turretRingFrac } from '../hud/crate';
 import type { RoomState } from '../net/state';
@@ -118,7 +119,7 @@ export class Turrets {
       const v = known ?? this.views.acquire(id);
       if (!v) return;
       if (!known) {
-        v.group.position.set(tu.x, 0, tu.z);
+        v.group.position.set(tu.x, groundY(tu.x, tu.z), tu.z);
         v.ringMat.color.setHex(colorOf(tu.owner));
       }
       v.facing = tu.facing;
@@ -145,8 +146,8 @@ export class Turrets {
       if (n >= this.lines.length || !pullLineOn(h.pullKind) || !heroAt(id, tmp)) return;
       const line = this.lines[n++]!;
       const a = line.geometry.getAttribute('position') as THREE.BufferAttribute;
-      a.setXYZ(0, tmp.x, 1, tmp.z);
-      a.setXYZ(1, h.pullX, 0.8, h.pullZ);
+      a.setXYZ(0, tmp.x, groundY(tmp.x, tmp.z) + 1, tmp.z);
+      a.setXYZ(1, h.pullX, groundY(h.pullX, h.pullZ) + 0.8, h.pullZ);
       a.needsUpdate = true;
       line.visible = true;
     });

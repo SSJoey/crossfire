@@ -1,4 +1,5 @@
 import { COMBOS, type ComboId } from '@crossfire/shared/heroes';
+import { groundY } from '../ground';
 import { burstRadius } from '@crossfire/shared/rules/combos';
 import { TUNING } from '@crossfire/shared/tuning';
 import * as THREE from 'three';
@@ -295,7 +296,7 @@ export class ComboLook {
     this.dirX = dirX;
     this.dirZ = dirZ;
     this.remaining = remaining;
-    this.group.position.set(x, 0, z);
+    this.group.position.set(x, groundY(x, z), z);
     const shape = COMBOS[this.kind].shape;
     const on = comboOpacity(shape, remaining);
     const flicker = 0.85 + 0.15 * Math.sin(clock * 7);

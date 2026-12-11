@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import { Q } from './palette';
 import type { LookTextures } from './qLooks/types';
@@ -151,7 +152,7 @@ export class UltMesh {
     this.index = 0;
     this.risen = 0;
     this.solid = false;
-    this.group.position.set(x, 0, z);
+    this.group.position.set(x, groundY(x, z), z);
     this.ring.scale.setScalar(r);
     this.ring.material.color.setHex(meteor ? K.meteorColor : dome ? K.domeColor : K.pillarRingColor);
     this.ring.material.opacity = K.markOpacity;

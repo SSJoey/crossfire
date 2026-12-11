@@ -1,4 +1,5 @@
 import { TUNING } from '@crossfire/shared/tuning';
+import { groundY } from '../ground';
 import * as THREE from 'three';
 import { Q } from '../palette';
 import type { LookTextures } from '../qLooks/types';
@@ -66,8 +67,14 @@ function flat(map: THREE.Texture | undefined, color: number, y: number, dark = f
   const m: Flat = new THREE.Mesh(discGeo, glowMat(map, color, dark));
   m.rotation.x = -Math.PI / 2;
   m.position.y = y;
+  m.userData.y0 = y;
   m.visible = false;
   return m;
+}
+
+/** Stage 6b1: a flat disc moved to (x, z) rides the drawn ground there. */
+function put(m: THREE.Object3D, x: number, z: number): void {
+  m.position.set(x, (m.userData.y0 as number) + groundY(x, z), z);
 }
 
 /** A fixed set of timed pictures, the oldest reused. `t` below 0 is a delay. */
@@ -346,8 +353,7 @@ export class UltLooks {
     this.column(x, z, Q.brightFire, 0.8, K.column.height, 0);
     const c = this.craters.take(m.craterSec);
     for (const d of [c.scorch, c.cracks]) {
-      d.position.x = x;
-      d.position.z = z;
+      put(d, x, z);
       d.scale.setScalar(R * 0.9);
     }
     this.burst(x, 0.6, z, m.sparks, Q.brightFire, 10, 6, 0.9, 0.8);
@@ -418,8 +424,7 @@ export class UltLooks {
     this.frostAge = 0;
     this.iced = false;
     for (const d of [this.frost, this.frostSwirl, this.frostEdge]) {
-      d.position.x = x;
-      d.position.z = z;
+      put(d, x, z);
     }
     this.flash(f.flashPeak, f.flashSec);
     this.stage.shake(f.shake);
@@ -444,14 +449,14 @@ export class UltLooks {
     // On the dome's shell near head height.
     this.lastDomeHit.x = x;
     this.lastDomeHit.z = z;
-    this.sparks.take(K.dome.hitSec).s.position.set(x, 1.3, z);
+    this.sparks.take(K.dome.hitSec).s.position.set(x, groundY(x, z) + 1.3, z);
     this.burst(x, 1.3, z, K.dome.hitSparks, Q.star, 3, 4, 0.35, 0.3);
   }
 
   /** A Flurry strike at (x, z). */
   slash(x: number, z: number): void {
     const s = this.slashes.take(K.flurry.slashSec).s;
-    s.position.set(x, 1.15, z);
+    s.position.set(x, groundY(x, z) + 1.15, z);
     s.material.rotation = (Math.random() - 0.5) * 1.6;
     this.burst(x, 1, z, K.flurry.sparks, Q.air, 4, 6, 0.3, 0.35);
     this.stage.lights.flash(x, 2, z, Q.air, 30, 0.12);
@@ -460,7 +465,7 @@ export class UltLooks {
   /** A gone pillar sinks into the ground. */
   pillarSink(x: number, z: number): void {
     const s = this.sinks.take(K.rampart.sinkSec).mesh;
-    s.position.set(x, C.pillarHeight / 2, z);
+    s.position.set(x, groundY(x, z) + C.pillarHeight / 2, z);
     s.scale.set(U.rampart.pillarRadius, C.pillarHeight, U.rampart.pillarRadius);
     s.visible = true;
     this.burst(x, 0.2, z, K.rampart.dust, Q.dust, 2.5, 1, 0.8, 0.8);
@@ -484,7 +489,7 @@ export class UltLooks {
     this.infernoN++;
     const rise = infernoRise(age);
     const h = Math.max(0.01, K.inferno.height * rise);
-    v.group.position.set(x, 0, z);
+    v.group.position.set(x, groundY(x, z), z);
     v.curtain.scale.set(U.inferno.radius, h, U.inferno.radius);
     v.curtain.position.y = h / 2;
     v.curtain.rotation.y = age * 1.6;
@@ -503,14 +508,13 @@ export class UltLooks {
     const v = this.flurries[this.flurryN];
     if (!v) return;
     this.flurryN++;
-    v.mark.position.x = v.ring.position.x = returnX;
-    v.mark.position.z = v.ring.position.z = returnZ;
+    put(v.mark, returnX, returnZ);
+    put(v.ring, returnX, returnZ);
     v.mark.rotation.z = this.clock * 0.5;
     v.mark.material.opacity = 0.45 + 0.1 * Math.sin(this.clock * 25);
-    v.halo.position.set(x, 1.1, z);
+    v.halo.position.set(x, groundY(x, z) + 1.1, z);
     v.halo.material.opacity = 0.4 + 0.1 * Math.sin(this.clock * 88);
-    v.foot.position.x = x;
-    v.foot.position.z = z;
+    put(v.foot, x, z);
     v.foot.material.opacity = 0.5;
   }
 
@@ -519,8 +523,7 @@ export class UltLooks {
     if (!d) return;
     this.bossN++;
     this.iced = true;
-    d.position.x = x;
-    d.position.z = z;
+    put(d, x, z);
   }
 
   /** Inside one of this frame's rings of fire. */
@@ -537,12 +540,13 @@ export class UltLooks {
     if (this.iceN >= ICE_MAX) return;
     this.iced = true;
     const k = Math.max(0.05, easeOut(grow)) * size;
-    this.at.position.set(x, 1.05 * k, z);
+    const gy = groundY(x, z);
+    this.at.position.set(x, gy + 1.05 * k, z);
     this.at.rotation.set(0, (this.iceN * GOLDEN) % TAU, 0);
     this.at.scale.setScalar(k);
     this.at.updateMatrix();
     this.iceMesh.setMatrixAt(this.iceN, this.at.matrix);
-    this.at.position.y = 0;
+    this.at.position.y = gy;
     this.at.updateMatrix();
     this.spikes.setMatrixAt(this.iceN, this.at.matrix);
     this.iceN++;
@@ -576,7 +580,7 @@ export class UltLooks {
         c.mesh.visible = true;
         c.mesh.material.opacity = 0.7 * (1 - k);
         c.mesh.scale.y = c.height * Math.min(1, k * 6);
-        c.mesh.position.y = c.mesh.scale.y / 2;
+        c.mesh.position.y = groundY(c.mesh.position.x, c.mesh.position.z) + c.mesh.scale.y / 2;
       },
       (c) => (c.mesh.visible = false),
     );
@@ -620,7 +624,7 @@ export class UltLooks {
       dt,
       (p, k) => {
         p.s.visible = true;
-        p.s.position.y = p.y + k * 1.2;
+        p.s.position.y = groundY(p.s.position.x, p.s.position.z) + p.y + k * 1.2;
         p.s.material.opacity = Math.min(1, (1 - k) * 2);
       },
       (p) => (p.s.visible = false),
@@ -647,7 +651,8 @@ export class UltLooks {
       dt,
       (s) => {
         s.mesh.visible = true;
-        s.mesh.position.y = C.pillarHeight * (sinkFrac(s.t) - 0.5);
+        s.mesh.position.y =
+          groundY(s.mesh.position.x, s.mesh.position.z) + C.pillarHeight * (sinkFrac(s.t) - 0.5);
       },
       (s) => (s.mesh.visible = false),
     );
@@ -763,7 +768,7 @@ export class UltLooks {
   private column(x: number, z: number, color: number, width: number, height: number, delay: number): void {
     const c = this.columns.take(K.column.sec, delay);
     c.height = height;
-    c.mesh.position.set(x, height / 2, z);
+    c.mesh.position.set(x, groundY(x, z) + height / 2, z);
     c.mesh.scale.set(width, 0.01, width);
     c.mesh.material.color.setHex(color);
   }
@@ -776,7 +781,7 @@ export class UltLooks {
     for (let i = 0; i < K.column.plusPerAlly; i++) {
       const p = this.pluses.take(K.column.plusSec, delay + i * 0.12);
       p.y = 1 + i * 0.2;
-      p.s.position.set(x + Math.cos(i * GOLDEN) * 0.6, p.y, z + Math.sin(i * GOLDEN) * 0.6);
+      p.s.position.set(x + Math.cos(i * GOLDEN) * 0.6, p.y + groundY(x, z), z + Math.sin(i * GOLDEN) * 0.6);
     }
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { ELEMENT_COLOR, type Element } from '@crossfire/shared/heroes';
 import { TUNING } from '@crossfire/shared/tuning';
 
@@ -181,7 +182,7 @@ export class BoltSprite {
   }
 
   place(x: number, z: number, dirX: number, dirZ: number): void {
-    this.group.position.set(x, 1.1, z);
+    this.group.position.set(x, groundY(x, z) + 1.1, z);
     // A bold bolt's glow sits on its core; the others' trails behind it.
     const back = this.bold ? 0 : 0.35;
     this.trail.position.set(-dirX * back, 0, -dirZ * back);
@@ -271,10 +272,9 @@ export class Reticle {
 
   /** `range` limits the aim line to the attack range. */
   update(heroX: number, heroZ: number, aimX: number, aimZ: number, range: number): void {
-    this.ring.position.x = aimX;
-    this.ring.position.z = aimZ;
-    this.mark.position.x = aimX;
-    this.mark.position.z = aimZ;
+    const ay = groundY(aimX, aimZ);
+    this.ring.position.set(aimX, ay + 0.05, aimZ);
+    this.mark.position.set(aimX, ay + 0.055, aimZ);
     let dx = aimX - heroX;
     let dz = aimZ - heroZ;
     const len = Math.hypot(dx, dz);
@@ -284,10 +284,10 @@ export class Reticle {
     }
     const p = this.linePos.array as Float32Array;
     p[0] = heroX;
-    p[1] = 0.06;
+    p[1] = groundY(heroX, heroZ) + 0.06;
     p[2] = heroZ;
     p[3] = heroX + dx;
-    p[4] = 0.06;
+    p[4] = groundY(heroX + dx, heroZ + dz) + 0.06;
     p[5] = heroZ + dz;
     this.linePos.needsUpdate = true;
     const d = this.lineDist.array as Float32Array;
@@ -299,8 +299,7 @@ export class Reticle {
   setTarget(visible: boolean, x = 0, z = 0): void {
     this.target.visible = visible;
     if (visible) {
-      this.target.position.x = x;
-      this.target.position.z = z;
+      this.target.position.set(x, groundY(x, z) + 0.045, z);
     }
   }
 
@@ -346,8 +345,7 @@ export class ZoneCue {
   }
 
   place(x: number, z: number): void {
-    this.mesh.position.x = x;
-    this.mesh.position.z = z;
+    this.mesh.position.set(x, groundY(x, z) + 0.09, z);
   }
 
   /** Shows the pulsing ring; `time` drives the pulse (s). */
@@ -376,8 +374,7 @@ export class ZonePreview {
 
   show(x: number, z: number, el: Element, ready: boolean): void {
     this.mesh.visible = true;
-    this.mesh.position.x = x;
-    this.mesh.position.z = z;
+    this.mesh.position.set(x, groundY(x, z) + 0.06, z);
     this.mat.color.setHex(ELEMENT_COLOR[el]);
     this.mat.opacity = ready ? 0.6 : 0.2;
   }
@@ -428,8 +425,7 @@ export class Pulses {
   fire(x: number, z: number, color: number, r0: number, r1: number, life: number): void {
     const p = this.items[this.next]!;
     this.next = (this.next + 1) % this.items.length;
-    p.mesh.position.x = x;
-    p.mesh.position.z = z;
+    p.mesh.position.set(x, groundY(x, z) + 0.07, z);
     p.mat.color.setHex(color);
     p.t = 0;
     p.life = life;

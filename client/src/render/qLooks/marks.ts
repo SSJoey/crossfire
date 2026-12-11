@@ -1,4 +1,5 @@
 import { TUNING } from '@crossfire/shared/tuning';
+import { groundY } from '../ground';
 import * as THREE from 'three';
 import { Q } from '../palette';
 import type { LookTextures } from './types';
@@ -41,7 +42,7 @@ class RingPool {
 
   add(x: number, z: number, scale = 1): void {
     if (this.used >= this.mesh.instanceMatrix.count) return;
-    at.makeScale(scale, 1, scale).setPosition(x, 0, z);
+    at.makeScale(scale, 1, scale).setPosition(x, groundY(x, z), z);
     this.mesh.setMatrixAt(this.used++, at);
   }
 
@@ -142,12 +143,12 @@ export class Marks {
   stars(x: number, z: number, clock: number): void {
     for (let k = 0; k < 3; k++) {
       const a = clock * 6 + (k * TAU) / 3;
-      this.star.take()?.position.set(x + Math.cos(a) * 0.4, 2.15, z + Math.sin(a) * 0.4);
+      this.star.take()?.position.set(x + Math.cos(a) * 0.4, groundY(x, z) + 2.15, z + Math.sin(a) * 0.4);
     }
   }
 
   chevron(x: number, z: number): void {
-    this.chev.take()?.position.set(x, 2.45, z);
+    this.chev.take()?.position.set(x, groundY(x, z) + 2.45, z);
   }
 
   glow(x: number, z: number, color: number): void {
@@ -159,7 +160,7 @@ export class Marks {
           : color === Q.white
             ? this.white
             : this.orange;
-    pool.take()?.position.set(x, 0.9, z);
+    pool.take()?.position.set(x, groundY(x, z) + 0.9, z);
   }
 
   /** Stage V1c: a brown ring at a rooted enemy's feet. */
@@ -169,7 +170,7 @@ export class Marks {
 
   /** The amber weak point over an enemy that takes more damage inside a Landslide. */
   weak(x: number, z: number, clock: number): void {
-    const y = 2.3 + 0.06 * Math.sin(clock * 4 + x);
+    const y = groundY(x, z) + 2.3 + 0.06 * Math.sin(clock * 4 + x);
     this.dot.take()?.position.set(x, y, z);
     this.weakRing.take()?.position.set(x, y, z);
   }
@@ -267,12 +268,14 @@ export class Bolts {
     this.fired++;
     const p = b.pos.array as Float32Array;
     const jag = width * 6;
+    const g1 = groundY(x1, z1);
+    const g2 = groundY(x2, z2);
     // The ribbons' widths: across the ground (x), then across z.
     for (let i = 0; i <= SEG; i++) {
       const k = i / SEG;
       const loose = i === 0 || i === SEG ? 0 : jag;
       const x = x1 + (x2 - x1) * k + (Math.random() * 2 - 1) * loose;
-      const y = y1 + (y2 - y1) * k + (Math.random() * 2 - 1) * loose * 0.5;
+      const y = y1 + g1 + (y2 + g2 - y1 - g1) * k + (Math.random() * 2 - 1) * loose * 0.5;
       const z = z1 + (z2 - z1) * k + (Math.random() * 2 - 1) * loose;
       p.set([x - width, y, z, x + width, y, z], i * 6);
       p.set([x, y, z - width, x, y, z + width], (SEG + 1) * 6 + i * 6);
@@ -351,7 +354,7 @@ export class Waves {
     const w = this.items[this.next]!;
     this.next = (this.next + 1) % WAVES;
     this.fired++;
-    w.group.position.set(x, 0, z);
+    w.group.position.set(x, groundY(x, z), z);
     w.group.rotation.y = Math.atan2(-dirZ, dirX);
     w.t = 0;
     w.group.visible = true;

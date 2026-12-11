@@ -68,7 +68,7 @@ import { levelToast, levelUpTo } from './hud/levels';
 import { el, setText, show } from './dom';
 import { EscMenu } from './hud/escMenu';
 import { Hud, type HudView } from './hud/hud';
-import { clampToMap, rayToGround } from './input/aim';
+import { clampToMap, rayToHeight } from './input/aim';
 import { debugEnabled } from './input/cast';
 import { Controls } from './input/controls';
 import { InputSeq } from './input/keys';
@@ -97,6 +97,7 @@ import { obstaclesFor } from '@crossfire/shared/rules/citadel';
 import type { Solid } from '@crossfire/shared/rules/obstacles';
 import { upList } from '@crossfire/shared/rules/plateau';
 import { PlateauView } from './render/plateau';
+import { groundY, setGroundMap } from './render/ground';
 import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
 import { asMap } from './hud/mode';
 import type { Sfx } from './sound/audio';
@@ -370,17 +371,31 @@ export class Game {
       const e = this.enemies.get(uid);
       if (!e) return;
       const k = TUNING.client.enemies.height[e.unit.kind] * e.scale;
-      this.dmgNums.spawn('dealt', a, e.x, k, e.z, performance.now() / 1000);
+      this.dmgNums.spawn('dealt', a, e.x, groundY(e.x, e.z) + k, e.z, performance.now() / 1000);
     },
     taken: (a) => {
       const me = this.heroes.get(this.room.sessionId);
       if (me?.drawn)
-        this.dmgNums.spawn('taken', a, me.drawX, me.unit.tagHeight, me.drawZ, performance.now() / 1000);
+        this.dmgNums.spawn(
+          'taken',
+          a,
+          me.drawX,
+          groundY(me.drawX, me.drawZ) + me.unit.tagHeight,
+          me.drawZ,
+          performance.now() / 1000,
+        );
     },
     healed: (id, a) => {
       const h = this.heroes.get(id);
       if (h?.drawn)
-        this.dmgNums.spawn('healed', a, h.drawX, h.unit.tagHeight, h.drawZ, performance.now() / 1000);
+        this.dmgNums.spawn(
+          'healed',
+          a,
+          h.drawX,
+          groundY(h.drawX, h.drawZ) + h.unit.tagHeight,
+          h.drawZ,
+          performance.now() / 1000,
+        );
     },
   };
   private readonly flares: Flares;
@@ -2470,7 +2485,16 @@ export class Game {
     // Name tags over every hero and flare (after the camera moved).
     this.tags.begin();
     for (const h of this.heroes.values()) {
-      if (h.drawn) this.tags.place(h.drawX, h.unit.tagHeight, h.drawZ, h.name, h.color, h.dim, h.level);
+      if (h.drawn)
+        this.tags.place(
+          h.drawX,
+          groundY(h.drawX, h.drawZ) + h.unit.tagHeight,
+          h.drawZ,
+          h.name,
+          h.color,
+          h.dim,
+          h.level,
+        );
     }
     this.flares.update(now, paused, this.clock, this.tags);
     this.tags.end();
@@ -2665,7 +2689,7 @@ export class Game {
         dv.heartbeats++;
       }
       if (id === myId || n >= this.downedMarkers.els.length) continue;
-      this.holdNdc.set(e.drawX, 0, e.drawZ).project(this.stage.camera);
+      this.holdNdc.set(e.drawX, groundY(e.drawX, e.drawZ), e.drawZ).project(this.stage.camera);
       const behind = this.holdNdc.z > 1;
       const sx = ((behind ? -this.holdNdc.x : this.holdNdc.x) + 1) * 0.5 * w;
       const sy = (1 - (behind ? -this.holdNdc.y : this.holdNdc.y)) * 0.5 * ht;
@@ -2720,19 +2744,21 @@ export class Game {
   }
 
   private projectHold(): void {
-    this.holdNdc.set(0, 0, 0).project(this.stage.camera);
+    this.holdNdc.set(0, groundY(0, 0), 0).project(this.stage.camera);
     const h = debugView().holdScreen;
     const w = this.canvas.clientWidth;
     const ht = this.canvas.clientHeight;
     h.x = ((this.holdNdc.x + 1) / 2) * w;
     h.y = ((1 - this.holdNdc.y) / 2) * ht;
     const me = this.heroes.get(this.room.sessionId);
+    debugView().height.look = this.stage.lookHeight;
     if (me?.drawn) {
-      this.holdNdc.set(me.drawX, 0, me.drawZ).project(this.stage.camera);
+      debugView().height.me = groundY(me.drawX, me.drawZ);
+      this.holdNdc.set(me.drawX, groundY(me.drawX, me.drawZ), me.drawZ).project(this.stage.camera);
       const m = debugView().meScreen;
       m.x = ((this.holdNdc.x + 1) / 2) * w;
       m.y = ((1 - this.holdNdc.y) / 2) * ht;
-      this.holdNdc.set(0, 0, 0).project(this.stage.camera);
+      this.holdNdc.set(0, groundY(0, 0), 0).project(this.stage.camera);
     }
     // Stage 3a: the under-attack arrow while the citadel is hit off screen. A point behind the
     // camera projects mirrored, so it is flipped back first.
@@ -2877,11 +2903,16 @@ export class Game {
     this.stage.removeShadowCasters(this.wallsView.shadowCasters());
     this.wallsView.setLayout(m);
     this.stage.addShadowCasters(this.wallsView.shadowCasters());
+    setGroundMap(m);
+    this.stage.setHoldHeight(groundY(0, 0));
+    this.citadelView.setHeight(groundY(0, 0));
     this.roads.setLayout(m);
     this.stage.removeShadowCasters(this.rowsView.shadowCasters());
     this.rowsView.setLayout(m);
     this.stage.addShadowCasters(this.rowsView.shadowCasters());
+    this.stage.removeShadowCasters(this.plateauView.shadowCasters());
     this.plateauView.setLayout(m);
+    this.stage.addShadowCasters(this.plateauView.shadowCasters());
     this.minimap.setLayout(m);
     this.solids = obstaclesFor(this.citadelOnNow, TUNING, m);
     this.pillarKey = '';
@@ -2915,6 +2946,7 @@ export class Game {
     this.ray.setFromCamera(this.ndc, this.stage.camera);
     const o = this.ray.ray.origin;
     const d = this.ray.ray.direction;
-    if (rayToGround(o.x, o.y, o.z, d.x, d.y, d.z, this.aim)) clampToMap(this.aim, this.layout.ring.mapRadius);
+    if (rayToHeight(o.x, o.y, o.z, d.x, d.y, d.z, this.aim, groundY))
+      clampToMap(this.aim, this.layout.ring.mapRadius);
   }
 }

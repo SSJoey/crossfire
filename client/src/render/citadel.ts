@@ -29,6 +29,7 @@ export class CitadelView {
   private readonly castle: THREE.Object3D;
   private readonly ruin: THREE.Object3D;
   private readonly mats: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
+  private baseY = 0;
   private level = -1;
   private sparkAcc = 0;
   private ringAcc = 0;
@@ -38,6 +39,11 @@ export class CitadelView {
   private readonly pulseLeft: number[] = [];
   /** Glows started since the page opened (a refreshed one is not counted again). */
   pulseCount = 0;
+
+  /** Stage 6b1: the citadel's height over the drawn ground under it. */
+  setHeight(y: number): void {
+    this.group.position.y = this.baseY + y;
+  }
 
   constructor(models: { castle: THREE.Group; ruin: THREE.Group }) {
     this.castle = models.castle.clone(true);
@@ -54,6 +60,7 @@ export class CitadelView {
     this.ruin.scale.setScalar(C.ruinScale);
     this.ruin.visible = false;
     this.group.position.y = C.baseY;
+    this.baseY = C.baseY;
     this.group.add(this.castle, this.ruin);
     this.group.visible = false;
     this.group.name = 'citadel';

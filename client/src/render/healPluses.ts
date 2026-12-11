@@ -1,4 +1,5 @@
 import { TUNING } from '@crossfire/shared/tuning';
+import { groundY } from './ground';
 import { AURA_BITS } from '@crossfire/shared/types';
 import { inComboDisc } from '@crossfire/shared/rules/combos';
 import * as THREE from 'three';
@@ -139,8 +140,9 @@ export class HealPluses {
     this.next = (this.next + 1) % this.items.length;
     this.spawned++;
     p.t = 0;
-    p.y = y;
-    p.s.position.set(x, y, z);
+    const gy = y + groundY(x, z);
+    p.y = gy;
+    p.s.position.set(x, gy, z);
     p.s.material.opacity = 0;
     p.s.visible = true;
   }

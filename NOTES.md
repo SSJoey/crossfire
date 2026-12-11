@@ -162,7 +162,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **The bandwidth ceiling was never set** (BRIEF.md, "a ceiling set after the first measurement", 2026-11-02). Measured: 38.2 kB/s per client on average in Phase 2's 15-minute load test (2026-11-19); in Phase 3's (2026-11-26), 37.5 kB/s on the plain Open field and 40 kB/s (peak 42.8) on the worst case (Three gates, Citadel mode, 8 turrets).
 - **Version upgrades not taken:** TypeScript 7, waiting for typescript-eslint support (2026-11-02); newer patch releases of `@colyseus/core`, `@colyseus/schema`, `@colyseus/sdk`, Playwright and Vite (2026-11-12).
 - **Occasional Vitest flakes:** `integration/run1e` waits on the wall clock and failed now and then under load (2026-11-14). Seen again on 2026-11-21, during the notes clean-up: once in a full run and once in 3 runs alone; the next full run passed (1621 passed, 3 skipped). Two single failures in full runs had no name captured (2026-11-18). **Cause found (2026-11-21, stage 3a):** in the test-only `BossHoldRoom` the boss has 1 HP and speed 6, and Ember's Heat (3 dps within 4 m) kills it when it reaches her; the test only shoots after it has seen an enemy bolt, so when the boss outruns the ranged skeleton's first cast the run ends with no bolt seen (`sawEnemyBolt` false). Rates measured alone: 1 in 5 on the code before 3a, 3 in 8 with 3a (no 3a code is involved). The likely fix is one line (Heat off in that room); **JCCJ chose to leave it for now** (2026-11-21).
-- **Playwright flakes seen on 2026-12-01 (3l round 2), Open field normal mode, not touched by 3l:** `map2b`'s column walk (1 in 7 runs alone; also seen in 3j) and its outside-the-ring banner (once in a full run, 3 of 3 alone). Both are frame-timed. Not fixed: they are outside 3l, and the rule is to fix causes, not retry.
+- **Fixed 2026-12-09 (see "The two failing browser tests"):** the `map2b` column walk and the outside-the-ring banner, and `ultLooks` Meteor and Freeze on High. _Original note:_ Playwright flakes seen on 2026-12-01 (3l round 2), Open field normal mode, not touched by 3l: `map2b`'s column walk (1 in 7 runs alone; also seen in 3j) and its outside-the-ring banner (once in a full run, 3 of 3 alone). Both are frame-timed. Not fixed: they are outside 3l, and the rule is to fix causes, not retry.
 - **Known edges, no change asked:** at phone width the kit bar overflows (the game is laptop-only); at 960 × 540 the level and ultimate toasts overlap the Paused panel (2026-11-18).
 - **Parked** (tidied 2026-11-30; built since being parked: Citadel mode and its powers, new maps and the map pick, the magnet, sound files, the Overview camera, the Phase 2 heroes, in-run levels, the rocket launcher and adrenaline as amphetamines): hero-specific combo flavours; a distinct Tide model (paid KayKit tier); the bombing run and element orb crates; a citadel zone that fuses with heroes' zones; citadel upgrades between waves; anything that carries over between runs; music; the enemies not picked on 2026-11-29 (element-warded skeleton, bomber, sapper, zone-dodging, bone thrower, warcaller); mobile and touch, internet play, PvP, more than 8 players. BRIEF.md's parked list still holds for anything not built.
 
@@ -3219,3 +3219,125 @@ The first sims left many runs unfinished at 30 minutes. Mages and priests in rea
 - **Docker check** (JCCJ).
 - **Hand checks** (JCCJ decides when): see "Deferred hand checks", 6a.
 - **6b:** the drawn height (2 m), raised units and effects, mouse aim on the raised ground, camera, tags and numbers, minimap polish, a falling cue.
+
+## 2026-12-09: Stage 6b planning (the Plateau's drawn height), split into 6b1 and 6b2
+
+Planned in plan mode. Client only: the physics stays flat, with no server, wire or rule change.
+
+### JCCJ's answers (2026-12-09)
+
+1. **A ground effect that crosses a cliff** stays flat at its centre's height, plus one edge ring that follows both levels (so the hit area stays honest).
+2. **Two sessions, 6b1 and 6b2.**
+3. **The look is drafted on claude.ai first** (cliff face, top and lower ground, ramp, lip, falling cue, the two-level ring). 6b1 waits for the draft.
+
+### Defaults taken
+
+- **6b1** = `groundY(x, z)` in `client/src/render/ground.ts` (0 off the Plateau; 2 m on the disc; ramps rise from 0 at the foot to 2 m where they meet the disc, with a flat landing at the turn); the raised top, ramps and cliff faces; roads, hold platform, citadel and props on the top; every placement at its centre's height (units, bolts, crates, turrets, flares, reticle, downed looks, all ability and effect views, particles); the Close camera following height, Overview looking at the raised hold point; mouse aim meeting the height field; name tags, numbers and edge markers. **Moved here from 6b2:** the centre-height lift of every effect, because an effect left at 0 would be hidden under the raised ground.
+- **6b2** = the one two-level edge ring (zones, combos, ultimates, lob marks, auras, the Q aim preview), the falling cue (about 0.35 s ease, dust, a synthesized thud), minimap polish (cliff outline, ramp direction), a pass over every effect.
+- A bolt crossing a cliff glides to the new height. No see-through outline for units hidden just behind the far cliff (about 1.5 m at the Close camera): judge by hand. Cliff faces cast and receive shadows on High and Medium. No new model files (the budget is 3.49 of 3.5 MB).
+
+### Brief for the look draft (JCCJ takes this to claude.ai; paste the whole section)
+
+**What exists.** Crossfire is a browser LAN co-op (three.js, up to 8 heroes against skeleton waves, a hold point or a citadel in the middle). The Plateau (stage 6a) is a fourth map: a raised disc, with the citadel (or the hold brazier) on top. It plays today on flat ground with a tinted disc and a dark cliff line. Stage 6b draws it 2 m high. Nothing about the rules changes.
+
+**Geometry (metres; the rules are built and fixed).**
+
+- Plateau: a disc of radius 16, centred on the hold point. Map edge 50 m; the red drain edge at 24 m; skeletons spawn near 47 m. The lower ground is the usual grass-and-dirt field.
+- Three ramps, at 270°, 30° and 150°. Each ramp is 3.6 m wide and runs **along the cliff foot** (a leg at radius 20.6 m, spanning 32° of arc, about 11 m long), **turns once** (a rounded corner), then **climbs in radially** to the disc's edge (about 6.6 m, from radius 20.6 down to 14). Each rises from ground level at its foot to 2 m where it meets the disc: roughly 1 m of climb per 8 m, with a flat landing at the turn. At least 2 m of ground lies between a ramp's leg and the cliff.
+- The ramp's first 1.5 m has no cliff at its sides, so a body can step on or off there. Farther up, both sides are cliff edges (low at the bottom, 2 m at the top).
+- Units are circles about 1 m wide; heroes are about 1.8 m tall. Crowds of up to 120 skeletons.
+
+**Rules that the look must not contradict.**
+
+- One-way cliffs: bodies below cannot climb a cliff; only a ramp gets you up. Heroes may step off the top any time (no damage, no stun, dashes and blinks included). Skeletons fall only when pushed or pulled by an ability (3 s stunned on landing, never the boss), then walk back to a ramp.
+- Shots, zones, combos, auras and heals cross a cliff both ways. Melee swings, revives, crate pick-ups and body contact do not.
+- Zone and combo areas are flat discs on the ground (Q zones 4.2 m radius, combos 5.2 m); they hit both levels where they overlap.
+
+**Camera.** Close: behind and above, 17 m up and 12.5 m back, about 54° down, fov 42; follows my hero. Overview: 62° down, fitted to the whole ring, with units drawn larger and a red dot under each skeleton. At the Close angle the plateau hides about 1.5 m of ground just behind its far cliff.
+
+**Look budget.** No new model files: everything is drawn in code (flat-shaded geometry, a few textures drawn on a canvas). The Low graphics tier has no shadows and no bloom, so edges must read from colour and shape alone. Existing look: the field is grass with a dirt disc in the middle; roads are 1.6 m ribbons in two sandy shades; rocks are grey; the plateau top is tan (0xb38a5a) with a dark brown cliff line (0x4a3018).
+
+**What to settle (the draft should show each at Close and Overview, on Low):**
+
+1. The cliff face: colour, flat facets or a texture, how the 2 m wall reads from the front and the back.
+2. The top ground against the lower ground, so the edge reads at once.
+3. The ramp surface, its low sides, and where the climb starts.
+4. A lip or edge marking so a player reads "drop off here".
+5. The falling cue: how a skeleton looks falling 2 m (about 0.35 s), dust and a thud.
+6. A hit-area ring (a zone) that crosses the cliff and runs over both levels.
+7. Anything that tells you which level a unit is on in Overview.
+
+**What to bring back.** Short answers per item above (colours as hex, sizes in metres, timings in seconds), plus a picture or sketch if you made one. They go into NOTES.md as the look's decisions, and the 6b1 session starts from them.
+
+### Still open
+
+- The claude.ai look draft (JCCJ).
+- 6a's Docker check and hand checks; a Plateau run before 6b1 would catch geometry changes early.
+- `map2b`'s column walk and `ultLooks` Meteor (High) fail on the commit before 6a too; fix them before 6b1 so it can finish green.
+
+## 2026-12-09: The two failing browser tests (test-only fixes, no game change)
+
+Both were named in the 6a build notes as failing on the commit before 6a too. The causes were in the tests, not the game; no `client/`, `server/` or `shared/` file changed.
+
+- **`map2b`, both tests** (`tests/e2e/map2b.spec.ts`):
+  - The column walk counted frames (`> 20` in 3.5 s). The page draws fewer on a busy machine (exactly 20, then 8 to 15 under load), and the server position only changes 20 times a second. The count is gone: no sample may be inside the column, no step may be longer than the column's diameter, and each step's segment may dip toward the column only as far as a chord of a hero sliding round it would. A path through the column still fails.
+  - The outside-the-ring banner failed (once in a full run, 1 in 3 alone) when a crate lay on the walk: the HUD ranks the 1.2 s "Press R" pick-up message above the ring warning (`hud.ts` banner order, unchanged). The test skips those samples, walks 6.5 s, and needs more than 5 warned samples past 21 m.
+- **`ultLooks` Meteor and Freeze on High** (`tests/e2e/ultLooks.spec.ts`): in a 1280 x 720 headless page, High drew a frame every few seconds on this machine (a 1 s wait plus a state read took 3 to 15 s). Space reached the server after the first skeletons had downed the stationary hero (probe: `status: downed`, `uCd` still 0), so nothing was cast. The counters need no pixels, so High cases now open a 640 x 360 page; the cast lands within 7 s.
+- **Results:** `map2b` 8 of 8 runs; `ultLooks` 3 full runs of 10 passed (before: Freeze High failed 4 of 4 alone). Lint and Prettier clean on `tests/e2e`.
+- **Not run:** the full Vitest and the other 100 browser tests; other High-tier specs were not checked for the same slowness. The machine had other heavy work running (load average 6 to 9), which is when these showed.
+
+## 2026-12-09: Plateau look decisions (the 6b draft, worked out by JCCJ with Claude on claude.ai)
+
+The look draft that "Stage 6b planning" asked for. **JCCJ approved it on 2026-12-09;** 6b1 starts from it. Drafted as a live page (the "Plateau Look Draft" artifact on claude.ai): the game's Close and Overview cameras, on Low and High, with stand-in shapes for units. Everything is drawn in code; no model files. Geometry as in "Stage 6b planning" and `TUNING.maps.plateau`.
+
+### The seven answers
+
+1. **Cliff face.** Laterite red-brown `0x8a4a2c`, with two darker bands `0x6a3620` and pale chips, drawn on a canvas texture; 64 flat facets so light breaks across it. The top 0.15 m of the face is lighter, `0xb0683e`. A soft dark contact band on the lower ground at the cliff's foot: `0x2a1c12` at 50%, fading out over 1.2 m (it reads on Low, where there are no shadows). From the front the whole 2 m face shows, a little taller than a hero; from behind it hides under the top and only the lip shows. Units in the 1.5 m behind the far cliff stay hidden; judged by hand, as planned.
+2. **Top against lower ground.** The top is dry sand `0xc9a46a` (lighter than today's `0xb38a5a`), mottled `0xb8945c`, with sparse dry tufts. The lower ground stays the green field `0x5d8a4a`. Green below and sand above: the level reads from colour alone on Low.
+3. **Ramp.** Packed earth `0xb08a58` with darker cross-ridges `0x8a6840` every 0.8 m, so it reads as a climb. Low side walls in the cliff's laterite, as tall as the ramp at that point; none in the first 1.5 m (where a body can step on or off). The climb starts between two pale stone posts `0xd8d0c0`, 0.45 m tall, one at each side of the foot.
+4. **Lip.** A pale band `0xead7a4`, 0.3 m wide, just inside the edge (15.7 to 16 m), broken at each ramp's top, above the face's lighter top. It reads as "you can drop off here" and outlines the plateau on Low and in Overview.
+5. **Falling cue.** 0.35 s: the skeleton slides about 2 m outward while it drops 2 m with an ease-in (height = 2 × (1 − t²)), tipping 20° outward. On landing: a dust ring `0xcbb08a` growing from 0.4 to 1.5 m over 0.45 s and fading; 10 pebbles; a 0.1 s squash (height ×0.85); the synthesized thud; then the usual stun stars for 3 s.
+6. **Ring across the cliff.** The fill stays flat at the centre's height (decided), at 25%. The edge is a 0.14 m band at the ground's height plus 0.07 m, in the zone's edge colour; where it crosses the cliff it drops straight down the face, 0.1 m out from it, and up or down a ramp's side wall the same way. A fill cast below hides under the top where they overlap; the edge still shows the true area.
+7. **Level in Overview.** Units on the top get a pale outline `0xf3dfb0`: around a skeleton's red dot and around a hero's ring. Units below stay plain. With the sand top, the lip and the cliff's dark foot, the two levels read at a glance.
+
+### Found while drafting (for 6b1)
+
+- **The ramp's turn can't be tight.** A 3.6 m ramp folds its inner edge over itself at a corner much sharper than about 3 m. The draft uses about a 3 m corner (the leg runs to 8° before the ramp's angle, the climb starts at 17.7 m), which leaves about 1.7 m to climb the last 0.56 m into the disc, steeper than the rest. 6b1 checks this against the built ramp path (`rampRoute`) and, if it is too steep, spreads the climb through the turn instead of keeping the landing flat (a look change only; the rules read position, not height).
+- **A fill cast from the top floats over the lower ground** where it overlaps the cliff (decided: flat at the centre's height). The edge band is what shows the true hit area, so it must always draw.
+- The draft's road meets each ramp's foot along the leg's direction; the built roads should too.
+
+## 2026-12-10: Stage 6b1 build notes (the Plateau drawn 2 m high; client only)
+
+Built from "Stage 6b planning" and "Plateau look decisions". No `server/` or `shared/rules/` change; `shared/tuning.ts` got the art values (`TUNING.client.plateau`, which replaces the 6a placeholder fields). Tests first: `tests/unit/client/ground6b.test.ts` (new), `plateau6a.test.ts` (extended), `tests/e2e/plateau6a.spec.ts` (extended).
+
+### What was built
+
+- **`client/src/render/ground.ts`:** `groundY(x, z)` and `setGroundMap(layout)`, a module-level height field (0 on every other map; `game.ts` sets it first in the layout change, before the roads). The disc is 2 m. Each ramp climbs at one even slope from 0 at its foot to 2 m where it meets the disc, with a flat landing 1.8 m either side of its turn (`landingHalf`). The slope comes out at about 0.162 (the test limit is 0.2), so **the look notes' worry about a steeper last 0.56 m did not arise**: the climb is not spread through the turn because the built ramp's geometry (turn at r 20.6, disc at r 16) already gives an even slope. No side slope. Allocation-free.
+- **Terrain (`render/plateau.ts`, rewritten):** sand top (`0xc9a46a`) with 14 darker patches and 40 dry tufts (cones); the cliff face as open cylinders between the ramps (about 1.5 m facets, flat-shaded, banded by vertex colour, a lighter top 0.075 m), left open 7.5° either side of each ramp; the pale lip (0.3 m, stopping 2.4 m short of each ramp's centre); the dark foot band (a vertex-alpha ring, 1.2 m, 50%); each ramp as a ribbon of 0.1 m pieces with a ridge every 0.8 m, a rounded cap at the turn, low laterite walls from 1.5 m up (the turn's cap has a cylinder wall), and two pale posts at the foot. Every height is read from `groundY`, so the drawing matches where units stand. No textures and no canvas, so it runs in the node tests. Faces and ramp walls cast shadows (`shadowCasters()`, added to the stage as the rows are); all of it receives them.
+- **Hold platform, citadel, props, roads:** the platform and the citadel lift to the top (`Stage.setHoldHeight`, `CitadelView.setHeight`); `envLayoutFor` drops torches, pebbles and trees that would stand on or beside the raised ground (`clearRaised`); the roads are cut into 1 m triangles and each vertex lifted (`liftTriangles`), so they climb the ramps.
+- **Everything else lifts to its centre's height:** units, bolts, crates, flares, turrets, the reticle, the Q preview, pulses, downed looks, tags, damage numbers, edge markers, the Q marks, combo and ultimate looks, lob marks, Spike line, heal pluses, the Rampart's streak walls, lights. `Particles.emit` adds `groundY` itself and keeps its floor above the ground, so the 55 emit sites needed no edit. Views with absolute heights (`ultLooks`, `lobs`, `ults`, the marks) add the base at the call. A flat disc keeps its own height as `userData.y0` (`put` in `ultLooks.ts`).
+- **Camera and aim:** `CameraRig.focusY` eases like x and z; Close and the sun follow it; Overview looks at the hold point's height. The mouse ray meets the drawn ground (`rayToHeight` in `input/aim.ts`: it walks down from 2.5 m in 0.4 m steps, then bisects), so a click on the top aims where the cursor shows.
+- **Overview:** a pale outline (`0xf3dfb0`) round the red dot of each enemy on raised ground (a second instanced mesh, a child of the dots) and round each hero's ring.
+- **Debug:** `__crossfire.height` = `{ me, look }` (the drawn height under my hero and the camera's look point).
+
+### Decisions and deviations
+
+- **Zones, combos, ultimates, lob marks and auras are flat discs at their centre's height** (the planning answer 1). The two-level edge ring is 6b2. A hero's aura ring and colour ring are flat too, so on a ramp they float or sink a little: hand-check them.
+- **A bolt's height is the ground under it at each step** (it glides over a cliff edge).
+- **The tufts are small brown cones**, not "dry tufts" in the draft's sense; a look to judge by hand.
+- **Not drawn here (6b2):** the falling cue, the minimap polish, the two-level ring.
+- **Test results:** the full Vitest run passed (2846 passed, 3 skipped, 240 files), lint and Prettier clean, `npm run build` clean. Playwright: `plateau6a`, `camera3f`, `map2b` (2), `minimap3l`, `v1b` (2) and `ultLooks` (10) passed. The other browser specs were not re-run.
+- **Not done:** the Docker check (JCCJ), the hand checks, a measure of fps on Low on the Plateau.
+
+### Hand checks for 6b1 (JCCJ decides when; with the open 6a checks)
+
+- The Plateau at Close and Overview on Low, Medium and High: the cliff face and its foot band, the lip, the ramps (ridges, side walls, posts), the sand top and tufts; do the two levels read at a glance.
+- Walking up a ramp and off the edge: the camera easing, the hero's height, the mouse aim on the top, on a ramp and at the cliff's edge.
+- Units hidden in the 1.5 m behind the far cliff (judged by hand, as planned).
+- Every effect on the top: Q zones, combos, all eight ultimates (Meteor's column, Rampart's pillars, the Fortress dome), lob marks, bolts, crates, turrets, flares; nothing hidden under the ground; the aura and colour rings on a ramp.
+- Overview's outlines round dots and rings on the top; the minimap as is.
+- The roads climbing the ramps; props near the plateau; the citadel and the hold platform on the top; fps on Low.
+
+## 2026-12-11: Stage 6b1 Docker check passed (JCCJ)
+
+JCCJ ran the Docker check for stage 6b1 and every check passed. The hand checks listed in "Stage 6b1 build notes" (with the open 6a ones) are still open.

@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 interface CrossfireDebug {
   phase: string;
   arena: { map: string; roads: boolean };
+  height: { me: number; look: number };
 }
 
 async function debugState(page: Page): Promise<CrossfireDebug> {
@@ -42,10 +43,16 @@ test('Plateau: picked on the host page, named in the lobby, played with no page 
   await expect.poll(async () => (await debugState(player)).phase).toBe('running');
   await expect.poll(async () => (await debugState(player)).arena.map).toBe('plateau');
   expect((await debugState(player)).arena.roads).toBe(true);
-  // Walk south for a few seconds: off the edge and on.
+  // Stage 6b1: the run starts on the raised top, drawn 2 m up, and the camera looks at it.
+  await expect.poll(async () => (await debugState(player)).height.me).toBeCloseTo(2, 1);
+  expect((await debugState(player)).height.look).toBeCloseTo(2, 1);
+  await player.screenshot({ path: 'test-results/plateau-6b1-top.png' });
+  // Walk south until the hero drops off the edge: the drawn height falls to the low ground.
   await player.keyboard.down('s');
-  await player.waitForTimeout(3000);
+  await expect.poll(async () => (await debugState(player)).height.me, { timeout: 15000 }).toBeLessThan(0.05);
+  await player.waitForTimeout(1500);
   await player.keyboard.up('s');
+  await expect.poll(async () => (await debugState(player)).height.look, { timeout: 5000 }).toBeLessThan(0.3);
   await player.screenshot({ path: 'test-results/plateau-6a.png' });
   expect(errors).toEqual([]);
   await host.locator('#host-restart').click();

@@ -77,14 +77,33 @@ async function walk(p: Page, key: string, ms: number): Promise<Sample[]> {
   return samples;
 }
 
+/** How far the segment a to b passes from the point c. */
+function segmentDistance(a: Sample, b: Sample, c: { x: number; z: number }): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len2 = dx * dx + dz * dz;
+  const u = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.z - a.z) * dz) / len2));
+  return Math.hypot(a.x + dx * u - c.x, a.z + dz * u - c.z);
+}
+
 test('walking into a column slides around it, never through it', async ({ browser }) => {
   const p = await soloRun(browser);
   // The solo hero starts at (2.55, 2.55); S walks +z, 0.17 m off the centre of this column.
   const col = { x: 2.72, z: 10.14, r: 0.6 };
   const contact = col.r + 0.5;
   const s = await walk(p, 'KeyS', 3500);
-  expect(s.length).toBeGreaterThan(20);
+  // How many frames a busy machine draws in 3.5 s varies (8 to 40 seen on 2026-12-09), so the check
+  // is not a count: no sample is inside the column, and no step between two samples cuts through
+  // it. A chord of length L across a circle of radius `contact` dips `contact - sqrt(contact² -
+  // L²/4)` inside it, which a hero sliding round the column does; a path through it goes deeper.
+  expect(s.length).toBeGreaterThan(4);
   for (const q of s) expect(Math.hypot(q.x - col.x, q.z - col.z)).toBeGreaterThanOrEqual(contact - 0.05);
+  for (let i = 1; i < s.length; i++) {
+    const L = Math.hypot(s[i]!.x - s[i - 1]!.x, s[i]!.z - s[i - 1]!.z);
+    expect(L, 'a step this long could skip over the column unseen').toBeLessThan(2 * contact);
+    const floor = Math.sqrt(Math.max(0, (contact - 0.05) ** 2 - (L / 2) ** 2));
+    expect(segmentDistance(s[i - 1]!, s[i]!, col)).toBeGreaterThanOrEqual(floor - 0.01);
+  }
   // It got past the column, and was well off to the side as it passed.
   expect(Math.max(...s.map((q) => q.z))).toBeGreaterThan(col.z + 1);
   const passing = s.reduce((a, q) => (Math.abs(q.z - col.z) < Math.abs(a.z - col.z) ? q : a));
@@ -95,12 +114,21 @@ test('the outside-the-ring banner comes at 20 m, not before', async ({ browser }
   const p = await soloRun(browser);
   // D walks +x, the open side of the map. The banner follows the predicted position, which runs
   // a tick or two ahead of the server's in the debug view, hence the 1 m margin each side.
-  const s = await walk(p, 'KeyD', 4200);
+  // 6.5 s: a crate picked up on the way shows its "Press R" message for 1.2 s, and the HUD ranks
+  // it above the ring warning (hud.ts), so those samples are skipped and the walk runs on until
+  // the warning shows (a crate in the way made this test fail, 2026-12-09).
+  const s = await walk(p, 'KeyD', 6500);
   const outside = /Outside the ring/;
+  const pickup = /Press R\.$/;
+  let warned = 0;
   for (const q of s) {
     const d = Math.hypot(q.x, q.z);
     if (d < 19) expect(q.banner, `at ${d.toFixed(2)} m`).not.toMatch(outside);
-    if (d > 21) expect(q.banner, `at ${d.toFixed(2)} m`).toMatch(outside);
+    if (d > 21 && !pickup.test(q.banner)) {
+      expect(q.banner, `at ${d.toFixed(2)} m`).toMatch(outside);
+      warned++;
+    }
   }
+  expect(warned).toBeGreaterThan(5);
   expect(Math.max(...s.map((q) => Math.hypot(q.x, q.z)))).toBeGreaterThan(21.5);
 });

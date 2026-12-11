@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { isPickupId } from '@crossfire/shared/heroes';
 import { crateCap } from '@crossfire/shared/rules/pickups';
 import { TUNING } from '@crossfire/shared/tuning';
@@ -158,7 +159,7 @@ export class PowerUps {
     const h = this.canvas.clientHeight;
     this.crates.forEachActive((v) => {
       v.mesh.update(dt);
-      tmp.set(v.x, TAG_HEIGHT, v.z).project(this.stage.camera);
+      tmp.set(v.x, groundY(v.x, v.z) + TAG_HEIGHT, v.z).project(this.stage.camera);
       const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1;
       v.tag.hidden = !vis;
       if (vis) {

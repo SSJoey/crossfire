@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import type { CameraMode } from './camera';
 
@@ -39,7 +40,10 @@ export function overviewLook(mode: CameraMode): OverviewLook {
  */
 export class EnemyDots {
   readonly mesh: THREE.InstancedMesh;
+  /** Stage 6b1: the pale outlines round dots on the Plateau's raised ground (a child of `mesh`). */
+  readonly outline: THREE.InstancedMesh;
   private n = 0;
+  private outlineN = 0;
   private readonly m4 = new THREE.Matrix4();
 
   constructor(cap: number = TUNING.waves.enemyCap) {
@@ -59,16 +63,36 @@ export class EnemyDots {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
+    const ring = new THREE.RingGeometry(D.radius, D.radius + 0.18, 16).rotateX(-Math.PI / 2);
+    this.outline = new THREE.InstancedMesh(
+      ring,
+      new THREE.MeshBasicMaterial({
+        color: TUNING.client.plateau.outlineColor,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+      cap,
+    );
+    this.outline.name = 'enemy-dot-outlines';
+    this.outline.count = 0;
+    this.outline.frustumCulled = false;
+    this.outline.renderOrder = 2;
+    this.mesh.add(this.outline);
   }
 
   begin(): void {
     this.n = 0;
+    this.outlineN = 0;
   }
 
   add(x: number, z: number): void {
     if (this.n >= this.mesh.instanceMatrix.count) return;
-    this.m4.makeTranslation(x, O.enemyDot.y, z);
+    const gy = groundY(x, z);
+    this.m4.makeTranslation(x, O.enemyDot.y + gy, z);
     this.mesh.setMatrixAt(this.n++, this.m4);
+    if (gy > 0.01) this.outline.setMatrixAt(this.outlineN++, this.m4);
   }
 
   /** Shows what was added (only in Overview). */
@@ -76,9 +100,13 @@ export class EnemyDots {
     this.mesh.count = this.n;
     this.mesh.visible = show && this.n > 0;
     if (this.n > 0) this.mesh.instanceMatrix.needsUpdate = true;
+    this.outline.count = this.outlineN;
+    if (this.outlineN > 0) this.outline.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
+    this.outline.geometry.dispose();
+    (this.outline.material as THREE.Material).dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
     this.mesh.dispose();

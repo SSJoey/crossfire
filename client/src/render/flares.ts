@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import { playerColor } from '../hud/colors';
 import type { RoomState } from '../net/state';
@@ -46,7 +47,7 @@ class FlareMarker {
   }
 
   show(x: number, z: number, color: number): void {
-    this.group.position.set(x, 0, z);
+    this.group.position.set(x, groundY(x, z), z);
     this.beamMat.color.setHex(color);
     this.ringMat.color.setHex(color);
     this.group.visible = true;
@@ -132,7 +133,7 @@ export class Flares {
       if (paused) m.at = now;
       m.update(m.remaining - (now - m.at) / 1000, clock);
       m.group.scale.setScalar(this.scale);
-      tags.place(m.x, K.tagHeight * this.scale, m.z, m.name, m.color, false);
+      tags.place(m.x, groundY(m.x, m.z) + K.tagHeight * this.scale, m.z, m.name, m.color, false);
     });
   }
 

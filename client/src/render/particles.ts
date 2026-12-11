@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 
 const VERT = /* glsl */ `
 attribute float psize;
@@ -125,7 +126,8 @@ export class Particles {
     this.head = (this.head + 1) % this.capN;
     const j = i * 3;
     this.pos[j] = x;
-    this.pos[j + 1] = y;
+    // Stage 6b1: an effect is given its height above the ground under it (the Plateau's top is up).
+    this.pos[j + 1] = y + groundY(x, z);
     this.pos[j + 2] = z;
     this.vel[j] = vx;
     this.vel[j + 1] = vy;
@@ -163,8 +165,9 @@ export class Particles {
       this.vel[j + 2] = vz;
       this.pos[j] = this.pos[j]! + vx * dt;
       let y = this.pos[j + 1]! + vy * dt;
-      if (y < 0.02) {
-        y = 0.02;
+      const floor = groundY(this.pos[j]!, this.pos[j + 2]!) + 0.02;
+      if (y < floor) {
+        y = floor;
         this.vel[j + 1] = -vy * 0.3;
       }
       this.pos[j + 1] = y;
@@ -195,6 +198,10 @@ export class Particles {
 
   xAt(i: number): number {
     return this.pos[i * 3]!;
+  }
+
+  yAt(i: number): number {
+    return this.pos[i * 3 + 1]!;
   }
 
   alphaAt(i: number): number {

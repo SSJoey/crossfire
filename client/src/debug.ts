@@ -73,6 +73,8 @@ export interface DebugView {
   holdScreen: { x: number; y: number };
   /** Stage 3d: where my hero is drawn on the canvas (CSS px), for aiming at my own feet. */
   meScreen: { x: number; y: number };
+  /** Stage 6b1: the drawn ground's height under my hero and the camera's look point (m). */
+  height: { me: number; look: number };
   /**
    * Stage 3f: the camera (Close or Overview), Overview's fit radius and distance (m), the HUD
    * band it keeps free (a fraction of the height; 0 in Close), my aim point.
@@ -198,6 +200,7 @@ const view: DebugView = {
   cue: '',
   holdScreen: { x: 0, y: 0 },
   meScreen: { x: 0, y: 0 },
+  height: { me: 0, look: 0 },
   camera: { mode: 'close', fitRadius: 0, dist: 0, reserve: 0, aimX: 0, aimZ: 0 },
   crates: 0,
   shells: 0,

@@ -44,6 +44,7 @@ export class Stage {
   private readonly brazierLight: THREE.PointLight;
   /** Stage 3a: the brazier bowl (hidden with its light and flame while the citadel stands). */
   private readonly brazier: THREE.Mesh;
+  private readonly hold: THREE.Group;
   private readonly edgeGlowMat: THREE.MeshBasicMaterial;
   /** Stage 3f: Close or Overview, and where the camera sits for it. */
   private readonly rig = new CameraRig(TUNING);
@@ -88,6 +89,7 @@ export class Stage {
     const arena = this.buildArena();
     this.brazierLight = arena.light;
     this.brazier = arena.brazier;
+    this.hold = arena.hold;
     this.edgeGlowMat = arena.edgeGlow;
     this.groundTex = arena.groundTex;
     this.env = new Environment(envLayout(), this.glow);
@@ -99,6 +101,7 @@ export class Stage {
     light: THREE.PointLight;
     edgeGlow: THREE.MeshBasicMaterial;
     brazier: THREE.Mesh;
+    hold: THREE.Group;
     groundTex: THREE.Texture;
   } {
     const ringR = TUNING.ring.radius;
@@ -187,7 +190,12 @@ export class Stage {
     light.position.y = 1.7;
     hold.add(tier1, tier2, brazier, light);
     this.scene.add(hold);
-    return { light, edgeGlow: edgeGlowMat, brazier, groundTex: gtex };
+    return { light, edgeGlow: edgeGlowMat, brazier, hold, groundTex: gtex };
+  }
+
+  /** Stage 6b1: the hold platform stands on the drawn ground (the Plateau's top is up). */
+  setHoldHeight(y: number): void {
+    this.hold.position.y = y;
   }
 
   /** Stage 3a: Citadel mode hides the brazier (bowl, light, flame); the citadel takes its place. */
@@ -317,6 +325,11 @@ export class Stage {
     return this.rig.dist;
   }
 
+  /** Stage 6b1: the height of the point the camera looks at (m). */
+  get lookHeight(): number {
+    return this.rig.lookY;
+  }
+
   /** Stage 3f: the HUD band Overview keeps free (a fraction of the height). */
   get cameraReserve(): number {
     return this.rig.reserveNow;
@@ -326,8 +339,9 @@ export class Stage {
   private afterCamera(): void {
     const lx = this.rig.lookX;
     const lz = this.rig.lookZ;
-    this.sun.position.set(lx + 12, 26, lz + 9);
-    this.sun.target.position.set(lx, 0, lz);
+    const ly = this.rig.lookY;
+    this.sun.position.set(lx + 12, 26 + ly, lz + 9);
+    this.sun.target.position.set(lx, ly, lz);
     const extra = Math.max(0, this.rig.extraDist);
     this.fog.near = this.fogNear + extra;
     this.fog.far = this.fogFar + extra;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { TUNING } from '@crossfire/shared/tuning';
 import { Q } from './palette';
 import type { LookTextures } from './qLooks/types';
@@ -160,7 +161,7 @@ export class LobMesh {
   show(x: number, z: number, fromX: number | null, fromZ: number | null): void {
     this.fromX = fromX;
     this.fromZ = fromZ;
-    this.group.position.set(x, 0, z);
+    this.group.position.set(x, groundY(x, z), z);
     this.ring.material.opacity = L.ringOpacity;
     this.group.visible = true;
   }

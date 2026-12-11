@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from './ground';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ELEMENT_COLOR, HEROES, heroKit, type HeroId } from '@crossfire/shared/heroes';
 import { auraAttackInterval } from '@crossfire/shared/rules/auras';
@@ -100,6 +101,15 @@ function flatRing(inner: number, outer: number, mat: THREE.Material, segments = 
   return m;
 }
 
+/** Stage 6b1: the pale outline round a unit on the raised ground, in Overview (NOTES.md). */
+const topMat = new THREE.MeshBasicMaterial({
+  color: TUNING.client.plateau.outlineColor,
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false,
+  toneMapped: false,
+});
+
 /** Shared hero ring geometry and materials. */
 const youMat = new THREE.MeshBasicMaterial({
   color: 0xf2c14e,
@@ -150,6 +160,9 @@ export class HeroUnit {
   private readonly youRing: THREE.Mesh;
   /** Stage 1f.2: the player-colour ring (every hero). */
   private readonly colorRing: THREE.Mesh;
+  /** Stage 6b1: Overview's pale outline for a hero on the Plateau's raised ground. */
+  private readonly topRing: THREE.Mesh;
+  private overviewOn = false;
   private readonly colorMat: THREE.MeshBasicMaterial;
   private status: HeroStatus = 'standing';
   private readonly last = new THREE.Vector2();
@@ -193,6 +206,9 @@ export class HeroUnit {
       toneMapped: false,
     });
     this.colorRing = flatRing(rk.colorInner, rk.colorOuter, this.colorMat);
+    this.topRing = flatRing(rk.colorOuter, rk.colorOuter + 0.12, topMat);
+    this.topRing.position.y = 0.042;
+    this.topRing.visible = false;
     const color = ELEMENT_COLOR[HEROES[hero].element];
     this.aura = new THREE.Mesh(auraGeo, glowMat(glow, color, 0.75));
     this.aura.rotation.x = -Math.PI / 2;
@@ -261,6 +277,7 @@ export class HeroUnit {
       this.auraRing.mesh,
       this.aura,
       this.colorRing,
+      this.topRing,
       this.youRing,
       this.shell,
       this.flakShell,
@@ -358,6 +375,8 @@ export class HeroUnit {
    */
   setOverview(on: boolean): void {
     const k = on ? TUNING.client.overview.ringScale : 1;
+    this.overviewOn = on;
+    this.topRing.scale.set(k, k, 1);
     if (this.colorRing.scale.x === k) return;
     this.colorRing.scale.set(k, k, 1);
     this.youRing.scale.set(k, k, 1);
@@ -396,7 +415,9 @@ export class HeroUnit {
     if (this.hasPos && mdx * mdx + mdz * mdz > 1e-6) this.moveDir.set(mdx, mdz).normalize();
     this.last.set(x, z);
     this.hasPos = true;
-    this.holder.position.set(x, 0, z);
+    const gy = groundY(x, z);
+    this.holder.position.set(x, gy, z);
+    this.topRing.visible = this.overviewOn && gy > 0.01;
     this.model.rotation.y = facing;
 
     const standing = status === 'standing';
@@ -703,7 +724,7 @@ export class EnemyUnit {
     const kt = TUNING.enemies[this.kind];
     this.time += dt;
     this.stateT = state === this.state ? this.stateT + dt : 0;
-    this.holder.position.set(x, this.holder.position.y, z);
+    this.holder.position.set(x, groundY(x, z), z);
 
     // A telegraphed enemy isn't there yet: only its ground mark shows.
     const marked = state === 'telegraph';
