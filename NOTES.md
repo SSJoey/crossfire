@@ -3502,5 +3502,5 @@ Built from "Stage 8 planning". Tests first: `tests/unit/shared/spiral8.test.ts`,
 
 ### Still open
 
-- **Docker check** (JCCJ).
+- **Docker check:** passed (JCCJ, 2026-12-13). Stage 8 is closed apart from the hand checks.
 - **Hand checks** (JCCJ decides when): the walls' look at High, Medium and Low and in Overview; the road's readability; fighting from a lane across a wall (do shots and zones cross as expected); the 90 s limit's feel (stragglers merging into the next wave); the pace (the citadel is never touched in the bot sims); the minimap's spiral at 180 px.
