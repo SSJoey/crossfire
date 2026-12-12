@@ -24,7 +24,8 @@ describe('the endless tuning', () => {
       bossHpMulPerBoss: 1.25,
       mortarFrac: 0.25,
     });
-    expect(GAME_MODES).toEqual(['waves', 'endless']);
+    // Stage 7 added the two Holdout modes after these.
+    expect(GAME_MODES).toEqual(['waves', 'endless', 'holdout', 'holdoutEndless']);
   });
 });
 

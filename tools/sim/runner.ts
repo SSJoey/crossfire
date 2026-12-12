@@ -151,6 +151,7 @@ export function simulateRun(o: SimOptions): RunStats {
       }
     }
     stats.minutes = after / 60;
+    stats.peakEnemies = Math.max(stats.peakEnemies ?? 0, w.enemies.count);
     if (w.waveState === 'done') {
       stats.result = 'cleared';
       break;

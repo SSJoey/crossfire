@@ -59,8 +59,10 @@ export type RunResult = 'won' | 'wiped' | 'fell';
 /**
  * Game modes (stage 2g, JCCJ, NOTES.md 2026-11-18): the 10 waves (default), or endless (the
  * waves go on by formula after wave 10 and only a wipe ends the run). `HoldState.mode` syncs it.
+ * Stage 7 (NOTES.md 2026-12-12): Holdout, with no waves: the enemies stream and get harder by the
+ * minute. `holdout` is won at its time limit, `holdoutEndless` has no win.
  */
-export const GAME_MODES = ['waves', 'endless'] as const;
+export const GAME_MODES = ['waves', 'endless', 'holdout', 'holdoutEndless'] as const;
 export type GameMode = (typeof GAME_MODES)[number];
 
 export function isGameMode(v: unknown): v is GameMode {

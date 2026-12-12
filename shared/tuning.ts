@@ -882,6 +882,21 @@ export const TUNING = {
     },
   },
 
+  /**
+   * Stage 7 (NOTES.md 2026-12-12, "Stage 7 planning"): Holdout mode. A step every `minuteSec`: minute
+   * m spawns the wave table's row m (rows 1 to 9, then row 9 growing by `waves.endless.growthPerWave`
+   * a minute), at level m, spread over the minute; every count × `minuteScale`. The boss arrives at
+   * `bossAtMin` (Endless: and every `bossEveryMin` after, HP × `waves.endless.bossHpMulPerBoss` per
+   * earlier boss). The timed run is won at `limitSec`. Starting values; the sims tune `minuteScale`.
+   */
+  holdout: {
+    limitSec: 900,
+    minuteSec: 60,
+    bossAtMin: 12,
+    bossEveryMin: 10,
+    minuteScale: 1,
+  },
+
   waves: {
     /**
      * The 10 waves (stage 1e, NOTES.md 2026-11-11): how many of each type at 1 player, × the
@@ -1401,6 +1416,8 @@ export const TUNING = {
   loadTest: {
     /** Wave size so large that the spawner never runs out: the field stays at the cap (3:1:1 mix). */
     waveBase: 1_000_000,
+    /** Stage 7: in Holdout the load room queues about this many enemies a minute (a spawn every few ticks). */
+    holdoutMinuteEnemies: 6000,
     /** Budget: sim tick + state patch, 95th percentile over the run (ms). */
     tickBudgetMs: 10,
     /** Samples before this are warm-up and ignored for memory and load (s). */

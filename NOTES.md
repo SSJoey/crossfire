@@ -3397,3 +3397,70 @@ Built from "Stage 6b2 planning". No `server/`, `shared/rules/` or wire change; `
 ## 2026-12-11: Stage 6b2 Docker check passed (JCCJ)
 
 JCCJ ran the Docker check for stage 6b2 and every check passed. The hand checks listed in "Stage 6b2 build notes" (with the open 6a and 6b1 ones) are still open.
+
+## 2026-12-12: Stage 7 planning (Holdout mode)
+
+Planned in plan mode from "2026-12-06: Maps and modes shortlist" and "2026-12-07: Execution plan". Enemies stream with no waves; the host picks a timed run or Endless.
+
+### JCCJ's answers (2026-12-11 and 2026-12-12)
+
+1. **Both timed and Endless:** "Holdout 15 min" and "Holdout Endless" (two new game modes).
+2. **A step every minute.** Minute m uses the wave table's mix and enemy level (minute 1 = wave 1's kinds), spread evenly through the minute. No breaks, no wave banners.
+3. **The boss comes in the last minutes** (timed: at 12:00 of 15). The run is won by surviving to 0:00, boss dead or not.
+4. **A small repair every minute:** the citadel's 5% at each minute step.
+5. **All four maps, citadel on or off.**
+6. **15 minutes.** Endless carries on with wave 9's mix growing +8% a minute, a boss every 10 minutes, boss HP ×1.25 per earlier boss.
+7. **The crowd cap stays 120:** spawns wait for a free slot.
+8. **HUD:** "TIME m:ss / HORDE n" (timed) or "HELD m:ss / HORDE n" (Endless); a toast each minute and for the boss; the end screen shows time held and kills.
+
+### Defaults in the approved plan
+
+- Minutes 1 to 9 = table rows 1 to 9 (× the player factor); minute 10 on = row 9 × (1 + 0.08 per minute past 9); row 10 is not used (the boss is its own event). Enemy level = the minute.
+- A minute's shuffled queue spawns evenly over 60 s; what the cap held back carries over (the backlog grows). `TUNING.holdout.minuteScale` (start 1.0) scales every minute's count; the sims set it.
+- The boss: one, at 12:00, and in Endless at 12:00 and every 10 minutes after (HP ×1.25 per earlier boss).
+- Flank sides are picked again each minute. The Mortar Mage never walks in (no "wave all spawned" in a stream). The minute step reuses the wave-start sound.
+- New synced field `runSec` (the run clock); `wave` = the minute.
+
+## 2026-12-12: Stage 7 build notes (Holdout mode)
+
+Built from "Stage 7 planning". Tests first: `tests/unit/shared/holdout7.test.ts`, `tests/unit/server/holdout7.test.ts` and `holdoutWorld7.test.ts`, `tests/unit/client/holdout7.test.ts`, `tests/integration/holdout7.test.ts`, `tests/regression/set-mode-holdout.test.ts`, `tests/e2e/holdout7.spec.ts`; also `loadtest.test.ts` and `sim.test.ts` (extended).
+
+### What was built
+
+- **Modes:** `GAME_MODES` = waves, endless, **holdout**, **holdoutEndless** (`shared/types.ts`); `sanitizeMode` takes them unchanged.
+- **`shared/rules/holdout.ts` (new, pure):** `holdoutCounts` (minutes 1 to 9 = table rows 1 to 9; minute 10 on = row 9 × (1 + 0.08 per minute past 9); × the player factor and `holdout.minuteScale`; the boss added on its minute), `holdoutBossMinute` (timed: 12; Endless: 12, 22, 32 ...), `holdoutBossHpMul` (×1.25 per earlier boss), `holdoutGap`, `holdoutMinute`, `holdoutWon`. `TUNING.holdout` = limit 900 s, minute 60 s, boss at 12 then every 10, `minuteScale` 1.
+- **`server/src/sim/holdout.ts` (new):** `HoldoutDirector`: no breaks; a step each minute queues that minute's shuffled enemies (the boss first), spawned evenly over the minute under the 120 cap; what the cap holds back carries over; no spawns and no new minute while nobody stands; the timed run's minute stops at 15. `world.ts` uses it for the Holdout modes (`director`, `allSpawned`): the citadel repair comes on each minute step, the timed win is `holdoutWon(simSec)`, the Mortar Mage never walks in, a boss's HP uses the Holdout factor.
+- **Synced state:** `HoldState.runSec` (uint16, whole seconds; the one wire change); `wave` is the minute.
+- **Client:** host page buttons "Holdout 15 min" and "Holdout Endless"; the lobby line; the HUD stat reads "Time left m:ss" (timed) or "Held m:ss" (Endless) with the horde; a banner "Minute N" each minute from 2 and "Minute 12: the boss arrives!"; the wave-start sound on each minute; the end screen ("You held!", "The hold fell in minute N", "Minute N reached", "Citadel fell in minute N") with "Minute reached" in the stats.
+- **Tools:** `npm run sim -- --mode holdout|holdoutEndless` (report line `holdoutPace`, a `peakEnemies` stat); `npm run load-test -- --mode holdout`; the load room's tuning has nine identical rows and `loadTest.holdoutMinuteEnemies` (6000 a minute) so Holdout keeps the field at the cap.
+
+### Decisions and deviations
+
+- **The minute step reuses the `waveStarted` event and log line** (`wave` = the minute), not a new `minuteStarted`: the sims, the log and the client already read it.
+- **The end event's `wave` is the minute reached;** the timed win is clamped to minute 15.
+- **`runSec` was needed** because the client had no run clock.
+- **Updated older test:** `endless.test.ts` pinned `GAME_MODES` to two modes.
+
+### Results
+
+- Full Vitest: 2919 passed, 3 skipped (250 files, after the fix above; one run before it had that one failure). Typecheck, ESLint and Prettier clean.
+- Playwright: `holdout7` (new), `mode2g`, `plateau6a` passed. The other browser specs were not re-run.
+- **Sims, 5 seeds, report only, `minuteScale` 1.0** (wins / median minute reached; 1 bot never wins):
+
+  | Map, citadel     | 4 bots                            | 8 bots                  |
+  | ---------------- | --------------------------------- | ----------------------- |
+  | Open field, off  | 0/5, wiped at minute 10 (9.3 min) | 3/5, minute 16 (15 min) |
+  | Open field, on   | 0/5, citadel fell 5, minute 14    | 5/5                     |
+  | The Coil, on     | 0/5, citadel fell 5, minute 10    | 5/5                     |
+  | Plateau, off     | 2/5, minute 14                    | 5/5                     |
+  | Three gates, off | 0/5, wiped at minute 12           | 5/5                     |
+
+  The peak crowd is the 120 cap from about minute 8 on. Bots lose to Holdout at 4 players from minute 9 to 14, which is when rows 8 and 9 (49 and 64 × 4.3 = 210 to 275 a minute) arrive with no breaks. **No tuning change was made**; `holdout.minuteScale` is the lever if the mode should be gentler (JCCJ's call).
+
+- **Load, 3 min, 8 bots, citadel on, Holdout:** The Coil p95 tick + patch 5.1 ms, worst window 6.3 ms; Plateau 8.4 ms, worst window 8.4 ms. Both inside 10 ms, 100% of samples at the cap.
+
+### Still open
+
+- **Docker check** (JCCJ).
+- **Hand checks** (JCCJ decides when): a real 15 minute run with several people: is the ramp right (minutes 1 to 5 easy? the crowd from minute 8?), the minute banners and clock in the HUD, the boss at 12:00, the repair each minute, the end screens, "Holdout Endless" past minute 22 (second boss), the 4-player difficulty above.
+- Not measured: a full 15 minute load run (3 minutes only).

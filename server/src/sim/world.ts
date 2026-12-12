@@ -204,6 +204,8 @@ import { UltPool, type SimUlt } from './ults';
 import { TrailPool } from './trails';
 import { WallPool } from './walls';
 import { WaveDirector } from './waves';
+import { HoldoutDirector } from './holdout';
+import { holdoutBossHpMul, holdoutWon, isHoldout } from '@crossfire/shared/rules/holdout';
 import { ZonePool, type SimZone } from './zones';
 
 /**
@@ -425,6 +427,8 @@ export class World {
   }
   private grid: SpatialGrid;
   private readonly waves: WaveDirector;
+  /** Stage 7: Holdout's spawner, used instead of `waves` while the mode is a Holdout one. */
+  private readonly holdout: HoldoutDirector;
   private readonly rng: Rng;
   /**
    * Crates and mortar scatter draw from their own generator, so enemy spawns
@@ -496,6 +500,7 @@ export class World {
     this.boltReach = hit + this.maxEnemyRadius;
     this.grid = new SpatialGrid(this.t.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
     this.waves = new WaveDirector(this.t, () => this.rng.next(), this.planFlank);
+    this.holdout = new HoldoutDirector(this.t, () => this.rng.next(), this.planFlank);
     this.numbers = new NumberLedger(this.t);
     this.layout = mapLayout('field', this.t);
     this.obstacles = this.layout.obstacles;
@@ -509,25 +514,31 @@ export class World {
     this.citadelOnly = [this.citadelObs];
   }
 
+  /** Stage 7: the director this run uses (Holdout's, or the waves'). */
+  private get director(): WaveDirector | HoldoutDirector {
+    return isHoldout(this.mode) ? this.holdout : this.waves;
+  }
+
+  /** The wave (Holdout: the minute). */
   get wave(): number {
-    return this.waves.wave;
+    return this.director.wave;
   }
 
   get waveState(): WaveState {
-    return this.waves.state;
+    return this.director.state;
   }
 
   get spawnedThisWave(): number {
-    return this.waves.spawned;
+    return this.director.spawned;
   }
 
   get waveTotal(): number {
-    return this.waves.total;
+    return this.director.total;
   }
 
-  /** Seconds left in the current break (0 outside a break). */
+  /** Seconds left in the current break (0 outside a break, and always 0 in Holdout). */
   get breakLeftSec(): number {
-    return this.waves.state === 'break' ? Math.max(0, this.waves.breakTimer) : 0;
+    return this.waves.state === 'break' && !isHoldout(this.mode) ? Math.max(0, this.waves.breakTimer) : 0;
   }
 
   addHero(id: string, name: string, heroId: HeroId = 'ember'): SimHero {
@@ -738,7 +749,8 @@ export class World {
     this.nowMs = nowMs;
     const slots = Math.max(this.t.lobby.maxPlayers, this.heroes.size);
     for (const h of this.heroList) resetHero(h, slots, nowMs, this.t);
-    this.waves.start(this.heroes.size, mode, citadel ? this.t.citadel.breakSec : this.t.waves.breakSec);
+    if (isHoldout(mode)) this.holdout.start(this.heroes.size, mode);
+    else this.waves.start(this.heroes.size, mode, citadel ? this.t.citadel.breakSec : this.t.waves.breakSec);
     this.phase = 'running';
     this.events.length = 0;
     this.numbers.clear();
@@ -3392,8 +3404,7 @@ export class World {
         const stand = ranged ? standoffOf(E, e.kind) : null;
         // The last Mortar Mages walk in (stage M1), so their standoff is the shorter one.
         const keepAt =
-          e.kind === 'mortarMage' &&
-          walksIn(this.enemies.count, this.waves.spawned >= this.waves.total, this.t)
+          e.kind === 'mortarMage' && walksIn(this.enemies.count, this.allSpawned(), this.t)
             ? E.mortarMage.walkIn.dist
             : (stand?.keepDist ?? 0);
         const walks =
@@ -3566,8 +3577,7 @@ export class World {
           const mortar = e.kind === 'mortarMage';
           // Stage M1: the Mortar Mage's own cast (the spot covering the most heroes within reach);
           // with few enemies left it drops its standoff and walks in.
-          const walkIn =
-            mortar && walksIn(this.enemies.count, this.waves.spawned >= this.waves.total, this.t);
+          const walkIn = mortar && walksIn(this.enemies.count, this.allSpawned(), this.t);
           const keep = walkIn ? E.mortarMage.walkIn.dist : r.keepDist;
           const back = walkIn ? 0 : r.backOffDist;
           if (mortar && e.swingCd <= 1e-9 && this.startLob(e)) {
@@ -4288,8 +4298,9 @@ export class World {
     }
     const v = this.rng.range(E.speedVarMin, E.speedVarMax);
     // Stage 2g: a later boss (endless) also gets × bossHpMulPerBoss per earlier boss; 1 on wave 10.
-    const hpMul =
-      kind === 'boss' ? playerFactor(this.heroes.size, this.t.waves) * bossHpMul(level, this.t.waves) : 1;
+    // Stage 7: in Holdout it is × 1.25 per earlier boss minute (level = the minute).
+    const bossMul = isHoldout(this.mode) ? holdoutBossHpMul(level, this.t) : bossHpMul(level, this.t.waves);
+    const hpMul = kind === 'boss' ? playerFactor(this.heroes.size, this.t.waves) * bossMul : 1;
     const e = this.enemies.spawn(x, z, level, this.t, kind, v, hpMul, true);
     if (e) {
       e.node = node;
@@ -4300,9 +4311,30 @@ export class World {
     return e !== null;
   };
 
+  /** The wave is all spawned (the Mortar Mage walks in); never in Holdout, which has no wave end. */
+  private allSpawned(): boolean {
+    return !isHoldout(this.mode) && this.waves.spawned >= this.waves.total;
+  }
+
   private stepWaves(dt: number): void {
     let standing = 0;
     for (const h of this.heroList) if (h.status === 'standing') standing++;
+    if (isHoldout(this.mode)) {
+      const m = this.holdout.step(
+        dt,
+        this.simSec,
+        this.enemies.count,
+        this.heroes.size,
+        standing,
+        this.spawnOne,
+      );
+      if (m === 'minute') {
+        // Stage 7: the citadel's repair comes at each minute step instead of each wave's end.
+        if (this.citadelOn) this.citadelHp += citadelRepair(this.citadelHp, this.citadelMaxHp, this.t);
+        this.events.push({ type: 'waveStarted', wave: this.holdout.wave });
+      }
+      return;
+    }
     const r = this.waves.step(dt, this.enemies.count, this.heroes.size, standing, this.spawnOne);
     if (r === 'cleared') {
       // Stage 3j: the citadel gets `repairFrac` of its max back (capped) at each wave's end.
@@ -4322,14 +4354,14 @@ export class World {
     if (this.heroList.length === 0) return;
     // The boss first: a boss kill in the same tick as the wipe is a team win (BRIEF.md 1e), and
     // in the tick the citadel falls too (stage 3a); then the fall; then nobody standing.
-    const won = this.mode === 'waves' && this.bossKills > 0;
+    const won = (this.mode === 'waves' && this.bossKills > 0) || holdoutWon(this.simSec, this.mode, this.t);
     const fell = this.citadelOn && this.citadelHp <= 0;
     let standing = false;
     for (const h of this.heroList) if (h.status === 'standing') standing = true;
     const result = runOutcome(won, fell, standing);
     if (result === null) return;
     this.result = result;
-    if (result === 'fell') this.events.push({ type: 'citadelFell', wave: this.waves.wave });
+    if (result === 'fell') this.events.push({ type: 'citadelFell', wave: this.wave });
     this.phase = 'ended';
     this.enemyBolts.clear();
     this.projectiles.clear();
@@ -4339,7 +4371,7 @@ export class World {
     this.walls.clear();
     this.events.push({
       type: 'runEnded',
-      wave: this.waves.wave,
+      wave: this.wave,
       durationSec: Math.round((this.nowMs - this.startMs) / 1000),
       result: this.result,
       citadelDamage: this.citadelOn ? Math.round(this.citadelDmgTotal) : undefined,

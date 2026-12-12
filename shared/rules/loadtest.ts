@@ -23,19 +23,22 @@ export function loadTuning(base: Tuning, enemyCap: unknown): Tuning {
   t.ring.drainPerSec = 0;
   t.waves.enemyCap = cap;
   const n = base.loadTest.waveBase / 10;
-  t.waves.table = [
-    {
-      rusher: 3 * n,
-      brute: n,
-      ranged: n,
-      shield: n,
-      archer: n,
-      assassin: n,
-      revenant: n,
-      priest: n,
-      mortarMage: n,
-    },
-  ];
+  const row = {
+    rusher: 3 * n,
+    brute: n,
+    ranged: n,
+    shield: n,
+    archer: n,
+    assassin: n,
+    revenant: n,
+    priest: n,
+    mortarMage: n,
+  };
+  // Stage 7: nine identical rows, so every Holdout minute has the same giant crowd queued (the
+  // waves mode only ever reads the first: its one wave never ends). Holdout's `minuteScale` trims
+  // a minute to about `holdoutMinuteEnemies`, spawning one enemy every few ticks, always at the cap.
+  t.waves.table = Array.from({ length: 9 }, () => ({ ...row }));
+  t.holdout.minuteScale = base.loadTest.holdoutMinuteEnemies / (11 * n);
   t.waves.spawnIntervalSec = 1 / base.tickHz;
   return t;
 }

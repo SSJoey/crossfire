@@ -257,10 +257,12 @@ export const HoldState = schema(
     phase: t.string().default('lobby'),
     playerCount: t.uint8().default(0),
     wave: t.uint16().default(0),
+    /** Stage 7: whole seconds since the run started (Holdout's clock; `wave` is its minute). */
+    runSec: t.uint16().default(0),
     waveState: t.string().default('spawning'),
     /** How the run ended (stage 1e): 'won', 'wiped', 'fell' (stage 3a), or '' while it runs. */
     result: t.string().default(''),
-    /** Stage 2g: the game mode ('waves' or 'endless'), set by the host page in the lobby. */
+    /** Stage 2g: the game mode ('waves', 'endless', or stage 7's 'holdout' and 'holdoutEndless'), set by the host page in the lobby. */
     mode: t.string().default('waves'),
     /** Stage 3a: Citadel mode, set by the host page in the lobby (with the mode). */
     citadel: t.boolean().default(false),

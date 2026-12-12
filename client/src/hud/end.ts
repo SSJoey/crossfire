@@ -2,6 +2,7 @@ import { HEROES, isHeroId } from '@crossfire/shared/heroes';
 import type { PlayerStats, RunEndedMessage } from '@crossfire/shared/types';
 import { playerColor } from './colors';
 import { asMode } from './mode';
+import { isHoldout } from '@crossfire/shared/rules/holdout';
 
 /**
  * End-of-run text (stage 1e.2): a team win or a wipe; stage 3a: or the citadel fell. Anything
@@ -13,6 +14,15 @@ export interface EndScreenText {
 }
 
 export function endScreenText(result: string, mode = 'waves', wave = 0): EndScreenText {
+  // Stage 7: Holdout counts minutes, not waves.
+  if (isHoldout(asMode(mode))) {
+    if (result === 'fell') return { eyebrow: 'Run over', title: `Citadel fell in minute ${wave}` };
+    if (asMode(mode) === 'holdoutEndless')
+      return { eyebrow: 'Holdout over', title: `Minute ${wave} reached` };
+    return result === 'won'
+      ? { eyebrow: 'Run won', title: 'You held!' }
+      : { eyebrow: 'Run over', title: `The hold fell in minute ${wave}` };
+  }
   // Stage 3a: the citadel fell (either mode).
   if (result === 'fell') return { eyebrow: 'Run over', title: `Citadel fell on wave ${wave}` };
   // Stage 2g.2: an endless run only ends on a wipe; it shows the wave reached.
@@ -24,6 +34,14 @@ export function endScreenText(result: string, mode = 'waves', wave = 0): EndScre
 
 /** The host page's line once the run has ended. */
 export function hostEndLine(result: string, wave: number, mode = 'waves'): string {
+  if (isHoldout(asMode(mode))) {
+    const back = 'Press "Back to lobby" for a new run.';
+    if (result === 'fell') return `Run over: the citadel fell in minute ${wave}. ${back}`;
+    if (asMode(mode) === 'holdoutEndless') return `Holdout over: minute ${wave} reached. ${back}`;
+    return result === 'won'
+      ? `Run won: the team held to the end. ${back}`
+      : `Run over in minute ${wave}. ${back}`;
+  }
   if (result === 'fell')
     return `Run over: the citadel fell on wave ${wave}. Press "Back to lobby" for a new run.`;
   if (asMode(mode) === 'endless')

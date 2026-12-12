@@ -37,6 +37,8 @@ export interface RunStats {
   ultsByHero: Partial<Record<HeroId, number>>;
   /** Stage 2g: bosses killed in the run. */
   bosses: number;
+  /** Stage 7: the most enemies alive at once (Holdout's crowd). */
+  peakEnemies?: number;
   /** Stage 3a: Citadel runs only: its max health and the lowest it reached (3b: and the overcharges). */
   citadel?: { maxHp: number; minHp: number; overcharges?: number };
 }
@@ -98,6 +100,23 @@ export function level3Pace(runs: RunStats[]): string {
   const mins = runs.flatMap((r) => r.level3Min);
   const m = median(mins);
   return `level 3 at minute ${Number.isNaN(m) ? '-' : m.toFixed(1)} (${mins.length} heroes)`;
+}
+
+/**
+ * Stage 7, Holdout runs (report only): wins, how the others ended, the median minute reached, the
+ * median run length, kills and the median peak crowd.
+ */
+export function holdoutPace(runs: RunStats[]): string {
+  const f1 = (v: number) => (Number.isNaN(v) ? '-' : v.toFixed(1));
+  const wins = runs.filter((r) => r.result === 'won').length;
+  const fell = runs.filter((r) => r.result === 'fell').length;
+  const wiped = runs.filter((r) => r.result === 'wiped').length;
+  const peak = median(runs.map((r) => r.peakEnemies ?? 0));
+  return (
+    `holdout: wins ${wins}/${runs.length}, citadel fell ${fell}, wiped ${wiped}, ` +
+    `median minute reached ${f1(median(runs.map((r) => r.wave)))}, median ${f1(median(runs.map((r) => r.minutes)))} min, ` +
+    `median kills ${f1(median(runs.map((r) => r.kills)))}, median peak crowd ${f1(peak)}`
+  );
 }
 
 /**

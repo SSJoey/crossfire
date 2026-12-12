@@ -964,6 +964,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.clearPause();
     this.pauseBlockedUntil.clear();
     this.state.wave = 0;
+    this.state.runSec = 0;
     this.setPhase('lobby');
   }
 
@@ -1208,6 +1209,7 @@ export class HoldRoom extends Room<{ state: HoldState }> {
   private syncState(): void {
     const w = this.world;
     this.state.wave = w.wave;
+    this.state.runSec = Math.floor(w.simTimeSec);
     this.state.waveState = w.waveState;
     // Stage 3a: the citadel (all 0 with it off).
     this.state.citadelHp = w.citadelHp;

@@ -206,6 +206,8 @@ export interface RoomState {
   phase: Phase;
   playerCount: number;
   wave: number;
+  /** Stage 7: whole seconds since the run started (Holdout shows it; `wave` is the minute). */
+  runSec: number;
   waveState: WaveState;
   /** Stage 2g: 'waves' or 'endless' (read with `asMode` from hud/mode). */
   mode: string;

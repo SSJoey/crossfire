@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import { HERO_IDS, HEROES, isHeroId, type HeroId } from '@crossfire/shared/heroes';
+import { isHoldout } from '@crossfire/shared/rules/holdout';
 import { TUNING } from '@crossfire/shared/tuning';
 import { MSG, type MapId, type Phase } from '@crossfire/shared/types';
 import { el, setText, show } from '../dom';
@@ -53,6 +54,17 @@ export class HostApp {
   private readonly modeEndless = el('button', {
     id: 'host-mode-endless',
     text: 'Endless',
+    attrs: { type: 'button', 'aria-pressed': 'false' },
+  });
+  /** Stage 7: Holdout (timed) and Holdout Endless: enemies stream with no waves. */
+  private readonly modeHoldout = el('button', {
+    id: 'host-mode-holdout',
+    text: `Holdout ${Math.round(TUNING.holdout.limitSec / 60)} min`,
+    attrs: { type: 'button', 'aria-pressed': 'false' },
+  });
+  private readonly modeHoldoutEndless = el('button', {
+    id: 'host-mode-holdout-endless',
+    text: 'Holdout Endless',
     attrs: { type: 'button', 'aria-pressed': 'false' },
   });
   /** Stage 3a: the citadel toggle, sent with the mode (`{ mode, citadel }`). */
@@ -116,6 +128,8 @@ export class HostApp {
     this.addrLabel.hidden = true;
     this.modeWaves.disabled = true;
     this.modeEndless.disabled = true;
+    this.modeHoldout.disabled = true;
+    this.modeHoldoutEndless.disabled = true;
     this.citadelOff.disabled = true;
     this.citadelOn.disabled = true;
     this.mapField.disabled = true;
@@ -127,6 +141,10 @@ export class HostApp {
       this.room?.send(MSG.setMode, { mode, citadel, map: hostMapPick(citadel, map).map });
     this.modeWaves.addEventListener('click', () => pick('waves', this.shownCitadel, this.shownMap));
     this.modeEndless.addEventListener('click', () => pick('endless', this.shownCitadel, this.shownMap));
+    this.modeHoldout.addEventListener('click', () => pick('holdout', this.shownCitadel, this.shownMap));
+    this.modeHoldoutEndless.addEventListener('click', () =>
+      pick('holdoutEndless', this.shownCitadel, this.shownMap),
+    );
     this.citadelOff.addEventListener('click', () => pick(this.shownMode, false, this.shownMap));
     this.citadelOn.addEventListener('click', () => pick(this.shownMode, true, this.shownMap));
     this.mapField.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'field'));
@@ -180,6 +198,8 @@ export class HostApp {
             el('div', { className: 'k', text: 'Mode' }),
             this.modeWaves,
             this.modeEndless,
+            this.modeHoldout,
+            this.modeHoldoutEndless,
           ),
           el(
             'div',
@@ -305,13 +325,14 @@ export class HostApp {
     this.addBotBtn.disabled = phase !== 'lobby' || s.players.size >= TUNING.lobby.maxPlayers;
     this.botHero.disabled = phase !== 'lobby';
     this.removeBotsBtn.disabled = phase !== 'lobby' || botCount === 0;
-    const endless = asMode(s.mode) === 'endless';
     this.shownMode = asMode(s.mode);
     this.shownCitadel = s.citadel === true;
     this.shownMap = asMap(s.map);
     for (const [btn, on] of [
-      [this.modeWaves, !endless],
-      [this.modeEndless, endless],
+      [this.modeWaves, this.shownMode === 'waves'],
+      [this.modeEndless, this.shownMode === 'endless'],
+      [this.modeHoldout, this.shownMode === 'holdout'],
+      [this.modeHoldoutEndless, this.shownMode === 'holdoutEndless'],
       [this.citadelOff, !this.shownCitadel],
       [this.citadelOn, this.shownCitadel],
       [this.mapField, this.shownMap === 'field'],
@@ -332,7 +353,9 @@ export class HostApp {
         : this.paused
           ? `Paused by ${s.pausedBy === '' ? 'the host' : s.pausedBy}. Press "Resume" to play on.`
           : phase === 'running'
-            ? `Run in progress: wave ${s.wave}.`
+            ? isHoldout(this.shownMode)
+              ? `Run in progress: minute ${s.wave}.`
+              : `Run in progress: wave ${s.wave}.`
             : hostEndLine(s.result, s.wave, s.mode),
     );
   }

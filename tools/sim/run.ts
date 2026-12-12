@@ -11,6 +11,7 @@ import { simulateRun } from './runner';
 import {
   citadelPace,
   endlessPace,
+  holdoutPace,
   judge,
   level3Pace,
   levelPace,
@@ -41,7 +42,10 @@ const seeds = Number(values.seeds);
 const seed0 = Number(values.seed0);
 const mode = values.mode;
 // Endless runs with 8 bots last about an hour (stage 2g), so their default limit is longer.
-const maxMinutes = Number(values.max ?? (mode === 'endless' ? '120' : '30'));
+// Stage 7: a timed Holdout ends itself at 15 min; Holdout Endless is capped at an hour.
+const maxMinutes = Number(
+  values.max ?? (mode === 'endless' ? '120' : mode === 'holdoutEndless' ? '60' : '30'),
+);
 const maxWave = Number(values['max-wave']);
 const heroList = values.heroes === 'mix' ? 'mix' : values.heroes.split(',').map((h) => h.trim());
 if (
@@ -56,7 +60,7 @@ if (
 ) {
   console.error(
     'Usage: npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30] ' +
-      '[--mode waves|endless] [--max-wave 40] [--citadel] [--map field|gates|coil|plateau]',
+      '[--mode waves|endless|holdout|holdoutEndless] [--max-wave 40] [--citadel] [--map field|gates|coil|plateau]',
   );
   process.exit(2);
 }
@@ -90,6 +94,7 @@ for (const players of sizes) {
       );
   }
   if (mode === 'endless') console.log(`  => INFO: ${endlessPace(runs)}`);
+  else if (mode === 'holdout' || mode === 'holdoutEndless') console.log(`  => INFO: ${holdoutPace(runs)}`);
   else {
     const v = judge(players, runs);
     if (!TARGETS_ACTIVE) {

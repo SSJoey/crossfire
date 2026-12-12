@@ -62,3 +62,16 @@ describe('stage 3h: the load mix has every kind but the boss', () => {
     });
   });
 });
+
+describe('load-test tuning in Holdout (stage 7)', () => {
+  it('every minute queues about 6000 enemies, so the stream keeps the field at the cap', async () => {
+    const { holdoutCounts, holdoutGap } = await import('@crossfire/shared/rules/holdout');
+    const t = loadTuning(TUNING, 120);
+    for (let m = 1; m <= 15; m++) {
+      const c = holdoutCounts(m, 8, 'holdout', t);
+      const total = Object.values(c).reduce((a, b) => a + b, 0);
+      expect(total, `minute ${m}`).toBeGreaterThan(5000);
+      expect(holdoutGap(total, t), `minute ${m}`).toBeLessThan(0.05);
+    }
+  });
+});

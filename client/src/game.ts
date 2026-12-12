@@ -51,7 +51,7 @@ import {
 import { CitadelBar } from './hud/citadelBar';
 import { applyHudClasses, hudClasses } from './hud/panels';
 import { canSendR, pickupBanner } from './hud/crate';
-import { bossWaveBanner, waveKey } from './hud/mode';
+import { bossWaveBanner, holdoutClock, waveKey } from './hud/mode';
 import { FpsOverlay, fpsEnabled } from './hud/fps';
 import { playerColor } from './hud/colors';
 import {
@@ -555,6 +555,7 @@ export class Game {
   private readonly ndc = new THREE.Vector2();
   private readonly hudView: HudView = {
     wave: 0,
+    waveText: '',
     waveKey: 'Wave',
     bossMsg: '',
     waveBreak: false,
@@ -1622,9 +1623,10 @@ export class Game {
 
     const v = this.hudView;
     v.wave = s.wave;
+    v.waveText = holdoutClock(s.mode, s.runSec);
     v.waveBreak = s.waveState === 'break';
     v.waveKey = waveKey(s.mode);
-    // Stage 2g.2: once per wave, as it starts spawning; only endless boss waves have a line.
+    // Stage 2g.2: once per wave, as it starts spawning; only endless boss waves have a line (stage 7: Holdout, one each minute).
     if (s.phase === 'running' && s.waveState === 'spawning' && s.wave !== this.bossWaveSeen) {
       this.bossWaveSeen = s.wave;
       const msg = bossWaveBanner(s.wave, s.mode);

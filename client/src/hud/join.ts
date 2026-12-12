@@ -5,7 +5,8 @@ import { teamPowersLine } from './citadel';
 import { cssColor, playerColor } from './colors';
 import { roleSpan } from './roleSpan';
 import { endRows, endScreenText, teamLine } from './end';
-import { lobbyMapLine, lobbyModeLine } from './mode';
+import { asMode, lobbyMapLine, lobbyModeLine } from './mode';
+import { isHoldout } from '@crossfire/shared/rules/holdout';
 import { LEFT_STATUS } from './menu';
 import { SettingsPanel } from './settings';
 import { debugView } from '../debug';
@@ -122,6 +123,8 @@ export class JoinApp {
 
   // End screen
   private readonly endWave = el('div', { id: 'end-wave', className: 'v', text: '0' });
+  /** Stage 7: its key reads "Minute reached" after a Holdout run. */
+  private readonly endWaveKey = el('div', { className: 'k', text: 'Wave reached' });
   private readonly endTime = el('div', { id: 'end-time', className: 'v', text: '0:00' });
   private readonly endScreen: HTMLElement;
   private readonly endEyebrow = el('div', { className: 'eyebrow', text: 'Run over' });
@@ -241,7 +244,7 @@ export class JoinApp {
         el(
           'div',
           { className: 'end-stats' },
-          el('div', {}, el('div', { className: 'k', text: 'Wave reached' }), this.endWave),
+          el('div', {}, this.endWaveKey, this.endWave),
           el('div', {}, el('div', { className: 'k', text: 'Time held' }), this.endTime),
         ),
         this.endTeam,
@@ -397,6 +400,7 @@ export class JoinApp {
     room.onMessage(SERVER_MSG.fx, () => {});
     room.onMessage(SERVER_MSG.ended, (m: RunEndedMessage) => {
       setText(this.endWave, String(m.wave));
+      setText(this.endWaveKey, isHoldout(asMode(m.mode)) ? 'Minute reached' : 'Wave reached');
       setText(this.endTime, formatTime(m.durationSec));
       this.showResult(m.result, m.mode, m.wave);
       this.showTable(m);
@@ -537,7 +541,10 @@ export class JoinApp {
       show(this.lobbyScreen, false);
       show(this.endScreen, true);
       this.showResult(s.result, s.mode, s.wave);
-      if (prev === '') setText(this.endWave, String(s.wave));
+      if (prev === '') {
+        setText(this.endWave, String(s.wave));
+        setText(this.endWaveKey, isHoldout(asMode(s.mode)) ? 'Minute reached' : 'Wave reached');
+      }
     }
   }
 

@@ -247,3 +247,19 @@ describe('endlessPace (stage 2g)', () => {
     );
   });
 });
+
+describe('holdoutPace (stage 7)', () => {
+  it('counts wins, falls and wipes and reports the medians', async () => {
+    const { holdoutPace } = await import('../../../tools/sim/summary');
+    const line = holdoutPace([
+      run({ result: 'won', wave: 15, minutes: 15, kills: 100, peakEnemies: 120 }),
+      run({ result: 'fell', wave: 9, minutes: 9, kills: 60, peakEnemies: 100 }),
+      run({ result: 'wiped', wave: 11, minutes: 11, kills: 80, peakEnemies: 110 }),
+    ]);
+    expect(line).toContain('wins 1/3');
+    expect(line).toContain('citadel fell 1');
+    expect(line).toContain('wiped 1');
+    expect(line).toContain('median minute reached 11.0');
+    expect(line).toContain('median peak crowd 110.0');
+  });
+});

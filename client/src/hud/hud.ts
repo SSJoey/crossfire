@@ -15,6 +15,8 @@ import { ultSlotView } from './ultimates';
 
 export interface HudView {
   wave: number;
+  /** Stage 7: Holdout's clock for the wave stat ('' shows the wave number). */
+  waveText: string;
   /** Stage 2g.2: the wave stat's key ("Wave", or "Endless wave"). */
   waveKey: string;
   /** Stage 2g.2: the endless boss-wave banner, or '' (shown for a few seconds as it starts). */
@@ -395,7 +397,7 @@ export class Hud {
     setText(this.qCombo, v.cue ? `Q now: ${COMBOS[v.cue].name}` : '');
     this.updatePop(v);
     setText(this.waveKey, v.waveKey);
-    setText(this.wave, String(v.wave));
+    setText(this.wave, v.waveText !== '' ? v.waveText : String(v.wave));
     setText(this.horde, String(v.horde));
     const frac = v.maxHp > 0 ? Math.max(0, Math.min(1, v.hp / v.maxHp)) : 0;
     this.hpFill.style.transform = `scaleX(${frac})`;

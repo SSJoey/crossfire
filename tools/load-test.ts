@@ -1,4 +1,4 @@
-// Load test: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates|coil|plateau] [--url http://127.0.0.1:2567 --log-dir logs]
+// Load test: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates|coil|plateau] [--mode waves|holdout|holdoutEndless] [--url http://127.0.0.1:2567 --log-dir logs]
 // --citadel (stage 3a): the run is in Citadel mode; the load room's citadel never falls.
 // --turrets (stage 3d): every standing bot always has a sentry turret (8 bots: 8 turrets).
 //
@@ -30,6 +30,8 @@ const { values } = parseArgs({
     citadel: { type: 'boolean', default: false },
     turrets: { type: 'boolean', default: false },
     map: { type: 'string', default: 'field' },
+    // Stage 7: `holdout` runs the load room through Holdout's spawner (the stream at the cap).
+    mode: { type: 'string', default: 'waves' },
   },
 });
 
@@ -122,12 +124,12 @@ try {
       `map ${values.map}. ` +
       `Logs in ${logDir}`,
   );
-  if (values.citadel || values.map !== 'field') {
-    host.send(MSG.setMode, { mode: 'waves', citadel: values.citadel, map: values.map });
+  if (values.citadel || values.map !== 'field' || values.mode !== 'waves') {
+    host.send(MSG.setMode, { mode: values.mode, citadel: values.citadel, map: values.map });
     await waitFor(
       () => {
-        const s = state() as unknown as { citadel?: boolean; map?: string };
-        return s.citadel === values.citadel && s.map === values.map;
+        const s = state() as unknown as { citadel?: boolean; map?: string; mode?: string };
+        return s.citadel === values.citadel && s.map === values.map && s.mode === values.mode;
       },
       10_000,
       'the mode and map',
