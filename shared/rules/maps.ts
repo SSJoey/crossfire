@@ -21,6 +21,7 @@ import {
   type RoadSpec,
 } from './paths';
 import { cliffSolids, plateauRamps } from './plateau';
+import { spiralRoad, spiralWalls } from './spiral';
 
 /** A gate: the edge normal (out), the tangent, and the two mouths enemies are routed through. */
 export interface Gate {
@@ -81,6 +82,11 @@ export interface MapLayout {
   barriers: readonly Solid[];
   wall: WallShape | null;
   gates: readonly Gate[];
+  /**
+   * Stage 8: what stops enemies, when that is more than `obstacles` (The Spiral's sealed walls
+   * join the list here and not in `obstacles`, so heroes and shots cross them). Absent elsewhere.
+   */
+  enemySolids?: readonly Solid[];
 }
 
 const RAD = Math.PI / 180;
@@ -95,6 +101,8 @@ interface Cached {
   coil?: MapLayout;
   /** Stage 6a: the Plateau (one layout with the citadel on or off). */
   plateau?: MapLayout;
+  /** Stage 8: The Spiral (one layout with the citadel on or off). */
+  spiral?: MapLayout;
 }
 
 const cache = new WeakMap<Tuning, Cached>();
@@ -112,6 +120,7 @@ export function mapLayout(id: MapId = 'field', t: Tuning = TUNING, citadel = fal
   }
   if (id === 'coil') return (c.coil ??= buildCoil(t));
   if (id === 'plateau') return (c.plateau ??= buildPlateau(t));
+  if (id === 'spiral') return (c.spiral ??= buildSpiral(t));
   if (citadel) {
     if (id === 'gates') return (c.gatesC ??= withRoads(buildGates(t, t.citadel.scale), t));
     if (!c.fieldC || c.fieldC.src !== t.arena.obstacles || c.fieldC.ring !== t.ring)
@@ -343,6 +352,28 @@ function buildPlateau(t: Tuning): MapLayout {
     sides: Object.freeze(P.rampAnglesDeg.map((d) => d * RAD)),
     network: chainNetwork(chains),
     obstacles: cliffSolids(t),
+    walls: [],
+    props: Object.freeze([]),
+    barriers: NONE,
+    wall: null,
+    gates: [],
+  };
+}
+
+/** Stage 8: The Spiral, its one road and the enemy-only walls beside it. */
+function buildSpiral(t: Tuning): MapLayout {
+  const S = t.maps.spiral;
+  const props: readonly Solid[] = Object.freeze([]);
+  return {
+    id: 'spiral',
+    citadel: true,
+    ring: Object.freeze({ ...t.ring, radius: S.ringRadius, mapRadius: S.mapRadius }),
+    spawnMin: S.spawnRadius - 2,
+    spawnMax: S.spawnRadius + 2,
+    sides: Object.freeze([0]),
+    network: chainNetwork([spiralRoad(t).map((p) => ({ x: p.x, z: p.z }))]),
+    obstacles: props,
+    enemySolids: Object.freeze([...props, ...spiralWalls(t)]),
     walls: [],
     props: Object.freeze([]),
     barriers: NONE,

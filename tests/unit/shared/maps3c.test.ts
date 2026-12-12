@@ -32,7 +32,7 @@ function stream(seed: number): () => number {
 
 describe('map ids', () => {
   it('four maps (stage 6a: Plateau), field first (the default)', () => {
-    expect(MAP_IDS).toEqual(['field', 'gates', 'coil', 'plateau']);
+    expect(MAP_IDS).toEqual(['field', 'gates', 'coil', 'plateau', 'spiral']);
     expect(isMapId('field')).toBe(true);
     expect(isMapId('gates')).toBe(true);
     for (const v of ['Gates', 'map', '', 2, null, undefined, '__proto__', 'toString', ['gates']])

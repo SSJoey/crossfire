@@ -74,7 +74,7 @@ export function isGameMode(v: unknown): v is GameMode {
  * stage 3k: The Coil (Citadel mode only).
  * `HoldState.map` syncs it; `mapLayout` in `shared/rules/maps.ts` builds each one's solids.
  */
-export const MAP_IDS = ['field', 'gates', 'coil', 'plateau'] as const;
+export const MAP_IDS = ['field', 'gates', 'coil', 'plateau', 'spiral'] as const;
 export type MapId = (typeof MAP_IDS)[number];
 
 export function isMapId(v: unknown): v is MapId {

@@ -4,7 +4,7 @@
  * each minute step repairs the citadel 5%; the wave members read the minute; every map runs it.
  */
 import { describe, expect, it } from 'vitest';
-import { MAP_IDS, type GameMode } from '@crossfire/shared/types';
+import { MAP_IDS, type GameMode, type MapId } from '@crossfire/shared/types';
 import { TUNING, type Tuning } from '@crossfire/shared/tuning';
 import { World } from '../../../server/src/sim/world';
 import { DT, TICK_MS, input, quietTuning } from './sim1d';
@@ -19,11 +19,7 @@ function tuning(limitSec = 20): Tuning {
   return t;
 }
 
-function run(
-  t: Tuning,
-  mode: GameMode,
-  opts: { citadel?: boolean; map?: 'field' | 'gates' | 'coil' | 'plateau' } = {},
-) {
+function run(t: Tuning, mode: GameMode, opts: { citadel?: boolean; map?: MapId } = {}) {
   const w = new World({ seed: 3, tuning: t });
   w.addHero('a', 'a', 'bastion');
   w.start(0, mode, opts.citadel ?? false, opts.map ?? 'field');

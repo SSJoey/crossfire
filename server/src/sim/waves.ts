@@ -26,6 +26,14 @@ export class WaveDirector {
   spawned = 0;
   private spawnTimer = 0;
   breakTimer = 0;
+  /**
+   * Stage 8: a wave ends this long (s) after its last enemy spawned even if some are alive, and
+   * they carry on into the next one (The Spiral: a brute walks its road for minutes). Infinity:
+   * the wave waits for the last one, as on every other map.
+   */
+  limitSec = Number.POSITIVE_INFINITY;
+  /** Seconds since the wave's last enemy spawned. */
+  private sinceSpawned = 0;
   mode: GameMode = 'waves';
   /** The break between waves (s): `waves.breakSec`, or stage 3j's `citadel.breakSec` (set by `start`). */
   breakSec: number;
@@ -44,9 +52,15 @@ export class WaveDirector {
     this.breakSec = t.waves.breakSec;
   }
 
-  start(players: number, mode: GameMode = 'waves', breakSec = this.t.waves.breakSec): void {
+  start(
+    players: number,
+    mode: GameMode = 'waves',
+    breakSec = this.t.waves.breakSec,
+    limitSec = Number.POSITIVE_INFINITY,
+  ): void {
     this.mode = mode;
     this.breakSec = breakSec;
+    this.limitSec = limitSec;
     this.prepare(1, players);
     this.wave = 1;
     this.state = 'spawning';
@@ -69,6 +83,7 @@ export class WaveDirector {
     this.total = q.length;
     this.spawned = 0;
     this.spawnTimer = 0;
+    this.sinceSpawned = 0;
     this.onPrepare?.();
   }
 
@@ -128,7 +143,10 @@ export class WaveDirector {
       this.spawnFromQueue(dt, alive, players, this.wave, spawn);
       return null;
     }
-    if (alive === 0) {
+    this.sinceSpawned += dt;
+    // The last wave of a waves run is won by its boss's death, so no limit ends it.
+    const last = this.mode === 'waves' && this.wave >= this.t.waves.table.length;
+    if (alive === 0 || (!last && this.sinceSpawned >= this.limitSec - 1e-9)) {
       this.state = this.mode === 'waves' && this.wave >= this.t.waves.table.length ? 'done' : 'break';
       this.breakTimer = this.breakSec;
       if (this.state === 'break') this.prepare(this.wave + 1, players);

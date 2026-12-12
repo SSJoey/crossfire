@@ -79,6 +79,7 @@ const MAP_NAMES: Record<MapId, string> = {
   gates: 'Three gates',
   coil: 'The Coil',
   plateau: 'Plateau',
+  spiral: 'The Spiral',
 };
 
 /** Stage 3c: the map's name on the host page and in the lobby. */

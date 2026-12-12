@@ -231,6 +231,9 @@ export class Minimap {
     // The wall and its towers, The Coil's rows, the props.
     ctx.fillStyle = MM.wall;
     for (const o of m.walls) this.disc(ctx, o.x, o.z, Math.max(1, o.r * k));
+    // Stage 8: The Spiral's sealed walls.
+    for (const o of m.enemySolids ?? [])
+      if (o.kind === 'sealed') this.disc(ctx, o.x, o.z, Math.max(0.8, o.r * k));
     ctx.fillStyle = MM.rock;
     for (const o of m.barriers) this.disc(ctx, o.x, o.z, Math.max(0.8, o.r * k));
     for (const o of m.props) this.disc(ctx, o.x, o.z, Math.max(1, o.r * k));

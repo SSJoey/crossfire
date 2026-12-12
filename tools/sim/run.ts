@@ -60,7 +60,7 @@ if (
 ) {
   console.error(
     'Usage: npm run sim -- [--players 1,4,8] [--seeds 5] [--seed0 1] [--heroes mix|ember,gale] [--max 30] ' +
-      '[--mode waves|endless|holdout|holdoutEndless] [--max-wave 40] [--citadel] [--map field|gates|coil|plateau]',
+      '[--mode waves|endless|holdout|holdoutEndless] [--max-wave 40] [--citadel] [--map field|gates|coil|plateau|spiral]',
   );
   process.exit(2);
 }

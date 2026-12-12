@@ -94,6 +94,7 @@ import {
   rampRoute,
   upList,
 } from '@crossfire/shared/rules/plateau';
+import { spiralWallBetween } from '@crossfire/shared/rules/spiral';
 import {
   CITADEL_ID,
   canOvercharge,
@@ -395,9 +396,23 @@ export class World {
   private rowRadii: readonly number[];
   /** Stage 6a: this run's map has cliffs (the Plateau): touch stops at them, pushes go over. */
   private cliffs = false;
+  /** Stage 8: this run's map has sealed walls (The Spiral): enemies can't reach across them. */
+  private sealed = false;
+  /** Stage 8: a wave ends this long after its last spawn (The Spiral); Infinity elsewhere. */
+  waveLimitSec = Number.POSITIVE_INFINITY;
   /** Stage 6a: true when a cliff lies between two points on this map. */
   private readonly across = (a: Pos, b: Pos): boolean =>
     this.cliffs && cliffBetween(a.x, a.z, b.x, b.z, this.t);
+  /**
+   * Stage 8: a melee enemy can't reach a hero across one of The Spiral's sealed walls (they stop
+   * enemies only: heroes' own swings, revives and shots cross them, and so do ranged kinds' shots).
+   */
+  private readonly wallBlocks = (e: SimEnemy, h: Pos): boolean =>
+    this.sealed && !keepsDistance(e.kind) && spiralWallBetween(e, h, this.t);
+  /** Stage 8: `across` for the hunt, plus the walls, for the kind being asked about. */
+  private huntKind: EnemyKind = 'rusher';
+  private readonly huntAcross = (a: Pos, b: Pos): boolean =>
+    this.across(a, b) || (this.sealed && !keepsDistance(this.huntKind) && spiralWallBetween(a, b, this.t));
   private readonly cliffGrab = (x: number, z: number, h: object): boolean => {
     const o = h as Pos;
     return this.cliffs && cliffBetween(x, z, o.x, o.z, this.t);
@@ -689,7 +704,7 @@ export class World {
     // and its skeletons walk the lanes either way.
     this.layout = mapLayout(map, this.t, citadel);
     // Stage 6a: the Plateau's roads are walked with the citadel off too, as The Coil's.
-    this.roadsOn = citadel || map === 'coil' || map === 'plateau';
+    this.roadsOn = citadel || map === 'coil' || map === 'plateau' || map === 'spiral';
     // Stage 3k: the traffic per link (The Coil's junctions), and every enemy's speed there.
     const links = this.layout.network?.linkCount ?? 0;
     if (this.traffic.length !== links) this.traffic = new Int32Array(links);
@@ -701,8 +716,10 @@ export class World {
     this.citadelOn = citadel;
     this.obstacles = obstaclesFor(citadel, this.t, this.layout);
     this.cliffs = hasCliffs(this.layout.obstacles);
+    this.sealed = map === 'spiral';
+    this.waveLimitSec = this.sealed ? this.t.maps.spiral.waveLimitSec : Number.POSITIVE_INFINITY;
     this.baseObstacles = this.obstacles;
-    this.enemySolids = this.layout.obstacles;
+    this.enemySolids = this.layout.enemySolids ?? this.layout.obstacles;
     this.pillars = [];
     this.shotObstacles = shotList(this.obstacles);
     this.rowBands = bandSolids(this.layout.barriers);
@@ -750,7 +767,13 @@ export class World {
     const slots = Math.max(this.t.lobby.maxPlayers, this.heroes.size);
     for (const h of this.heroList) resetHero(h, slots, nowMs, this.t);
     if (isHoldout(mode)) this.holdout.start(this.heroes.size, mode);
-    else this.waves.start(this.heroes.size, mode, citadel ? this.t.citadel.breakSec : this.t.waves.breakSec);
+    else
+      this.waves.start(
+        this.heroes.size,
+        mode,
+        citadel ? this.t.citadel.breakSec : this.t.waves.breakSec,
+        this.waveLimitSec,
+      );
     this.phase = 'running';
     this.events.length = 0;
     this.numbers.clear();
@@ -2018,7 +2041,8 @@ export class World {
     this.pillars = list;
     const on = list.length > 0;
     this.obstacles = on ? Object.freeze([...this.baseObstacles, ...list]) : this.baseObstacles;
-    this.enemySolids = on ? Object.freeze([...this.layout.obstacles, ...list]) : this.layout.obstacles;
+    const own = this.layout.enemySolids ?? this.layout.obstacles;
+    this.enemySolids = on ? Object.freeze([...own, ...list]) : own;
     this.shotObstacles = shotList(this.obstacles);
   }
 
@@ -2889,7 +2913,8 @@ export class World {
     if (e.kind === 'assassin') return this.assassinTarget(e);
     // Stage 3g: hunting the downed (a reviver first, else the body), in both modes.
     if (this.anyDowned) {
-      const i = huntTarget(e.x, e.z, e.kind, this.heroList, this.t, this.across);
+      this.huntKind = e.kind;
+      const i = huntTarget(e.x, e.z, e.kind, this.heroList, this.t, this.huntAcross);
       if (i >= 0) return this.heroList[i]!;
     }
     // The Coil with the citadel off: the citadel's targeting while on a road (null: walk it), the
@@ -2908,7 +2933,11 @@ export class World {
         (h.x - e.x) ** 2 + (h.z - e.z) ** 2 <= C.aggroLeash * C.aggroLeash
       ) {
         // The zone renews the aggro and stops the clock (the priest's too: only taking is exempt).
-        if (inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows) && !this.across(e, h)) {
+        if (
+          inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows) &&
+          !this.across(e, h) &&
+          !this.wallBlocks(e, h)
+        ) {
           if (threatened) e.aggroT = C.aggroSec;
           e.outT = 0;
         }
@@ -2926,7 +2955,8 @@ export class World {
         h.status !== 'standing' ||
         h.away ||
         !inThreat(e.x, e.z, e.radius, h.x, h.z, h.radius, this.t, rows) ||
-        this.across(e, h)
+        this.across(e, h) ||
+        this.wallBlocks(e, h)
       )
         continue;
       const d = (h.x - e.x) ** 2 + (h.z - e.z) ** 2;
@@ -3542,7 +3572,7 @@ export class World {
                 e.x + dx * step,
                 e.z + dz * step,
                 e.radius,
-                solidsNear(bandL, e.x, e.z, step + e.radius + 0.5),
+                solidsAround(bandL, e.x, e.z, step + e.radius + 0.5),
               )
             : -1;
         if (tb >= 0) {

@@ -1057,6 +1057,39 @@ export const TUNING = {
      * the cliff (`footSpanDeg` back from its angle, centreline at `legR`), turns once and climbs in
      * radially to `topR`. Drawn 2 m high in 6b; the physics is flat.
      */
+    /**
+     * Stage 8 (NOTES.md 2026-12-12, "Stage 8 planning"): The Spiral, one layout with the citadel on
+     * or off. One road winds in `turns` full coils from the mouth (`outerR` from the centre, at
+     * angle 0) to the hold point, `pitch` m nearer the centre per turn. The walls are a spiral of
+     * circles half a pitch either side of the road; they stop enemies only (heroes, shots and
+     * zones cross them). The outer wall starts `wallStartDeg` round from the mouth and the inner
+     * one stops `wallEndGapDeg` short of the road's end, so the road is open at both ends.
+     */
+    spiral: {
+      /** The road's radius at the mouth, where the first coil starts (m). */
+      outerR: 29,
+      /** How much nearer the centre each full turn brings the road (m). The clear lane is this less a wall. */
+      pitch: 7,
+      /** Full coils (the road's length is about 4π × the mean radius × turns / 2: 278 m at 2). */
+      turns: 2,
+      /** The road's points are this far apart in angle (degrees). */
+      stepDeg: 5,
+      /** Wall colliders: circles of this radius, this far apart along the spiral (no gap). */
+      wallCircleR: 0.5,
+      wallSpacing: 0.8,
+      /** The outer wall starts this many degrees round from the mouth; the inner stops this short of the end. */
+      wallStartDeg: 25,
+      wallEndGapDeg: 40,
+      /** The drain edge, the map edge and where the road starts (m). */
+      ringRadius: 38,
+      mapRadius: 50,
+      spawnRadius: 44,
+      /**
+       * A wave ends this long after its last enemy spawned even if some are alive (s); the stragglers
+       * carry on into the next wave. Waves and Endless only (Holdout has no wave end).
+       */
+      waveLimitSec: 90,
+    },
     plateau: {
       radius: 16,
       rampAnglesDeg: [270, 30, 150],
@@ -1667,6 +1700,10 @@ export const TUNING = {
     coil: {
       road: { colorA: 0x6e5a3e, colorB: 0xc4ad84, width: 1.6 },
       rock: { height: 0.7, color: 0x77706a },
+    },
+    /** Stage 8: The Spiral's sealed walls, drawn as a low run of stone (art values). */
+    spiral: {
+      wall: { height: 1, color: 0x8a8076 },
     },
     /**
      * Stage 3l (NOTES.md 2026-12-01, "JCCJ's decisions for 3l" 5): in Overview only, the flare

@@ -3464,3 +3464,43 @@ Built from "Stage 7 planning". Tests first: `tests/unit/shared/holdout7.test.ts`
 - **Docker check** (JCCJ).
 - **Hand checks** (JCCJ decides when): a real 15 minute run with several people: is the ramp right (minutes 1 to 5 easy? the crowd from minute 8?), the minute banners and clock in the HUD, the boss at 12:00, the repair each minute, the end screens, "Holdout Endless" past minute 22 (second boss), the 4-player difficulty above.
 - Not measured: a full 15 minute load run (3 minutes only).
+
+## 2026-12-12: Stage 8 planning (The Spiral)
+
+Planned in plan mode from "2026-12-06: Maps and modes shortlist" and "2026-12-07: Execution plan" (row 8, "Square spiral"). JCCJ's answers (2026-12-12):
+
+1. **All four modes** (Waves, Endless, Holdout, Holdout Endless), citadel on or off.
+2. **The citadel at the spiral's centre;** enemies enter at the outer mouth and walk inward; the drain edge is at the map's edge.
+3. **Enemy-only walls:** heroes walk through, shots and zones cross. (The shortlist said "hero-only crossings through 1 m walls"; this replaces it: no crossing points.)
+4. **Round coils, not square.** JCCJ chose round coils, so the map is **"The Spiral"** (id `spiral`), not "Square spiral". Replaces the shortlist's name and shape. About 278 m, two full coils.
+5. **A wave ends 90 s after its last spawn** even with enemies alive; stragglers carry into the next wave (a brute needs about 3.5 min at normal speed). Enemy speed stays normal (no Coil-style multiplier).
+
+## 2026-12-12: Stage 8 build notes (The Spiral)
+
+Built from "Stage 8 planning". Tests first: `tests/unit/shared/spiral8.test.ts`, `tests/unit/server/spiral8.test.ts`, `tests/regression/set-map-spiral.test.ts`, `tests/e2e/spiral8.spec.ts`; `maps3c.test.ts` and `holdoutWorld7.test.ts` updated for the fifth map id.
+
+### What was built
+
+- **`shared/rules/spiral.ts` (new, pure):** `spiralRoad` (the mouth at 44 m, then the spiral every 5°, then the hold point), `spiralWalls` (one spiral of circles, kind `'sealed'`, half a pitch outside the road, going three turns so the last coil's inner wall is part of it), `spiralRoadLength`, `spiralWallBetween` (a segment against the walls, read from the 4 m grid). `TUNING.maps.spiral`: outer radius 29 m, pitch 7 m (a 6 m clear lane), 2 turns, wall circles r 0.5 every 0.8 m (about 490 of them), the outer wall starts 25° round from the mouth and the inner stops 40° short of the road's end (both ends open), ring 38 m, map 50 m, spawn 44 m, `waveLimitSec` 90.
+- **The map:** `'spiral'` in `MAP_IDS`; `buildSpiral` in `maps.ts` (one layout, citadel on or off, one road entry, `sides` = [0]). `MapLayout.enemySolids` (new, optional) is what stops enemies: the walls join it and not `obstacles`, so heroes, shots, dashes and the client's prediction never see them.
+- **World:** `enemySolids` reads the layout's list (and Rampart's pillars join it as before); `across` also answers true when a sealed wall lies between two points, so a melee enemy ignores a hero (and a downed one) behind a wall, as it does across a cliff; roads are walked with the citadel off too; `waveLimitSec` is handed to the director on The Spiral only. The assassin's dash reads the cell's solids (`solidsAround`, same answers) so the 490 walls are not scanned.
+- **Waves:** `WaveDirector.limitSec` (default Infinity): the wave ends that long after its last spawn; **never on the last wave of a Waves run** (it is won by the boss's death; the first sim run showed it ending wave 10 with the boss alive).
+- **Client:** a "The Spiral" host button and name; `client/src/render/spiralWalls.ts` (one instanced mesh of low stone pieces, 1 m high, shadow tier follows); the walls on the minimap; the road is drawn by the existing roads view; debug `arena.spiralWalls`.
+
+### Decisions and deviations
+
+- **A melee enemy never reaches across a wall:** its target is dropped (citadel on: it walks on to the citadel), downed heroes too (the hunt). A hero standing inside a wall circle counts as across. **Ranged kinds (JCCJ, 2026-12-13) do take a hero across a wall:** archers, Mages, priests and Mortar Mages shoot over it, as the shots cross. The check is `World.wallBlocks` (enemy targeting only); it is not part of `across`, so heroes' swings, revives and the crowd's separation ignore the walls.
+- **The 90 s limit applies on The Spiral only,** in Waves and Endless (Holdout has no wave end).
+- **Lane width, wall height and the wall's look are starting values** (art and tuning, `TUNING.maps.spiral`, `TUNING.client.spiral`).
+
+### Results
+
+- Full Vitest: 2942 passed, 3 skipped before the last test additions (the wave-limit test for the last wave and the regression test were added after; both pass). Typecheck, ESLint and Prettier clean.
+- Playwright: `spiral8` passed (screenshot `test-results/spiral-8.png`: road, walls, minimap). The other browser specs were not re-run.
+- **Sims, 5 seeds, citadel on, report only:** Waves 4 bots 4/5 wins, median win 8.2 min; 8 bots 5/5, 10.8 min. Holdout 4 bots 2/5 (3 wiped in minutes 13 to 15); 8 bots 5/5. The citadel's lowest health was 100% in every run: the long road lets the bots kill everything before it arrives. Balance is JCCJ's call (the levers: `maps.spiral.waveLimitSec`, `holdout.minuteScale`, a speed multiplier like The Coil's).
+- **Load, 3 min, 8 bots, citadel on, Holdout:** p95 tick + patch 5.5 ms, worst window 6.9 ms, 100% of samples at the cap.
+
+### Still open
+
+- **Docker check** (JCCJ).
+- **Hand checks** (JCCJ decides when): the walls' look at High, Medium and Low and in Overview; the road's readability; fighting from a lane across a wall (do shots and zones cross as expected); the 90 s limit's feel (stragglers merging into the next wave); the pace (the citadel is never touched in the bot sims); the minimap's spiral at 180 px.

@@ -101,6 +101,12 @@ export class HostApp {
     text: 'Plateau',
     attrs: { type: 'button', 'aria-pressed': 'false' },
   });
+  /** Stage 8: The Spiral. */
+  private readonly mapSpiral = el('button', {
+    id: 'host-map-spiral',
+    text: 'The Spiral',
+    attrs: { type: 'button', 'aria-pressed': 'false' },
+  });
   /** The synced choice, so each toggle sends every half. */
   private shownMode: GameMode = 'waves';
   private shownCitadel = false;
@@ -136,6 +142,7 @@ export class HostApp {
     this.mapGates.disabled = true;
     this.mapCoil.disabled = true;
     this.mapPlateau.disabled = true;
+    this.mapSpiral.disabled = true;
     // Stage 3k: the citadel off on The Coil sends Three gates.
     const pick = (mode: GameMode, citadel: boolean, map: MapId) =>
       this.room?.send(MSG.setMode, { mode, citadel, map: hostMapPick(citadel, map).map });
@@ -151,6 +158,7 @@ export class HostApp {
     this.mapGates.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'gates'));
     this.mapCoil.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'coil'));
     this.mapPlateau.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'plateau'));
+    this.mapSpiral.addEventListener('click', () => pick(this.shownMode, this.shownCitadel, 'spiral'));
     this.addBotBtn.addEventListener('click', () =>
       this.room?.send(MSG.addBot, { hero: this.botHero.value as HeroId | 'random' }),
     );
@@ -216,6 +224,7 @@ export class HostApp {
             this.mapGates,
             this.mapCoil,
             this.mapPlateau,
+            this.mapSpiral,
           ),
           this.powers,
           el('div', { className: 'row' }, this.startBtn, this.pauseBtn, this.restartBtn),
@@ -339,6 +348,7 @@ export class HostApp {
       [this.mapGates, this.shownMap === 'gates'],
       [this.mapCoil, this.shownMap === 'coil'],
       [this.mapPlateau, this.shownMap === 'plateau'],
+      [this.mapSpiral, this.shownMap === 'spiral'],
     ] as const) {
       btn.disabled = phase !== 'lobby';
       btn.setAttribute('aria-pressed', String(on));

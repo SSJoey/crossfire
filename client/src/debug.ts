@@ -115,7 +115,7 @@ export interface DebugView {
   };
   /** Stage 3c: the map drawn and its wall pieces (0 on Open field). */
   /** Stage 3j: `roads`, the enemy roads are drawn (Citadel mode). */
-  arena: { map: string; wallPieces: number; roads?: boolean };
+  arena: { map: string; wallPieces: number; roads?: boolean; spiralWalls?: number };
   /** Stage 3l: the minimap is shown (the setting), its static layer's builds, the rocks it draws. */
   minimap: { shown: boolean; builds: number; rocks: number };
   brazierLit: boolean;

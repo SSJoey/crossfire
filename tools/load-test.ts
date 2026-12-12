@@ -1,4 +1,4 @@
-// Load test: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates|coil|plateau] [--mode waves|holdout|holdoutEndless] [--url http://127.0.0.1:2567 --log-dir logs]
+// Load test: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates|coil|plateau|spiral] [--mode waves|holdout|holdoutEndless] [--url http://127.0.0.1:2567 --log-dir logs]
 // --citadel (stage 3a): the run is in Citadel mode; the load room's citadel never falls.
 // --turrets (stage 3d): every standing bot always has a sentry turret (8 bots: 8 turrets).
 //
@@ -40,7 +40,7 @@ const botCount = Math.max(1, Math.min(TUNING.lobby.maxPlayers, Math.floor(Number
 const cap = Math.max(1, Math.min(TUNING.waves.enemyCap, Math.floor(Number(values.cap))));
 if (!(minutes > 0) || !Number.isFinite(botCount) || !Number.isFinite(cap) || !isMapId(values.map)) {
   console.error(
-    'Usage: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates|coil|plateau]',
+    'Usage: npm run load-test -- [--minutes 15] [--bots 8] [--cap 120] [--citadel] [--turrets] [--map field|gates|coil|plateau|spiral]',
   );
   process.exit(2);
 }

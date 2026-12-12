@@ -97,6 +97,7 @@ import { obstaclesFor } from '@crossfire/shared/rules/citadel';
 import type { Solid } from '@crossfire/shared/rules/obstacles';
 import { upList } from '@crossfire/shared/rules/plateau';
 import { PlateauView } from './render/plateau';
+import { SpiralWallsView } from './render/spiralWalls';
 import { groundY, setGroundMap } from './render/ground';
 import { terrainEdgesShown } from './render/terrainEdge';
 import { mapLayout, type MapLayout } from '@crossfire/shared/rules/maps';
@@ -443,6 +444,7 @@ export class Game {
   private readonly rowsView = new RowsView();
   /** Stage 6a: the Plateau's ground and cliff line. */
   private readonly plateauView = new PlateauView();
+  private readonly spiralView = new SpiralWallsView();
   private readonly enemyDots = new EnemyDots();
   private readonly minimap = new Minimap();
   private minimapOn = true;
@@ -705,7 +707,12 @@ export class Game {
     this.wallsView = new WallsView(models.walls);
     this.stage.scene.add(this.wallsView.group);
     this.stage.scene.add(this.roads.group);
-    this.stage.scene.add(this.rowsView.group, this.plateauView.group, this.enemyDots.mesh);
+    this.stage.scene.add(
+      this.rowsView.group,
+      this.plateauView.group,
+      this.spiralView.group,
+      this.enemyDots.mesh,
+    );
     this.initMinimap();
     this.turretsView = new Turrets(models.sentry);
     this.arrowModel = models.arrow;
@@ -2950,12 +2957,20 @@ export class Game {
     this.stage.removeShadowCasters(this.plateauView.shadowCasters());
     this.plateauView.setLayout(m);
     this.stage.addShadowCasters(this.plateauView.shadowCasters());
+    this.stage.removeShadowCasters(this.spiralView.shadowCasters());
+    this.spiralView.setLayout(m);
+    this.stage.addShadowCasters(this.spiralView.shadowCasters());
     this.minimap.setLayout(m);
     this.solids = obstaclesFor(this.citadelOnNow, TUNING, m);
     this.pillarKey = '';
     this.predictor.setLayout(m.ring, this.solids);
     debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
-    debugView().arena = { map: m.id, wallPieces: this.wallsView.pieces, roads: m.network !== null };
+    debugView().arena = {
+      map: m.id,
+      wallPieces: this.wallsView.pieces,
+      roads: m.network !== null,
+      spiralWalls: this.spiralView.count,
+    };
   }
 
   /**
