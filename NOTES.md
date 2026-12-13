@@ -3546,6 +3546,6 @@ Built from "Stage 9 planning". Tests first: `tests/unit/shared/hold9.test.ts`, `
 
 ### Still open
 
-- **Docker check** (JCCJ): not done.
+- **Docker check** (JCCJ): passed (2026-12-13).
 - **Hand checks** (JCCJ decides when): the marker and toast readable in a real fight; whether 6 s extra is enough to walk 12 to 24 m (sites are 17 m apart); the roads ending at the old spot; Overview's fit when the hold point is off-centre (the ring is not re-fitted, so the far side may crop); the minimap ring; a hero standing on the old platform spot at the move; fps on Low.
 - The full Playwright suite and a wave-3 load run (a real room, not the load room) are still to run.
