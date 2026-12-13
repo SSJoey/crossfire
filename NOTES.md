@@ -148,6 +148,7 @@ Rules decided in the notes that still apply and change or add to BRIEF.md or CLA
 - **3j** (2026-11-30): does the road read (on Low, and in Overview); do enemies peel off at 5 m, and does it feel fair; the ×1.5 field's size on the Overview camera; the "Citadel repaired +10%" toast; the 6 s break; fps on Low on Three gates in Citadel mode.
 - **3l** (2026-12-01; round 2 the same day; Citadel off 2026-12-02): The Coil with the citadel off (do the lanes play well with no citadel to defend; skeletons turning on a hero at the inner gap); The Coil's lanes and rock rows (round 2: are the 3.2 m corridors wide enough to fight in; the wall on the outer lane; the 2 inner roads; do enemies stay on a lane for a segment; do the gaps read; is the low-rock look right on Low and in Overview; is 1.6 m wide enough to read); the 3 m pull and the 3 s return in a real run (does the back-and-forth from steady fire from range feel right); the walk's length (≈103 m, the sim's run lengths below); in Overview, the red dots, the ×2 glowing rings and the ×3 flare; the minimap's place above the controls list on your screen, its colours, and whether 10 updates a second is smooth enough; fps on Low on The Coil.
 - **3k** (2026-11-30): The Coil's look (the two road shades, can a team call "the dark road"; the forks and connectors on Low and in Overview; the 21 m dirt disc; loose rocks on roads); the walk's length in a real run (is +30% enough?); do the junctions and the loopback read; crates across all three rings (is stepping onto a road for one good bait?); the cover rocks; fps on Low on The Coil; the host page's greyed-out button.
+- **7** (2026-12-12), **8** (2026-12-13), **9** (2026-12-13): listed in full under "Stage 7 build notes", "Stage 8 build notes" and "Stage 9 build notes" (Holdout's ramp, clock and end screens; The Spiral's walls, road and 90 s limit; the moving hold point's marker, toast, walking time, roads to the old spot, Overview fit, minimap ring and fps on Low). Stages 6b1, 6b2, C1, C2, M1, M2, H3, H3v and H4a also have open checks in their own notes.
 
 ### Other open items
 
@@ -3549,3 +3550,42 @@ Built from "Stage 9 planning". Tests first: `tests/unit/shared/hold9.test.ts`, `
 - **Docker check** (JCCJ): passed (2026-12-13).
 - **Hand checks** (JCCJ decides when): the marker and toast readable in a real fight; whether 6 s extra is enough to walk 12 to 24 m (sites are 17 m apart); the roads ending at the old spot; Overview's fit when the hold point is off-centre (the ring is not re-fitted, so the far side may crop); the minimap ring; a hero standing on the old platform spot at the move; fps on Low.
 - The full Playwright suite and a wave-3 load run (a real room, not the load room) are still to run.
+
+## 2026-12-13: Where things stand, and what is left to ideate on (Claude, at JCCJ's request)
+
+A snapshot written so the next planning talk starts from one page. No decisions here; each item names where its detail lives.
+
+### Built and Docker-checked
+
+Phases 1 to 3, Phase 4 (heroes H1 to H4v, combos C1 and C2, Mortar Mage M1 and M2, visuals V1a to V1c, P1a and P1b), the Plateau (6a, 6b1, 6b2), Holdout (7), The Spiral (8) and the moving hold point (9). **Rows 0 to 9 of "2026-12-07: Execution plan" are all built** except row 0 (housekeeping: a game night for the open hand checks, which is JCCJ's call). Five maps (Open field, Three gates, The Coil, Plateau, The Spiral), four modes (Waves, Endless, Holdout, Holdout Endless), citadel on or off, eight heroes, ten enemy kinds, ten combos. Stage 9 was committed and pushed to `origin/main` on 2026-12-13 (`f019c68`, notes `3f2e508`).
+
+### Still to run (not design questions)
+
+- The full Playwright suite after stage 9 (last full pass: 63/63 on 2026-12-02; stages since have run only their own specs).
+- A real-room run that reaches wave 3 or more, to see a hold move and its tick cost.
+- The deferred hand checks above; JCCJ decides when. One game night could clear most of them.
+- `run1e` flaked once in the full parallel suite on 2026-12-13 (already a known flake class; see "Occasional Vitest flakes").
+
+### Open design questions from stage 9
+
+- **Roads end at the old spot.** After a move, enemies walk the road to its end and then straight to the new hold point. Options: leave it; re-end each road at the new hold (needs the road network stored per site); or draw the old spot as a ruin. The first attempt (roads off after a move) made the game about 40% shorter, so any fix must keep the pace.
+- **Site count, spacing and pattern.** 4 sites at 12 m, 17 m apart; "every 3 waves" from JCCJ. Could be per-host, random, or growing over a run; sites on the Coil, Gates and Plateau are not designed.
+- **Holdout** has no breaks, so its hold point is fixed. A move every few minutes (announced) is possible but unplanned.
+- **Enemies already on the field** at a move are not teleported or re-pathed beyond retargeting.
+
+### Not yet planned (from "2026-12-06: Maps and modes shortlist")
+
+- **Decide keep or drop:** Tidal flats, the Walled Coil.
+- **Plan or park:** Shrines, Portal hunt (ranked high). Later: Escort, Boss rush, Two citadels.
+- **Its own phase:** the map builder, then Panjim (Expedition).
+- **Dropped:** Crossroads, Mutators, Corruption, Day and night, Barricades, Elemental ground, Graveyard, The Pit, Rolling boulders.
+
+### Older open questions that bear on new ideas
+
+- **Newcomers struggle** (the 2026-12-04 game night: a first-time player was downed 5 times in game 1). A gentler start, a hint or a handicap is undecided.
+- **Paused sim targets:** 4 bots on Open field are about a wave short of the old target; turning them back on is JCCJ's call. Current sim baselines are in each stage's build notes (stage 9: 1 bot falls around wave 7; 4 bots win in about 11.7 min; 8 bots in about 15.1 min).
+- **Tick budget:** JCCJ's target is every 10 s window under 10 ms; a real game on 4 Dec had 9 of 51 windows above it before the 2026-12-07 collision work. The host graphics mode is still unbuilt. If a new idea adds per-enemy work, re-measure first.
+- **Bandwidth ceiling** never set (about 40 kB/s per client measured).
+- **Endless length:** 8 bots last about 61 min in the sim; the knobs are `growthPerWave` and `bossHpMulPerBoss`.
+- **Sound:** synthesized only since 2026-11-26; JCCJ brings file sounds back one at a time.
+- **Parked ideas** (under "Parked" in Open items): hero-specific combo flavours, a distinct Tide model, bombing run and element orb crates, citadel upgrades between waves, anything that carries over between runs, music.
