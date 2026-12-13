@@ -102,6 +102,8 @@ export function simulateRun(o: SimOptions): RunStats {
       // Stage 3b: bots overcharge from the World's cooldowns (the bot client reads the synced ones).
       v.citadel = w.citadelOn ? { up: w.citadelHp > 0, ocCd: w.ocCd } : undefined;
       v.pillars = w.pillars;
+      // Stage 9: the hold point (it moves on Open field), as the bot client reads it.
+      v.hold = w.hold;
       const { chasing, ...c } = decide(v, t);
       v.chasing = chasing;
       const h = w.heroes.get(id)!;

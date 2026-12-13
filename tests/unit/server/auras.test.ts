@@ -334,6 +334,8 @@ describe('no intermission any more (1d.3)', () => {
     const t = auraTuning();
     // Empty waves (stage 1e: the quiet tuning's table is empty, so give it five).
     t.waves.table = [{}, {}, {}, {}, {}];
+    // Stage 9: the hold point's move after wave 3 adds a longer break; this checks the plain one.
+    t.movingHold.everyWaves = 0;
     const s = new Sim([['a', 'ember']], t);
     const seen: WorldEvent[] = [];
     let clearedAt = -1;

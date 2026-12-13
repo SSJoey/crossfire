@@ -85,6 +85,7 @@ import { emitComboLook } from './render/comboLooks/emit';
 import { comboMark, hurricaneThrew, MARK, type ComboSpot } from './render/comboLooks/rules';
 import { emitFuse, particleBurst } from './render/combos';
 import { emitBrazier } from './render/env';
+import { HoldMarker } from './render/holdMarker';
 import { CitadelView } from './render/citadel';
 import { WallsView } from './render/mapWalls';
 import { RowsView } from './render/rows';
@@ -295,6 +296,11 @@ export class Game {
   private readonly citadelBar = new CitadelBar();
   private readonly citadelView: CitadelView;
   private citadelOnNow = false;
+  /** Stage 9: where the hold point stands, the announced next site, and the marker on it. */
+  private readonly hold = { x: 0, z: 0 };
+  private readonly holdMarker = new HoldMarker();
+  private nextHoldOn = false;
+  private readonly nextHold = { x: 0, z: 0 };
   /** Stage 3c: the drawn wall and the map this view plays on (prediction and aim assist use it). */
   private readonly wallsView: WallsView;
   /** Stage 3h: the archer's arrow model, cloned into each arrow sprite. */
@@ -702,7 +708,7 @@ export class Game {
       ...this.downedMarkers.roots,
     );
     this.citadelView = new CitadelView(models.citadel);
-    this.stage.scene.add(this.citadelView.group, this.downedLooks.group);
+    this.stage.scene.add(this.citadelView.group, this.downedLooks.group, this.holdMarker.group);
     this.stage.addShadowCasters(this.citadelView.shadowCasters());
     this.wallsView = new WallsView(models.walls);
     this.stage.scene.add(this.wallsView.group);
@@ -1058,6 +1064,8 @@ export class Game {
     this.citadelBar.update(null);
     this.citadelBar.placeArrow(null);
     this.citadelView.reset();
+    this.holdSeen = false;
+    this.nextHoldOn = false;
     this.citadelLastHits = -1;
     this.citadelHitAt = -1;
     this.hornAt = -1;
@@ -1404,6 +1412,7 @@ export class Game {
     // Stage 3a: the citadel's bar, the brazier and prediction's obstacles, and hits for the arrow.
     const cit = s.citadel === true;
     this.setCitadel(cit);
+    this.applyHold(s);
     this.citadelBar.update(citadelBarView(cit, s.citadelHp, s.citadelMaxHp));
     this.citadelFrac = cit && s.citadelMaxHp > 0 ? s.citadelHp / s.citadelMaxHp : 1;
     this.repairToast(s, cit);
@@ -2400,7 +2409,15 @@ export class Game {
       const age = TUNING.combos.zone.lifeSec - left;
       if (light > 0 && left > 0) this.lookLights.long(x, 1.5, z, COMBOS[kind].colors[0], light, age);
     });
-    if (!this.citadelOnNow) emitBrazier(this.particles, dt, this.fxScale, Math.random);
+    if (!this.citadelOnNow)
+      emitBrazier(this.particles, dt, this.fxScale, Math.random, this.hold.x, this.hold.z);
+    this.holdMarker.update(
+      this.nextHoldOn,
+      this.nextHold.x,
+      this.nextHold.z,
+      groundY(this.nextHold.x, this.nextHold.z),
+      this.clock,
+    );
     this.citadelView.update(
       this.citadelOnNow,
       this.citadelFrac,
@@ -2886,6 +2903,8 @@ export class Game {
     f.enemyCount = ne;
     f.flareCount = this.flares.fill(f.flares);
     f.citadelFrac = this.citadelFrac;
+    f.hold = this.hold;
+    f.nextHold = this.nextHoldOn ? this.nextHold : null;
     f.citadelHit = this.citadelOnNow && markerActive(this.citadelHitAt, this.clock);
     f.timeSec = this.clock;
     // Stage P1b (point 13): the crates and the ping of a new one.
@@ -2924,12 +2943,12 @@ export class Game {
     });
     if (key === this.pillarKey) return;
     this.pillarKey = key;
-    const list: Solid[] = [...obstaclesFor(this.citadelOnNow, TUNING, this.layout)];
+    const list: Solid[] = [...obstaclesFor(this.citadelOnNow, TUNING, this.layout, this.hold)];
     s.ults.forEach((u) => {
       if (u.kind === 'pillar' && u.solid)
         list.push({ x: u.x, z: u.z, r: TUNING.ultimates.rampart.pillarRadius, kind: 'pillar' });
     });
-    this.solids = key ? list : obstaclesFor(this.citadelOnNow, TUNING, this.layout);
+    this.solids = key ? list : obstaclesFor(this.citadelOnNow, TUNING, this.layout, this.hold);
     this.predictor.setObstacles(this.solids);
   }
 
@@ -2961,7 +2980,7 @@ export class Game {
     this.spiralView.setLayout(m);
     this.stage.addShadowCasters(this.spiralView.shadowCasters());
     this.minimap.setLayout(m);
-    this.solids = obstaclesFor(this.citadelOnNow, TUNING, m);
+    this.solids = obstaclesFor(this.citadelOnNow, TUNING, m, this.hold);
     this.pillarKey = '';
     this.predictor.setLayout(m.ring, this.solids);
     debugView().env = { props: this.stage.env.propCount, flames: this.stage.env.flameCount };
@@ -2977,6 +2996,50 @@ export class Game {
    * Stage 3j: the repair at a wave's end shows as the citadel's health rising in the snapshot
    * where the wave turns to its break (no new wire state).
    */
+  /**
+   * Stage 9: follows the synced hold point: the platform, the citadel, the camera's Overview, the
+   * brazier, prediction and its obstacles move there; the announced next site gets its marker,
+   * and the toasts say it (announced; moved).
+   */
+  private applyHold(s: RoomState): void {
+    const x = s.holdMoves ? s.holdX : 0;
+    const z = s.holdMoves ? s.holdZ : 0;
+    if (x !== this.hold.x || z !== this.hold.z) {
+      const moved = s.phase === 'running' && this.holdSeen;
+      this.hold.x = x;
+      this.hold.z = z;
+      this.stage.setHoldPos(x, z);
+      this.stage.setHoldHeight(groundY(x, z));
+      this.citadelView.setCenter(x, z);
+      this.citadelView.setHeight(groundY(x, z));
+      this.predictor.setHold(x, z);
+      this.pillarKey = '';
+      this.solids = obstaclesFor(this.citadelOnNow, TUNING, this.layout, this.hold);
+      this.predictor.setObstacles(this.solids);
+      if (moved) this.holdToast('The hold point has moved');
+    }
+    this.holdSeen = true;
+    const on = s.holdMoves && s.nextHoldOn;
+    const dh = debugView().hold;
+    dh.x = x;
+    dh.z = z;
+    dh.moves = s.holdMoves;
+    dh.marker = on;
+    if (on && !this.nextHoldOn && s.phase === 'running')
+      this.holdToast('The hold point moves after this wave');
+    this.nextHoldOn = on;
+    this.nextHold.x = s.nextHoldX;
+    this.nextHold.z = s.nextHoldZ;
+  }
+
+  private holdSeen = false;
+
+  private holdToast(msg: string): void {
+    setText(this.repairEl, msg);
+    this.repairEl.hidden = false;
+    this.repairUntil = performance.now() + TUNING.client.citadel.holdMarker.toastSec * 1000;
+  }
+
   private repairToast(s: RoomState, cit: boolean): void {
     const wave = s.phase === 'running' ? `${s.wave}:${s.waveState}` : '';
     const hp = s.citadelHp;

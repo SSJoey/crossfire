@@ -89,6 +89,9 @@ export function easeZoom(cur: number, target: number, dt: number, outSec: number
  */
 export class CameraRig {
   mode: CameraMode = 'close';
+  /** Stage 9: where the hold point stands; Overview looks at it. */
+  holdX = 0;
+  holdZ = 0;
   focusX = 0;
   focusZ = 0;
   /** Stage 6b1: the drawn ground's height under the focus (eased like x and z). */
@@ -187,16 +190,16 @@ export class CameraRig {
     // Close: the focus + the offset. Overview: above the hold point, back along +Z.
     const cx = this.focusX + off.x;
     const cz = this.focusZ + off.z;
-    const ox = 0;
+    const ox = this.holdX;
     const oy = d * Math.sin(p);
-    const oz = d * Math.cos(p);
+    const oz = this.holdZ + d * Math.cos(p);
     const px = cx + (ox - cx) * b;
     const py = off.y + (oy - off.y) * b;
     const pz = cz + (oz - cz) * b;
-    this.lookX = this.focusX * (1 - b);
-    this.lookZ = this.focusZ * (1 - b);
+    this.lookX = this.focusX * (1 - b) + this.holdX * b;
+    this.lookZ = this.focusZ * (1 - b) + this.holdZ * b;
     // Stage 6b1: the look point rides the drawn ground (the Plateau's top); Overview looks at the hold point's.
-    this.lookY = this.focusY * (1 - b) + groundY(0, 0) * b;
+    this.lookY = this.focusY * (1 - b) + groundY(this.holdX, this.holdZ) * b;
     cam.position.set(px, py + this.lookY, pz);
     cam.lookAt(this.lookX, this.lookY, this.lookZ);
     cam.updateMatrixWorld();

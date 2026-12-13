@@ -3504,3 +3504,48 @@ Built from "Stage 8 planning". Tests first: `tests/unit/shared/spiral8.test.ts`,
 
 - **Docker check:** passed (JCCJ, 2026-12-13). Stage 8 is closed apart from the hand checks.
 - **Hand checks** (JCCJ decides when): the walls' look at High, Medium and Low and in Overview; the road's readability; fighting from a lane across a wall (do shots and zones cross as expected); the 90 s limit's feel (stragglers merging into the next wave); the pace (the citadel is never touched in the bot sims); the minimap's spiral at 180 px.
+
+## 2026-12-13: Stage 9 planning (Moving hold point)
+
+Planned in plan mode from "2026-12-06: Maps and modes shortlist" and "2026-12-07: Execution plan" (row 9). JCCJ's answers (2026-12-13):
+
+1. **Open field only.** Coil, Three gates, Plateau and Spiral keep a fixed hold point.
+2. **Teleport at the wave break.** The next site is announced one wave ahead (marker, toast, minimap); at the break the platform (and the citadel, if on) appears at the new spot. Heroes are not moved.
+3. **The citadel keeps its health;** no extra repair beyond the existing wave-end repair.
+4. **Every 3 waves** (after waves 3, 6, 9...; Endless continues the pattern).
+
+Claude's assumptions, not yet confirmed by JCCJ: Waves and Endless only (Holdout has no breaks, so its hold point stays fixed); 4 fixed sites on a circle, the next one picked by the seeded rng and never the current one; enemies already on the field retarget the new centre and are not teleported. Tuning lives in `TUNING.movingHold`. Build plan: the plan file for this session; first step is a grep for every origin-bound use (`hypot(x, z)`, `x*x+z*z`, `0, 0`) in sim, bots and client.
+
+## 2026-12-13: Stage 9 build notes (Moving hold point)
+
+Built from "Stage 9 planning". Tests first: `tests/unit/shared/hold9.test.ts`, `tests/unit/server/hold9.test.ts`, `tests/unit/tools/brain9.test.ts`, `tests/integration/hold9.test.ts`, `tests/integration/prediction-hold9.test.ts`, `tests/e2e/hold9.spec.ts`.
+
+### What was built
+
+- **Rules** (`shared/rules/hold.ts`, `TUNING.movingHold`): Open field in Waves and Endless only; after waves 3, 6, 9... (`everyWaves: 3`; 0 turns it off); announced as that wave starts (`announceWaves: 1`); 4 sites 12 m from the map centre at 45° + k × 90°; the first move goes from the centre to one of them, later moves to another site, picked by the run's seeded rng. The break after a move wave is `breakExtraSec: 6` s longer.
+- **Centre parameter** (default the map centre, so every other map and mode is byte-identical): `citadelObstacle`, `obstaclesFor`, `surfaceDist`, `canOvercharge`, `constrainToArena`, `stepHero`, `blinkTarget`, `dashStep`.
+- **Server** (`World.hold`, `World.nextHold`, `moveHold`): the platform solid and its obstacle lists, enemies' target direction and keep-off, Firebolts, the Gale pulse, the slam, the overcharge and aura distances, shove-out, the citadel hit angle. Events `holdAnnounced` and `holdMoved` (log lines too).
+- **Synced** (`HoldState`): `holdMoves`, `holdX`, `holdZ`, `nextHoldOn`, `nextHoldX`, `nextHoldZ`.
+- **Bots** (`BotView.hold`, the sim runner too): home, drift, Flame step home and the overcharge follow the hold point.
+- **Client:** the platform, brazier flame and embers, the citadel (and its particles), Overview's look point, prediction (`Predictor.setHold`), the minimap's disc and a pulsing ring at the announced site, a ground marker (`client/src/render/holdMarker.ts`), toasts ("The hold point moves after this wave", "The hold point has moved"; `TUNING.client.citadel.holdMarker`), and `debugView().hold`.
+
+### Deviations from the plan, and decisions
+
+1. **The drain ring, the map edge, the spawn ring and the crate ring stay centred on the map, not on the hold point.** Moving them would have meant touching the spatial grid, the roads' spawn points and the crate rules for no gameplay gain; the sites are inside the ring. (The plan said "SpatialGrid stays origin-centred"; this extends it to the ring.)
+2. **The roads stay as they are.** They end at the old platform spot, so after a move an enemy walks its road to the end and then straight to the new hold point. I first switched the roads off after a move; the sim then ran about 40% shorter and 4 bots won 2/5, so that was undone. This is a look-and-feel question for JCCJ (roads leading to an empty spot), not a rules one.
+3. **Citadel off:** the platform and the brazier still move (and heroes can't enter it), but enemies go for heroes as before, so the move changes little there.
+4. **Existing pins** (`normal3j`, `citadel3jPin`, the 5 s break in `auras`) run with `movingHold.everyWaves = 0`, so they still prove that nothing else changed (their old values hold). A float-order detail mattered: at the map centre the new clamp code has to match the old arithmetic to the bit (`x * (r / d)`).
+5. **Not done:** moving enemies already on the field (they retarget the new centre); Holdout (no breaks); other maps; a host option for how often (JCCJ chose every 3 waves).
+
+### Results
+
+- Typecheck, ESLint and Prettier clean. Full Vitest: 2986 passed, 3 skipped, 1 failed: `run1e.test.ts` ("syncs kinds, the telegraph and enemy bolts", an enemy-bolt sighting inside a time window); it passes alone and when re-run, so it looks load-sensitive under the full parallel run; not caused by this stage as far as I can tell, but I have not run it on the commit before.
+- Playwright: `hold9.spec.ts` passed (2/2). **The full Playwright suite was not re-run.**
+- **Sims, 5 seeds, citadel on, Open field, report only** (baseline before / after): 1 bot fell 5/5, median wave 7 / fell 4/5, median wave 7 (one wipe); 4 bots 5/5 wins, median 11.3 min / 5/5, 11.7 min; 8 bots 5/5, 15.0 min / 5/5, 15.1 min. Level 3 at minute 4.2 / 4.4 (4 bots), 6.8 / 4.4 (8 bots). So pacing is about the same.
+- **Load, 3 min, 8 bots, citadel on, Open field:** p95 tick + patch 5.5 ms, worst window 6.6 ms, all passed. The load room never starts wave 3, so the move itself was not in that run; the tick cost of a move is one list rebuild.
+
+### Still open
+
+- **Docker check** (JCCJ): not done.
+- **Hand checks** (JCCJ decides when): the marker and toast readable in a real fight; whether 6 s extra is enough to walk 12 to 24 m (sites are 17 m apart); the roads ending at the old spot; Overview's fit when the hold point is off-centre (the ring is not re-fitted, so the far side may crop); the minimap ring; a hero standing on the old platform spot at the move; fps on Low.
+- The full Playwright suite and a wave-3 load run (a real room, not the load room) are still to run.

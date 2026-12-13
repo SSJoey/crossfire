@@ -118,6 +118,13 @@ import { bossHpMul, playerFactor } from '@crossfire/shared/rules/scaling';
 import { canFlare, clampFlare } from '@crossfire/shared/rules/players';
 import { downIfDepleted, reviveTargetOf, standUp, stepRevive } from '@crossfire/shared/rules/revive';
 import { canCastUlt, inDisc } from '@crossfire/shared/rules/ultimates';
+import {
+  holdMovesIn,
+  holdMoveAfterWave,
+  announcesAtWave,
+  nextHoldSite,
+  type HoldPos,
+} from '@crossfire/shared/rules/hold';
 import { ringHealth } from '@crossfire/shared/rules/ring';
 import {
   gateRoute,
@@ -217,6 +224,10 @@ export const DEBUG_CRATES_EXTRA = 2;
 
 export type WorldEvent =
   | { type: 'waveStarted'; wave: number }
+  /** Stage 9: the next hold site, announced as `wave` starts; the hold point moves after the wave. */
+  | { type: 'holdAnnounced'; wave: number; x: number; z: number }
+  /** Stage 9: the hold point moved (in the break after `wave`). */
+  | { type: 'holdMoved'; wave: number; x: number; z: number }
   /** Stage 3a: `citadelDamage`, the HP the citadel lost this wave (citadel on only). */
   | { type: 'waveCleared'; wave: number; citadelDamage?: number; citadelRepair?: number }
   | { type: 'heroDowned'; id: string }
@@ -419,8 +430,17 @@ export class World {
   };
   /** Stage 3l: what stops a slam's knockback: the wall, and The Coil's rows. */
   private knockStops: readonly Solid[];
-  private readonly citadelObs: Solid;
-  private readonly citadelOnly: readonly Solid[];
+  private citadelObs: Solid;
+  private citadelOnly: readonly Solid[];
+  /** Stage 9: where the hold point stands now (the map centre until it moves), and the announced next site. */
+  hold: HoldPos = { x: 0, z: 0 };
+  nextHold: HoldPos | null = null;
+  /** Stage 9: this run's hold point moves (Open field, Waves or Endless). */
+  private holdMoves = false;
+  /** Stage 9: whether this run's hold point moves (synced, so the client can show the marker). */
+  get holdMovesNow(): boolean {
+    return this.holdMoves;
+  }
   /** The largest enemy radius at the level cap (grid query reach). */
   private readonly maxEnemyRadius: number;
   private crateTimer = 0;
@@ -714,7 +734,12 @@ export class World {
       this.grid = new SpatialGrid(this.layout.ring.mapRadius + 4, 2, this.t.waves.enemyCap);
     // Stage 3a: the citadel's health is set once from the team size (stage 3j: repaired at wave ends).
     this.citadelOn = citadel;
-    this.obstacles = obstaclesFor(citadel, this.t, this.layout);
+    this.hold = { x: this.t.movingHold.start.x, z: this.t.movingHold.start.z };
+    this.nextHold = null;
+    this.holdMoves = holdMovesIn(map, mode);
+    this.citadelObs = citadelObstacle(this.t, this.hold);
+    this.citadelOnly = [this.citadelObs];
+    this.obstacles = obstaclesFor(citadel, this.t, this.layout, this.hold);
     this.cliffs = hasCliffs(this.layout.obstacles);
     this.sealed = map === 'spiral';
     this.waveLimitSec = this.sealed ? this.t.maps.spiral.waveLimitSec : Number.POSITIVE_INFINITY;
@@ -1609,6 +1634,7 @@ export class World {
           this.layout.ring,
           h.radius,
           this.obstacles,
+          this.hold,
         );
 
       // An armed gun or mortar takes the click instead of the basic attack (stage 1d). A click
@@ -1801,6 +1827,7 @@ export class World {
           this.layout.ring,
           h.radius,
           this.obstacles,
+          this.hold,
         );
         const x0 = h.x;
         const z0 = h.z;
@@ -2067,7 +2094,7 @@ export class World {
     const good = () =>
       !this.overlaps(p.x, p.z, radius, levelList(this.enemySolids, p.x, p.z, this.t)) &&
       !this.overlaps(p.x, p.z, radius, levelList(this.baseObstacles, p.x, p.z, this.t)) &&
-      Math.hypot(p.x, p.z) >= this.t.ring.holdRadius + radius - 1e-6 &&
+      Math.hypot(p.x - this.hold.x, p.z - this.hold.z) >= this.t.ring.holdRadius + radius - 1e-6 &&
       (this.layout.wall === null || outsideWall(this.layout, p.x, p.z) === out);
     pushOutOfObstacles(p, radius, levelList(this.obstacles, x0, z0, this.t));
     if (good()) return;
@@ -2124,7 +2151,7 @@ export class World {
     h.z = h.flurryZ;
     h.away = false;
     // A Rampart may have risen on the cast point meanwhile.
-    constrainToArena(h, this.layout.ring, h.radius, this.obstacles);
+    constrainToArena(h, this.layout.ring, h.radius, this.obstacles, this.hold);
   }
 
   private flurryStrike(h: SimHero): void {
@@ -2155,8 +2182,20 @@ export class World {
       // Stage 6a: Flurry strikes on either level (it returns to the cast point).
       this.tmp.x = ax;
       this.tmp.z = az;
-      constrainToArena(this.tmp, this.layout.ring, h.radius, this.obstacles);
-    } else blinkTarget(h.x, h.z, ax, az, Infinity, this.tmp, this.layout.ring, h.radius, this.obstacles);
+      constrainToArena(this.tmp, this.layout.ring, h.radius, this.obstacles, this.hold);
+    } else
+      blinkTarget(
+        h.x,
+        h.z,
+        ax,
+        az,
+        Infinity,
+        this.tmp,
+        this.layout.ring,
+        h.radius,
+        this.obstacles,
+        this.hold,
+      );
     h.x = this.tmp.x;
     h.z = this.tmp.z;
     h.facing = Math.atan2(e.x - h.x, e.z - h.z);
@@ -2292,6 +2331,7 @@ export class World {
       this.layout.ring,
       h.radius,
       this.obstacles,
+      this.hold,
     );
     h.dashT = Math.max(0, h.dashT - dt);
     // An obstacle ends the dash (stage 2b).
@@ -3000,7 +3040,17 @@ export class World {
   private tryOvercharge(h: SimHero): void {
     const el = HEROES[h.heroId].element;
     const i = elementIndex(el);
-    if (!canOvercharge(h.status, h.x, h.z, this.ocCd[i]!, this.citadelOn && this.citadelHp > 0, this.t))
+    if (
+      !canOvercharge(
+        h.status,
+        h.x,
+        h.z,
+        this.ocCd[i]!,
+        this.citadelOn && this.citadelHp > 0,
+        this.t,
+        this.hold,
+      )
+    )
       return;
     const O = this.t.citadel.overcharge;
     const items = this.enemies.items;
@@ -3012,14 +3062,19 @@ export class World {
         // The boss clears the root in its own step (its immunities).
         for (let k = 0; k < this.enemies.count; k++) {
           const e = items[k]!;
-          if (!e.targetable || e.hp <= 0 || surfaceDist(e.x, e.z, this.t) > O.earth.radius + 1e-9) continue;
+          if (!e.targetable || e.hp <= 0 || surfaceDist(e.x, e.z, this.t, this.hold) > O.earth.radius + 1e-9)
+            continue;
           e.rootT = Math.max(e.rootT, O.earth.rootSec);
         }
         break;
       case 'water': {
         this.citadelHp = Math.min(this.citadelMaxHp, this.citadelHp + O.water.repairFrac * this.citadelMaxHp);
         for (const o of this.heroList) {
-          if (o.status !== 'standing' || o.hp <= 0 || surfaceDist(o.x, o.z, this.t) > O.water.radius + 1e-9)
+          if (
+            o.status !== 'standing' ||
+            o.hp <= 0 ||
+            surfaceDist(o.x, o.z, this.t, this.hold) > O.water.radius + 1e-9
+          )
             continue;
           o.hp = healed(o.hp, o.maxHp, O.water.healFrac);
         }
@@ -3041,11 +3096,13 @@ export class World {
     for (let k = 0; k < this.enemies.count; k++) {
       const e = items[k]!;
       if (!e.targetable || e.hp <= 0) continue;
-      if (surfaceDist(e.x, e.z, this.t) > radius + 1e-9) continue;
-      const d = Math.hypot(e.x, e.z);
+      if (surfaceDist(e.x, e.z, this.t, this.hold) > radius + 1e-9) continue;
+      const gx = e.x - this.hold.x;
+      const gz = e.z - this.hold.z;
+      const d = Math.hypot(gx, gz);
       if (d < 1e-6) continue;
-      e.kvx += (e.x / d) * v;
-      e.kvz += (e.z / d) * v;
+      e.kvx += (gx / d) * v;
+      e.kvz += (gz / d) * v;
     }
   }
 
@@ -3071,7 +3128,8 @@ export class World {
     if (spring.heal > 0) {
       const r = this.t.citadel.powers.water.radius;
       for (const h of this.heroList) {
-        if (h.status !== 'standing' || h.hp <= 0 || surfaceDist(h.x, h.z, this.t) > r + 1e-9) continue;
+        if (h.status !== 'standing' || h.hp <= 0 || surfaceDist(h.x, h.z, this.t, this.hold) > r + 1e-9)
+          continue;
         h.hp = Math.min(h.maxHp, h.hp + spring.heal * dt);
       }
     }
@@ -3104,7 +3162,7 @@ export class World {
       const step = Math.min(dt, this.fireRingT);
       for (let k = 0; k < this.enemies.count; k++) {
         const e = items[k]!;
-        if (!e.targetable || e.hp <= 0 || surfaceDist(e.x, e.z, this.t) > f.width + 1e-9) continue;
+        if (!e.targetable || e.hp <= 0 || surfaceDist(e.x, e.z, this.t, this.hold) > f.width + 1e-9) continue;
         this.damageEnemy(e, f.dps * step, '', true);
       }
       this.fireRingT = this.fireRingT - dt > 1e-9 ? this.fireRingT - dt : 0;
@@ -3113,18 +3171,20 @@ export class World {
 
   /** One Firebolt from the wall toward an enemy (a full pool fires nothing). */
   private fireBolt(e: SimEnemy): void {
-    const d = Math.hypot(e.x, e.z);
+    const fx0 = e.x - this.hold.x;
+    const fz0 = e.z - this.hold.z;
+    const d = Math.hypot(fx0, fz0);
     if (d < 1e-6) return;
-    const ux = e.x / d;
-    const uz = e.z / d;
+    const ux = fx0 / d;
+    const uz = fz0 / d;
     const f = this.t.citadel.powers.fire;
     // Just outside the wall, so the citadel itself never stops it.
     const start = this.t.ring.holdRadius + 0.05;
     const p = this.projectiles.spawn(
       '',
       'ember',
-      ux * start,
-      uz * start,
+      this.hold.x + ux * start,
+      this.hold.z + uz * start,
       ux,
       uz,
       f.speed,
@@ -3154,7 +3214,7 @@ export class World {
     const lost = before - this.citadelHp;
     this.citadelDmgWave += lost;
     this.citadelDmgTotal += lost;
-    this.citadelHitAngle = Math.atan2(fromZ, fromX);
+    this.citadelHitAngle = Math.atan2(fromZ - this.hold.z, fromX - this.hold.x);
     this.citadelHits = (this.citadelHits + 1) & 0xffff;
   }
 
@@ -3234,7 +3294,8 @@ export class World {
     const upA = bandSolids(upList(this.obstacles));
     // Stage 3c: a walled map routes enemies through its gates and keeps them on their side.
     const walled = this.layout.wall !== null;
-    // Stage 3j: the roads (Citadel mode only).
+    // Stage 3j: the roads (Citadel mode only). Stage 9: they still lead to the map centre; once the
+    // hold point has moved, an enemy walks a road to its end and then straight in to the new spot.
     const net = this.roadsOn ? this.layout.network : null;
     const Pth = this.t.citadel.paths;
     // Summons spawned below join after this loop.
@@ -3347,11 +3408,13 @@ export class World {
         }
       } else if (onCitadel) {
         // Reach is measured to its surface, as if a hero stood there (NOTES.md 2026-11-21).
-        const c = Math.hypot(e.x, e.z);
+        const cx = e.x - this.hold.x;
+        const cz = e.z - this.hold.z;
+        const c = Math.hypot(cx, cz);
         dist = citadelReachDist(c, this.t);
         if (c > 1e-6) {
-          dirX = -e.x / c;
-          dirZ = -e.z / c;
+          dirX = -cx / c;
+          dirZ = -cz / c;
           if (!stunned && !locked) want = Math.atan2(dirX, dirZ);
         }
         // With the citadel off (The Coil), there is nothing to reach: it walks its road to the end.
@@ -3757,11 +3820,15 @@ export class World {
       // Enemies stay off the hold platform and inside the map.
       const ring = this.layout.ring;
       const minR = hold + e.radius;
+      const hx = e.x - this.hold.x;
+      const hz = e.z - this.hold.z;
+      const hd = Math.hypot(hx, hz);
+      if (hd < minR && hd > 1e-6) {
+        e.x = this.hold.x + hx * (minR / hd);
+        e.z = this.hold.z + hz * (minR / hd);
+      }
       const d = Math.hypot(e.x, e.z);
-      if (d < minR && d > 1e-6) {
-        e.x *= minR / d;
-        e.z *= minR / d;
-      } else if (d > ring.mapRadius + 4) {
+      if (d > ring.mapRadius + 4) {
         e.x *= (ring.mapRadius + 4) / d;
         e.z *= (ring.mapRadius + 4) / d;
       }
@@ -3926,7 +3993,10 @@ export class World {
   private slam(e: SimEnemy): void {
     const s = this.t.enemies.boss.slam;
     // Stage 3a: the citadel takes the slam when its surface is within the radius.
-    if (this.citadelOn && Math.hypot(e.x, e.z) - this.t.ring.holdRadius <= s.radius)
+    if (
+      this.citadelOn &&
+      Math.hypot(e.x - this.hold.x, e.z - this.hold.z) - this.t.ring.holdRadius <= s.radius
+    )
       this.hitCitadel(s.damage * this.sapOf(e), e.x, e.z, e);
     for (const h of this.heroList) {
       if (h.status !== 'standing' || h.away) continue;
@@ -3956,7 +4026,7 @@ export class World {
       h.z += uz * k;
       if (this.cliffs) cliffStep(h, x0, z0, true, this.t);
       // Out of obstacles, off the hold platform, inside the map (stage 2b).
-      constrainToArena(h, this.layout.ring, h.radius, this.obstacles);
+      constrainToArena(h, this.layout.ring, h.radius, this.obstacles, this.hold);
     }
   }
 
@@ -4377,7 +4447,34 @@ export class World {
         citadelRepair: this.citadelOn ? Math.round(repair) : undefined,
       });
       this.citadelDmgWave = 0;
-    } else if (r === 'started') this.events.push({ type: 'waveStarted', wave: this.waves.wave });
+      // Stage 9: the hold point jumps to the announced site; the break is longer to walk there.
+      if (this.holdMoves && this.nextHold && holdMoveAfterWave(this.waves.wave, this.t)) {
+        this.moveHold(this.nextHold);
+        this.nextHold = null;
+        this.waves.breakTimer += this.t.movingHold.breakExtraSec;
+        this.events.push({ type: 'holdMoved', wave: this.waves.wave, x: this.hold.x, z: this.hold.z });
+      }
+    } else if (r === 'started') {
+      this.events.push({ type: 'waveStarted', wave: this.waves.wave });
+      if (this.holdMoves && announcesAtWave(this.waves.wave, this.t)) {
+        this.nextHold = nextHoldSite(this.hold, this.rng.next(), this.t);
+        this.events.push({
+          type: 'holdAnnounced',
+          wave: this.waves.wave,
+          x: this.nextHold.x,
+          z: this.nextHold.z,
+        });
+      }
+    }
+  }
+
+  /** Stage 9: puts the hold platform (and the citadel's solid) at `p`; rebuilds every list that holds it. */
+  private moveHold(p: HoldPos): void {
+    this.hold = { x: p.x, z: p.z };
+    this.citadelObs = citadelObstacle(this.t, this.hold);
+    this.citadelOnly = [this.citadelObs];
+    this.baseObstacles = obstaclesFor(this.citadelOn, this.t, this.layout, this.hold);
+    this.rebuildPillars();
   }
 
   private checkRunEnd(): void {

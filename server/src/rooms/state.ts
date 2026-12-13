@@ -271,6 +271,17 @@ export const HoldState = schema(
     /** Stage 3a: the citadel's health this run (0 with the citadel off). */
     citadelHp: t.float32().default(0),
     citadelMaxHp: t.float32().default(0),
+    /**
+     * Stage 9: the moving hold point. `holdMoves` is true on Open field in Waves and Endless;
+     * `holdX`/`holdZ` is the hold point now, `nextHoldOn` says a next site is announced at
+     * `nextHoldX`/`nextHoldZ`.
+     */
+    holdMoves: t.boolean().default(false),
+    holdX: t.float32().default(0),
+    holdZ: t.float32().default(0),
+    nextHoldOn: t.boolean().default(false),
+    nextHoldX: t.float32().default(0),
+    nextHoldZ: t.float32().default(0),
     /** Stage 3a: the angle (atan2(z, x)) toward the latest hit, and a hit counter (wraps at 65536). */
     citadelHitAngle: t.float32().default(0),
     citadelHits: t.uint16().default(0),

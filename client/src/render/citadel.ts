@@ -40,6 +40,18 @@ export class CitadelView {
   /** Glows started since the page opened (a refreshed one is not counted again). */
   pulseCount = 0;
 
+  /** Stage 9: where the citadel stands (the hold point); effects start from here. */
+  private cx = 0;
+  private cz = 0;
+
+  /** Stage 9: moves the citadel to the hold point. */
+  setCenter(x: number, z: number): void {
+    this.cx = x;
+    this.cz = z;
+    this.group.position.x = x;
+    this.group.position.z = z;
+  }
+
   /** Stage 6b1: the citadel's height over the drawn ground under it. */
   setHeight(y: number): void {
     this.group.position.y = this.baseY + y;
@@ -154,9 +166,9 @@ export class CitadelView {
       const a = rng() * Math.PI * 2;
       const r = 0.6 + rng() * 0.8;
       p.emit(
-        Math.cos(a) * r,
+        this.cx + Math.cos(a) * r,
         C.baseY + 2 + rng() * 3,
-        Math.sin(a) * r,
+        this.cz + Math.sin(a) * r,
         0,
         1.2 + rng(),
         0,
@@ -174,8 +186,8 @@ export class CitadelView {
     if (!this.group.visible) return;
     this.glow(angle);
     const r = TUNING.ring.holdRadius;
-    const x = Math.cos(angle) * r;
-    const z = Math.sin(angle) * r;
+    const x = this.cx + Math.cos(angle) * r;
+    const z = this.cz + Math.sin(angle) * r;
     const n = Math.max(1, Math.round(C.hitSparks * fxScale));
     for (let i = 0; i < n; i++) {
       p.emit(
@@ -207,9 +219,9 @@ export class CitadelView {
       const a = rng() * Math.PI * 2;
       const r = r0 + rng() * w;
       p.emit(
-        Math.cos(a) * r,
+        this.cx + Math.cos(a) * r,
         0.1,
-        Math.sin(a) * r,
+        this.cz + Math.sin(a) * r,
         0,
         1.5 + rng() * 1.5,
         0,
@@ -243,9 +255,9 @@ export class CitadelView {
       const r = r0 + rng() * reach;
       const up = el === 'earth' ? 5 + rng() * 3 : 2.5 + rng() * 2;
       p.emit(
-        Math.cos(a) * r,
+        this.cx + Math.cos(a) * r,
         0.1,
-        Math.sin(a) * r,
+        this.cz + Math.sin(a) * r,
         0,
         up,
         0,
@@ -274,9 +286,9 @@ export class CitadelView {
       const ux = Math.cos(a);
       const uz = Math.sin(a);
       p.emit(
-        ux * r0,
+        this.cx + ux * r0,
         0.5 + rng() * 0.6,
-        uz * r0,
+        this.cz + uz * r0,
         ux * speed,
         0.2,
         uz * speed,

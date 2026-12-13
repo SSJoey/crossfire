@@ -33,7 +33,18 @@
  * field 615763692 / 4 / 148, gates 6520583 / 4 / 123, Coil 54651596 / 3 / 85.
  */
 import { describe, expect, it } from 'vitest';
+import { TUNING } from '@crossfire/shared/tuning';
 import { simulateRun } from '../../../tools/sim/runner';
+
+/**
+ * Stage 9 (2026-12-13): the Open field's hold point now moves after wave 3 and 6. These pins check that
+ * nothing else changed, so the run uses a tuning with the move off (`everyWaves: 0`), as before.
+ */
+const NO_MOVE = (() => {
+  const t = structuredClone(TUNING);
+  t.movingHold.everyWaves = 0;
+  return t;
+})();
 
 const AT_3L: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
   field: { hash: 215968707, wave: 4, kills: 150 },
@@ -49,6 +60,7 @@ describe('Citadel mode on the 3j maps (pinned at 3l)', () => {
         seed: 11,
         heroes: ['ember', 'bastion'],
         maxMinutes: 3,
+        tuning: NO_MOVE,
         map,
         citadel: true,
         onTick: (w) => {

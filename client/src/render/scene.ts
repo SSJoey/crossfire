@@ -193,6 +193,15 @@ export class Stage {
     return { light, edgeGlow: edgeGlowMat, brazier, hold, groundTex: gtex };
   }
 
+  /** Stage 9: the hold platform (with its brazier, light and flame) stands at (x, z). */
+  setHoldPos(x: number, z: number): void {
+    this.hold.position.x = x;
+    this.hold.position.z = z;
+    this.env.setBrazierPos(x, z);
+    this.rig.holdX = x;
+    this.rig.holdZ = z;
+  }
+
   /** Stage 6b1: the hold platform stands on the drawn ground (the Plateau's top is up). */
   setHoldHeight(y: number): void {
     this.hold.position.y = y;

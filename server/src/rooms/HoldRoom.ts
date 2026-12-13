@@ -1026,6 +1026,10 @@ export class HoldRoom extends Room<{ state: HoldState }> {
         case 'waveStarted':
           this.log?.write(t0, { ev: ev.type, wave: ev.wave });
           break;
+        case 'holdAnnounced':
+        case 'holdMoved':
+          this.log?.write(t0, { ev: ev.type, wave: ev.wave, x: ev.x, z: ev.z });
+          break;
         case 'waveCleared':
           this.log?.write(
             t0,
@@ -1211,6 +1215,13 @@ export class HoldRoom extends Room<{ state: HoldState }> {
     this.state.wave = w.wave;
     this.state.runSec = Math.floor(w.simTimeSec);
     this.state.waveState = w.waveState;
+    // Stage 9: the hold point, and the next site once announced.
+    this.state.holdMoves = w.holdMovesNow;
+    this.state.holdX = w.hold.x;
+    this.state.holdZ = w.hold.z;
+    this.state.nextHoldOn = w.nextHold !== null;
+    this.state.nextHoldX = w.nextHold?.x ?? 0;
+    this.state.nextHoldZ = w.nextHold?.z ?? 0;
     // Stage 3a: the citadel (all 0 with it off).
     this.state.citadelHp = w.citadelHp;
     this.state.citadelMaxHp = w.citadelMaxHp;

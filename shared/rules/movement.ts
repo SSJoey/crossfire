@@ -1,5 +1,6 @@
 import { HERO_RADIUS } from '../heroes';
 import { TUNING } from '../tuning';
+import { HOLD_HOME, type HoldPos } from './hold';
 import { pushOutOfObstacles, type Solid } from './obstacles';
 import { cliffStep, hasCliffs, levelList } from './plateau';
 
@@ -21,6 +22,7 @@ export function stepHero(
   ring = TUNING.ring,
   radius = HERO_RADIUS,
   obstacles: readonly Solid[] = TUNING.arena.obstacles,
+  hold: HoldPos = HOLD_HOME,
 ): void {
   const x0 = p.x;
   const z0 = p.z;
@@ -32,7 +34,7 @@ export function stepHero(
   }
   // Stage 6a: a hero may walk off the Plateau's edge, never back up it.
   if (hasCliffs(obstacles)) cliffStep(p, x0, z0, true);
-  constrainToArena(p, ring, radius, obstacles);
+  constrainToArena(p, ring, radius, obstacles, hold);
 }
 
 /**
@@ -44,19 +46,26 @@ export function constrainToArena(
   ring = TUNING.ring,
   radius = HERO_RADIUS,
   obstacles: readonly Solid[] = TUNING.arena.obstacles,
+  hold: HoldPos = HOLD_HOME,
 ): void {
   pushOutOfObstacles(p, radius, levelList(obstacles, p.x, p.z));
   const d = Math.hypot(p.x, p.z);
   if (d > ring.mapRadius) {
     p.x *= ring.mapRadius / d;
     p.z *= ring.mapRadius / d;
-  } else if (d < ring.holdRadius) {
-    if (d < 1e-6) {
-      p.x = ring.holdRadius;
-      p.z = 0;
+  }
+  // The hold platform (stage 9: it may stand off the map centre).
+  const hx = p.x - hold.x;
+  const hz = p.z - hold.z;
+  const hd = Math.hypot(hx, hz);
+  if (hd < ring.holdRadius) {
+    if (hd < 1e-6) {
+      p.x = hold.x + ring.holdRadius;
+      p.z = hold.z;
     } else {
-      p.x *= ring.holdRadius / d;
-      p.z *= ring.holdRadius / d;
+      // (`hx * (r / hd)`, not `hx * r / hd`: at the map centre it matches the old `p.x *= r / d` to the bit.)
+      p.x = hold.x + hx * (ring.holdRadius / hd);
+      p.z = hold.z + hz * (ring.holdRadius / hd);
     }
   }
 }

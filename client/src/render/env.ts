@@ -280,16 +280,16 @@ export function flagWave(u: number, t: number): number {
 }
 
 /** Embers rising from the brazier (look test), about `embersPerSec` a second × `scale`. */
-export function emitBrazier(p: Emitter, dt: number, scale: number, rng: () => number): void {
+export function emitBrazier(p: Emitter, dt: number, scale: number, rng: () => number, cx = 0, cz = 0): void {
   if (!(dt > 0)) return;
   const want = E.brazier.embersPerSec * scale * dt;
   let n = Math.floor(want) + (rng() < want - Math.floor(want) ? 1 : 0);
   const rand = (a: number, b: number) => a + rng() * (b - a);
   while (n-- > 0) {
     p.emit(
-      rand(-0.3, 0.3),
+      cx + rand(-0.3, 0.3),
       1.4,
-      rand(-0.3, 0.3),
+      cz + rand(-0.3, 0.3),
       rand(-0.2, 0.2),
       rand(1.5, 2.5),
       rand(-0.2, 0.2),
@@ -539,6 +539,15 @@ export class Environment {
 
   /** Stage 3a: the brazier's flame is out while the citadel stands on the platform. */
   brazierLit = true;
+
+  /** Stage 9: the brazier's flame moves with the hold point (it is the last flame point). */
+  setBrazierPos(x: number, z: number): void {
+    const a = this.flames.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const i = this.flameCount - 1;
+    a.setX(i, x);
+    a.setZ(i, z);
+    a.needsUpdate = true;
+  }
 
   /** Flicker and wave at time `t` (s; it stops while paused). Without bloom the flames draw larger. */
   update(t: number, bloom: boolean): void {

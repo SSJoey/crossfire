@@ -42,6 +42,9 @@ interface BotRoomState {
   /** Stage 3b: the citadel and its overcharge cooldowns (by element). */
   citadel: boolean;
   citadelHp: number;
+  /** Stage 9: the hold point (the map centre until it moves). */
+  holdX: number;
+  holdZ: number;
   /** Stage 3c: the map id. */
   map: string;
   ocCdFire: number;
@@ -67,6 +70,7 @@ export class Bot {
   private readonly view: BotView;
   /** Stage 3b: reused citadel view (no per-input allocation). */
   private readonly ocCd = [0, 0, 0, 0];
+  private readonly holdView = { x: 0, z: 0 };
   private readonly citadelView = { up: false, ocCd: this.ocCd as readonly number[] };
   private readonly heroPool: BotUnit[] = [];
   private readonly enemyPool: BotEnemy[] = [];
@@ -191,6 +195,10 @@ export class Bot {
       this.citadelView.up = s.citadelHp > 0;
     } else v.citadel = undefined;
     v.map = isMapId(s.map) ? s.map : 'field';
+    // Stage 9: where the hold point stands.
+    this.holdView.x = s.holdX;
+    this.holdView.z = s.holdZ;
+    v.hold = this.holdView;
     // Stage H4b: risen pillars, in arc order within a cast (one cast per caster at a time).
     const pillars: Pillar[] = [];
     let seq = 0;

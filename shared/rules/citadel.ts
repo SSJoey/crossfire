@@ -6,6 +6,7 @@
 import { HERO_RADIUS, HEROES, elementIndex, type Element, type HeroId } from '../heroes';
 import { TUNING, type Tuning } from '../tuning';
 import type { HeroStatus, RunResult } from '../types';
+import { HOLD_HOME, type HoldPos } from './hold';
 import { mapLayout } from './maps';
 import { segmentBlocked, type Solid } from './obstacles';
 
@@ -23,28 +24,42 @@ export function citadelMaxHp(players: number, t: Tuning = TUNING): number {
   return t.citadel.baseHp + t.citadel.hpPerPlayer * (n - 1);
 }
 
-const citadels = new WeakMap<Tuning, CitadelSolid>();
-const lists = new WeakMap<readonly Solid[], { c: CitadelSolid; list: readonly Solid[] }>();
+const citadels = new WeakMap<Tuning, Map<string, CitadelSolid>>();
+const lists = new WeakMap<readonly Solid[], Map<CitadelSolid, readonly Solid[]>>();
 
-/** The citadel as a solid circle: the hold platform at the centre. Always the same object per tuning. */
-export function citadelObstacle(t: Tuning = TUNING): CitadelSolid {
-  let c = citadels.get(t);
+/**
+ * The citadel as a solid circle at `hold` (stage 9: the moving hold point; default the map
+ * centre). The same object per tuning and centre, so the lists below are built once.
+ */
+export function citadelObstacle(t: Tuning = TUNING, hold: HoldPos = HOLD_HOME): CitadelSolid {
+  let byPos = citadels.get(t);
+  if (!byPos) {
+    byPos = new Map();
+    citadels.set(t, byPos);
+  }
+  const key = `${hold.x},${hold.z}`;
+  let c = byPos.get(key);
   if (!c || c.r !== t.ring.holdRadius) {
-    c = { x: 0, z: 0, r: t.ring.holdRadius, kind: 'citadel' };
-    citadels.set(t, c);
+    c = { x: hold.x, z: hold.z, r: t.ring.holdRadius, kind: 'citadel' };
+    byPos.set(key, c);
   }
   return c;
 }
 
-/** A map's solids plus the citadel (its last entry), built once per list (again if the citadel changes). */
-function withCitadel(src: readonly Solid[], t: Tuning): readonly Solid[] {
-  const c = citadelObstacle(t);
-  let l = lists.get(src);
-  if (!l || l.c !== c) {
-    l = { c, list: Object.freeze([...src, c]) };
-    lists.set(src, l);
+/** A map's solids plus the citadel (its last entry), built once per list and citadel. */
+function withCitadel(src: readonly Solid[], t: Tuning, hold: HoldPos): readonly Solid[] {
+  const c = citadelObstacle(t, hold);
+  let byC = lists.get(src);
+  if (!byC) {
+    byC = new Map();
+    lists.set(src, byC);
   }
-  return l.list;
+  let l = byC.get(c);
+  if (!l) {
+    l = Object.freeze([...src, c]);
+    byC.set(c, l);
+  }
+  return l;
 }
 
 /**
@@ -56,8 +71,9 @@ export function obstaclesFor(
   citadelOn: boolean,
   t: Tuning = TUNING,
   map: { obstacles: readonly Solid[] } = mapLayout('field', t),
+  hold: HoldPos = HOLD_HOME,
 ): readonly Solid[] {
-  return citadelOn ? withCitadel(map.obstacles, t) : map.obstacles;
+  return citadelOn ? withCitadel(map.obstacles, t, hold) : map.obstacles;
 }
 
 /**
@@ -140,8 +156,8 @@ export function tierOf(tiers: number, el: Element): PowerTier {
 }
 
 /** The distance from (x, z) to the citadel's wall (negative inside it). */
-export function surfaceDist(x: number, z: number, t: Tuning = TUNING): number {
-  return Math.hypot(x, z) - t.ring.holdRadius;
+export function surfaceDist(x: number, z: number, t: Tuning = TUNING, hold: HoldPos = HOLD_HOME): number {
+  return Math.hypot(x - hold.x, z - hold.z) - t.ring.holdRadius;
 }
 
 /**
@@ -156,12 +172,13 @@ export function canOvercharge(
   cd: number,
   citadelUp: boolean,
   t: Tuning = TUNING,
+  hold: HoldPos = HOLD_HOME,
 ): boolean {
   return (
     citadelUp &&
     status === 'standing' &&
     cd <= 1e-9 &&
-    surfaceDist(x, z, t) <= t.citadel.overcharge.range + 1e-9
+    surfaceDist(x, z, t, hold) <= t.citadel.overcharge.range + 1e-9
   );
 }
 

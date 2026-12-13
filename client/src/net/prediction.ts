@@ -17,6 +17,8 @@ export interface PredictorOptions {
   ring: typeof TUNING.ring;
   /** Stage 3a: what blocks my hero this run (the arena, plus the citadel when on); see setObstacles. */
   obstacles: readonly Solid[];
+  /** Stage 9: where the hold platform stands (the map centre until it moves). */
+  hold: { x: number; z: number };
 }
 
 const DEFAULTS: PredictorOptions = {
@@ -26,6 +28,7 @@ const DEFAULTS: PredictorOptions = {
   smoothingSec: TUNING.client.smoothingSec,
   ring: TUNING.ring,
   obstacles: TUNING.arena.obstacles,
+  hold: { x: 0, z: 0 },
 };
 
 /** What one input did to the hero's position (decided when it was applied). */
@@ -122,6 +125,11 @@ export class Predictor {
   /** Stage 3a: the run's obstacle list, as the server uses it (`obstaclesFor(state.citadel)`). */
   setObstacles(list: readonly Solid[]): void {
     this.o.obstacles = list;
+  }
+
+  /** Stage 9: where the hold platform stands now (heroes cannot enter it). */
+  setHold(x: number, z: number): void {
+    this.o.hold = { x, z };
   }
 
   /** Stage 3j: the run's ring (×1.5 in Citadel mode) and obstacles, as the server uses them. */
@@ -267,11 +275,12 @@ export class Predictor {
         this.o.ring,
         HERO_RADIUS,
         this.o.obstacles,
+        this.o.hold,
       );
     } else {
       // The same step as a tick's (stage 6a: the cliffs' one-way rule included).
       if (Math.hypot(moveX, moveZ) > 1e-6 && t > 0)
-        stepHero(out, moveX, moveZ, this.speed, t, this.o.ring, HERO_RADIUS, this.o.obstacles);
+        stepHero(out, moveX, moveZ, this.speed, t, this.o.ring, HERO_RADIUS, this.o.obstacles, this.o.hold);
     }
     out.x += this.offsetX;
     out.z += this.offsetZ;
@@ -295,8 +304,9 @@ export class Predictor {
         this.o.ring,
         HERO_RADIUS,
         ob,
+        this.o.hold,
       );
-      stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring, HERO_RADIUS, ob);
+      stepHero(p, this.mx[i]!, this.mz[i]!, this.speed, this.o.dt, this.o.ring, HERO_RADIUS, ob, this.o.hold);
     } else if (m === MODE_DASH && !dashCut) {
       return dashStep(
         p,
@@ -307,6 +317,7 @@ export class Predictor {
         this.o.ring,
         HERO_RADIUS,
         this.o.obstacles,
+        this.o.hold,
       );
     } else {
       stepHero(
@@ -318,6 +329,7 @@ export class Predictor {
         this.o.ring,
         HERO_RADIUS,
         this.o.obstacles,
+        this.o.hold,
       );
     }
     return false;

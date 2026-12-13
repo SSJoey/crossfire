@@ -37,7 +37,18 @@
  * 825845849 / 6 / 237, gates 878377136 / 5 / 237.
  */
 import { describe, expect, it } from 'vitest';
+import { TUNING } from '@crossfire/shared/tuning';
 import { simulateRun } from '../../../tools/sim/runner';
+
+/**
+ * Stage 9 (2026-12-13): the Open field's hold point now moves after wave 3 and 6. These pins check that
+ * nothing else changed, so the run uses a tuning with the move off (`everyWaves: 0`), as before.
+ */
+const NO_MOVE = (() => {
+  const t = structuredClone(TUNING);
+  t.movingHold.everyWaves = 0;
+  return t;
+})();
 
 const BEFORE_3J: Record<'field' | 'gates', { hash: number; wave: number; kills: number }> = {
   field: { hash: 269499899, wave: 6, kills: 236 },
@@ -55,6 +66,7 @@ describe('normal mode is unchanged by 3j', () => {
         seed: 11,
         heroes: ['ember', 'bastion'],
         maxMinutes: 3,
+        tuning: NO_MOVE,
         map,
         onTick: (w) => {
           for (let i = 0; i < w.enemies.count; i++) {

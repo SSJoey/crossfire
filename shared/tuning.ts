@@ -43,6 +43,23 @@ export const TUNING = {
   },
 
   /**
+   * Stage 9 (NOTES.md 2026-12-13, "Stage 9 planning"): the moving hold point. Open field in Waves
+   * and Endless only. After every `everyWaves`-th wave the hold point jumps to another of 4 sites
+   * (`siteRadius` m from the map centre, at 45° + k × 90°); the site is announced from the start of
+   * the wave `announceWaves - 1` before the move wave (1 = the move wave itself). Starting values.
+   */
+  movingHold: {
+    everyWaves: 3,
+    announceWaves: 1,
+    /** Distance of each site from the map centre (m); inside the drain ring with the platform. */
+    siteRadius: 12,
+    /** Extra seconds added to the break after a wave that moves the hold point, to walk there. */
+    breakExtraSec: 6,
+    /** Where the hold point starts: the map centre. */
+    start: { x: 0, z: 0 },
+  },
+
+  /**
    * The hero kits (stage 1b; NOTES.md 2026-11-09; four more in stage 2c). Base stats and basic attacks are
    * look-test values; E utilities, passives and auras (1d.3, NOTES.md 2026-11-11) were agreed
    * with JCCJ. An aura kind counts once per target, and only between standing heroes. Read them
@@ -1591,6 +1608,11 @@ export const TUNING = {
       /** Stage 3j: the repair toast at a wave's end stays this long (s). */
       repairToastSec: 2.5,
       /**
+       * Stage 9: the next hold site's marker on the ground (a pulsing ring and disc `radius` m wide, at
+       * height `y`), the minimap's ring and the toasts (how long they stay, s). Art values.
+       */
+      holdMarker: { color: 0xffd23f, radius: 3.4, y: 0.06, pulseSec: 1.2, toastSec: 4 },
+      /**
        * Stage V1b (point 10): a red glow on the side that was hit, a curved patch `arc` rad wide at
        * `radius` m from the centre, `height` m tall, fading over `sec`. A hit within `sameSide` rad
        * of a live glow refreshes it; `cap` glows at most. Art values.
@@ -1749,6 +1771,9 @@ export const TUNING = {
       hitColor: '#ff3b30',
       crossColor: '#ff3b30',
       crossPx: 4,
+      /** Stage 9: the next hold site's ring on the minimap. */
+      nextHoldColor: '#ffd23f',
+      nextHoldPx: 5,
       pulseSec: 0.6,
       /** Stage 6b2: the Plateau's top, its cliff outline, its ramps and the uphill chevrons. */
       plateauTop: '#c9a46a',

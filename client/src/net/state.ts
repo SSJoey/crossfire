@@ -216,6 +216,13 @@ export interface RoomState {
   /** Stage 3a: Citadel mode, its health, and the latest hit's angle and a hit counter. */
   citadel: boolean;
   citadelHp: number;
+  /** Stage 9: the moving hold point: this run's rule, where it stands, and the announced next site. */
+  holdMoves: boolean;
+  holdX: number;
+  holdZ: number;
+  nextHoldOn: boolean;
+  nextHoldX: number;
+  nextHoldZ: number;
   citadelMaxHp: number;
   citadelHitAngle: number;
   citadelHits: number;

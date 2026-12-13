@@ -119,6 +119,8 @@ export interface DebugView {
   /** Stage 3l: the minimap is shown (the setting), its static layer's builds, the rocks it draws. */
   minimap: { shown: boolean; builds: number; rocks: number };
   brazierLit: boolean;
+  /** Stage 9: where the hold point stands, whether this run's moves, and whether the next site's marker shows. */
+  hold: { x: number; z: number; moves: boolean; marker: boolean };
   /** Stage 1f.2: my colour index, name tags on screen, team panel rows, who I spectate (''),
    * flares drawn, the connection is down and retrying, and my settings. */
   myColor: number | null;
@@ -231,6 +233,7 @@ const view: DebugView = {
   arena: { map: 'field', wallPieces: 0 },
   minimap: { shown: true, builds: 0, rocks: 0 },
   brazierLit: true,
+  hold: { x: 0, z: 0, moves: false, marker: false },
   env: { props: 0, flames: 0 },
   particles: 0,
   zoneParticles: 0,

@@ -39,6 +39,8 @@ export interface BotEnemy {
 }
 
 export interface BotView {
+  /** Stage 9: where the hold point stands (absent: the map centre). */
+  hold?: { x: number; z: number };
   meId: string;
   heroes: BotUnit[];
   enemies: BotEnemy[];
@@ -377,9 +379,11 @@ function chooseCast(
   const share = me.maxHp > 0 ? me.hp / me.maxHp : 1;
   if (eReady && me.hero === 'ember' && foe && foeD < BOT.personalSpace && share < BOT.emberStepHp) {
     // Home: toward the centre, or straight away from the enemy when already there.
-    const r = Math.hypot(me.x, me.z);
-    const ax = r > 1 ? 0 : me.x + (me.x - foe.x) * 3;
-    const az = r > 1 ? 0 : me.z + (me.z - foe.z) * 3;
+    const hx = v.hold?.x ?? 0;
+    const hz = v.hold?.z ?? 0;
+    const r = Math.hypot(me.x - hx, me.z - hz);
+    const ax = r > 1 ? hx : me.x + (me.x - foe.x) * 3;
+    const az = r > 1 ? hz : me.z + (me.z - foe.z) * 3;
     // No step that an obstacle would cut short (stage 2b).
     clampCast(me.x, me.z, ax, az, t.heroes.ember.utility.range, tmp);
     if (!pathBlocked(v, me.x, me.z, tmp.x, tmp.z, t)) return { cast: 'e', x: ax, z: az };
@@ -396,7 +400,10 @@ function chooseCast(
     return { cast: 'e', x: foe.x, z: foe.z };
   // Stage 3b: overcharge when already in range and ready (bots never walk there for it).
   const c = v.citadel;
-  if (c && canOvercharge(me.status, me.x, me.z, c.ocCd[elementIndex(HEROES[me.hero].element)] ?? 1, c.up, t))
+  if (
+    c &&
+    canOvercharge(me.status, me.x, me.z, c.ocCd[elementIndex(HEROES[me.hero].element)] ?? 1, c.up, t, v.hold)
+  )
     return { cast: 'g', x: foe?.x ?? me.x, z: foe?.z ?? me.z + 1 };
   const ult = ultCast(v, me, foe, foeD, t);
   if (ult) return { cast: 'u', x: ult.x, z: ult.z };
@@ -560,7 +567,10 @@ export function decide(v: BotView, t: Tuning): BotControls {
 
   let mx = 0;
   let mz = 0;
-  const r = Math.hypot(me.x, me.z);
+  // Stage 9: home is the hold point (the map centre until it moves).
+  const hx = v.hold?.x ?? 0;
+  const hz = v.hold?.z ?? 0;
+  const r = Math.hypot(me.x - hx, me.z - hz);
   const cliffs = hasCliffs(layoutOf(v, t).obstacles);
   /** Stage 6a: where the move is headed, when it has a goal (for the way round by a ramp). */
   let goal: { x: number; z: number } | null = null;
@@ -607,9 +617,9 @@ export function decide(v: BotView, t: Tuning): BotControls {
       mz = dz / d;
     }
   } else if (r > ringOf(v, t).radius * BOT.homeShare) {
-    mx = -me.x / r;
-    mz = -me.z / r;
-    goal = { x: 0, z: 0 };
+    mx = (hx - me.x) / r;
+    mz = (hz - me.z) / r;
+    goal = { x: hx, z: hz };
     // Stage 3c: outside the wall, home is through the nearest gate.
     if (gateRoute(layoutOf(v, t), me.x, me.z, HERO_RADIUS, 0, 0, tmp, t)) {
       const dx = tmp.x - me.x;
@@ -622,8 +632,8 @@ export function decide(v: BotView, t: Tuning): BotControls {
     }
   } else {
     const a = v.seed * 1.7 + v.timeSec * BOT.driftSpeed;
-    const dx = Math.cos(a) * BOT.driftRadius - me.x;
-    const dz = Math.sin(a) * BOT.driftRadius - me.z;
+    const dx = hx + Math.cos(a) * BOT.driftRadius - me.x;
+    const dz = hz + Math.sin(a) * BOT.driftRadius - me.z;
     const d = Math.hypot(dx, dz);
     if (d > 1e-6) {
       const pace = Math.min(1, d / 2) * BOT.driftPace;

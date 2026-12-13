@@ -55,6 +55,9 @@ export interface MinimapFrame {
   citadelHit?: boolean;
   /** Stage P1b: the client clock (s), for the pulses. */
   timeSec?: number;
+  /** Stage 9: where the hold point stands (absent: the map centre) and the next site, once announced. */
+  hold?: { x: number; z: number };
+  nextHold?: { x: number; z: number } | null;
   /** Stage P1b (point 13): crate places and the pings of new ones (`age` 0..1). */
   crates?: { x: number; z: number }[];
   crateCount?: number;
@@ -248,13 +251,26 @@ export class Minimap {
     // The citadel (or the hold platform), dimmed as it loses health.
     ctx.fillStyle = MM.citadel;
     ctx.globalAlpha = m.citadel ? 0.35 + 0.65 * Math.max(0, Math.min(1, f.citadelFrac)) : 0.5;
-    this.disc(ctx, 0, 0, Math.max(2, m.ring.holdRadius * k));
+    const hx = f.hold?.x ?? 0;
+    const hz = f.hold?.z ?? 0;
+    this.disc(ctx, hx, hz, Math.max(2, m.ring.holdRadius * k));
     ctx.globalAlpha = 1;
+    // Stage 9: the announced next site, a pulsing ring.
+    if (f.nextHold) {
+      const q = this.at(f.nextHold.x, f.nextHold.z);
+      ctx.strokeStyle = MM.nextHoldColor;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.5 + 0.5 * pulse(f.timeSec ?? 0, MM.pulseSec);
+      ctx.beginPath();
+      ctx.arc(q.px, q.py, MM.nextHoldPx, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     // Stage P1b: red while hits on the citadel continue.
     if (f.citadelHit) {
       ctx.fillStyle = MM.hitColor;
       ctx.globalAlpha = 0.25 + 0.6 * pulse(f.timeSec ?? 0, MM.pulseSec);
-      this.disc(ctx, 0, 0, Math.max(2, m.ring.holdRadius * k));
+      this.disc(ctx, hx, hz, Math.max(2, m.ring.holdRadius * k));
       ctx.globalAlpha = 1;
     }
     // Flares under the units.

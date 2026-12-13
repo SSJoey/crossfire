@@ -1,6 +1,7 @@
 import { HERO_RADIUS, heroKit, type HeroId } from '../heroes';
 import { TUNING, type Tuning } from '../tuning';
 import type { HeroStatus } from '../types';
+import { HOLD_HOME, type HoldPos } from './hold';
 import { constrainToArena, type Pos } from './movement';
 import { segmentBlocked, type Solid } from './obstacles';
 import { cliffStep, hasCliffs, isUp, levelList } from './plateau';
@@ -39,6 +40,7 @@ export function blinkTarget(
   ring = TUNING.ring,
   radius = HERO_RADIUS,
   obstacles: readonly Solid[] = TUNING.arena.obstacles,
+  hold: HoldPos = HOLD_HOME,
 ): void {
   clampCast(hx, hz, ax, az, range, out);
   const t = segmentBlocked(hx, hz, out.x, out.z, radius, outerWalls(obstacles));
@@ -54,11 +56,11 @@ export function blinkTarget(
     out.x = hx + dx * k;
     out.z = hz + dz * k;
     if (noClimb && isUp(out.x, out.z)) continue;
-    if (standable(out, ring, radius, levelList(obstacles, out.x, out.z))) return;
+    if (standable(out, ring, radius, levelList(obstacles, out.x, out.z), hold)) return;
   }
   out.x = hx;
   out.z = hz;
-  constrainToArena(out, ring, radius, obstacles);
+  constrainToArena(out, ring, radius, obstacles, hold);
 }
 
 /** How finely Flame step searches back for a clear spot (m). */
@@ -75,9 +77,16 @@ function outerWalls(list: readonly Solid[]): readonly Solid[] {
   return w;
 }
 
-function standable(p: Pos, ring: typeof TUNING.ring, radius: number, obstacles: readonly Solid[]): boolean {
+function standable(
+  p: Pos,
+  ring: typeof TUNING.ring,
+  radius: number,
+  obstacles: readonly Solid[],
+  hold: HoldPos,
+): boolean {
   const d = Math.hypot(p.x, p.z);
-  if (d > ring.mapRadius + 1e-9 || d < ring.holdRadius - 1e-9) return false;
+  if (d > ring.mapRadius + 1e-9 || Math.hypot(p.x - hold.x, p.z - hold.z) < ring.holdRadius - 1e-9)
+    return false;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i]!;
     const r = o.r + radius - 1e-4;
@@ -99,6 +108,7 @@ export function dashStep(
   ring = TUNING.ring,
   radius = HERO_RADIUS,
   obstacles: readonly Solid[] = TUNING.arena.obstacles,
+  hold: HoldPos = HOLD_HOME,
 ): boolean {
   const x0 = p.x;
   const z0 = p.z;
@@ -114,7 +124,7 @@ export function dashStep(
     p.z = nz;
   }
   if (hasCliffs(obstacles)) cliffStep(p, x0, z0, true);
-  constrainToArena(p, ring, radius, obstacles);
+  constrainToArena(p, ring, radius, obstacles, hold);
   return t >= 0;
 }
 
